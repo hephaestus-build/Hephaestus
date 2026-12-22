@@ -29,10 +29,10 @@ class GitHubInstallationUniquenessDatabaseTest {
             VALUES (994001, 'owner-org', 'ORG', 'Owner', 'owner-org', 'ACTIVE'),
                    (994002, 'first-org', 'ORG', 'First', 'first-org', 'ACTIVE'),
                    (994004, 'second-org', 'ORG', 'Second', 'second-org', 'ACTIVE');
-            INSERT INTO connection (id, workspace_id, kind, instance_key, state, config)
-            VALUES (994101, 994001, 'GITHUB', '500', 'ACTIVE', '{"type":"GITHUB_APP","installationId":500,"enabledStreams":[]}'),
-                   (994102, 994002, 'GITHUB', '600', 'ACTIVE', '{"type":"GITHUB_APP","installationId":600,"enabledStreams":[]}'),
-                   (994104, 994004, 'GITHUB', '800', 'UNINSTALLED', '{"type":"GITHUB_APP","installationId":800,"enabledStreams":[]}');
+            INSERT INTO connection (id, workspace_id, kind, instance_key, state, server_url, origin, github_installation_id, config)
+            VALUES (994101, 994001, 'GITHUB', '500', 'ACTIVE', 'https://github.com', 'https://github.com', 500, '{"mode":"GITHUB_APP"}'),
+                   (994102, 994002, 'GITHUB', '600', 'ACTIVE', 'https://github.com', 'https://github.com', 600, '{"mode":"GITHUB_APP"}'),
+                   (994104, 994004, 'GITHUB', '800', 'UNINSTALLED', 'https://github.com', 'https://github.com', 800, '{"mode":"GITHUB_APP"}');
             """;
 
     @BeforeAll
@@ -61,12 +61,12 @@ class GitHubInstallationUniquenessDatabaseTest {
 
     @Test
     void shouldLeaveTokenConnectionsOutOfTheIndex() {
-        String pat = "', 'ACTIVE', '{\"type\":\"GITHUB_PAT\",\"enabledStreams\":[]}');";
+        String pat = "', 'ACTIVE', 'https://github.com', 'https://github.com', '{\"mode\":\"GITHUB_PAT\"}');";
         assertThatCode(() -> inRolledBackTransaction(workspace(994201)
                         + workspace(994202)
-                        + "INSERT INTO connection (workspace_id, kind, instance_key, state, config)"
+                        + "INSERT INTO connection (workspace_id, kind, instance_key, state, server_url, origin, config)"
                         + " VALUES (994201, 'GITHUB', 'pat" + pat
-                        + "INSERT INTO connection (workspace_id, kind, instance_key, state, config)"
+                        + "INSERT INTO connection (workspace_id, kind, instance_key, state, server_url, origin, config)"
                         + " VALUES (994202, 'GITHUB', 'pat" + pat))
                 .doesNotThrowAnyException();
     }
@@ -89,9 +89,10 @@ class GitHubInstallationUniquenessDatabaseTest {
     }
 
     private static String gitHubApp(long workspaceId, String installationId, String state) {
-        return "INSERT INTO connection (workspace_id, kind, instance_key, state, config) VALUES (" + workspaceId
-                + ", 'GITHUB', '" + installationId + "', '" + state + "', '{\"type\":\"GITHUB_APP\",\"installationId\":"
-                + installationId + ",\"enabledStreams\":[]}');";
+        return "INSERT INTO connection (workspace_id, kind, instance_key, state, server_url, origin, github_installation_id, config)"
+                + " VALUES (" + workspaceId + ", 'GITHUB', '" + installationId + "', '" + state
+                + "', 'https://github.com', 'https://github.com', " + installationId
+                + ", '{\"mode\":\"GITHUB_APP\"}');";
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {

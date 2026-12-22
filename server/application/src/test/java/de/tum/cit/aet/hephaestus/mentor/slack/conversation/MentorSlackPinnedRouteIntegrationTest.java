@@ -91,7 +91,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import mockwebserver3.Dispatcher;
@@ -371,7 +370,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                         workspace.getId(),
                         IntegrationKind.SLACK,
                         null,
-                        new ConnectionConfig.SlackConfig(null, null, null, Set.of())))
+                        new ConnectionConfig.SlackConfig(null, null, null)))
                 .getId());
         install(connection, team, "first-token-" + suffix);
         var binding = new Binding(workspaceId, connection, team);
@@ -459,7 +458,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 team,
-                new ConnectionConfig.SlackConfig(team, "UBOT", null, null, null, Set.of()));
+                new ConnectionConfig.SlackConfig(team, "UBOT", null, null, null));
         connection.setCredentials(new BearerToken(token, null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
@@ -565,8 +564,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     private long guardGeneration(long connection) {
-        return Objects.requireNonNull(owner.queryForObject(
-                "SELECT generation FROM slack_binding_guard WHERE connection_id = ?", Long.class, connection));
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT binding_generation FROM connection WHERE id = ?", Long.class, connection));
     }
 
     private static MockResponse json(String body) {

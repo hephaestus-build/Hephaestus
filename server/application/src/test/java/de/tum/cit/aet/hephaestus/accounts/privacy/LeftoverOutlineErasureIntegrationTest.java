@@ -28,7 +28,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -357,7 +356,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                 scenario.owner().workspace().getId(),
                 IntegrationKind.OUTLINE,
                 DOCUMENT_TEAM,
-                new ConnectionConfig.OutlineConfig(origin, null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig(origin));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var document = new OutlineDocument();

@@ -322,7 +322,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 team,
-                new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null, Set.of()));
+                new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connections.saveAndFlush(slack);
         var provider = providers

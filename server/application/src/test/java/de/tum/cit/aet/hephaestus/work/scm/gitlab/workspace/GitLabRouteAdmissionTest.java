@@ -16,6 +16,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -25,8 +26,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
+import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority;
+import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -63,6 +67,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -90,10 +95,13 @@ class GitLabRouteAdmissionTest {
     private static final long PROVIDER_ID = 5L;
     private static final long PROJECT_A = 100L;
     private static final long PROJECT_B = 200L;
+    private static final Proof PROOF = new Proof(UUID.randomUUID(), 4);
 
     private final ConnectionGrants grants = mock(ConnectionGrants.class);
     private final SourceConnections sources = mock(SourceConnections.class, CALLS_REAL_METHODS);
     private final WorkspaceLookup workspaces = mock(WorkspaceLookup.class);
+    private final HookDeliveryAuthority hookAuthority = mock(HookDeliveryAuthority.class);
+
     private final IdentityProviderLookup identityProviders = mock(IdentityProviderLookup.class);
     private final RepositoryRepository repositoryRepository = mock(RepositoryRepository.class);
     private final WorkspaceRepositoryMonitors monitors = mock(WorkspaceRepositoryMonitors.class);
@@ -107,7 +115,7 @@ class GitLabRouteAdmissionTest {
     private final Workspace workspace = new Workspace();
     private final IdentityProvider provider = new IdentityProvider();
     private final GitLabRouteAdmission.AdmittedRoute route =
-            new GitLabRouteAdmission.AdmittedRoute(CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP_ID, GROUP);
+            new GitLabRouteAdmission.AdmittedRoute(CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP_ID, GROUP, PROOF);
 
     private final List<GitLabProjectResponse> reportedProjects = new ArrayList<>();
     private final List<Repository> permittedRepositories = new ArrayList<>();
@@ -130,6 +138,7 @@ class GitLabRouteAdmissionTest {
         var routeHold = new GitLabRouteHold(grants, sources, workspaces, scopeFilter, properties);
         routeWrites = new GitLabRouteWrites(
                 routeHold,
+                hookAuthority,
                 repositoryRepository,
                 monitors,
                 scopeFilter,
@@ -142,6 +151,7 @@ class GitLabRouteAdmissionTest {
                 observations);
         admission = new GitLabRouteAdmission(
                 routeHold,
+                hookAuthority,
                 identityProviders,
                 repositoryRepository,
                 teamSync,
@@ -164,6 +174,7 @@ class GitLabRouteAdmissionTest {
         when(projectAdmission.followed(eq(WORKSPACE_ID), eq(CONNECTION_ID), anyLong()))
                 .thenReturn(true);
         activeConnection(CONNECTION_ID, ORIGIN);
+        when(hookAuthority.holds(WORKSPACE_ID, CONNECTION_ID, PROOF)).thenReturn(true);
     }
 
     /** The workspace's active GitLab connection, as the lock and the read under it find it. */
@@ -203,11 +214,50 @@ class GitLabRouteAdmissionTest {
             assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_GROUP_PATH, "hephaestustest"));
             assertNotAdmitted(4L, h -> {});
             assertNotAdmitted(WORKSPACE_ID, h -> h.remove(ProviderEvent.ROUTE_ORIGIN));
+            assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_LIFECYCLE, "3"));
 
             noActiveConnection();
             assertNotAdmitted(WORKSPACE_ID, h -> {});
             activeConnection(CONNECTION_ID + 1, ORIGIN);
             assertNotAdmitted(WORKSPACE_ID, h -> {});
+        }
+
+        @Test
+        void shouldHoldAnEventThatAnEarlierVersionStoredWithoutNamingItsRegistration() {
+            Runnable handling = mock(Runnable.class);
+            ProviderEvent event = message(NEUTRAL_EVENT, h -> h.keySet().removeAll(PROOF_HEADERS));
+
+            assertThatThrownBy(() -> admission.admit(WORKSPACE_ID, event, handling))
+                    .isInstanceOf(UnprovenDeliveryException.class);
+
+            verify(handling, never()).run();
+
+            verifyNoInteractions(grants, hookAuthority);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    ProviderEvent.ROUTE_REGISTRATION,
+                    ProviderEvent.ROUTE_HOOK,
+                    ProviderEvent.ROUTE_LIFECYCLE,
+                    ProviderEvent.ROUTE_PROJECT_ID
+                })
+        void shouldSkipAnEventWhoseProofIsIncompleteOrMalformed(String header) {
+            if (PROOF_HEADERS.contains(header)) assertNotAdmitted(WORKSPACE_ID, h -> h.remove(header));
+            assertNotAdmitted(WORKSPACE_ID, h -> h.put(header, "1-1-1-1-1"));
+
+            verifyNoInteractions(grants, hookAuthority);
+        }
+
+        @Test
+        void shouldNotAdmitAProjectHooksEventAboutAnotherProject() {
+            Consumer<Map<String, String>> hookOfB =
+                    h -> h.put(ProviderEvent.ROUTE_PROJECT_ID, Long.toString(PROJECT_B));
+
+            assertNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"), WORKSPACE_ID, hookOfB);
+
+            verify(projectAdmission, never()).captureConnection(anyLong(), anyLong());
         }
 
         @Test
@@ -446,6 +496,17 @@ class GitLabRouteAdmissionTest {
             assertProjectNotAdmitted(projectEvent("project_create", PROJECT_A, GROUP + "/a"));
             verify(projectSync, never()).persistProject(any(), any());
         }
+
+        @Test
+        void shouldWriteNothingWhenTheConnectionReconnectsBetweenGitLabsAnswerAndTheWrite() {
+            GitLabProjectResponse current = reported(PROJECT_A, GROUP + "/a");
+            when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A)).thenReturn(Optional.of(current));
+            // The connection is active with the same group at both times. Only its lifecycle changed.
+            when(hookAuthority.holds(WORKSPACE_ID, CONNECTION_ID, PROOF)).thenReturn(true, false);
+
+            assertProjectNotAdmitted(projectEvent("project_create", PROJECT_A, GROUP + "/a"));
+            verify(projectSync, never()).persistProject(any(), any());
+        }
     }
 
     @Nested
@@ -600,6 +661,9 @@ class GitLabRouteAdmissionTest {
         }
     }
 
+    private static final Set<String> PROOF_HEADERS =
+            Set.of(ProviderEvent.ROUTE_REGISTRATION, ProviderEvent.ROUTE_HOOK, ProviderEvent.ROUTE_LIFECYCLE);
+
     private static final String NEUTRAL_EVENT = """
             {"object_kind":"pipeline"}""";
 
@@ -679,8 +743,17 @@ class GitLabRouteAdmissionTest {
     }
 
     private static ProviderEvent message(String body, Consumer<Map<String, String>> change) {
-        Map<String, String> headers = new HashMap<>(
-                new GitLabRouteCredential.Route(CONNECTION_ID, WORKSPACE_ID, ORIGIN, GROUP_ID, GROUP).headers());
+        Map<String, String> headers = new HashMap<>(new GitLabRouteCredential.Route(
+                        CONNECTION_ID,
+                        WORKSPACE_ID,
+                        ORIGIN,
+                        GROUP_ID,
+                        GROUP,
+                        PROOF.registration(),
+                        UUID.randomUUID(),
+                        null)
+                .headers());
+        headers.put(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(PROOF.lifecycleGeneration()));
         change.accept(headers);
         return ProviderEvents.event(
                 "gitlab.?connection." + CONNECTION_ID + ".issue", body.getBytes(StandardCharsets.UTF_8), headers);

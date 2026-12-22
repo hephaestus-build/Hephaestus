@@ -20,7 +20,7 @@ class ConnectionConfigSourceTest {
     @Test
     void keepsTheRecordedUrlWhenComparingOrigins() {
         String recorded = "https://GIT.example.test:443/";
-        var config = new ConnectionConfig.GitHubPatConfig(null, recorded, Set.of());
+        var config = new ConnectionConfig.GitHubPatConfig(null, recorded);
 
         assertThat(config.sourceNamespace(IntegrationKind.GITHUB).orElseThrow().serverUrl())
                 .isEqualTo(recorded);
@@ -29,7 +29,7 @@ class ConnectionConfigSourceTest {
 
     @Test
     void distinguishesATeamOnASharedOriginFromAMemberOnlyIntegration() {
-        var slack = new ConnectionConfig.SlackConfig("T1", null, null, Set.of());
+        var slack = new ConnectionConfig.SlackConfig("T1", null, null);
 
         assertThat(slack.sourceOrigin(IntegrationKind.SLACK)).contains("https://slack.com");
         assertThat(new ConnectionConfig.FigmaConfig().sourceNamespace(IntegrationKind.FIGMA))
@@ -41,33 +41,22 @@ class ConnectionConfigSourceTest {
         var stopped = new ConnectionConfig.GitLabProjectExclusions(Set.of(21L), Map.of());
         String origin = "https://gitlab.example.test";
         var config = new ConnectionConfig.GitLabConfig(
-                        origin,
-                        42L,
-                        99L,
-                        Set.of("issues"),
-                        new ConnectionConfig.GitLabTokenMetadata(null, Instant.EPOCH))
+                        origin, 42L, new ConnectionConfig.GitLabTokenMetadata(null, Instant.EPOCH))
                 .withProjectExclusions(stopped);
 
-        var expected = new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of("issues"), null, stopped);
+        var expected = new ConnectionConfig.GitLabConfig(origin, 42L, null, stopped);
         assertThat(config.reconnected()).isEqualTo(expected);
-        assertThat(config.withProjectHook(5L, 6L, "hash", "marker").reconnected())
-                .as("the hooks of projects wait for their removal, as a group hook does")
-                .isEqualTo(expected);
     }
 
     /** One settings type for each way to connect. A new type must be added here with its answers. */
     @Test
     void shouldAnswerForItsToolWhatSharedCodeAsks() {
-        var app = new ConnectionConfig.GitHubAppConfig(7L, "org", null, Set.of());
-        var pat = new ConnectionConfig.GitHubPatConfig("org", null, Set.of());
+        var app = new ConnectionConfig.GitHubAppConfig(7L, "org", null);
+        var pat = new ConnectionConfig.GitHubPatConfig("org", null);
         var gitlab = new ConnectionConfig.GitLabConfig(
-                "https://gitlab.example.test",
-                42L,
-                null,
-                Set.of(),
-                new ConnectionConfig.GitLabTokenMetadata(null, Instant.EPOCH));
-        var slack = new ConnectionConfig.SlackConfig("T1", "Team", null, Set.of());
-        var outline = new ConnectionConfig.OutlineConfig("https://outline.example.test", null, null, Set.of());
+                "https://gitlab.example.test", 42L, new ConnectionConfig.GitLabTokenMetadata(null, Instant.EPOCH));
+        var slack = new ConnectionConfig.SlackConfig("T1", "Team", null);
+        var outline = new ConnectionConfig.OutlineConfig("https://outline.example.test");
         var figma = new ConnectionConfig.FigmaConfig();
         assertThat(List.of(app, pat, gitlab, slack, outline, figma))
                 .hasSameSizeAs(ConnectionConfig.class.getPermittedSubclasses());
@@ -79,12 +68,11 @@ class ConnectionConfigSourceTest {
                 .extracting(ConnectionConfig::credentialUse)
                 .containsOnly(CredentialUse.PASTED);
 
-        assertThat(app.sourceAccess())
-                .contains(new SourceAccess(AuthMode.INSTALLATION_APP, "https://github.com", 7L, true));
+        assertThat(app.sourceAccess()).contains(new SourceAccess(AuthMode.INSTALLATION_APP, "https://github.com", 7L));
         assertThat(pat.sourceAccess())
-                .contains(new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, "https://github.com", null, null));
+                .contains(new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, "https://github.com", null));
         assertThat(gitlab.sourceAccess())
-                .contains(new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, "https://gitlab.example.test", null, false));
+                .contains(new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, "https://gitlab.example.test", null));
         assertThat(List.of(slack, outline, figma))
                 .allMatch(config -> config.sourceAccess().isEmpty());
 

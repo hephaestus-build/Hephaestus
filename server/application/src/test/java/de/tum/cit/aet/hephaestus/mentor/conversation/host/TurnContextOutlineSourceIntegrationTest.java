@@ -145,10 +145,8 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         workspace = createWorkspace("outline-ctx-" + suffix, "Outline", "outline-org", AccountType.ORG, developer);
         conversation = conversations.findOrCreateMain(workspace.getId(), accountId(developer));
         var outline = new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                TEAM,
-                new ConnectionConfig.OutlineConfig(SERVER, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.OUTLINE, TEAM, new ConnectionConfig.OutlineConfig(SERVER));
+
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(outline);
         // The permission check names the document's people through the instance's identity provider.

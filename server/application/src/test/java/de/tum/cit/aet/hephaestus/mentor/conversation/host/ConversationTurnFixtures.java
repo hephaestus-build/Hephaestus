@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Clock;
 import java.util.Objects;
-import java.util.Set;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -94,7 +93,7 @@ final class ConversationTurnFixtures {
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 team,
-                new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null, Set.of()));
+                new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         beans.getBean(ConnectionRepository.class).saveAndFlush(slack);
         var providers = beans.getBean(IdentityProviderRepository.class);

@@ -161,8 +161,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
                     identity.userId(),
                     fingerprint,
                     response.team().name(),
-                    null,
-                    Set.of());
+                    null);
             return new ConnectFinalization.Completed(
                     response.team().id(),
                     new BearerToken(response.accessToken(), null),

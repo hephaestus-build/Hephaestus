@@ -93,6 +93,18 @@ class GitLabWebhookClientTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReportARegistrationWithoutACredentialAsNotSent() {
+        when(credentials.withToken(SCOPE_ID)).thenReturn(Optional.empty());
+        var config = mock(WebhookConfig.class);
+
+        assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, config))
+                .isInstanceOf(GitLabWebhookClient.NotSentException.class);
+        assertThatThrownBy(() -> webhookClient.registerProjectWebhook(SCOPE_ID, 8L, config))
+                .isInstanceOf(GitLabWebhookClient.NotSentException.class);
+        verifyNoInteractions(mockWebClient);
+    }
+
+    @Test
     void shouldClassifyTheLatestHookEventWithoutExposingTheRequestOrResponse() {
         stubCredential();
         var client = new GitLabWebhookClient(

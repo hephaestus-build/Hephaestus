@@ -43,7 +43,7 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
         }
 
         if (denial == Denial.DISCONNECTED) {
-            ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED, "test");
+            ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         }
         read.restrict().accept(denial);
         long workspace = denial == Denial.OTHER_WORKSPACE ? WORKSPACE + 1 : WORKSPACE;

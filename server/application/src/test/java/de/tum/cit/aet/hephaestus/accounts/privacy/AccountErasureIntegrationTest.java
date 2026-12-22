@@ -1380,10 +1380,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountType(type);
         workspace = workspaces.saveAndFlush(workspace);
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                slug,
-                new ConnectionConfig.GitHubAppConfig(1L, login, null, Set.of()));
+                workspace.getId(), IntegrationKind.GITHUB, slug, new ConnectionConfig.GitHubAppConfig(1L, login, null));
         connection.setDisplayName(login);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
@@ -2248,7 +2245,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     IntegrationKind.SLACK,
                     team,
-                    new ConnectionConfig.SlackConfig(team, null, null, Set.of())));
+                    new ConnectionConfig.SlackConfig(team, null, null)));
             link(targetAccount, slack, "UTARGET", team);
             link(otherAccount, slack, "UOTHER", team);
             membership(workspace, target);
@@ -2357,7 +2354,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 firstWorkspace,
                 IntegrationKind.OUTLINE,
                 "",
-                new ConnectionConfig.OutlineConfig(outline.getServerUrl(), null, null, Set.of())));
+                new ConnectionConfig.OutlineConfig(outline.getServerUrl())));
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
         otherSourceRows.seedScm(other.getId(), Objects.requireNonNull(scm.getId()), 997100L);

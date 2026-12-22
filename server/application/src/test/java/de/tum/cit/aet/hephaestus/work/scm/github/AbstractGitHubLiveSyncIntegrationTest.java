@@ -163,7 +163,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         // not on the Workspace entity. Persist the matching ACTIVE GitHub Connection
         // so downstream components (token resolution, provider inbox routing, …) can find it.
         ConnectionConfig.GitHubAppConfig cfg = new ConnectionConfig.GitHubAppConfig(
-                githubInstallationId(), saved.getAccountLogin(), /* serverUrl */ null, Set.of());
+                githubInstallationId(), saved.getAccountLogin(), /* serverUrl */ null);
         Connection connection =
                 new Connection(saved.getId(), IntegrationKind.GITHUB, Long.toString(githubInstallationId()), cfg);
         connection.setDisplayName(saved.getAccountLogin());

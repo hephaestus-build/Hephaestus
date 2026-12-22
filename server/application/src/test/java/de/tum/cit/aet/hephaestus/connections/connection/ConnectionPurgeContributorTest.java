@@ -32,7 +32,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -229,7 +228,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "100",
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(100L, null, null));
         Field id = Connection.class.getDeclaredField("id");
         id.setAccessible(true);
         id.set(connection, 55L);

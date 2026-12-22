@@ -25,7 +25,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -114,7 +113,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 TEAM,
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://docs.example.test"));
         ConnectionFixtures.reachState(outlineConnection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(outlineConnection);
     }

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -26,7 +28,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
@@ -37,7 +38,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** The admin's disconnect removes the group hook at GitLab, with GitLab's hook API faked in memory. */
 class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
@@ -57,6 +61,12 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionHooks hooks;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -107,9 +117,32 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                         .as("the removal is closed once GitLab confirmed it")
                         .isEmpty());
         assertThat(current(connection).getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(stored(connection)).isEmpty();
         assertThat(gitlab.get(otherGroup)).containsKey(12L);
-        assertThat(((ConnectionConfig.GitLabConfig) current(other).getConfig()).gitlabWebhookId())
-                .isEqualTo(12L);
+        assertThat(stored(other)).containsExactly("12");
+    }
+
+    @Test
+    void shouldKeepTheStoredHookWhileGitLabRefusesTheTokenAndForgetItAfterTheRemoval() {
+        long group = id();
+        Connection connection = connected(group, 31L, converter);
+        doThrow(WebClientResponseException.create(401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], null))
+                .when(provider)
+                .listGroupWebhooksWithCredentials(anyString(), anyString(), eq(group));
+
+        disconnect(connection);
+        await().atMost(PATIENCE)
+                .untilAsserted(() -> assertThat(repairStates(connection)).containsExactly("NEEDS_AUTHORIZATION"));
+        assertThat(stored(connection)).containsExactly("31");
+        assertThat(gitlab.get(group)).containsKey(31L);
+
+        fakeGitLab();
+        dispatcher.on(new ConnectionCredentialsReplacedEvent(
+                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB));
+
+        assertThat(gitlab.get(group)).isEmpty();
+        assertThat(repairStates(connection)).isEmpty();
+        assertThat(stored(connection)).isEmpty();
     }
 
     @Test
@@ -146,13 +179,24 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     private Connection connected(long group, long hook, CredentialBundleConverter writer) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "group-hook-" + UUID.randomUUID().toString().substring(0, 8)));
-        var config = new ConnectionConfig.GitLabConfig(ORIGIN, group, hook, Set.of(), null)
-                .withWebhookOwnership(hook, HASH, MARKER);
+        var config = new ConnectionConfig.GitLabConfig(ORIGIN, group, null);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, Long.toString(group), config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken(TOKEN, null), writer);
         gitlab.put(group, new ConcurrentHashMap<>(Map.of(hook, URL)));
-        return connections.saveAndFlush(connection);
+        var saved = connections.saveAndFlush(connection);
+        ConnectionHookFixtures.store(
+                transactions,
+                connections,
+                hooks,
+                saved.getWorkspaceId(),
+                saved.getId(),
+                ConnectionHookFixtures.groupHook(hook, HASH));
+        return saved;
+    }
+
+    private List<String> stored(Connection connection) {
+        return ConnectionHookFixtures.nativeIds(hooks.find(connection.getWorkspaceId(), connection.getId()));
     }
 
     private static long id() {

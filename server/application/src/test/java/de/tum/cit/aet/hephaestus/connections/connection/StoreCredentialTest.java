@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -99,10 +98,7 @@ class StoreCredentialTest extends BaseUnitTest {
 
     private static Connection connection(IntegrationState state) {
         var connection = new Connection(
-                7L,
-                IntegrationKind.GITLAB,
-                "https://gitlab.com",
-                new GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
+                7L, IntegrationKind.GITLAB, "https://gitlab.com", new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(connection, state);
         ReflectionTestUtils.setField(connection, "id", 11L);
         return connection;

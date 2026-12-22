@@ -8,9 +8,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
@@ -30,13 +34,14 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -94,6 +99,12 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ConnectionHooks connectionHooks;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
     @LocalServerPort
     private int port;
 
@@ -109,14 +120,31 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
             long connectionId = connect(fixture);
             long repository = Objects.requireNonNull(repositoryId);
             long workspace = Objects.requireNonNull(workspaceId);
+            UUID registration = UUID.randomUUID();
+            UUID hook = UUID.randomUUID();
             var issued = routeCredential.issue(new GitLabRouteCredential.Route(
-                    connectionId, workspace, fixture.server(), fixture.groupId(), fixture.groupPath()));
+                    connectionId,
+                    workspace,
+                    fixture.server(),
+                    fixture.groupId(),
+                    fixture.groupPath(),
+                    registration,
+                    hook,
+                    null));
             String target = host + ":" + port;
             fixture.allowLocal(target);
-            fixture.hook(
+            long nativeHook = fixture.hook(
                     "http://" + target + GitLabConnectionWebhookController.PATH_PREFIX + connectionId + "/"
                             + issued.keyId() + "/" + issued.routeId(),
                     issued.token());
+            // The receiver admits only the hook that the connection holds.
+            ConnectionHookFixtures.store(
+                    transactions,
+                    connections,
+                    connectionHooks,
+                    workspace,
+                    connectionId,
+                    HookSet.group(registration, new Hook(hook, null, Long.toString(nativeHook), null)));
             Instant before = Instant.now();
             String subjectPrefix = "gitlab.?connection." + connectionId + ".";
 
@@ -155,8 +183,9 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
         workspace.setAccountLogin(fixture.groupPath());
         workspace = workspaces.saveAndFlush(workspace);
         workspaceId = workspace.getId();
-        var config = new ConnectionConfig.GitLabConfig(fixture.server(), fixture.groupId(), null, Set.of(), null);
+        var config = new ConnectionConfig.GitLabConfig(fixture.server(), fixture.groupId(), null);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, fixture.server(), config);
+
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
         ConnectionFixtures.connect(connectionLifecycle, connection);

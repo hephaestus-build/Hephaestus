@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -31,7 +33,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
     private final ConnectionRepository connections;
-    private final OutlineConnectionRepository outlineConnections;
+    private final ConnectionHooks hooks;
     private final ConnectionGrants grants;
     private final CredentialReader credentials;
     private final WorkspaceLocks workspaces;
@@ -103,35 +105,38 @@ public class OutlineConnectionResolver implements OutlineAccess {
     @Override
     public Optional<Grant> forDelivery(String subscriptionId, @Nullable String route) {
         if (subscriptionId.isBlank()) return Optional.empty();
-        var subscriptions = outlineConnections.findActiveBySubscriptionId(subscriptionId);
-        if (subscriptions.size() > 1) {
+        var usable = hooks.holders(HookSet.Target.SUBSCRIPTION, subscriptionId).stream()
+                .flatMap(holder -> find(
+                        new IntegrationRef(IntegrationKind.OUTLINE, holder.workspaceId(), null, holder.connectionId()))
+                        .map(Install::grant)
+                        .filter(grant -> originPolicy.allows(grant.serverUrl()))
+                        .stream())
+                .toList();
+        if (usable.size() > 1) {
             // Outline gives each subscription its own ID. A choice between two rows could refresh the wrong workspace.
             // Never log the ID: the sender supplies it.
             log.error(
                     "outline.consumer: {} ACTIVE connections have the subscription of a delivery, dropping",
-                    subscriptions.size());
+                    usable.size());
             return Optional.empty();
         }
-        var subscription = subscriptions.isEmpty() ? null : subscriptions.getFirst();
-        String registeredRoute = subscription == null ? null : subscription.getRoute();
-        if (subscription == null || registeredRoute == null || registeredRoute.isBlank()) {
-            log.debug("outline.consumer: no subscription for a delivery, dropping");
+        if (usable.isEmpty()) {
+            log.debug("outline.consumer: no usable connection has the subscription of a delivery, dropping");
             return Optional.empty();
         }
-        if (!registeredRoute.equals(route)) {
+        var grant = usable.getFirst();
+        // A reconnect, also at another address, forgets the subscription as it changes the grant. So the subscription
+        // is
+        // read after the grant: the new server must not receive work of the old one.
+        HookSet stored = hooks.find(grant.workspaceId(), grant.connectionId());
+        boolean current = stored.single()
+                .filter(subscription -> subscription.nativeId().equals(subscriptionId))
+                .isPresent();
+        if (!current || stored.route() == null || !stored.route().equals(route)) {
             log.warn("outline.consumer: delivery route does not match its subscription, dropping");
             return Optional.empty();
         }
-        long workspaceId = subscription.getWorkspaceId();
-        var grant = find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null, subscription.getConnectionId()))
-                .map(Install::grant)
-                // A reconnect at another address keeps the row. Its new server must not receive work of the old one.
-                .filter(current -> current.serverUrl().equals(subscription.getServerUrl())
-                        && originPolicy.allows(current.serverUrl()));
-        if (grant.isEmpty()) {
-            log.warn("outline.consumer: workspaceId={} has no usable connection for a delivery, dropping", workspaceId);
-        }
-        return grant;
+        return Optional.of(grant);
     }
 
     private Optional<Connection> active(long workspaceId) {

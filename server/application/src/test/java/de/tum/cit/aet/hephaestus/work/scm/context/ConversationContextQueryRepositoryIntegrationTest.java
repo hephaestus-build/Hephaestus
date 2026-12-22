@@ -162,14 +162,13 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
                                     .orElseThrow()
                                     .getServerUrl(),
                             42L,
-                            null,
-                            Set.of(),
                             null));
+
             connectSource(
                     gitHub.scope(),
                     IntegrationKind.GITHUB,
                     new ConnectionConfig.GitHubAppConfig(
-                            880_000L, workspace.getAccountLogin(), gitHubProvider.getServerUrl(), Set.of()));
+                            880_000L, workspace.getAccountLogin(), gitHubProvider.getServerUrl()));
             listReader(gitLab);
             listReader(gitHub);
         }

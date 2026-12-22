@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.outline.connect;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
@@ -15,9 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.DocumentFeedbackErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,7 +84,7 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
         OutlineIdentity identity = outlineApiClient.validateToken(serverUrl, token);
         log.info("Outline connect: validated token for team={} on {}", identity.teamId(), serverUrl);
         // The token is held in memory only for this call; the caller encrypts and persists it.
-        var config = new ConnectionConfig.OutlineConfig(serverUrl, null, null, new HashSet<>());
+        var config = new ConnectionConfig.OutlineConfig(serverUrl);
         return new ConnectInitiation.Install(new BearerToken(token, null), identity.teamId(), config);
     }
 

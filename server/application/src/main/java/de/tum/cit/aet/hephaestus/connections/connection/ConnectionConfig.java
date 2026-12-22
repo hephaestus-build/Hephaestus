@@ -10,11 +10,8 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -26,9 +23,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * Sealed per-kind Connection configuration. Persisted as JSONB via Hibernate 7's
- * native {@code @JdbcTypeCode(SqlTypes.JSON)} on {@code Connection.config}; Jackson 3
- * deserialises the discriminator below back into the right record subtype.
+ * Sealed per-kind Connection configuration. {@link ConnectionConfigType} stores it: the address and the provider IDs in
+ * columns, and the rest as JSON. The discriminator below is what the API answers with.
  */
 @NamedInterface(name = "api", propagate = false)
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
@@ -90,14 +86,10 @@ public sealed interface ConnectionConfig
     }
 
     /**
-     * @param installationId    the installation that the requests act for, for {@link AuthMode#INSTALLATION_APP}
-     * @param webhookRegistered whether the provider sends events to this connection; null when Hephaestus cannot know
+     * @param installationId the installation that the requests act for, for {@link AuthMode#INSTALLATION_APP}
      */
     record SourceAccess(
-            AuthMode mode,
-            String serverUrl,
-            @Nullable Long installationId,
-            @Nullable Boolean webhookRegistered) {}
+            AuthMode mode, String serverUrl, @Nullable Long installationId) {}
 
     /** Where a person can link their own account, for a tool whose accounts Hephaestus links. */
     default Optional<AccountLink> accountLink(@Nullable String instanceKey) {
@@ -109,14 +101,6 @@ public sealed interface ConnectionConfig
             @Nullable String serverUrl,
             @Nullable String teamId,
             @Nullable String teamName) {}
-
-    /**
-     * The origin that a stored document and the account of its author have in common, for a tool that needs it to match
-     * them in SQL. The connection keeps it in a column.
-     */
-    default @Nullable String accountOrigin() {
-        return null;
-    }
 
     /** What the provider said about the stored token, or null when it says nothing. */
     default @Nullable GitLabTokenMetadata tokenMetadata() {
@@ -154,7 +138,7 @@ public sealed interface ConnectionConfig
         return sourceNamespace(kind).flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
     }
 
-    /** Figma has no provider installation or workspace sync streams. */
+    /** Figma has no provider installation. */
     record FigmaConfig() implements ConnectionConfig {
         @Override
         public IntegrationKind kind() {
@@ -165,20 +149,10 @@ public sealed interface ConnectionConfig
         public CredentialUse credentialUse() {
             return CredentialUse.NONE;
         }
-
-        @Override
-        public Set<String> enabledStreams() {
-            return Set.of();
-        }
     }
 
     /** The same source and scope with a new credential. */
     default ConnectionConfig reconnected() {
-        return this;
-    }
-
-    /** Forgets what was registered at the provider. An activation starts from this, and an ending leaves this. */
-    default ConnectionConfig withoutRegistrations() {
         return this;
     }
 
@@ -189,22 +163,31 @@ public sealed interface ConnectionConfig
         return next;
     }
 
-    /** Enabled sync streams (subset of the source's catalog). */
-    Set<String> enabledStreams();
+    /** Whether Hephaestus registers hooks at this provider for each connection. */
+    default boolean holdsHooks() {
+        return false;
+    }
+
+    /**
+     * The settings after the connection adopted a hook. They no longer record a refusal, and they keep a delivery
+     * failure only for the same registration.
+     */
+    default ConnectionConfig withHooksAdopted(boolean sameRegistration) {
+        return this;
+    }
+
+    /** The settings after the connection dropped its last hook. */
+    default ConnectionConfig withoutHooks() {
+        return this;
+    }
 
     record GitHubAppConfig(
             @Nullable Long installationId,
             @Nullable Long appId,
             @Nullable String orgLogin,
-            @Nullable String serverUrl,
-            Set<String> enabledStreams)
-            implements ConnectionConfig {
-        public GitHubAppConfig(
-                @Nullable Long installationId,
-                @Nullable String orgLogin,
-                @Nullable String serverUrl,
-                Set<String> enabledStreams) {
-            this(installationId, null, orgLogin, serverUrl, enabledStreams);
+            @Nullable String serverUrl) implements ConnectionConfig {
+        public GitHubAppConfig(@Nullable Long installationId, @Nullable String orgLogin, @Nullable String serverUrl) {
+            this(installationId, null, orgLogin, serverUrl);
         }
 
         @Override
@@ -225,9 +208,8 @@ public sealed interface ConnectionConfig
 
         @Override
         public Optional<SourceAccess> sourceAccess() {
-            // The provider registers the webhook with the installation.
-            return Optional.of(new SourceAccess(
-                    AuthMode.INSTALLATION_APP, Objects.requireNonNull(serverUrl), installationId, true));
+            return Optional.of(
+                    new SourceAccess(AuthMode.INSTALLATION_APP, Objects.requireNonNull(serverUrl), installationId));
         }
 
         public GitHubAppConfig {
@@ -236,8 +218,7 @@ public sealed interface ConnectionConfig
     }
 
     record GitHubPatConfig(
-            @Nullable String orgLogin, @Nullable String serverUrl, Set<String> enabledStreams)
-            implements ConnectionConfig {
+            @Nullable String orgLogin, @Nullable String serverUrl) implements ConnectionConfig {
         public GitHubPatConfig {
             serverUrl = Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL);
         }
@@ -259,28 +240,20 @@ public sealed interface ConnectionConfig
 
         @Override
         public Optional<SourceAccess> sourceAccess() {
-            // A person can register a webhook for a token connection, and Hephaestus does not hear of it.
             return Optional.of(
-                    new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, Objects.requireNonNull(serverUrl), null, null));
+                    new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, Objects.requireNonNull(serverUrl), null));
         }
     }
 
     /**
-     * GitLab. The connection's hooks are either one group hook ({@link #gitlabWebhookId}) or, where the GitLab tier has
-     * no group hooks, one hook on each monitored project ({@link #projectHooks}). All hooks of one registration share
-     * the ownership marker and its hash. {@link #webhooksRefusedAt} records that GitLab refused every hook, until one
-     * registers.
+     * GitLab. The connection's hooks are rows ({@link ConnectionHooks}). {@link #webhooksRefusedAt} records that GitLab
+     * refused every hook, until one registers.
      */
     record GitLabConfig(
             String serverUrl,
             Long gitlabGroupId,
-            @Nullable Long gitlabWebhookId,
-            Set<String> enabledStreams,
             @Nullable GitLabTokenMetadata tokenMetadata,
             GitLabProjectExclusions projectExclusions,
-            @Nullable String webhookOwnershipHash,
-            @Nullable String webhookOwnershipMarker,
-            List<GitLabProjectHook> projectHooks,
             @Nullable Instant webhooksRefusedAt,
             @Nullable WebhookFailure webhookFailure)
             implements ConnectionConfig {
@@ -293,46 +266,18 @@ public sealed interface ConnectionConfig
             if (ScmOrigin.serverUrl(serverUrl).isEmpty())
                 throw new IllegalArgumentException("A GitLab connection requires a server URL without a path.");
             projectExclusions = Objects.requireNonNullElseGet(projectExclusions, GitLabProjectExclusions::empty);
-            projectHooks = List.copyOf(Objects.requireNonNullElse(projectHooks, List.of()));
-            if (gitlabWebhookId != null && !projectHooks.isEmpty()) {
-                throw new IllegalArgumentException("A GitLab connection has a group hook or project hooks, not both");
-            }
         }
 
         public GitLabConfig(
                 String serverUrl,
                 Long gitlabGroupId,
-                @Nullable Long gitlabWebhookId,
-                Set<String> enabledStreams,
                 @Nullable GitLabTokenMetadata tokenMetadata,
                 GitLabProjectExclusions projectExclusions) {
-            this(
-                    serverUrl,
-                    gitlabGroupId,
-                    gitlabWebhookId,
-                    enabledStreams,
-                    tokenMetadata,
-                    projectExclusions,
-                    null,
-                    null,
-                    List.of(),
-                    null,
-                    null);
+            this(serverUrl, gitlabGroupId, tokenMetadata, projectExclusions, null, null);
         }
 
-        public GitLabConfig(
-                String serverUrl,
-                Long gitlabGroupId,
-                @Nullable Long gitlabWebhookId,
-                Set<String> enabledStreams,
-                @Nullable GitLabTokenMetadata tokenMetadata) {
-            this(
-                    serverUrl,
-                    gitlabGroupId,
-                    gitlabWebhookId,
-                    enabledStreams,
-                    tokenMetadata,
-                    GitLabProjectExclusions.empty());
+        public GitLabConfig(String serverUrl, Long gitlabGroupId, @Nullable GitLabTokenMetadata tokenMetadata) {
+            this(serverUrl, gitlabGroupId, tokenMetadata, GitLabProjectExclusions.empty());
         }
 
         @Override
@@ -357,13 +302,7 @@ public sealed interface ConnectionConfig
 
         @Override
         public Optional<SourceAccess> sourceAccess() {
-            boolean registered = gitlabWebhookId != null || !projectHooks.isEmpty();
-            return Optional.of(new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, serverUrl, null, registered));
-        }
-
-        @Override
-        public GitLabConfig withoutRegistrations() {
-            return withoutWebhooks();
+            return Optional.of(new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, serverUrl, null));
         }
 
         @Override
@@ -371,86 +310,25 @@ public sealed interface ConnectionConfig
             return withTokenMetadata(null);
         }
 
-        /** The group hook and its ownership. Adopt it through {@code ProviderResourceRegistrations.completeRegistration}. */
-        public GitLabConfig withWebhookOwnership(@Nullable Long id, @Nullable String hash, @Nullable String marker) {
-            return new GitLabConfig(
-                    serverUrl,
-                    gitlabGroupId,
-                    id,
-                    enabledStreams,
-                    tokenMetadata,
-                    projectExclusions,
-                    hash,
-                    marker,
-                    List.of(),
-                    null,
-                    Objects.equals(id, gitlabWebhookId) && Objects.equals(hash, webhookOwnershipHash)
-                            ? webhookFailure
-                            : null);
+        @Override
+        public boolean holdsHooks() {
+            return true;
         }
 
-        /**
-         * Records the hook of project {@code projectId}, registered under {@code marker}. A marker other than the stored
-         * one starts a new registration: the hooks of the earlier one are dropped, and the caller has captured their
-         * removal.
-         */
-        public GitLabConfig withProjectHook(long projectId, long hookId, String hash, String marker) {
-            var hooks = new ArrayList<GitLabProjectHook>();
-            if (marker.equals(webhookOwnershipMarker)) {
-                projectHooks.stream()
-                        .filter(hook -> hook.projectId() != projectId)
-                        .forEach(hooks::add);
-            }
-            hooks.add(new GitLabProjectHook(projectId, hookId));
-            hooks.sort(Comparator.comparingLong(GitLabProjectHook::projectId));
+        @Override
+        public GitLabConfig withHooksAdopted(boolean sameRegistration) {
             return new GitLabConfig(
                     serverUrl,
                     gitlabGroupId,
-                    null,
-                    enabledStreams,
                     tokenMetadata,
                     projectExclusions,
-                    hash,
-                    marker,
-                    hooks,
                     null,
-                    marker.equals(webhookOwnershipMarker) ? webhookFailure : null);
+                    sameRegistration ? webhookFailure : null);
         }
 
-        /** Drops the hooks of {@code projectIds}; the caller has captured their removal. */
-        public GitLabConfig withoutProjectHooks(Set<Long> projectIds) {
-            var hooks = projectHooks.stream()
-                    .filter(hook -> !projectIds.contains(hook.projectId()))
-                    .toList();
-            boolean none = hooks.isEmpty() && gitlabWebhookId == null;
-            return new GitLabConfig(
-                    serverUrl,
-                    gitlabGroupId,
-                    gitlabWebhookId,
-                    enabledStreams,
-                    tokenMetadata,
-                    projectExclusions,
-                    none ? null : webhookOwnershipHash,
-                    none ? null : webhookOwnershipMarker,
-                    hooks,
-                    webhooksRefusedAt,
-                    none ? null : webhookFailure);
-        }
-
-        /** Forgets every hook, after their removal was captured or completed. */
-        public GitLabConfig withoutWebhooks() {
-            return new GitLabConfig(
-                    serverUrl,
-                    gitlabGroupId,
-                    null,
-                    enabledStreams,
-                    tokenMetadata,
-                    projectExclusions,
-                    null,
-                    null,
-                    List.of(),
-                    webhooksRefusedAt,
-                    null);
+        @Override
+        public GitLabConfig withoutHooks() {
+            return withWebhookFailure(null);
         }
 
         /** Records when GitLab refused every hook, or clears it with {@code null}. */
@@ -458,101 +336,37 @@ public sealed interface ConnectionConfig
             return new GitLabConfig(
                     serverUrl,
                     gitlabGroupId,
-                    gitlabWebhookId,
-                    enabledStreams,
                     tokenMetadata,
                     projectExclusions,
-                    webhookOwnershipHash,
-                    webhookOwnershipMarker,
-                    projectHooks,
                     refusedAt,
                     refusedAt == null ? webhookFailure : null);
         }
 
         public GitLabConfig withWebhookFailure(@Nullable WebhookFailure failure) {
             return new GitLabConfig(
-                    serverUrl,
-                    gitlabGroupId,
-                    gitlabWebhookId,
-                    enabledStreams,
-                    tokenMetadata,
-                    projectExclusions,
-                    webhookOwnershipHash,
-                    webhookOwnershipMarker,
-                    projectHooks,
-                    webhooksRefusedAt,
-                    failure);
+                    serverUrl, gitlabGroupId, tokenMetadata, projectExclusions, webhooksRefusedAt, failure);
         }
 
         /** The new token has no health history and must not take over a hook pending removal. */
         @Override
         public GitLabConfig reconnected() {
-            return withTokenMetadata(null).withoutWebhooks();
+            return withTokenMetadata(null);
         }
 
         public GitLabConfig withTokenMetadata(@Nullable GitLabTokenMetadata metadata) {
             return new GitLabConfig(
-                    serverUrl,
-                    gitlabGroupId,
-                    gitlabWebhookId,
-                    enabledStreams,
-                    metadata,
-                    projectExclusions,
-                    webhookOwnershipHash,
-                    webhookOwnershipMarker,
-                    projectHooks,
-                    webhooksRefusedAt,
-                    webhookFailure);
+                    serverUrl, gitlabGroupId, metadata, projectExclusions, webhooksRefusedAt, webhookFailure);
         }
 
         public GitLabConfig withProjectExclusions(GitLabProjectExclusions exclusions) {
             return new GitLabConfig(
-                    serverUrl,
-                    gitlabGroupId,
-                    gitlabWebhookId,
-                    enabledStreams,
-                    tokenMetadata,
-                    exclusions,
-                    webhookOwnershipHash,
-                    webhookOwnershipMarker,
-                    projectHooks,
-                    webhooksRefusedAt,
-                    webhookFailure);
-        }
-
-        /**
-         * Returns a copy with {@link #gitlabWebhookId} replaced, stamped after webhook
-         * registration/adoption. Adopt the result through {@code ProviderResourceRegistrations.completeRegistration}, which checks its lifecycle.
-         */
-        public GitLabConfig withGitlabWebhookId(@Nullable Long webhookId) {
-            return new GitLabConfig(
-                    serverUrl,
-                    gitlabGroupId,
-                    webhookId,
-                    enabledStreams,
-                    tokenMetadata,
-                    projectExclusions,
-                    Objects.equals(webhookId, gitlabWebhookId) ? webhookOwnershipHash : null,
-                    Objects.equals(webhookId, gitlabWebhookId) ? webhookOwnershipMarker : null,
-                    webhookId == null ? projectHooks : List.of(),
-                    webhookId == null ? webhooksRefusedAt : null,
-                    Objects.equals(webhookId, gitlabWebhookId) ? webhookFailure : null);
+                    serverUrl, gitlabGroupId, tokenMetadata, exclusions, webhooksRefusedAt, webhookFailure);
         }
 
         /** Returns a copy with the provider-verified group ID. */
         public GitLabConfig withGitlabGroupId(Long groupId) {
             return new GitLabConfig(
-                    serverUrl,
-                    groupId,
-                    gitlabWebhookId,
-                    enabledStreams,
-                    tokenMetadata,
-                    projectExclusions,
-                    webhookOwnershipHash,
-                    webhookOwnershipMarker,
-                    projectHooks,
-                    webhooksRefusedAt,
-                    webhookFailure);
+                    serverUrl, groupId, tokenMetadata, projectExclusions, webhooksRefusedAt, webhookFailure);
         }
     }
 
@@ -560,13 +374,6 @@ public sealed interface ConnectionConfig
     enum WebhookFailure {
         CONNECTION_ERROR,
         HTTP_ERROR
-    }
-
-    /** The hook that Hephaestus registered on one GitLab project, by GitLab's project and hook ids. */
-    record GitLabProjectHook(long projectId, long hookId) {
-        public GitLabProjectHook {
-            if (projectId <= 0 || hookId <= 0) throw new IllegalArgumentException("A project hook has GitLab ids");
-        }
     }
 
     /**
@@ -628,21 +435,16 @@ public sealed interface ConnectionConfig
 
     record GitLabTokenMetadata(@Nullable LocalDate expiresAt, Instant checkedAt) {}
 
-    /** Slack bot identity, enabled streams, and message-retention configuration. */
+    /** Slack bot identity and message-retention configuration. */
     record SlackConfig(
             @Nullable String teamId,
             @Nullable String botUserId,
             @Nullable String botTokenFingerprint,
             @Nullable String teamName,
-            @Nullable Integer retentionDays,
-            Set<String> enabledStreams)
+            @Nullable Integer retentionDays)
             implements ConnectionConfig {
-        public SlackConfig(
-                @Nullable String teamId,
-                @Nullable String teamName,
-                @Nullable Integer retentionDays,
-                Set<String> enabledStreams) {
-            this(teamId, null, null, teamName, retentionDays, enabledStreams);
+        public SlackConfig(@Nullable String teamId, @Nullable String teamName, @Nullable Integer retentionDays) {
+            this(teamId, null, null, teamName, retentionDays);
         }
 
         /** Default bounded-retention window for ingested Slack messages, in days. */
@@ -676,20 +478,14 @@ public sealed interface ConnectionConfig
     }
 
     /**
-     * Outline — the server host and (when the change-notification subscription is registered)
-     * its id plus the route it posts to ({@code keyId/routeId}, from which the receiver derives its signing secret). Which collections are mirrored is NOT config: the
+     * Outline — the server host. Its change-notification subscription is a row ({@link ConnectionHooks}). Which
+     * collections are mirrored is NOT config: the
      * {@code outline_collection} registry is the single source of truth, populated post-connect
      * through the admin surface.
      *
      * <p>{@code serverUrl} is validated against the SSRF guard before any request is made.
-     * The webhook fields stay {@code null} until a change-notification subscription is registered.
      */
-    record OutlineConfig(
-            @Nullable String serverUrl,
-            @Nullable String webhookSubscriptionId,
-            @Nullable String webhookRoute,
-            Set<String> enabledStreams)
-            implements ConnectionConfig {
+    record OutlineConfig(@Nullable String serverUrl) implements ConnectionConfig {
         @Override
         public IntegrationKind kind() {
             return IntegrationKind.OUTLINE;
@@ -711,21 +507,8 @@ public sealed interface ConnectionConfig
         }
 
         @Override
-        public @Nullable String accountOrigin() {
-            return ScmOrigin.of(serverUrl).orElse(null);
-        }
-
-        /**
-         * Returns a copy with the change-notification subscription id and route
-         * replaced, stamped after the subscription is registered. Adopt the result through {@code ProviderResourceRegistrations.completeRegistration}, which checks its lifecycle.
-         */
-        public OutlineConfig withWebhookSubscription(@Nullable String subscriptionId, @Nullable String route) {
-            return new OutlineConfig(serverUrl, subscriptionId, route, enabledStreams);
-        }
-
-        @Override
-        public OutlineConfig withoutRegistrations() {
-            return withWebhookSubscription(null, null);
+        public boolean holdsHooks() {
+            return true;
         }
     }
 }

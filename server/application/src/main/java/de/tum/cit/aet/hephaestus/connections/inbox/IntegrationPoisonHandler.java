@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
@@ -32,8 +33,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Decides what a failed event does next. A proven operational failure retries with backoff within a time limit; a
- * payload that does not parse, or an unknown failure that used its attempts, becomes a dead letter that keeps its
- * payload for a replay. The event stays at the head of its scope while it waits, so its scope keeps its order.
+ * payload that does not parse, a delivery without a proof of its registration, or an unknown failure that used its
+ * attempts, becomes a dead letter that keeps its payload for a replay. The event stays at the head of its scope while it waits, so its scope keeps its order.
  */
 @Component
 @ConditionalOnServerRole
@@ -82,6 +83,7 @@ public class IntegrationPoisonHandler {
         Duration providerWait = kind == FailureKind.TRANSIENT ? providerWait(failure, now) : Duration.ZERO;
         String reason = switch (kind) {
             case PERMANENT -> "parse";
+            case UNPROVEN -> "registration-unproven";
             case UNKNOWN -> budget.isLastCountedAttempt(claimed.failures()) ? "unknown-budget" : null;
             case BUSY, TRANSIENT -> {
                 if (!now.isBefore(windowEnd)) yield "transient-window";
@@ -108,7 +110,7 @@ public class IntegrationPoisonHandler {
             case UNKNOWN -> ProviderEventStore.RetryKind.UNKNOWN;
             case BUSY -> ProviderEventStore.RetryKind.BUSY;
             case TRANSIENT -> ProviderEventStore.RetryKind.TRANSIENT;
-            case PERMANENT -> throw new IllegalStateException("Cannot retry a permanent failure");
+            case PERMANENT, UNPROVEN -> throw new IllegalStateException("Cannot retry a permanent failure");
         };
         if (!store.retry(claimed.id(), claimed.leaseEpoch(), providerWait.plus(backoff(claimed)), retry)) return false;
         retryCounter(subject).increment();
@@ -225,6 +227,7 @@ public class IntegrationPoisonHandler {
     private enum FailureKind {
         PERMANENT,
         BUSY,
+        UNPROVEN,
         TRANSIENT,
         UNKNOWN
     }
@@ -235,6 +238,7 @@ public class IntegrationPoisonHandler {
         Set<Throwable> seen = new HashSet<>();
         for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
             if (cause instanceof PayloadParsingException) return FailureKind.PERMANENT;
+            if (cause instanceof UnprovenDeliveryException) return FailureKind.UNPROVEN;
         }
         return TransientFailures.isTransient(failure) ? FailureKind.TRANSIENT : FailureKind.UNKNOWN;
     }

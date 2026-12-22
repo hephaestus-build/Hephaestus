@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.test.context.TestComponent;
@@ -56,7 +55,7 @@ public class MonitoredPullRequestData {
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
                 new ConnectionConfig.GitHubAppConfig(
-                        installation, seed.workspace().getAccountLogin(), null, Set.of()));
+                        installation, seed.workspace().getAccountLogin(), null));
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var provider = providers

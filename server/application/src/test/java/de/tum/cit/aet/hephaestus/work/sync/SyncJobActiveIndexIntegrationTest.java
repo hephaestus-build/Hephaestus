@@ -30,7 +30,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
@@ -98,7 +97,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "200",
-                new ConnectionConfig.GitHubAppConfig(200L, "sync-index-org", null, Set.of())));
+                new ConnectionConfig.GitHubAppConfig(200L, "sync-index-org", null)));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
     }

@@ -17,7 +17,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
@@ -57,7 +56,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 mine.getId(),
                 IntegrationKind.SLACK,
                 "T-" + suffix,
-                new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", 12, Set.of()));
+                new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", 12));
         ConnectionFixtures.reachState(active, IntegrationState.ACTIVE);
         active.setDisplayName("Engineering");
         active = connections.saveAndFlush(active);
@@ -69,15 +68,16 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 mine.getId(),
                 IntegrationKind.OUTLINE,
                 "team-" + suffix,
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://docs.example.test"));
         ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
         former.setDisplayName("Former docs");
         former = connections.saveAndFlush(former);
+
         var foreign = new Connection(
                 other.getId(),
                 IntegrationKind.SLACK,
                 "foreign-" + suffix,
-                new ConnectionConfig.SlackConfig("foreign-" + suffix, "Other", null, Set.of()));
+                new ConnectionConfig.SlackConfig("foreign-" + suffix, "Other", null));
         ConnectionFixtures.reachState(foreign, IntegrationState.ACTIVE);
         foreign = connections.saveAndFlush(foreign);
 
@@ -190,10 +190,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
 
     private Connection slackConnection(long workspaceId, String team) {
         var connection = new Connection(
-                workspaceId,
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "Engineering", null, Set.of()));
+                workspaceId, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, "Engineering", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
@@ -208,19 +205,19 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "100",
-                new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(100L, "acme", null));
         app.setCredentials(new BearerToken("installation", null), converter);
         app = connections.saveAndFlush(app);
         var withoutCredential = connections.saveAndFlush(new Connection(
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "T-" + suffix,
-                new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", null, Set.of())));
+                new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", null)));
         var unreadable = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "team-" + suffix,
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://docs.example.test"));
         unreadable.setCredentials(new BearerToken("synthetic", null), converter);
         unreadable.markCredentialRotationFailed(Instant.parse("2026-09-01T00:00:00Z"));
         unreadable.changeAttention(Problem.CREDENTIAL_REVOKED);

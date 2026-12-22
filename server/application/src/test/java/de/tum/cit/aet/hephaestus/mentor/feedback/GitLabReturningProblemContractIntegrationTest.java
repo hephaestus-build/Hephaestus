@@ -78,7 +78,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -429,7 +428,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 IntegrationKind.GITLAB,
                 null,
                 new ConnectionConfig.GitLabConfig(
-                        ScriptedGitLabNotes.SERVER, random.nextLong(1, Long.MAX_VALUE), null, Set.of(), null));
+                        ScriptedGitLabNotes.SERVER, random.nextLong(1, Long.MAX_VALUE), null));
         connection.setCredentials(new BearerToken("contract-token-" + authorNativeId, null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

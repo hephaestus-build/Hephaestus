@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.manifest.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.HttpGraphQlClient;
 
@@ -48,7 +47,7 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.GitLabConfig(origin(), 42L, null, Set.of(), null);
+        return new ConnectionConfig.GitLabConfig(origin(), 42L, null);
     }
 
     @Override

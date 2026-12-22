@@ -275,8 +275,7 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
         @Test
         void shouldInspectTheTokenButNotDiscoverProjectsWhileTheCredentialIsRefused() throws Exception {
             when(sources.findActive(1L))
-                    .thenReturn(
-                            Optional.of(gitLab(11L, 42L, "https://gitlab.com", new Health(true, false, false, false))));
+                    .thenReturn(Optional.of(gitLab(11L, 42L, "https://gitlab.com", new Health(true, false, false))));
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 

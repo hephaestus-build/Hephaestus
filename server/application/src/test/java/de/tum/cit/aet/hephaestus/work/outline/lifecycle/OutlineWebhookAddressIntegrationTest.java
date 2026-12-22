@@ -1,0 +1,140 @@
+package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookRegistrar;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * A copy of the database at its own address holds the subscription and the key of the installation that it was copied
+ * from. The check runs with the real coordination, and only Outline is a fake.
+ */
+@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
+    private static final String OUTLINE = "https://outline.example.test";
+
+    @Autowired
+    private OutlineWebhookRegistrar registrar;
+
+    @Autowired
+    private OutlineWebhookClient client;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionHooks hooks;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private CredentialBundleConverter converter;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    /** Outline's subscriptions, from id to URL. */
+    private final Map<String, String> outline = new ConcurrentHashMap<>();
+
+    private Connection connection;
+    private long workspaceId;
+
+    @BeforeEach
+    void setUp() {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                "outline-address-" + UUID.randomUUID().toString().substring(0, 8)));
+        workspaceId = workspace.getId();
+        connection = Objects.requireNonNull(transactions.execute(status -> {
+            var starting = new Connection(
+                    workspaceId, IntegrationKind.OUTLINE, OUTLINE, new ConnectionConfig.OutlineConfig(OUTLINE));
+            starting.setCredentials(new BearerToken("outline-token", null), converter);
+            ConnectionFixtures.reachState(starting, IntegrationState.ACTIVE);
+            return connections.saveAndFlush(starting);
+        }));
+        when(client.listWebhookSubscriptions(anyString(), anyString()))
+                .thenAnswer(call -> outline.entrySet().stream()
+                        .map(subscription -> new OutlineWebhookSubscription()
+                                .id(subscription.getKey())
+                                .url(subscription.getValue())
+                                .enabled(true))
+                        .toList());
+        when(client.createWebhookSubscription(any(), any(), any(), any(), any(), any()))
+                .thenAnswer(call -> {
+                    String id = "subscription-" + UUID.randomUUID();
+                    outline.put(id, call.getArgument(3));
+                    return id;
+                });
+    }
+
+    @AfterEach
+    void forgetOutline() {
+        reset(client);
+    }
+
+    @Test
+    void shouldShowASubscriptionAtAnotherPublicAddressUntilItIsDeletedInOutline() {
+        String live = "subscription-" + UUID.randomUUID();
+        HookSet copied = ConnectionHookFixtures.subscription(live, "key/route");
+        ConnectionHookFixtures.store(transactions, connections, hooks, workspaceId, connection.getId(), copied);
+        outline.put(live, "https://original.example.test/webhooks/outline/key/route");
+
+        registrar.ensureSubscription(workspaceId);
+
+        assertThat(problem()).isEqualTo(Problem.WEBHOOK_AT_OTHER_ADDRESS);
+        assertThat(held()).isEqualTo(copied);
+        assertThat(outline).containsOnlyKeys(live);
+        verify(client, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
+        verify(client, never()).deleteWebhookSubscription(any(), any(), any());
+
+        outline.clear();
+        registrar.ensureSubscription(workspaceId);
+
+        assertThat(problem()).isNull();
+        assertThat(outline.keySet()).containsExactlyElementsOf(ConnectionHookFixtures.nativeIds(held()));
+    }
+
+    private @Nullable Problem problem() {
+        return connections
+                .findByIdAndWorkspaceId(connection.getId(), workspaceId)
+                .orElseThrow()
+                .getAttentionProblem();
+    }
+
+    private HookSet held() {
+        return hooks.find(workspaceId, connection.getId());
+    }
+}

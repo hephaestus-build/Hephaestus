@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +17,7 @@ class GitLabHeldResourcesTest extends BaseUnitTest {
     private static final BearerToken TOKEN = new BearerToken("glpat-group", null);
 
     private final GitLabHeldResources held = new GitLabHeldResources();
-    private final GitLabConfig config = new GitLabConfig("https://gitlab.example.test", 9L, null, Set.of(), null);
+    private final GitLabConfig config = new GitLabConfig("https://gitlab.example.test", 9L, null);
 
     @Test
     void shouldRemoveTheHookOfAProjectWithTheTokenOfItsGroup() {

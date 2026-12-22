@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -147,7 +146,7 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "push-fixture",
-                new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var monitor = new RepositoryToMonitor();

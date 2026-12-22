@@ -37,6 +37,8 @@ public record WebhookSetupResult(
         GROUP_PATH_MISSING,
         CONNECTION_NOT_CONFIGURED,
         ROUTING_KEY_UNKNOWN,
+        /** A stored hook posts to another public address, so another installation can be using it. */
+        OTHER_PUBLIC_ADDRESS,
         SUPERSEDED,
         /** Another reconcile of the same connection's hooks is running; it does the work. */
         IN_PROGRESS,

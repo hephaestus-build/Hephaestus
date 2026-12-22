@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBots.BoundBot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -32,8 +31,8 @@ class SlackBotReaderTest extends BaseUnitTest {
     private final SlackBotReader bots = new SlackBotReader(connections, credentials);
 
     private Connection connection(@Nullable String botUserId, IntegrationState state) {
-        var connection = new Connection(
-                17L, IntegrationKind.SLACK, "T1", new SlackConfig("T1", botUserId, null, "Acme", null, Set.of()));
+        var connection =
+                new Connection(17L, IntegrationKind.SLACK, "T1", new SlackConfig("T1", botUserId, null, "Acme", null));
         ConnectionFixtures.reachState(connection, state);
         when(connections.findByIdAndWorkspaceId(42L, 17L)).thenReturn(Optional.of(connection));
         when(connections.findByWorkspaceIdAndKindAndInstanceKey(17L, IntegrationKind.SLACK, "T1"))

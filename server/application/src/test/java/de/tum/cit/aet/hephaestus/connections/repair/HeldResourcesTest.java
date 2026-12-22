@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -81,6 +82,7 @@ class HeldResourcesTest extends BaseUnitTest {
                 mock(ProviderResourceRepairRepository.class),
                 mock(ConnectionProviderRepairRepository.class),
                 mock(ConnectionRepository.class),
+                mock(ConnectionHooks.class),
                 mock(CredentialReader.class),
                 new StaticListableBeanFactory().getBeanProvider(ProviderResourceAdapter.class),
                 held,

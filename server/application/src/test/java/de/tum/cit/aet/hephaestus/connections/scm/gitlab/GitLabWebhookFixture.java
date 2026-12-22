@@ -109,7 +109,7 @@ final class GitLabWebhookFixture implements AutoCloseable {
      * A project hook to {@code url}. Hephaestus registers a group hook, which GitLab offers only in its Premium and
      * Ultimate tiers; a project hook delivers the same project events to the same connection route.
      */
-    void hook(String url, String token) throws IOException, InterruptedException {
+    long hook(String url, String token) throws IOException, InterruptedException {
         hookId = request(
                         "POST",
                         "/projects/" + projectId + "/hooks",
@@ -129,6 +129,7 @@ final class GitLabWebhookFixture implements AutoCloseable {
                         201)
                 .path("id")
                 .asLong();
+        return hookId;
     }
 
     Created issue(String title) throws IOException, InterruptedException {

@@ -76,7 +76,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Tag;
@@ -347,10 +346,7 @@ class RuntimeRoleContextIntegrationTest {
         String actor = "UROLEACTOR";
         String otherMember = "UROLEOTHER";
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         application.getBean(ConnectionRepository.class).saveAndFlush(connection);
         linkSlackMember(application, workspace, team, actor);

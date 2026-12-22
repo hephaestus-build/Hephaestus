@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import java.io.Serial;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -68,9 +69,8 @@ public interface OutlineAccess {
             if (!access.hold(this)) throw changed();
         }
 
-        private static ConnectionModeConflictException changed() {
-            return new ConnectionModeConflictException(
-                    "The Outline connection changed. Reload the page and try again.");
+        private static ChangedException changed() {
+            return new ChangedException();
         }
 
         public IntegrationRef ref() {
@@ -79,6 +79,16 @@ public interface OutlineAccess {
 
         public long connectionId() {
             return connection.connectionId();
+        }
+    }
+
+    /** The admitted connection or its key changed. A call that ends with this did not send its next request. */
+    final class ChangedException extends ConnectionModeConflictException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private ChangedException() {
+            super("The Outline connection changed. Reload the page and try again.");
         }
     }
 

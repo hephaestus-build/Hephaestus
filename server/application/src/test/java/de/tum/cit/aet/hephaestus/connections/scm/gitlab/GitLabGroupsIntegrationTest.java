@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,10 +50,7 @@ class GitLabGroupsIntegrationTest extends BaseIntegrationTest {
         String url = "https://gitlab.example.test";
         var connection = save(
                 new Connection(
-                        mine.getId(),
-                        IntegrationKind.GITLAB,
-                        url,
-                        new ConnectionConfig.GitLabConfig(url, 41L, null, Set.of(), null)),
+                        mine.getId(), IntegrationKind.GITLAB, url, new ConnectionConfig.GitLabConfig(url, 41L, null)),
                 IntegrationState.ACTIVE);
         assertThat(groups.findDisconnected(mine.getId(), url)).isEmpty();
 

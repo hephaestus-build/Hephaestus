@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -350,8 +351,14 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         workspaceId,
                         "kind",
                         "GITLAB",
+                        "gitlab_group_id",
+                        42L,
+                        "server_url",
+                        provider.getServerUrl(),
+                        "origin",
+                        ScmOrigin.of(provider.getServerUrl()).orElseThrow(),
                         "config",
-                        "{\"gitlabGroupId\":42,\"serverUrl\":\"" + provider.getServerUrl() + "\"}"));
+                        "{\"mode\":\"GITLAB\"}"));
         for (long sourceId : List.of(995202L, 995203L, 995204L, 995205L, 995208L)) {
             var source = new HashMap<String, Object>(Map.of(
                     "id",

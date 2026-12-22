@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
@@ -39,6 +40,8 @@ import org.springframework.stereotype.Component;
 public class GitLabConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
     private final SourceConnections sources;
+    private final ConnectionHookQueries hooks;
+
     private final ObjectProvider<GitLabRateLimitTracker> rateLimitTrackerProvider;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final WorkspaceRepositoryMonitors monitors;
@@ -48,6 +51,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
 
     public GitLabConnectionSyncStateProvider(
             SourceConnections sources,
+            ConnectionHookQueries hooks,
             ObjectProvider<GitLabRateLimitTracker> rateLimitTrackerProvider,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
@@ -55,6 +59,8 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
             ScmResourceCountReader countReader,
             Clock clock) {
         this.sources = sources;
+        this.hooks = hooks;
+
         this.rateLimitTrackerProvider = rateLimitTrackerProvider;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
@@ -72,10 +78,12 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
         var source = sources.find(workspaceId, connectionId);
-        // A disconnected connection keeps the ID of its webhook until GitLab removed it, and receives nothing.
+        // A disconnected connection keeps its hooks until GitLab removed them, and receives nothing.
         var webhook = source.filter(connection -> connection.state() == IntegrationState.ACTIVE)
                 .map(SourceConnection::health);
-        Boolean webhookRegistered = webhook.map(Health::webhookRegistered).orElse(null);
+        Boolean webhookRegistered = webhook.map(ignored ->
+                        !hooks.find(workspaceId, connectionId).hooks().isEmpty())
+                .orElse(null);
 
         GitLabRateLimitTracker tracker = rateLimitTrackerProvider.getIfAvailable();
         RateLimitSnapshot rateLimit = tracker == null ? null : tracker.snapshot(workspaceId);

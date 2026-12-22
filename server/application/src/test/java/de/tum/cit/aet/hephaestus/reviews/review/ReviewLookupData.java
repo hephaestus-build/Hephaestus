@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.test.context.TestComponent;
@@ -62,7 +61,7 @@ public class ReviewLookupData {
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "https://docs.example.test",
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://docs.example.test"));
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }
@@ -92,9 +91,10 @@ public class ReviewLookupData {
         String server = server(type);
         var kind = IntegrationKind.valueOf(type.name());
         ConnectionConfig config = type == IdentityProviderType.GITHUB
-                ? new ConnectionConfig.GitHubPatConfig(null, server, Set.of())
-                : new ConnectionConfig.GitLabConfig(server, 42L, null, Set.of(), null);
+                ? new ConnectionConfig.GitHubPatConfig(null, server)
+                : new ConnectionConfig.GitLabConfig(server, 42L, null);
         var connection = new Connection(workspace.getId(), kind, server, config);
+
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }

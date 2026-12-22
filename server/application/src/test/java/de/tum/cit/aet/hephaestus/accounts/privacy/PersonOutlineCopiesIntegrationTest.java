@@ -55,7 +55,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import liquibase.database.core.PostgresDatabase;
@@ -333,11 +332,11 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     void oldOutlineWritersCannotCreateAnUnselectableConnectionOrProvider() {
         var fixture = fixture(true);
         assertThatThrownBy(() -> jdbc.update("""
-                INSERT INTO connection (workspace_id,kind,state,instance_key,config,created_at,updated_at,version)
-                VALUES (?, 'OUTLINE','ACTIVE','late-team','{"type":"OUTLINE","serverUrl":"https://outline-instance.example.test/"}',now(),now(),0)
+                INSERT INTO connection (workspace_id,kind,state,instance_key,server_url,config,created_at,updated_at,version)
+                VALUES (?, 'OUTLINE','ACTIVE','late-team','https://outline-instance.example.test/','{"mode":"OUTLINE"}',now(),now(),0)
                 """, fixture.first().document().getWorkspaceId()))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_outline_connection_origin");
+                .hasMessageContaining("ck_connection_origin");
         assertThatThrownBy(() -> jdbc.update(
                         "INSERT INTO identity_provider(type,server_url,created_at) VALUES ('OUTLINE',?,now())",
                         "https://late-outline.example.test/"))
@@ -750,10 +749,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     private Example example(
             Workspace workspace, String url, String team, String subject, long accountId, Copies copies) {
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                team,
-                new ConnectionConfig.OutlineConfig(url, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.OUTLINE, team, new ConnectionConfig.OutlineConfig(url));
+
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var document = new OutlineDocument();
@@ -795,7 +792,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "UPDATE conversation_turn SET outline_context = jsonb_build_array(jsonb_build_object("
                             + "'origin', CAST(? AS text), 'team', CAST(? AS text))) WHERE id = ?",
-                    Objects.requireNonNull(connection.getOutlineOrigin()),
+                    Objects.requireNonNull(connection.getOrigin()),
                     Objects.requireNonNull(connection.getInstanceKey()),
                     turn.getId());
         }
@@ -893,10 +890,12 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         "OUTLINE",
                         "state",
                         "ACTIVE",
-                        "outline_origin",
+                        "origin",
+                        "https://outline-copy.example.test",
+                        "server_url",
                         "https://outline-copy.example.test",
                         "config",
-                        "{\"type\":\"OUTLINE\",\"serverUrl\":\"https://outline-copy.example.test\",\"enabledStreams\":[]}"));
+                        "{\"mode\":\"OUTLINE\"}"));
         for (int n = 0; n < 3; n++) {
             var fields = new HashMap<String, Object>();
             fields.put("id", 995703L + n);

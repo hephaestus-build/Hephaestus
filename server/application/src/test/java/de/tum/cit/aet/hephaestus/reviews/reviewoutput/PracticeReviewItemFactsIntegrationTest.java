@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -136,9 +135,10 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(type, origin)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, origin)));
         ConnectionConfig config = type == IdentityProviderType.GITHUB
-                ? new ConnectionConfig.GitHubAppConfig(123L, "pilot", null, Set.of())
-                : new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of(), null);
+                ? new ConnectionConfig.GitHubAppConfig(123L, "pilot", null)
+                : new ConnectionConfig.GitLabConfig(origin, 42L, null);
         var connection = new Connection(scenario.workspace().getId(), provider.kind(), "pilot", config);
+
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var repository = new Repository();

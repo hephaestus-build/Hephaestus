@@ -35,7 +35,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
@@ -212,18 +211,13 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     void shouldKeepTheWorkspaceSlackSettingsWhenItsTeamIsReauthorized() {
         User admin = accountHolder("admin");
         Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
-        Connection existing = connectSlack(workspace, IntegrationState.ACTIVE, 90, Set.of("messages"));
+        Connection existing = connectSlack(workspace, IntegrationState.ACTIVE, 90);
 
         Connection refreshed = reauthorize(workspace, admin, existing);
 
         assertThat(refreshed.getConfig())
                 .isEqualTo(new ConnectionConfig.SlackConfig(
-                        team,
-                        "U-BOT",
-                        SlackTokenCheck.fingerprint("xoxb-test"),
-                        "Intro Course",
-                        90,
-                        Set.of("messages")));
+                        team, "U-BOT", SlackTokenCheck.fingerprint("xoxb-test"), "Intro Course", 90));
     }
 
     @Test
@@ -281,13 +275,13 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     void shouldStartFromTheProviderDefaultsWhenAnUninstalledTeamIsReauthorized() {
         User admin = accountHolder("admin");
         Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
-        Connection existing = connectSlack(workspace, IntegrationState.UNINSTALLED, 90, Set.of("messages"));
+        Connection existing = connectSlack(workspace, IntegrationState.UNINSTALLED, 90);
 
         Connection revived = reauthorize(workspace, admin, existing);
 
         assertThat(revived.getConfig())
                 .isEqualTo(new ConnectionConfig.SlackConfig(
-                        team, "U-BOT", SlackTokenCheck.fingerprint("xoxb-test"), "Intro Course", null, Set.of()));
+                        team, "U-BOT", SlackTokenCheck.fingerprint("xoxb-test"), "Intro Course", null));
     }
 
     @Test
@@ -597,16 +591,15 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private Connection connectSlack(Workspace workspace, IntegrationState state) {
-        return connectSlack(workspace, state, null, Set.of());
+        return connectSlack(workspace, state, null);
     }
 
-    private Connection connectSlack(
-            Workspace workspace, IntegrationState state, @Nullable Integer retentionDays, Set<String> streams) {
+    private Connection connectSlack(Workspace workspace, IntegrationState state, @Nullable Integer retentionDays) {
         Connection connection = new Connection(
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 team,
-                new ConnectionConfig.SlackConfig(team, null, retentionDays, streams));
+                new ConnectionConfig.SlackConfig(team, null, retentionDays));
         ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection);
     }

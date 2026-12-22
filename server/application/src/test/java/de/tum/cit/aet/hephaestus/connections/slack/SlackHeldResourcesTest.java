@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +18,7 @@ class SlackHeldResourcesTest extends BaseUnitTest {
     private static final String PRINT = SlackTokenCheck.fingerprint("xoxb-stored");
 
     private final SlackHeldResources held = new SlackHeldResources();
-    private final SlackConfig config = new SlackConfig("T", "U1", PRINT, "Team", 30, Set.of());
+    private final SlackConfig config = new SlackConfig("T", "U1", PRINT, "Team", 30);
 
     @Test
     void shouldNotReadTheStoredTokenWhenTheConfigurationNamesAnotherOne() {

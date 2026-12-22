@@ -1,0 +1,7 @@
+---
+"hephaestus": patch
+---
+
+The database now checks the server address, the provider IDs and the webhooks of each connection. Before, a wrong value there could stay unnoticed. Nothing changes in the app, and each connection keeps its webhooks and its credential.
+
+**Operators:** Stop every role for the upgrade. Run the migration before starting the new release. A server of the previous release cannot change a connection after the migration, because the database refuses the old form. If the migration stops because of a stored connection, the migration guide tells you how to find and correct it.

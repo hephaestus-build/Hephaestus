@@ -21,13 +21,13 @@ import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -117,9 +117,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         lenient().when(connection.getInstanceKey()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
         lenient().when(connection.grant()).thenReturn(REF.connection());
-        lenient()
-                .when(connection.getConfig())
-                .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
+        lenient().when(connection.getConfig()).thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL));
+
         lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
         lenient().when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken(TOKEN, null)));
         lenient().when(collectionRepository.save(any(OutlineCollection.class))).thenAnswer(invocation -> {
@@ -130,7 +129,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         return new OutlineCollectionAdminService(
                 new OutlineConnectionResolver(
                         connections,
-                        mock(OutlineConnectionRepository.class),
+                        mock(ConnectionHooks.class),
                         grants,
                         credentials,
                         workspaces,

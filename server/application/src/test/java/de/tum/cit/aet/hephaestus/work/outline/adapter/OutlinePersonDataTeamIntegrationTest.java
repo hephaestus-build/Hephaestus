@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -104,7 +103,7 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 team,
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://wiki.example.com"));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var doc = new OutlineDocument();

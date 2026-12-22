@@ -55,7 +55,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -655,7 +654,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 manual.getId(),
                 IntegrationKind.GITHUB,
                 "manual-private",
-                new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
+                new ConnectionConfig.GitHubPatConfig("acme", null));
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.save(connection);
         doAnswer(call -> {
@@ -722,7 +721,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.org",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.org", 42L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.org", 42L, null));
         ReflectionTestUtils.setField(leftover, "state", IntegrationState.UNINSTALLED);
         connections.save(leftover);
 

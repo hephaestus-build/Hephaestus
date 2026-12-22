@@ -30,7 +30,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -140,7 +139,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
                 connected.getId(),
                 IntegrationKind.SLACK,
                 "T-" + connected.getId(),
-                new ConnectionConfig.SlackConfig("T-" + connected.getId(), null, null, Set.of())));
+                new ConnectionConfig.SlackConfig("T-" + connected.getId(), null, null)));
         ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 

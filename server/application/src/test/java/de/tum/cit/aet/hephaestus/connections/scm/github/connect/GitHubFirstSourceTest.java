@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Confirmed;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Request;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -126,7 +125,7 @@ class GitHubFirstSourceTest extends BaseUnitTest {
                 .withToken(
                         12L,
                         "pat",
-                        new ConnectionConfig.GitHubPatConfig("octo", null, Set.of()),
+                        new ConnectionConfig.GitHubPatConfig("octo", null),
                         "octo",
                         "ghp-test",
                         "create-workspace-12");

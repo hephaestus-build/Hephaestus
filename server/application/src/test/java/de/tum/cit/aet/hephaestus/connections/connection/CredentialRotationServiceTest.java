@@ -24,7 +24,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -182,7 +181,7 @@ class CredentialRotationServiceTest extends BaseUnitTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "100",
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(100L, null, null));
         ReflectionTestUtils.setField(connection, "id", id);
         return connection;
     }

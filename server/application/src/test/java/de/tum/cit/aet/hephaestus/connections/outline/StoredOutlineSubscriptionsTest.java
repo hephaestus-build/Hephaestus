@@ -5,19 +5,22 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions.Created;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,8 +33,9 @@ class StoredOutlineSubscriptionsTest extends BaseUnitTest {
     private static final String SERVER = "https://outline.example.test";
     private static final Grant GRANT =
             new Grant(7L, "team-1", SERVER, new ConnectionGrant(11L, IntegrationKind.OUTLINE, 3L, 5L));
-    private static final ConnectionConfig.OutlineConfig STORED =
-            new ConnectionConfig.OutlineConfig(SERVER, "sub-1", "key/old", Set.of());
+    private static final HookSet STORED = ConnectionHookFixtures.subscription("sub-1", "key/old");
+    private static final UUID HOOK = UUID.randomUUID();
+    private static final String URL = "https://heph.example.test/webhooks/outline/key/new";
 
     @Mock
     private ProviderResourceRegistrations registrations;
@@ -39,44 +43,57 @@ class StoredOutlineSubscriptionsTest extends BaseUnitTest {
     private StoredOutlineSubscriptions subscriptions;
 
     @Captor
-    private ArgumentCaptor<UnaryOperator<ConnectionConfig>> update;
+    private ArgumentCaptor<UnaryOperator<HookSet>> update;
 
     @BeforeEach
     void setUp() {
-        subscriptions = new StoredOutlineSubscriptions(mock(ConnectionQueries.class), registrations);
+        subscriptions = new StoredOutlineSubscriptions(
+                mock(ConnectionQueries.class), mock(ConnectionHookQueries.class), registrations);
     }
 
     @Test
     void shouldRecordTheMarkerAndTheUrlThatFindALostRegistration() {
         UUID registration = UUID.randomUUID();
-        String url = "https://heph.example.test/webhooks/outline/key/new";
         when(registrations.beginRegistration(
                         7L,
                         11L,
+                        3L,
+                        5L,
+                        STORED,
                         new Resource(
                                 IntegrationKind.OUTLINE,
                                 SERVER,
                                 ResourceType.REGISTRATION,
                                 "",
-                                "marker",
-                                ProviderResourceAdapter.fingerprint(url))))
+                                HOOK.toString(),
+                                ProviderResourceAdapter.fingerprint(URL))))
                 .thenReturn(registration);
 
-        assertThat(subscriptions.begin(GRANT, "marker", url)).isEqualTo(registration);
+        assertThat(subscriptions.begin(GRANT, STORED, HOOK, URL)).isEqualTo(registration);
     }
 
     @Test
     void shouldStoreTheSubscriptionWithItsRoute() {
         UUID registration = UUID.randomUUID();
-        when(registrations.completeRegistration(eq(7L), eq(11L), eq(registration), any()))
+        var created = new Resource(
+                IntegrationKind.OUTLINE,
+                SERVER,
+                ResourceType.SUBSCRIPTION,
+                "",
+                "sub-2",
+                ProviderResourceAdapter.fingerprint(URL));
+        when(registrations.completeRegistration(eq(7L), eq(11L), eq(registration), eq(created), any()))
                 .thenReturn(true);
 
-        assertThat(subscriptions.complete(GRANT, registration, "sub-2", "key/new"))
+        assertThat(subscriptions.complete(GRANT, registration, new Created(HOOK, "sub-2", URL, "key/new")))
                 .isTrue();
 
-        verify(registrations).completeRegistration(eq(7L), eq(11L), eq(registration), update.capture());
-        assertThat(update.getValue().apply(STORED))
-                .isEqualTo(new ConnectionConfig.OutlineConfig(SERVER, "sub-2", "key/new", Set.of()));
+        verify(registrations).completeRegistration(eq(7L), eq(11L), eq(registration), eq(created), update.capture());
+        HookSet stored = update.getValue().apply(STORED);
+        assertThat(stored.route()).isEqualTo("key/new");
+        assertThat(stored.registration()).isNotNull().isNotEqualTo(STORED.registration());
+        assertThat(stored.single())
+                .contains(new HookSet.Hook(HOOK, null, "sub-2", ProviderResourceAdapter.fingerprint(URL)));
     }
 
     @Test
@@ -85,7 +102,7 @@ class StoredOutlineSubscriptionsTest extends BaseUnitTest {
 
         subscriptions.abandon(GRANT, registration);
 
-        verify(registrations).completeRegistration(eq(7L), eq(11L), eq(registration), update.capture());
-        assertThat(update.getValue().apply(STORED)).isEqualTo(STORED);
+        verify(registrations).cancelRegistration(7L, 11L, registration);
+        verifyNoMoreInteractions(registrations);
     }
 }

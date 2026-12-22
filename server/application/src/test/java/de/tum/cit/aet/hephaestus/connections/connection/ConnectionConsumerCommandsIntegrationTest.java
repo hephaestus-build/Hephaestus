@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -255,7 +254,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "T-" + suffix,
-                new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", null, Set.of()));
+                new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setDisplayName("Before the lock");
         return connections.saveAndFlush(connection);

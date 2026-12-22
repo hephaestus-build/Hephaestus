@@ -9,12 +9,15 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -65,6 +68,9 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
     private SourceConnections sources;
 
     @Mock
+    private ConnectionHookQueries hooks;
+
+    @Mock
     private ObjectProvider<GitLabRateLimitTracker> rateLimitTrackerProvider;
 
     @Mock
@@ -99,7 +105,14 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private GitLabConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {
         return new GitLabConnectionSyncStateProvider(
-                sources, rateLimitTrackerProvider, properties, monitors, repositoryRepository, countReader, clock);
+                sources,
+                hooks,
+                rateLimitTrackerProvider,
+                properties,
+                monitors,
+                repositoryRepository,
+                countReader,
+                clock);
     }
 
     @Nested
@@ -107,7 +120,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportWebhookRegisteredWhenIdPresent() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source(true, false)));
+            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(ConnectionHookFixtures.groupHook(99L, null));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source(false)));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 
@@ -116,7 +130,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldDegradeARegisteredConnectionWhenDeliveryFails() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source(true, true)));
+            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(ConnectionHookFixtures.groupHook(99L, null));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source(true)));
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
             assertThat(details.webhookRegistered()).isTrue();
             assertThat(details.vendorHealthDegraded()).isTrue();
@@ -124,7 +139,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportWebhookNotRegisteredWhenIdAbsent() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source(false, false)));
+            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(HookSet.NONE);
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source(false)));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 
@@ -288,7 +304,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportARefusedCredential() {
             when(sources.find(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(Optional.of(gitLab(CONNECTION_ID, 1L, SERVER, new Health(true, false, true, false))));
+                    .thenReturn(Optional.of(gitLab(CONNECTION_ID, 1L, SERVER, new Health(true, false, false))));
 
             assertThat(provider.describe(ref, CONNECTION_ID).vendorHealthDegraded())
                     .isTrue();
@@ -297,8 +313,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldNotReportTheWebhookThatADisconnectedConnectionStillNames() {
             var ended = withState(
-                    gitLab(CONNECTION_ID, 1L, SERVER, new Health(false, false, true, true)),
-                    IntegrationState.UNINSTALLED);
+                    gitLab(CONNECTION_ID, 1L, SERVER, new Health(false, false, true)), IntegrationState.UNINSTALLED);
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(ended));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
@@ -307,8 +322,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             assertThat(details.vendorHealthDegraded()).isFalse();
         }
 
-        private SourceConnection source(boolean registered, boolean failed) {
-            return gitLab(CONNECTION_ID, 1L, SERVER, new Health(false, false, registered, failed));
+        private SourceConnection source(boolean failed) {
+            return gitLab(CONNECTION_ID, 1L, SERVER, new Health(false, false, failed));
         }
     }
 

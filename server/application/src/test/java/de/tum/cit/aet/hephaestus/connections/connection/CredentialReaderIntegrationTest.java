@@ -17,7 +17,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -194,7 +193,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 instanceKey,
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of())));
+                new ConnectionConfig.GitHubAppConfig(100L, null, null)));
         connection.setCredentials(TOKEN, new CredentialBundleConverter(OTHER_KEY));
         return connectionRepository.saveAndFlush(connection);
     }
@@ -204,7 +203,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "gitlab-" + System.nanoTime(),
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 42L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(token, converter);
         connectionRepository.saveAndFlush(connection);

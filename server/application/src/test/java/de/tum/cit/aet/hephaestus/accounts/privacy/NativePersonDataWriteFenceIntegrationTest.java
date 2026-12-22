@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -145,8 +146,14 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                         workspaceId,
                         "kind",
                         "GITLAB",
+                        "gitlab_group_id",
+                        42L,
+                        "server_url",
+                        alias.getServerUrl(),
+                        "origin",
+                        ScmOrigin.of(alias.getServerUrl()).orElseThrow(),
                         "config",
-                        "{\"gitlabGroupId\":42,\"serverUrl\":\"" + alias.getServerUrl() + "\"}"));
+                        "{\"mode\":\"GITLAB\"}"));
         seed.insert(
                 "issue",
                 Map.of(

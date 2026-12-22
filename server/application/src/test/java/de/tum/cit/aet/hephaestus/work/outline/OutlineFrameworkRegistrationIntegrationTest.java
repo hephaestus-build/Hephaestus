@@ -8,7 +8,10 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineRouteCredential;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -16,13 +19,13 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -74,13 +77,19 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
     private OutlineRouteCredential outlineRoutes;
 
     @Autowired
+    private ConnectionHooks connectionHooks;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
     private TransactionTemplate transactions;
 
     @Test
-    void shouldReturnRetryableFailureWithoutPayloadWhenTheOutlineRouteChangesDuringAdmission() throws Exception {
+    void shouldAcknowledgeWithoutStoringWhenTheOutlineSubscriptionIsReplacedDuringAdmission() throws Exception {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("route-race-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
         var originalRoute = outlineRoutes.issue();
@@ -90,10 +99,16 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "https://outline.example",
-                new ConnectionConfig.OutlineConfig(
-                        "https://outline.example", subscription, originalRoute.route(), Set.of()));
+                new ConnectionConfig.OutlineConfig("https://outline.example"));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        ConnectionHookFixtures.store(
+                transactions,
+                connections,
+                connectionHooks,
+                workspaceId,
+                id,
+                ConnectionHookFixtures.subscription(subscription, originalRoute.route()));
         String body = """
                 {"id":"%s","webhookSubscriptionId":"%s","event":"documents.update",
                  "payload":{"id":"private-document","text":"private work"}}
@@ -101,23 +116,28 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         String time = Long.toString(Instant.now().toEpochMilli());
         var headers = Map.of(
                 "Outline-Signature", "t=" + time + ",s=" + hmac(originalRoute.signingSecret(), time + ".", body));
+        var mismatch = meters.counter(
+                ConnectionMetrics.WEBHOOK_REJECTED, "provider", "outline", "reason", "connection-route-mismatch");
+        double mismatches = mismatch.count();
         HeldTransaction changing = HeldTransaction.holdIn(transactions, jdbc, () -> {
             connections.acquireLifecycleLock(id, workspaceId);
-            var current = connections.findByIdAndWorkspaceId(id, workspaceId).orElseThrow();
-            current.setConfig(new ConnectionConfig.OutlineConfig(
-                    "https://outline.example", subscription, replacementRoute.route(), Set.of()));
-            connections.saveAndFlush(current);
+            ConnectionHookFixtures.store(
+                    transactions,
+                    connections,
+                    connectionHooks,
+                    workspaceId,
+                    id,
+                    ConnectionHookFixtures.subscription(UUID.randomUUID().toString(), replacementRoute.route()));
         });
         var receiving =
                 CompletableFuture.runAsync(() -> post("/webhooks/outline/" + originalRoute.route(), headers, body)
                         .expectStatus()
-                        .isEqualTo(503)
-                        .expectBody()
-                        .jsonPath("$.detail")
-                        .isEqualTo("store-failed"));
+                        .isAccepted()
+                        .expectBody(Void.class));
         changing.commitAfter(receiving);
         receiving.get(10, TimeUnit.SECONDS);
 
+        assertThat(mismatch.count()).isEqualTo(mismatches + 1);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE workspace_id = ?", Integer.class, workspaceId))
                 .isZero();

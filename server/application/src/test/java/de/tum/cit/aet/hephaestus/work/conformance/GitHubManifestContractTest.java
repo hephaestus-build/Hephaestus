@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.manifest.GitHubManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.HttpGraphQlClient;
 
@@ -44,7 +43,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.GitHubPatConfig("owner", null, Set.of());
+        return new ConnectionConfig.GitHubPatConfig("owner", null);
     }
 
     @Override

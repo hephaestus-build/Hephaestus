@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions.Subscription;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -36,6 +39,9 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
     @Mock
     private ConnectionQueries connections;
 
+    @Mock
+    private ConnectionHooks hooks;
+
     private WorkspaceEventSubscriptions subscriptions;
 
     @BeforeEach
@@ -45,9 +51,9 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
                 connections,
                 List.of(
                         new GitHubDeliveryRoute(workspaces),
-                        new GitLabDeliveryRoute(),
+                        new GitLabDeliveryRoute(hooks),
                         new SlackDeliveryRoute(),
-                        new OutlineDeliveryRoute()));
+                        new OutlineDeliveryRoute(hooks)));
         lenient().when(workspaces.admitted(WS)).thenReturn(Optional.of(new Admitted(WS, "acme")));
         lenient().when(workspaces.monitoredRepositories(WS)).thenReturn(Set.of());
     }
@@ -55,9 +61,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
     private void monitorsGitHubRepository() {
         lenient().when(workspaces.monitoredRepositories(WS)).thenReturn(Set.of("acme/app"));
         lenient().when(workspaces.monitoring("acme/app")).thenReturn(List.of(WS));
-        connection(
-                IntegrationKind.GITHUB,
-                new ConnectionConfig.GitHubAppConfig(1L, "acme", "https://github.com", Set.of()));
+        connection(IntegrationKind.GITHUB, new ConnectionConfig.GitHubAppConfig(1L, "acme", "https://github.com"));
     }
 
     @Test
@@ -91,9 +95,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldReachTheWorkspaceOfTheGitLabConnectionAlone() {
-        connection(
-                IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("https://gitlab.test", 1L, null, Set.of(), null));
+        connection(IntegrationKind.GITLAB, new ConnectionConfig.GitLabConfig("https://gitlab.test", 1L, null));
 
         assertThat(subscriptions.subscribers("gitlab.?connection.42.push")).containsExactly(new Subscription(WS, 42L));
         assertThat(subscriptions.subscribers("gitlab.?connection.43.push")).isEmpty();
@@ -101,9 +103,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldReachNoWorkspaceWhenTheAdapterRegistersNoRoute() {
-        connection(
-                IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("https://gitlab.test", 1L, null, Set.of(), null));
+        connection(IntegrationKind.GITLAB, new ConnectionConfig.GitLabConfig("https://gitlab.test", 1L, null));
         subscriptions = new WorkspaceEventSubscriptions(
                 workspaces, connections, List.of(new GitHubDeliveryRoute(workspaces), new SlackDeliveryRoute()));
 
@@ -132,25 +132,30 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
         }
 
         @Override
-        public boolean matches(ConnectionConfig config, long workspaceId, Map<String, String> headers) {
+        public boolean matches(ConnectionConfig config, IntegrationRef connection, Map<String, String> headers) {
             return true;
         }
     }
 
     @Test
-    void shouldReachTheWorkspaceOfTheOutlineSubscription() {
-        connection(
-                IntegrationKind.OUTLINE,
-                new ConnectionConfig.OutlineConfig("https://o.test", "sub-1", "route", Set.of()));
+    void shouldReachTheWorkspacesThatHoldTheOutlineSubscription() {
+        lenient().when(hooks.holders(HookSet.Target.SUBSCRIPTION, "sub-1")).thenReturn(List.of(holder(9L), holder(WS)));
 
         assertThat(subscriptions.subscribers("outline.sub-1.documents~update"))
+                .as("workspace 9 is not admitted")
                 .containsExactly(new Subscription(WS, 42L));
         assertThat(subscriptions.subscribers("outline.sub-2.documents~update")).isEmpty();
+        assertThat(subscriptions.subscribers("outline.sub-1.documents.update")).isEmpty();
+    }
+
+    private static ConnectionHooks.Holder holder(long workspaceId) {
+        return new ConnectionHooks.Holder(
+                workspaceId, 42L, new HookSet.Hook(UUID.randomUUID(), null, "sub-1", null), "key/route");
     }
 
     @Test
     void shouldReachTheWorkspaceOfTheSlackTeam() {
-        connection(IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", null, null, Set.of()));
+        connection(IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", null, null));
 
         assertThat(subscriptions.subscribers("slack.T1.C1.message")).containsExactly(new Subscription(WS, 42L));
         assertThat(subscriptions.subscribers("slack.T2.C1.message")).isEmpty();
@@ -158,7 +163,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldReachAPausedWorkspaceWithARemovalNoticeAlone() {
-        connection(IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", null, null, Set.of()));
+        connection(IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", null, null));
         when(workspaces.admitted(WS)).thenReturn(Optional.empty());
         when(workspaces.admittedForRemoval(WS)).thenReturn(Optional.of(new Admitted(WS, "acme")));
 

@@ -25,7 +25,7 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         var providers = mock(GitProviderRegistry.class);
         var memberships = mock(MembershipRoster.class);
         String url = "https://wiki.example.com";
-        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a", false);
+        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a");
         when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         var document = new OutlineDocument();
@@ -54,7 +54,7 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         var providers = mock(GitProviderRegistry.class);
         var fence = mock(PersonDataWriteFence.class);
         String url = "https://wiki.example.com";
-        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a", false);
+        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a");
         when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         // The editor is erased: the whole set is refused, and so is the editor alone.
@@ -103,7 +103,7 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         var providers = mock(GitProviderRegistry.class);
         var fence = mock(PersonDataWriteFence.class);
         String url = "https://wiki.example.com";
-        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a", false);
+        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a");
         when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         when(fence.holdForWrite(List.of(

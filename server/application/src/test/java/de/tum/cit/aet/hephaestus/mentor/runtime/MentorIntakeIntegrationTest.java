@@ -92,7 +92,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
-    /** The server bean: its {@link MentorAuthorization} finds no binding guard for this test's binding. */
+    /** The server bean: its {@link MentorAuthorization} finds no Slack connection for this test's binding. */
     @Autowired
     private MentorIntake unauthorized;
 

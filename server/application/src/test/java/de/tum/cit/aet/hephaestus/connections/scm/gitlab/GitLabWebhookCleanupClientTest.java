@@ -1,25 +1,29 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,6 +34,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     private boolean denyReads;
     private boolean losePermissionDuringDelete;
     private boolean misleadingDelete404;
+    private @Nullable String nextPage;
 
     private GitLabWebhookClient client() {
         WebClient.Builder builder = WebClient.builder().exchangeFunction(request -> {
@@ -56,7 +61,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
             int to = Math.min(from + 2, all.size());
             return Mono.just(ClientResponse.create(HttpStatus.OK)
                     .header("Content-Type", "application/json")
-                    .header("X-Next-Page", to < all.size() ? "2" : "")
+                    .header("X-Next-Page", nextPage != null ? nextPage : to < all.size() ? "2" : "")
                     .body(JsonMapper.builder().build().writeValueAsString(all.subList(from, to)))
                     .build());
         });
@@ -66,7 +71,9 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     private GitLabResourceAdapter adapter() {
         var beans = new StaticListableBeanFactory();
         beans.addBean("client", client());
-        return new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class));
+        return new GitLabResourceAdapter(
+                beans.getBeanProvider(GitLabWebhookClient.class),
+                new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.example"))));
     }
 
     private static ProviderResourceAdapter.Resource target() {
@@ -110,9 +117,20 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         hooks.put(3L, OWN + "key/route");
         losePermissionDuringDelete = true;
 
-        assertThatThrownBy(() -> adapter().remove(target(), new BearerToken("test-token", null), () -> true))
-                .isInstanceOf(WebClientResponseException.NotFound.class);
+        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> true))
+                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
         assertThat(hooks).containsKey(3L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"next", "1"})
+    void shouldNotConfirmDeletionFromAListingWhoseNextPageIsUnreadable(String header) {
+        hooks.put(3L, OWN + "key/route");
+        nextPage = header;
+
+        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> true))
+                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
+        assertThat(deleted).isEmpty();
     }
 
     @Test
@@ -120,8 +138,8 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         hooks.put(3L, OWN + "key/route");
         misleadingDelete404 = true;
 
-        assertThatThrownBy(() -> adapter().remove(target(), new BearerToken("test-token", null), () -> true))
-                .isInstanceOf(WebClientResponseException.NotFound.class);
+        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> true))
+                .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
         assertThat(hooks).containsKey(3L);
     }
 }

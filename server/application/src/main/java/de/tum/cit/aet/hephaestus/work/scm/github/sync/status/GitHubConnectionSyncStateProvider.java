@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
@@ -75,8 +76,13 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
         var connection = sources.find(workspaceId, connectionId);
-        Boolean webhookRegistered =
-                connection.map(source -> source.health().webhookRegistered()).orElse(null);
+        // GitHub registers the webhook with the installation. A person can register one for a token connection, and
+        // Hephaestus does not hear of it.
+        Boolean webhookRegistered = connection
+                        .filter(source -> source.authMode() == AuthMode.INSTALLATION_APP)
+                        .isPresent()
+                ? Boolean.TRUE
+                : null;
         Long installationId = connection.map(SourceConnection::installationId).orElse(null);
 
         boolean vendorHealthDegraded =

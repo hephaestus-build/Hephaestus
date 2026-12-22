@@ -21,6 +21,14 @@ public record ProviderEvent(String subject, Map<String, String> headers, byte[] 
     public static final String ROUTE_ORIGIN = "Hephaestus-Route-Origin";
     public static final String ROUTE_GROUP_ID = "Hephaestus-Route-Group-Id";
     public static final String ROUTE_GROUP_PATH = "Hephaestus-Route-Group-Path";
+    public static final String ROUTE_REGISTRATION = "Hephaestus-Route-Registration";
+    public static final String ROUTE_HOOK = "Hephaestus-Route-Hook";
+
+    /** The project of a project hook. A group hook has none. */
+    public static final String ROUTE_PROJECT_ID = "Hephaestus-Route-Project-Id";
+
+    /** The connection's lifecycle generation when the receiver admitted the delivery, read under its lifecycle lock. */
+    public static final String ROUTE_LIFECYCLE = "Hephaestus-Route-Lifecycle";
 
     /** The producer recorded by the receiver. Existing queued rows are legacy. */
     public static final String PRODUCER = "Hephaestus-Producer";

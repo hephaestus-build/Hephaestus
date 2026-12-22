@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -108,7 +107,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "100",
-                new ConnectionConfig.GitHubAppConfig(100L, "sync-org", null, Set.of())));
+                new ConnectionConfig.GitHubAppConfig(100L, "sync-org", null)));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
 
@@ -124,7 +123,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 otherWorkspace.getId(),
                 IntegrationKind.GITHUB,
                 "200",
-                new ConnectionConfig.GitHubAppConfig(200L, "other-org", null, Set.of())));
+                new ConnectionConfig.GitHubAppConfig(200L, "other-org", null)));
         ConnectionFixtures.reachState(otherConnection, IntegrationState.ACTIVE);
         otherConnection = connectionRepository.save(otherConnection);
         otherJob = syncJobRepository.save(new SyncJob(

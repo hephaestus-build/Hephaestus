@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.NullMarked;
 
@@ -20,7 +19,7 @@ public final class OutlineTestFixtures {
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 UUID.randomUUID().toString(),
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://wiki.example.com"));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
     }

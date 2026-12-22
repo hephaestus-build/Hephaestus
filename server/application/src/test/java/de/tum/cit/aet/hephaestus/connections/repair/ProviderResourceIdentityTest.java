@@ -47,9 +47,11 @@ class ProviderResourceIdentityTest {
     }
 
     @Test
-    void shouldBackOffUncertainAndUnauthorizedAttemptsToAnHourlyCap() {
+    void shouldBackOffEachUnfinishedAttemptToAnHourlyCap() {
         for (var state : List.of(
-                ProviderResourceRepair.State.AWAITING_CONFIRMATION, ProviderResourceRepair.State.NEEDS_AUTHORIZATION)) {
+                ProviderResourceRepair.State.PENDING,
+                ProviderResourceRepair.State.AWAITING_CONFIRMATION,
+                ProviderResourceRepair.State.NEEDS_AUTHORIZATION)) {
             var row = new ProviderResourceRepair(
                     resource("https://provider.example.test", "group", "hook", ResourceType.GROUP_HOOK), Instant.EPOCH);
             Instant now = Instant.EPOCH;

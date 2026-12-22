@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.repair;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
@@ -22,6 +22,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -87,47 +88,87 @@ public class ProviderResourceRepairDispatcher {
             transactions.executeWithoutResult(status -> finish(attempt, repairId, Removal.ADMIN_CONFIRMATION));
             return;
         }
-        if (attempt.resource().type() == ResourceType.REGISTRATION) {
-            try {
-                ProviderResourceAdapter adapter =
-                        coordination.adapter(attempt.resource().kind()).orElse(null);
-                if (adapter != null)
-                    registrations.recordDiscovered(
-                            repairId, adapter.discoverRegistration(attempt.resource(), attempt.credential()));
-            } catch (RuntimeException failure) {
-                metrics.counter(
-                                ConnectionMetrics.INTEGRATION_PROVIDER_REPAIR_ATTEMPTS,
-                                "kind",
-                                attempt.resource().kind().name().toLowerCase(Locale.ROOT),
-                                "outcome",
-                                "discovery_unconfirmed")
-                        .increment();
-            }
-            return;
-        }
-        Removal result;
         try {
-            ProviderResourceAdapter adapter =
-                    coordination.adapter(attempt.resource().kind()).orElse(null);
-            result = adapter == null
-                    ? Removal.NEEDS_AUTHORIZATION
-                    : adapter.remove(
-                            attempt.resource(),
-                            attempt.credential(),
-                            () -> Boolean.TRUE.equals(
-                                    transactions.execute(status -> permitDispatch(repairId, attempt))));
-        } catch (RuntimeException failure) {
-            // Provider exceptions can contain a token, signed URL or response body. Keep only a bounded outcome.
-            result = Removal.AWAITING_CONFIRMATION;
+            if (attempt.resource().type() == ResourceType.REGISTRATION) {
+                discover(repairId, attempt);
+            } else {
+                remove(repairId, attempt);
+            }
+        } catch (RuntimeException fault) {
+            recordFault(repairId, attempt, fault);
         }
-        Removal outcome = result;
+    }
+
+    private void remove(UUID repairId, Attempt attempt) {
+        Removal outcome = coordination
+                .adapter(attempt.resource().kind())
+                .map(adapter -> adapter.remove(
+                        attempt.resource(),
+                        attempt.credential(),
+                        () -> Boolean.TRUE.equals(transactions.execute(status -> permitDispatch(repairId, attempt)))))
+                .orElse(Removal.NEEDS_AUTHORIZATION);
         transactions.executeWithoutResult(status -> finish(attempt, repairId, outcome));
+        count(attempt, outcome.name().toLowerCase(Locale.ROOT));
+    }
+
+    private void discover(UUID repairId, Attempt attempt) {
+        Discovery discovery = coordination
+                .adapter(attempt.resource().kind())
+                .map(adapter -> adapter.discoverRegistration(attempt.resource(), attempt.credential()))
+                .orElseGet(Discovery.NotAuthorized::new);
+        switch (discovery) {
+            case Discovery.Found found -> registrations.recordDiscovered(repairId, found.resources());
+            case Discovery.NotAuthorized _ -> {
+                transactions.executeWithoutResult(status -> finish(attempt, repairId, Removal.NEEDS_AUTHORIZATION));
+                count(attempt, "needs_authorization");
+            }
+            case Discovery.Unconfirmed _ -> {
+                transactions.executeWithoutResult(status -> finish(attempt, repairId, Removal.AWAITING_CONFIRMATION));
+                count(attempt, "discovery_unconfirmed");
+            }
+        }
+    }
+
+    /**
+     * Records a fault of Hephaestus. The adapters return what the provider refuses or does not answer, so nobody has to
+     * confirm anything at the provider for a removal that was not sent.
+     */
+    private void recordFault(UUID repairId, Attempt attempt, RuntimeException fault) {
+        // The message and the stack can contain a token, a signed URL or a response body.
+        log.atWarn()
+                .addKeyValue("event.name", "integration.provider_repair.failed")
+                .addKeyValue("provider_repair.id", repairId)
+                .addKeyValue("provider_repair.attempt", attempt.epoch())
+                .addKeyValue("integration.kind", attempt.resource().kind())
+                .addKeyValue(
+                        "error.type",
+                        NestedExceptionUtils.getMostSpecificCause(fault)
+                                .getClass()
+                                .getName())
+                .log("Hephaestus could not process a provider removal; it tries again later");
+        count(attempt, "internal_error");
+        transactions.executeWithoutResult(status -> {
+            ProviderResourceRepair repair = attempted(attempt, repairId);
+            if (repair == null) return;
+            // After the dispatch permit the request can have reached the provider. The outcome of a registration is
+            // open since its creation, whatever fails here.
+            boolean unknownOutcome = repair.getState() == ProviderResourceRepair.State.DISPATCHING
+                    || attempt.resource().type() == ResourceType.REGISTRATION;
+            repair.transition(
+                    unknownOutcome
+                            ? ProviderResourceRepair.State.AWAITING_CONFIRMATION
+                            : ProviderResourceRepair.State.PENDING,
+                    clock.instant());
+        });
+    }
+
+    private void count(Attempt attempt, String outcome) {
         metrics.counter(
                         ConnectionMetrics.INTEGRATION_PROVIDER_REPAIR_ATTEMPTS,
                         "kind",
                         attempt.resource().kind().name().toLowerCase(Locale.ROOT),
                         "outcome",
-                        outcome.name().toLowerCase(Locale.ROOT))
+                        outcome)
                 .increment();
     }
 
@@ -171,14 +212,21 @@ public class ProviderResourceRepairDispatcher {
         return true;
     }
 
-    private void finish(Attempt attempt, UUID id, Removal outcome) {
-        Resource resource = attempt.resource();
-        coordination.coordinate(List.of(resource));
+    /** The repair under its identity lock, or null when a release or a later attempt ended {@code attempt}. */
+    private @Nullable ProviderResourceRepair attempted(Attempt attempt, UUID id) {
+        coordination.coordinate(List.of(attempt.resource()));
         ProviderResourceRepair repair = repairs.findById(id).orElse(null);
         if (repair == null
                 || repair.getAttemptEpoch() != attempt.epoch()
                 || (repair.getState() != ProviderResourceRepair.State.CHECKING
-                        && repair.getState() != ProviderResourceRepair.State.DISPATCHING)) return;
+                        && repair.getState() != ProviderResourceRepair.State.DISPATCHING)) return null;
+        return repair;
+    }
+
+    private void finish(Attempt attempt, UUID id, Removal outcome) {
+        Resource resource = attempt.resource();
+        ProviderResourceRepair repair = attempted(attempt, id);
+        if (repair == null) return;
         boolean verified = outcome == Removal.VERIFIED_ABSENT || outcome == Removal.DIFFERENT_OWNER;
         boolean terminal = outcome == Removal.TERMINAL_SUCCESS;
         if (verified || terminal) registrations.clearCompletedHook(id, resource);

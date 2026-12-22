@@ -173,7 +173,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                 testWorkspace.getId(),
                 IntegrationKind.GITHUB,
                 "GitHub",
-                new ConnectionConfig.GitHubPatConfig("test-org", null, Set.of()));
+                new ConnectionConfig.GitHubPatConfig("test-org", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         jdbc.update(

@@ -83,7 +83,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -196,8 +195,9 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 "initial-group",
                 AccountType.ORG,
                 persistUser("initial-owner"));
-        gitLabConfig = new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null);
+        gitLabConfig = new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null);
         connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, "initial-group", gitLabConfig);
+
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
         first = monitoredRepository("initial-group/a", 901L);

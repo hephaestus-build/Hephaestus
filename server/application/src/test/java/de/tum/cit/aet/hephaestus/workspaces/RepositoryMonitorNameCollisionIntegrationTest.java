@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonit
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -45,7 +44,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
-                new ConnectionConfig.GitHubAppConfig(installation, "old", null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(installation, "old", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var original = monitor(workspace, "old/shared", 1);
@@ -77,7 +76,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "group",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var stale = monitor(workspace, "group/shared", 100);

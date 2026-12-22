@@ -335,14 +335,14 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
                     WEBHOOK_SUBSCRIPTION_LIST);
             List<OutlineWebhookSubscription> pageData = body == null ? null : body.data();
             if (pageData == null) {
-                throw new IllegalStateException("Outline returned no subscription listing");
+                throw new OutlineApiException("Outline returned no subscription listing");
             }
             all.addAll(pageData);
             if (pageData.size() < PAGE_LIMIT) {
                 return all;
             }
         }
-        throw new IllegalStateException("Outline subscription listing exceeded its page limit");
+        throw new OutlineApiException("Outline subscription listing exceeded its page limit");
     }
 
     /** A permanent failure whose wire cause was an HTTP 404 — the addressed resource is gone upstream. */

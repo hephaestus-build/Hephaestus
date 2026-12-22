@@ -98,6 +98,7 @@ The next transient failure after that window is the `ERROR` `integration.message
 `integration.dead_reason` on that record says why the event became a dead letter:
 
 - `parse`: the payload does not parse.
+- `registration-unproven`: an earlier version stored a GitLab event without its webhook registration. A replay does not help ([GitLab events from an earlier version](./webhook-replay#gitlab-events-from-an-earlier-version)).
 - `unknown-budget`: an unknown failure used its 10 attempts.
 - `transient-window`: a transient failure came after the window.
 - `provider-limit`: the provider limits its rate for longer than the rest of the window. Hephaestus makes no further attempt.
@@ -130,6 +131,8 @@ GitLab webhook registration failures expose the workspace and HTTP status in
 `integration.webhook.registration.failed`, never the provider's response body. Outline request
 diagnostics use `integration.request.failed` with the API operation, host, exception type, and HTTP
 status when available. They stay at debug level and do not include raw transport/decoding messages.
+
+A fault of Hephaestus during a provider removal is the warning `integration.provider_repair.failed`, with `provider_repair.id`, `provider_repair.attempt`, `integration.kind` and `error.type`. It never contains the exception message.
 
 When GitLab already refused a connection's credential, each initialization logs `integration.credential.refused` as a warning, with `integration.kind` and `workspace.id`.
 Initialization still inspects the token, because that call can see the credential accepted again.

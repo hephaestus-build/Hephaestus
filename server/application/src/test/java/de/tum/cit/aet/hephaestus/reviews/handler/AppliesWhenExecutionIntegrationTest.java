@@ -414,9 +414,10 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var provider = providers.findById(repository.getProviderId()).orElseThrow();
         var kind = IntegrationKind.valueOf(provider.getType().name());
         ConnectionConfig config = provider.getType() == IdentityProviderType.GITHUB
-                ? new ConnectionConfig.GitHubPatConfig("example", provider.getServerUrl(), Set.of())
-                : new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 1L, null, Set.of(), null);
+                ? new ConnectionConfig.GitHubPatConfig("example", provider.getServerUrl())
+                : new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 1L, null);
         var connection = new Connection(pending.scenario().workspace().getId(), kind, "pat", config);
+
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(

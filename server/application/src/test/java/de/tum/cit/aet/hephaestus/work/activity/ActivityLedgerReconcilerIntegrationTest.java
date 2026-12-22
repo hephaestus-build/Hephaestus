@@ -37,7 +37,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -204,7 +203,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITHUB,
                 "GitHub",
                 new ConnectionConfig.GitHubPatConfig(
-                        "repair", providers.findById(providerId).orElseThrow().getServerUrl(), Set.of()));
+                        "repair", providers.findById(providerId).orElseThrow().getServerUrl()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         try (var context = new AnnotationConfigApplicationContext()) {

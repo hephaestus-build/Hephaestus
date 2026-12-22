@@ -160,7 +160,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "GITLAB",
-                new ConnectionConfig.GitLabConfig(INSTANCE, 42L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig(INSTANCE, 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
         course = monitored("context/course");

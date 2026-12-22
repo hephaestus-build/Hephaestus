@@ -16,11 +16,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
@@ -103,6 +106,9 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private InstallationConnector connect;
+
+    @Autowired
+    private ConnectionHooks connectionHooks;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -472,7 +478,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
 
     private Connection gitLabConnection(Workspace workspace) {
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
-            var config = new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 31L, null, Set.of(), null);
+            var config = new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 31L, null);
             Connection connection =
                     new Connection(workspace.getId(), IntegrationKind.GITLAB, "gitlab-" + UUID.randomUUID(), config);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
@@ -511,12 +517,16 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
         String key = "key-" + UUID.randomUUID().toString().substring(0, 8);
         String route = "route-" + UUID.randomUUID().toString().substring(0, 8);
         outline.put(subscription, OutlineDeliveryUrl.of(urls, key + "/" + route).value());
-        var config = new ConnectionConfig.OutlineConfig(OUTLINE, subscription, key + "/" + route, Set.of());
+        var config = new ConnectionConfig.OutlineConfig(OUTLINE);
+
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
             Connection connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, OUTLINE, config);
             connection.setCredentials(new BearerToken("outline-token", null), converter);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-            return connections.saveAndFlush(connection);
+            Connection saved = connections.saveAndFlush(connection);
+            connectionHooks.replace(
+                    saved, HookSet.NONE, ConnectionHookFixtures.subscription(subscription, key + "/" + route));
+            return connections.saveAndFlush(saved);
         }));
     }
 

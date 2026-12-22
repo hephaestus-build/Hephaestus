@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
@@ -92,10 +91,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-join-restore-" + System.nanoTime()))
                 .getId());
         var connection = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "Slack", null, Set.of()));
+                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, "Slack", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();

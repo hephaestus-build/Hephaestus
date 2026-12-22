@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,7 +94,7 @@ class SyncProgressControllerIntegrationTest extends AbstractWorkspaceIntegration
                 target.getId(),
                 IntegrationKind.GITHUB,
                 String.valueOf(nativeId),
-                new ConnectionConfig.GitHubAppConfig(nativeId, "progress-org", null, Set.of())));
+                new ConnectionConfig.GitHubAppConfig(nativeId, "progress-org", null)));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
         return syncJobRepository.save(new SyncJob(

@@ -316,10 +316,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("doc-source-" + UUID.randomUUID()));
         String team = UUID.randomUUID().toString();
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                team,
-                new ConnectionConfig.OutlineConfig(serverUrl, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.OUTLINE, team, new ConnectionConfig.OutlineConfig(serverUrl));
+
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var provider = providers
@@ -377,7 +375,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
         String alternateUrl = "https://WIKI.example.com:443/";
         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, alternateUrl));
-        connection.setConfig(new ConnectionConfig.OutlineConfig(alternateUrl, null, null, Set.of()));
+        connection.setConfig(new ConnectionConfig.OutlineConfig(alternateUrl));
         connections.saveAndFlush(connection);
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
@@ -411,7 +409,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 connection.getWorkspaceId(),
                 IntegrationKind.OUTLINE,
                 "approved-" + fixture.teamId(),
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://wiki.example.com"));
         ConnectionFixtures.reachState(approved, IntegrationState.ACTIVE);
         connections.saveAndFlush(approved);
         if (providers

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -19,12 +18,11 @@ class ConnectionDetailDTOTest {
 
     @Test
     void shouldKeepTheStoredConfigurationOutOfTheAnswer() {
-        Connection connection = outlineConnection(
-                new ConnectionConfig.OutlineConfig("https://o.test", "sub-1", "key/route", Set.of("documents")));
+        Connection connection = outlineConnection(new ConnectionConfig.OutlineConfig("https://o.test"));
 
         assertThat(mapper.writeValueAsString(ConnectionDetailDTO.from(connection)))
                 .contains("\"kind\":\"OUTLINE\"")
-                .doesNotContain("https://o.test", "sub-1", "key/route", "documents");
+                .doesNotContain("https://o.test");
     }
 
     @Test
@@ -36,12 +34,7 @@ class ConnectionDetailDTOTest {
                 IntegrationKind.GITLAB,
                 "group",
                 new ConnectionConfig.GitLabConfig(
-                                "https://gitlab.com",
-                                42L,
-                                null,
-                                Set.of(),
-                                new ConnectionConfig.GitLabTokenMetadata(expiry, checked))
-                        .withGitlabWebhookId(99L)
+                                "https://gitlab.com", 42L, new ConnectionConfig.GitLabTokenMetadata(expiry, checked))
                         .withWebhookFailure(ConnectionConfig.WebhookFailure.CONNECTION_ERROR));
         stampPersistenceFields(connection);
         ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection);

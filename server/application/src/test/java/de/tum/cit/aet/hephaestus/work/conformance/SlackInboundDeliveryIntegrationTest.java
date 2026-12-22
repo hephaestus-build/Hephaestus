@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -27,7 +26,7 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Connection connection(Workspace workspace) {
         String team = "TINBOUND" + workspace.getId();
-        return connection(workspace, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
+        return connection(workspace, team, new ConnectionConfig.SlackConfig(team, null, null));
     }
 
     @Override

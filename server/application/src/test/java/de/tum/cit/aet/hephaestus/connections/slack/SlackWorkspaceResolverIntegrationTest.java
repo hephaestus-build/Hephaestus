@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -37,7 +36,7 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
                 owner.getId(),
                 IntegrationKind.SLACK,
                 "T-ROUTE",
-                new ConnectionConfig.SlackConfig("T-OTHER", null, null, Set.of()));
+                new ConnectionConfig.SlackConfig("T-OTHER", null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         assertThat(resolver.resolveChannelWorkspaceId("T-ROUTE")).isEmpty();
@@ -100,10 +99,7 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
 
     private void connect(Workspace workspace, String team, IntegrationState state) {
         Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, state);
         connections.saveAndFlush(connection);
     }

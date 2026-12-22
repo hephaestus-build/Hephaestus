@@ -30,7 +30,6 @@ import jakarta.mail.internet.MimeMessage;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,7 +82,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "T" + suffix,
-                new ConnectionConfig.SlackConfig("T" + suffix, "Alerts", null, Set.of())));
+                new ConnectionConfig.SlackConfig("T" + suffix, "Alerts", null)));
     }
 
     @Test

@@ -60,7 +60,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntConsumer;
 import java.util.stream.Stream;
@@ -157,7 +156,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(workspace.getId()),
-                new ConnectionConfig.GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var provider = providers

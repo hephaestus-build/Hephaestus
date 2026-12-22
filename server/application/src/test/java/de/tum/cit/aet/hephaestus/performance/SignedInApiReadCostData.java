@@ -69,7 +69,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -290,7 +289,7 @@ class SignedInApiReadCostData {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "sweep-" + workspaceId,
-                new ConnectionConfig.GitHubAppConfig(workspaceId, workspace.getAccountLogin(), null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(workspaceId, workspace.getAccountLogin(), null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }

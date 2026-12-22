@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -94,7 +93,7 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "https://github.com",
-                new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
+                new ConnectionConfig.GitHubPatConfig("acme", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         repository.save(connection);
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace.getId(), IntegrationKind.GITHUB, token);

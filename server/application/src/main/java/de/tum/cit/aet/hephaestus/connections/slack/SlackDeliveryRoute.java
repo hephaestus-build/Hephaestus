@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.slack;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
@@ -43,7 +44,7 @@ public class SlackDeliveryRoute implements DeliveryRoute {
 
     /** The signed payload names the team, and the subject carries it, so {@link #filters} has compared it already. */
     @Override
-    public boolean matches(ConnectionConfig config, long workspaceId, Map<String, String> headers) {
+    public boolean matches(ConnectionConfig config, IntegrationRef connection, Map<String, String> headers) {
         return true;
     }
 }

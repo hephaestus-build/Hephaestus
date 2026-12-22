@@ -3013,10 +3013,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()) inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, server));
         Workspace workspace = workspace("recovery-team-wiki");
         var outline = new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                team,
-                new ConnectionConfig.OutlineConfig(server, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.OUTLINE, team, new ConnectionConfig.OutlineConfig(server));
+
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         long connectionId = Objects.requireNonNull(
                 beans.getBean(ConnectionRepository.class).saveAndFlush(outline).getId());

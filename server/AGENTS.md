@@ -206,6 +206,7 @@ Configuration binds to
 GitLab and Outline each have a connection endpoint: `GitLabConnectionWebhookController` in `connections/scm/gitlab/`
 and `OutlineWebhookController` in `connections/outline/`.
 That endpoint verifies a route credential and calls `WebhookIngestPipeline#publishAuthenticated`.
+`ProviderEventReceiver` then admits only a hook that `ConnectionHooks` holds for the connection.
 
 - **Reception stops while no server runs.** The chart uses a rolling update. Inbox leases order provider events across replicas.
   GitHub never retries a failed delivery itself. `GitHubWebhookRedelivery` asks it to redeliver failed

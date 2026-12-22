@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import tools.jackson.databind.ObjectMapper;
 
 class SlackManifestContractTest extends ReadOnlyManifestContractTest implements EventIntakeContract {
@@ -47,7 +46,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.SlackConfig("T1", "Team", null, Set.of());
+        return new ConnectionConfig.SlackConfig("T1", "Team", null);
     }
 
     @Override

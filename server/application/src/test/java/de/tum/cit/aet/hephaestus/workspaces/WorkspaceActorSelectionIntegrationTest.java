@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -51,7 +50,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
 
         Workspace workspace = createWorkspace("actor-github", "GitHub", "acme", AccountType.ORG, gitlabActor);
         ensureMembership(workspace, githubActor, Membership.WorkspaceRole.MEMBER);
-        connect(workspace, IntegrationKind.GITHUB, new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
+        connect(workspace, IntegrationKind.GITHUB, new ConnectionConfig.GitHubPatConfig("acme", null));
         assertThat(actors.select(
                         workspace.getId(),
                         List.of(
@@ -89,7 +88,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
         connect(
                 workspace,
                 IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("https://gitlab.lrz.de", 42L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig("https://gitlab.lrz.de", 42L, null));
         assertThat(actors.select(
                         workspace.getId(),
                         List.of(

@@ -77,6 +77,32 @@ tests:
         alertname: HephaestusProviderRemovalNeedsConfirmation
         exp_alerts: []
 
+  - name: a removal that keeps failing in Hephaestus fires, one failure and an unconfirmed removal stay quiet
+    interval: 30m
+    input_series:
+      - series: 'integration_provider_repair_attempts_total{job="hephaestus",kind="gitlab",outcome="internal_error"}'
+        values: "0 0 1 1 2 2 3 3 3 3 3 3 3 3"
+      - series: 'integration_provider_repair_attempts_total{job="hephaestus",kind="slack",outcome="internal_error"}'
+        values: "0 0 1 1 1 1 1 1 1 1 1 1 1 1"
+      - series: 'integration_provider_repair_attempts_total{job="hephaestus",kind="outline",outcome="awaiting_confirmation"}'
+        values: "0+1x13"
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: HephaestusProviderRemovalFailing
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: HephaestusProviderRemovalFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: gitlab
+            exp_annotations:
+              summary: Hephaestus failed more than once in 3 hours to process a provider removal
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 390m
+        alertname: HephaestusProviderRemovalFailing
+        exp_alerts: []
+
   - name: an untested review model fires per scope after an hour, a model that rejects the tool stays silent
     interval: 1m
     input_series:

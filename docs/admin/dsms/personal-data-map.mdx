@@ -188,6 +188,10 @@ It removes the permit when it next checks capacity after one minute, or three mi
 It has no credential, provider payload or signed callback URL.
 Deleting the connection row deletes the reference. Workspace purge keeps both rows.
 Credential erasure keeps its existing deadlines.
+
+`connection_hook_registration` and `connection_hook` hold the webhooks and the Outline subscription of a connection.
+They have provider IDs, a fingerprint of the URL and the Outline route. They name no person.
+Workspace purge deletes these rows after it records the removal of each webhook.
 [Provider removals](/admin/instance-admin#provider-removals) describes the admin action.
 
 ## Operator verification

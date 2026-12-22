@@ -138,10 +138,7 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     private void connectSlack() {
         String team = "T" + System.nanoTime();
         Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken(TOKEN, null), credentialConverter);
         connections.saveAndFlush(connection);

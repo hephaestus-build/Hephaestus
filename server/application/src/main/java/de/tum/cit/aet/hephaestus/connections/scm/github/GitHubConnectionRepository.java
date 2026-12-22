@@ -29,7 +29,7 @@ interface GitHubConnectionRepository extends Repository<Connection, Long> {
         SELECT c.id, c.workspace_id, c.lifecycle_generation, c.version
         FROM connection c
         WHERE c.kind='GITHUB' AND c.state='ACTIVE' AND c.instance_key=:instanceKey
-          AND c.config->>'type'='GITHUB_APP'
+          AND c.config->>'mode'='GITHUB_APP'
         """;
 
     /** The JSON discriminator repeats the partial installation-ownership index predicate. No credentials are read. */

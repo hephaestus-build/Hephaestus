@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -61,7 +60,7 @@ class RecentSyncWindowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, workspace.getAccountLogin(), null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(installationId, workspace.getAccountLogin(), null));
         github.setCredentials(new InstallationCredential(installationId, "app"), credentials);
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         connections.save(github);

@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Persist + flush + clear + re-fetch each {@link ConnectionConfig} sealed subtype and
- * assert the JSONB column round-trips identically (subtype, fields, discriminator).
+ * assert that the typed columns and the JSONB column round-trip identically (subtype, fields, discriminator).
  * Also pins the {@code @PrePersist} kind/config compatibility guard.
  */
 @Transactional
@@ -50,8 +50,8 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void gitHubAppConfig_roundTrips() {
-        ConnectionConfig.GitHubAppConfig original = new ConnectionConfig.GitHubAppConfig(
-                42L, "acme-org", "https://ghes.example.com", Set.of("issues", "pulls"));
+        ConnectionConfig.GitHubAppConfig original =
+                new ConnectionConfig.GitHubAppConfig(42L, "acme-org", "https://ghes.example.com");
         Long id = persistAndClear(IntegrationKind.GITHUB, "installation-42", original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
@@ -60,15 +60,13 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         assertThat(cfg.installationId()).isEqualTo(42L);
         assertThat(cfg.orgLogin()).isEqualTo("acme-org");
         assertThat(cfg.serverUrl()).isEqualTo("https://ghes.example.com");
-        assertThat(cfg.enabledStreams()).containsExactlyInAnyOrder("issues", "pulls");
 
         assertDiscriminator(id, "GITHUB_APP");
     }
 
     @Test
     void gitHubPatConfig_roundTrips() {
-        ConnectionConfig.GitHubPatConfig original =
-                new ConnectionConfig.GitHubPatConfig("acme-org", null, Set.of("repos"));
+        ConnectionConfig.GitHubPatConfig original = new ConnectionConfig.GitHubPatConfig("acme-org", null);
         Long id = persistAndClear(IntegrationKind.GITHUB, "pat", original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
@@ -76,15 +74,14 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         ConnectionConfig.GitHubPatConfig cfg = (ConnectionConfig.GitHubPatConfig) reloaded.getConfig();
         assertThat(cfg.orgLogin()).isEqualTo("acme-org");
         assertThat(cfg.serverUrl()).isEqualTo("https://github.com");
-        assertThat(cfg.enabledStreams()).containsExactly("repos");
 
         assertDiscriminator(id, "GITHUB_PAT");
     }
 
     @Test
     void gitLabConfig_roundTrips() {
-        ConnectionConfig.GitLabConfig original = new ConnectionConfig.GitLabConfig(
-                "https://gitlab.example.com", 1234L, 5678L, Set.of("merge_requests"), null);
+        ConnectionConfig.GitLabConfig original =
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 1234L, null);
         Long id = persistAndClear(IntegrationKind.GITLAB, "https://gitlab.example.com", original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
@@ -92,8 +89,6 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         ConnectionConfig.GitLabConfig cfg = (ConnectionConfig.GitLabConfig) reloaded.getConfig();
         assertThat(cfg.serverUrl()).isEqualTo("https://gitlab.example.com");
         assertThat(cfg.gitlabGroupId()).isEqualTo(1234L);
-        assertThat(cfg.gitlabWebhookId()).isEqualTo(5678L);
-        assertThat(cfg.enabledStreams()).containsExactly("merge_requests");
 
         assertDiscriminator(id, "GITLAB");
     }
@@ -103,15 +98,14 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         Long id = persistAndClear(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.test",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null, Set.of("issues"), null));
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null));
         entityManager
                 .createNativeQuery("""
                 UPDATE connection SET config = CAST(:config AS jsonb)
                 WHERE id = :id AND workspace_id = :workspaceId
                 """)
                 .setParameter("config", """
-                        {"type":"GITLAB","serverUrl":"https://gitlab.example.test",
-                         "gitlabGroupId":42,"gitlabWebhookId":73,"signingMode":"PLAINTEXT",
+                        {"mode":"GITLAB","signingMode":"PLAINTEXT",
                          "enabledStreams":["issues"],"tokenMetadata":null,
                          "projectExclusions":{"nativeIds":[7001,7002]}}
                         """)
@@ -126,8 +120,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         assertThat(config.projectExclusions()).isEqualTo(expected);
         var metadata = new ConnectionConfig.GitLabTokenMetadata(
                 LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z"));
-        connection.setConfig(
-                config.withGitlabGroupId(43L).withGitlabWebhookId(74L).withTokenMetadata(metadata));
+        connection.setConfig(config.withGitlabGroupId(43L).withTokenMetadata(metadata));
         connectionRepository.saveAndFlush(connection);
         entityManager.clear();
 
@@ -135,7 +128,6 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
                 connectionRepository.findById(id).orElseThrow().getConfig();
         assertThat(reloaded.projectExclusions()).isEqualTo(expected);
         assertThat(reloaded.gitlabGroupId()).isEqualTo(43L);
-        assertThat(reloaded.gitlabWebhookId()).isEqualTo(74L);
         assertThat(reloaded.tokenMetadata()).isEqualTo(metadata);
         Object stored = entityManager
                 .createNativeQuery("""
@@ -157,14 +149,14 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         Long id = persistAndClear(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.test",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null, Set.of("issues"), null)
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null)
                         .withProjectExclusions(exclusions));
 
         Connection connection = connectionRepository.findById(id).orElseThrow();
         var config = (ConnectionConfig.GitLabConfig) connection.getConfig();
         assertThat(config.projectExclusions()).isEqualTo(exclusions);
         assertThat(config.projectExclusions().stopReceipt(7001L)).contains(receipt);
-        connection.setConfig(config.withGitlabWebhookId(74L));
+        connection.setConfig(config.withGitlabGroupId(43L));
         connectionRepository.saveAndFlush(connection);
         entityManager.clear();
 
@@ -176,7 +168,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     @Test
     void slackConfig_roundTrips() {
         ConnectionConfig.SlackConfig original =
-                new ConnectionConfig.SlackConfig("T123", "Acme Slack", /* retentionDays */ null, Set.of("messages"));
+                new ConnectionConfig.SlackConfig("T123", "Acme Slack", /* retentionDays */ null);
         Long id = persistAndClear(IntegrationKind.SLACK, "T123", original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
@@ -184,7 +176,6 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         ConnectionConfig.SlackConfig cfg = (ConnectionConfig.SlackConfig) reloaded.getConfig();
         assertThat(cfg.teamId()).isEqualTo("T123");
         assertThat(cfg.teamName()).isEqualTo("Acme Slack");
-        assertThat(cfg.enabledStreams()).containsExactly("messages");
 
         assertDiscriminator(id, "SLACK");
     }
@@ -193,9 +184,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadASlackConfigWhenItCarriesUnmappedKeys() {
         Long id = persistAndClear(
-                IntegrationKind.SLACK,
-                "T456",
-                new ConnectionConfig.SlackConfig("T456", "Legacy Slack", 14, Set.of("messages")));
+                IntegrationKind.SLACK, "T456", new ConnectionConfig.SlackConfig("T456", "Legacy Slack", 14));
         entityManager
                 .createNativeQuery("UPDATE connection SET config = config || "
                         + "'{\"notificationChannelId\":\"C123\",\"teamLabel\":\"Platform\"}'::jsonb "
@@ -209,30 +198,24 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
                 connectionRepository.findById(id).orElseThrow().getConfig();
         assertThat(cfg.teamId()).isEqualTo("T456");
         assertThat(cfg.retentionDays()).isEqualTo(14);
-        assertThat(cfg.enabledStreams()).containsExactly("messages");
     }
 
-    /** The webhook route survives the JSONB round-trip: the receiver derives the subscription's secret from it. */
     @Test
-    void outlineConfig_roundTrips_includingTheWebhookRoute() {
-        ConnectionConfig.OutlineConfig original = new ConnectionConfig.OutlineConfig(
-                "https://outline.example.com", "sub-abc", "key/route", Set.of("documents"));
+    void outlineConfig_roundTrips() {
+        ConnectionConfig.OutlineConfig original = new ConnectionConfig.OutlineConfig("https://outline.example.com");
         Long id = persistAndClear(IntegrationKind.OUTLINE, "https://outline.example.com", original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
         assertThat(reloaded.getConfig()).isInstanceOf(ConnectionConfig.OutlineConfig.class);
         ConnectionConfig.OutlineConfig cfg = (ConnectionConfig.OutlineConfig) reloaded.getConfig();
         assertThat(cfg.serverUrl()).isEqualTo("https://outline.example.com");
-        assertThat(cfg.webhookSubscriptionId()).isEqualTo("sub-abc");
-        assertThat(cfg.webhookRoute()).isEqualTo("key/route");
-        assertThat(cfg.enabledStreams()).containsExactly("documents");
 
         assertDiscriminator(id, "OUTLINE");
     }
 
     @Test
     void prePersist_rejectsKindConfigMismatch() {
-        ConnectionConfig.GitHubAppConfig wrong = new ConnectionConfig.GitHubAppConfig(1L, "acme", null, Set.of());
+        ConnectionConfig.GitHubAppConfig wrong = new ConnectionConfig.GitHubAppConfig(1L, "acme", null);
         Connection bad = new Connection(workspace.getId(), IntegrationKind.GITLAB, "instance-x", wrong);
         // Spring wraps the @PrePersist IllegalStateException in InvalidDataAccessApiUsageException.
         assertThatThrownBy(() -> {
@@ -250,7 +233,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "v-test",
-                new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
+                new ConnectionConfig.GitHubPatConfig("acme", null));
         Connection saved = connectionRepository.save(conn);
         entityManager.flush();
         Long v0 = saved.getVersion();
@@ -270,21 +253,16 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertDiscriminator(Long id, String expectedType) {
+        assertThat(storedConfig(id).path("mode").asString(null)).isEqualTo(expectedType);
+    }
+
+    private JsonNode storedConfig(Long id) {
         // workspace_id predicate satisfies the tenancy statement inspector on the
         // workspace-scoped `connection` table.
-        String json = (String) entityManager
+        return objectMapper.readTree((String) entityManager
                 .createNativeQuery("SELECT config::text FROM connection WHERE id = :id AND workspace_id = :wsId")
                 .setParameter("id", id)
                 .setParameter("wsId", workspace.getId())
-                .getSingleResult();
-        try {
-            JsonNode tree = objectMapper.readTree(json);
-            assertThat(tree.has("type"))
-                    .as("JSONB column must carry 'type' discriminator")
-                    .isTrue();
-            assertThat(tree.get("type").asString()).isEqualTo(expectedType);
-        } catch (Exception e) {
-            throw new AssertionError("Failed parsing JSONB column for connection " + id, e);
-        }
+                .getSingleResult());
     }
 }

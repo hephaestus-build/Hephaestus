@@ -58,6 +58,8 @@ export interface WorkspaceConnectionStateNoticeProps {
 	 * a sync. Only GitLab reports it.
 	 */
 	webhookUnavailable?: boolean;
+	/** A stored webhook posts to another public address, so Hephaestus leaves it alone. */
+	webhookAtOtherAddress?: boolean;
 	webhookFailure?: ConnectionDetail["webhookFailure"];
 	/** The integration as the admin knows it — "Slack", "GitHub", "Outline". */
 	displayName: string;
@@ -80,6 +82,7 @@ export function WorkspaceConnectionStateNotice({
 	credentialsUnreadableSince,
 	credentialRecovery = "The connection’s page says how to replace it",
 	webhookUnavailable = false,
+	webhookAtOtherAddress = false,
 	webhookFailure,
 	displayName,
 	className,
@@ -112,6 +115,15 @@ export function WorkspaceConnectionStateNotice({
 					<WebhookOffIcon />
 					<AlertTitle>GitLab reported a failed webhook delivery</AlertTitle>
 					<AlertDescription>{WEBHOOK_FAILURE[webhookFailure]}</AlertDescription>
+				</Alert>
+			)}
+			{webhookAtOtherAddress && connectionState === "ACTIVE" && (
+				<Alert variant="warning" className={credentialsUnreadableSince ? "mt-3" : undefined}>
+					<WebhookOffIcon />
+					<AlertDescription>
+						The webhook sends its events to another address of Hephaestus. Hephaestus does not
+						change or replace it.
+					</AlertDescription>
 				</Alert>
 			)}
 			{webhookUnavailable && (

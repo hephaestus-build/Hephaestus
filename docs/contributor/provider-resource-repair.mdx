@@ -21,9 +21,36 @@ Slack ownership includes the bot user, because revocation can affect a replaceme
 A reconnect uses a fresh resource when the old identity remains fenced.
 
 GitLab and Outline persist a registration marker and callback URL hash before they send a creation request.
-A returned resource is adopted only by the connection version and lifecycle generation that requested it.
-A late result becomes a removal target.
+A registration starts only if the connection is still the one that its caller read before the first provider call.
+It must have the same lifecycle and credential generations, and hold the same hooks under the same ownership.
+The release of a hook that is no longer necessary has the same condition.
+
+A returned resource is adopted only by the connection version, lifecycle generation and credential generation that requested it.
+The adoption transaction also captures the removal of each hook that the new one replaces.
+Until then, the old hook and its stored state do not change, so a failed registration keeps them.
+A late result becomes a removal target, and it changes no other hook.
+Its target has the origin and parent of the registration, also when the connection has other settings by then.
+
+A registration that was not sent created nothing. Its record is closed.
+The record is also closed when the provider refuses the request.
+Only the statuses `400`, `401`, `403`, `404`, `429`, and for GitLab `422`, are refusals.
+Another status, such as `408`, `409` or `5xx`, does not prove that no hook exists.
+
 An unknown creation remains visible while discovery looks for its marker.
+Discovery starts 30 minutes after the registration, so that a large set of project hooks can be complete by then.
+A registration that discovery has read is not adopted, because discovery can have removed its hook.
+Discovery does not remove a hook that an ACTIVE connection holds.
+
+`connection_hook_registration` and `connection_hook` hold the hooks of each GitLab and Outline connection.
+A registration and its hooks have their own IDs. A GitLab registration has its ID before its first hook exists.
+Each hook also has its own ownership hash.
+A new routing key or a disabled hook thus replaces each project hook separately.
+If GitLab refuses the hook of a project, that project keeps its stored hook, and the other projects get theirs.
+
+A change from a group hook to project hooks replaces the group hook in one adoption.
+A stored group hook stays if GitLab refuses the hook of any monitored project, or if no project is monitored.
+GitLab answers `404` also for a group hook that it only hides, and that hook can still serve the refused project.
+A connection without an earlier hook keeps the project hooks that GitLab accepts.
 
 Before the redirect, OAuth state similarly binds the active connection and its lifecycle generation.
 If no connection of that kind is active, the state binds none, also when a disconnected one exists. It then binds the sum of the generations of the workspace's connections of that kind.
@@ -43,19 +70,30 @@ stateDiagram-v2
     CHECKING --> DISPATCHING: Commit dispatch permit
     CHECKING --> [*]: Authorized absence, no earlier dispatch
     DISPATCHING --> [*]: Terminal receipt, no older uncertain attempt
-    DISPATCHING --> AWAITING_CONFIRMATION: Timeout or accepted work
+    DISPATCHING --> AWAITING_CONFIRMATION: Timeout, accepted work or fault of Hephaestus
     AWAITING_CONFIRMATION --> CHECKING: Retry inspection
-    CHECKING --> CONFIRMATION_REQUIRED: Absence after possible dispatch
-    CHECKING --> NEEDS_AUTHORIZATION: Cannot verify target
+    CHECKING --> CONFIRMATION_REQUIRED: Absence after possible dispatch, or another public address
+    CHECKING --> NEEDS_AUTHORIZATION: No client or credential, or a refused one
+    CHECKING --> PENDING: Fault of Hephaestus, nothing sent
     NEEDS_AUTHORIZATION --> CHECKING: Reconcile
     CONFIRMATION_REQUIRED --> [*]: Audited instance-admin release
 ```
 
 The dispatcher calls the provider outside a database transaction.
-Uncertain and unauthorized attempts back off from one minute to one hour.
+Uncertain, unauthorized and failed attempts back off from one minute to one hour.
 A GitHub App-scoped not-found result resolves an undispatched removal. After a possible dispatch, it requires admin confirmation and stops automatic polling.
-Replacing a connection credential wakes its NEEDS_AUTHORIZATION repairs without waiting for the backoff.
+Replacing a connection credential wakes its NEEDS_AUTHORIZATION repairs without waiting for the backoff. This includes registrations.
 If an earlier provider call is still in flight, the credential publication stays unfinished until its outcome is recorded.
+
+Each adapter knows the exceptions of its provider's client, and it returns a refusal, a failed request or an unreadable answer as a result.
+GitLab and Outline answer `401` or `403` when they refuse the credential. The repair is then NEEDS_AUTHORIZATION.
+An exception that leaves an adapter is a fault of Hephaestus.
+Before the dispatch permit, nothing was sent. The removal returns to PENDING, and nobody must confirm it.
+After the permit, the outcome is unknown, so the removal stays AWAITING_CONFIRMATION.
+The log and the metric outcome `internal_error` record the fault. The log has its type, but not its message, which can hold a token.
+
+Discovery of a registration has three answers: the resources that it found, not authorized, and unconfirmed.
+An empty list means that the provider gave its complete listing. A missing client, credential or adapter is not authorized.
 
 An uncertain Slack exchange does not block reauthorization by the existing ACTIVE team holder. It never dispatches revocation.
 Before DELETE or revocation, a short transaction records that this attempt can reach the provider.
@@ -72,6 +110,10 @@ A later successful retry cannot settle an older uncertain request.
 GitHub's `202` remains unresolved.
 GitLab requires a complete authorized listing and an exact hook ownership marker before deletion.
 Outline requires a complete subscription listing and the captured callback URL hash.
+
+A GitLab hook with a matching hash that posts to another public address is not deleted. An Outline subscription at another public address is not deleted, whatever its hash. Each of these removals requires admin confirmation.
+A restored copy of the database holds the hooks and the tokens of the installation that it was copied from.
+
 Slack verifies token, team and bot-user identity before revocation.
 Unreadable ownership, a hidden `404` and credential expiry never prove completion.
 
@@ -79,7 +121,7 @@ Unreadable ownership, a hidden `404` and credential expiry never prove completio
 
 The Modulith publication wakes the dispatcher. Persisted intent is authoritative.
 The scheduled dispatcher revisits due targets and discovers late registrations.
-A successful terminal deletion clears matching inactive hook metadata.
+A successful terminal deletion deletes the matching hook row of a connection that is not ACTIVE.
 It leaves an ACTIVE replacement unchanged.
 
 Credentials expire independently of the fence.

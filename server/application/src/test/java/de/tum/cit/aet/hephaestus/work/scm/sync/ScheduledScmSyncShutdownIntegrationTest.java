@@ -610,12 +610,12 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                         workspace.getId(),
                         IntegrationKind.GITHUB,
                         workspace.getAccountLogin(),
-                        new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of()))
+                        new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null))
                 : new Connection(
                         workspace.getId(),
                         IntegrationKind.GITLAB,
                         workspace.getAccountLogin(),
-                        new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
+                        new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connection;
     }

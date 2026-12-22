@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -308,7 +307,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 1L,
                 IntegrationKind.GITHUB,
                 IntegrationState.ACTIVE,
-                new ConnectionConfig.GitHubAppConfig(INSTALLATION_ID, 1L, null, null, Set.of()),
+                new ConnectionConfig.GitHubAppConfig(INSTALLATION_ID, 1L, null, null),
                 Long.toString(INSTALLATION_ID),
                 null);
         lenient()

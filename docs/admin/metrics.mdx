@@ -676,12 +676,16 @@ Removal records and credential expiry are independent.
 
 `kind` is `github`, `gitlab`, `slack`, or `outline`.
 `state` is `registering`, `pending`, `checking`, `dispatching`, `awaiting_confirmation`, `needs_authorization`, or `confirmation_required`.
-`outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `needs_authorization`, `terminal_success`, `admin_confirmation`, `cancelled`, or `discovery_unconfirmed`.
+`outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `needs_authorization`, `terminal_success`, `admin_confirmation`, `cancelled`, `discovery_unconfirmed`, or `internal_error`.
+`needs_authorization` also counts a search for the hooks of a registration that had no usable credential.
+`internal_error` is a fault of Hephaestus, not an answer of the provider. Hephaestus tries the removal again.
+
 An earlier uncertain attempt keeps its block even when a later read shows absence.
 Only a terminal receipt for that exact attempt or explicit admin confirmation can end that uncertainty.
 Metrics contain no workspace, person, token, callback URL or provider resource label.
 
 `HephaestusProviderRemovalNeedsConfirmation` identifies sustained authorization or confirmation needs.
+`HephaestusProviderRemovalFailing` identifies repeated faults of Hephaestus.
 The [alert response](./production-operations-runbook.mdx#alert-response) states the action.
 
 ## Backup metrics

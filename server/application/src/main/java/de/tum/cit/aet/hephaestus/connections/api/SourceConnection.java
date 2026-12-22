@@ -45,12 +45,7 @@ public record SourceConnection(
      *
      * @param credentialRefused the provider refused the stored credential
      * @param providerSuspended the provider paused the installation
-     * @param webhookRegistered whether the provider sends events to this connection; null when Hephaestus cannot know
      * @param webhookFailed     the last registration of the webhook failed
      */
-    public record Health(
-            boolean credentialRefused,
-            boolean providerSuspended,
-            @Nullable Boolean webhookRegistered,
-            boolean webhookFailed) {}
+    public record Health(boolean credentialRefused, boolean providerSuspended, boolean webhookFailed) {}
 }

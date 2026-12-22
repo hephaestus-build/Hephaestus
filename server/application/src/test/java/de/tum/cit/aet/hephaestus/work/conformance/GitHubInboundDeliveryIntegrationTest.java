@@ -18,7 +18,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,7 +58,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         return connection(
                 workspace,
                 Long.toString(id),
-                new ConnectionConfig.GitHubAppConfig(id, workspace.getAccountLogin(), "https://github.com", Set.of()));
+                new ConnectionConfig.GitHubAppConfig(id, workspace.getAccountLogin(), "https://github.com"));
     }
 
     @Override
@@ -90,7 +89,8 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 IdentityProviderFixtures.gitHub(providers),
                 nativeId,
                 owner + "/app",
-                (title, updatedAt, id) -> signed("milestone", id, """
+                (title, updatedAt, id) -> signed(
+                        "milestone", id, """
                         {"action":"edited","installation":{"id":%d},
                          "repository":{"id":%d,"name":"app","full_name":"%s/app","owner":{"login":"%s"},"private":true},
                          "milestone":{"id":801,"number":1,"title":"%s","state":"open",

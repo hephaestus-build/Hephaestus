@@ -3,14 +3,17 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerDeadLetterReplayService;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -74,6 +77,9 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     protected ConnectionRepository connections;
 
     @Autowired
+    private ConnectionHooks connectionHooks;
+
+    @Autowired
     protected WorkspaceRepository workspaces;
 
     @Autowired
@@ -101,6 +107,11 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     /** The key and the configuration of the connection that the deliveries belong to. */
     abstract Connection connection(Workspace workspace);
+
+    /** The hooks of the connection, for a tool that Hephaestus registers its hooks at. */
+    HookSet hooks() {
+        return HookSet.NONE;
+    }
 
     /** An event that Hephaestus handles. */
     abstract String handledEvent();
@@ -309,8 +320,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     private void replay(Connection connection, long event) {
         long operator = 1;
-        replays.replayWorkspace(
-                connection.getWorkspaceId(), event, operator);
+        replays.replayWorkspace(connection.getWorkspaceId(), event, operator);
         handle(event);
     }
 
@@ -336,7 +346,14 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         workspace.setAccountLogin("inbound-" + workspace.getId());
         var connection = connection(workspaces.save(workspace));
         ConnectionFixtures.reachState(connection, state);
-        return connections.saveAndFlush(connection);
+        var saved = connections.saveAndFlush(connection);
+        ConnectionHookFixtures.store(
+                transactions, connections, connectionHooks, saved.getWorkspaceId(), saved.getId(), hooks());
+        return saved;
+    }
+
+    protected final HookSet held(Connection connection) {
+        return connectionHooks.find(connection.getWorkspaceId(), connection.getId());
     }
 
     protected final Workspace workspace(Connection connection) {

@@ -23,7 +23,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,7 +53,7 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "text-fixture",
-                new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
+                new ConnectionConfig.GitHubPatConfig("acme", null));
         currentEntityManager.persist(connection);
         var auth = AuthEvent.create(
                 new AuthEventData(
@@ -111,9 +110,9 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
         currentEntityManager.persist(workspace);
         var metadata = new ConnectionConfig.GitLabTokenMetadata(
                 LocalDate.of(2027, 1, 1), Instant.parse("2026-10-01T12:00:00Z"));
-        var config = new ConnectionConfig.GitLabConfig(
-                "https://typed.example", 42L, null, Set.of("merge_requests"), metadata);
+        var config = new ConnectionConfig.GitLabConfig("https://typed.example", 42L, metadata);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, "typed-fixture", config);
+
         currentEntityManager.persist(connection);
         var node = mapper.readTree("{\"hash\":\"sha256:abc\",\"nested\":[1,true,null,\"雪\"]}");
         var job = new ReviewJob();
@@ -149,7 +148,7 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
                 .setParameter("workspace", workspace.getId())
                 .getSingleResult();
         var tree = mapper.readTree(stored);
-        assertThat(tree.path("type").asString()).isEqualTo("GITLAB");
+        assertThat(tree.path("mode").asString()).isEqualTo("GITLAB");
         assertThat(tree.path("tokenMetadata").path("checkedAt").asString()).isEqualTo("2026-10-01T12:00:00Z");
         assertThat(tree.path("tokenMetadata").path("expiresAt").asString()).isEqualTo("2027-01-01");
         assertThat(currentEntityManager

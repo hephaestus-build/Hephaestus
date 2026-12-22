@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import java.io.Serial;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -76,6 +77,7 @@ public class GitLabWebhookClient {
      * @param config   webhook configuration
      * @return webhook info with the assigned ID
      * @throws WebClientResponseException on API errors (e.g., 403 Forbidden)
+     * @throws NotSentException when the connection has no usable credential
      */
     public WebhookInfo registerGroupWebhook(Long scopeId, long groupId, WebhookConfig config) {
         return register(scopeId, HookParent.GROUP, groupId, config);
@@ -86,8 +88,33 @@ public class GitLabWebhookClient {
         return register(scopeId, HookParent.PROJECT, projectId, config);
     }
 
+    /** A registration that never reached GitLab, so it cannot have created a hook. */
+    static final class NotSentException extends IllegalStateException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        NotSentException(Throwable cause) {
+            super("The GitLab webhook request was not sent", cause);
+        }
+    }
+
+    /** GitLab answered with a success, but not with a hook listing that Hephaestus can read. */
+    static final class UnreadableListingException extends IllegalStateException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        UnreadableListingException(String message) {
+            super(message);
+        }
+    }
+
     private WebhookInfo register(Long scopeId, HookParent parent, long parentId, WebhookConfig config) {
-        ScopeCredentials credentials = resolveCredentials(scopeId);
+        ScopeCredentials credentials;
+        try {
+            credentials = resolveCredentials(scopeId);
+        } catch (RuntimeException unavailable) {
+            throw new NotSentException(unavailable);
+        }
 
         Map<String, Object> response = webClient
                 .post()
@@ -272,22 +299,31 @@ public class GitLabWebhookClient {
                 .toEntity(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
                 .map(response -> {
                     List<Map<String, Object>> body = response.getBody();
-                    if (body == null) throw new IllegalStateException("GitLab did not return its hooks");
+                    if (body == null) throw new UnreadableListingException("GitLab did not return its hooks");
                     List<WebhookInfo> hooks =
                             body.stream().map(GitLabWebhookClient::listedHook).toList();
-                    String next = response.getHeaders().getFirst("X-Next-Page");
-                    int following = next == null || next.isBlank() ? 0 : Integer.parseInt(next);
-                    if (following != 0 && following <= page)
-                        throw new IllegalStateException("Invalid GitLab hook page");
-                    return new HookPage(hooks, following);
+                    return new HookPage(hooks, nextPage(response.getHeaders().getFirst("X-Next-Page"), page));
                 });
+    }
+
+    /** The page that GitLab names after {@code page}, or 0 after the last one. */
+    private static int nextPage(@Nullable String header, int page) {
+        if (header == null || header.isBlank()) return 0;
+        int next;
+        try {
+            next = Integer.parseInt(header);
+        } catch (NumberFormatException malformed) {
+            throw new UnreadableListingException("Invalid GitLab hook page");
+        }
+        if (next != 0 && next <= page) throw new UnreadableListingException("Invalid GitLab hook page");
+        return next;
     }
 
     private static WebhookInfo listedHook(Map<String, Object> hook) {
         Object id = hook.get("id");
         Object url = hook.get("url");
         if (!(id instanceof Number number) || !(url instanceof String address)) {
-            throw new IllegalStateException("GitLab returned an incomplete hook");
+            throw new UnreadableListingException("GitLab returned an incomplete hook");
         }
         return new WebhookInfo(number.longValue(), address, hook.get("alert_status") instanceof String s ? s : null);
     }
@@ -385,6 +421,18 @@ public class GitLabWebhookClient {
      */
     public static boolean isPermissionOrNotFoundError(HttpStatusCode status) {
         return status.value() == 401 || status.value() == 403 || status.value() == 404;
+    }
+
+    /**
+     * Whether GitLab refused a creation before it stored anything: an invalid request (400 or 422), the token (401 or
+     * 403), a hidden or missing parent (404), or the rate limit (429). Another status, such as a timeout answer
+     * (408), leaves the outcome open.
+     */
+    static boolean isRefusal(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 400, 401, 403, 404, 422, 429 -> true;
+            default -> false;
+        };
     }
 
     /**

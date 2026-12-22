@@ -32,7 +32,6 @@ import java.net.URI;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
@@ -119,7 +118,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(connection.getInstanceKey()).isEqualTo(Long.toString(installationId));
         assertThat(connection.getDisplayName()).isEqualTo(login);
         assertThat(connection.getConfig())
-                .isEqualTo(new ConnectionConfig.GitHubAppConfig(installationId, 0L, login, null, Set.of()));
+                .isEqualTo(new ConnectionConfig.GitHubAppConfig(installationId, 0L, login, null));
         assertThat(connection.getCredentialsEncrypted()).isNull();
         var connected = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(connected.getOrganizationId()).isNotNull().isEqualTo(organizationId());
@@ -435,7 +434,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, "acme", null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(installationId, "acme", null));
         ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection);
     }

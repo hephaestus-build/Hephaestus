@@ -7,11 +7,13 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -40,7 +42,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
@@ -81,6 +82,9 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
     private ConnectionRepository connections;
 
     @Autowired
+    private ConnectionHooks hooks;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -118,13 +122,15 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 rows,
                 references,
                 connections,
+                hooks,
                 credentials,
                 beans.getBeanProvider(ProviderResourceAdapter.class),
                 HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())),
                 mock(WorkspaceSummaryQuery.class),
                 clock);
         ReflectionTestUtils.setField(repairs, "entityManager", Objects.requireNonNull(entities));
-        registrations = new ProviderResourceRegistrations(rows, references, connections, repairs, event -> {}, clock);
+        registrations =
+                new ProviderResourceRegistrations(rows, references, connections, hooks, repairs, event -> {}, clock);
         ReflectionTestUtils.setField(registrations, "entityManager", Objects.requireNonNull(entities));
         dispatcher = new ProviderResourceRepairDispatcher(
                 rows, references, repairs, registrations, manager, clock, new SimpleMeterRegistry());
@@ -213,10 +219,8 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         assertThat(rows.findById(id).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
         assertThat(provider.removals).containsExactly(target.resourceId());
-        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> repairs.requireAdoptable(
-                        new ConnectionTarget(IntegrationKind.OUTLINE, 1, "provider", null),
-                        new ConnectionConfig.OutlineConfig(target.origin(), target.resourceId(), "key/route", Set.of()),
-                        null)))
+        assertThatThrownBy(() ->
+                        transactions.executeWithoutResult(status -> repairs.requireAdoptableHooks(List.of(target))))
                 .isInstanceOf(ResponseStatusException.class);
         provider.upstream.clear();
         clock.now = clock.now.plusSeconds(61);
@@ -224,17 +228,11 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         assertThat(rows.findById(id).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.CONFIRMATION_REQUIRED);
         provider.upstream.put(target.resourceId(), "replacement with reused ID");
-        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> repairs.requireAdoptable(
-                        new ConnectionTarget(IntegrationKind.OUTLINE, 1, "provider", null),
-                        new ConnectionConfig.OutlineConfig(
-                                target.origin(), target.resourceId(), "new-key/new-route", Set.of()),
-                        null)))
+        assertThatThrownBy(() ->
+                        transactions.executeWithoutResult(status -> repairs.requireAdoptableHooks(List.of(target))))
                 .isInstanceOf(ResponseStatusException.class);
         String freshId = target.resourceId() + "-fresh";
-        transactions.executeWithoutResult(status -> repairs.requireAdoptable(
-                new ConnectionTarget(IntegrationKind.OUTLINE, 1, "provider", null),
-                new ConnectionConfig.OutlineConfig(target.origin(), freshId, "new-key/fresh-route", Set.of()),
-                null));
+        transactions.executeWithoutResult(status -> repairs.requireAdoptableHooks(List.of(subscription(freshId))));
         provider.upstream.put(freshId, "fresh adopted subscription");
         provider.completeAcceptedRemovals();
         clock.now = clock.now.plusSeconds(600);
@@ -292,12 +290,8 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 .isNoContent()
                 .expectBody(Void.class);
         assertThat(rows.existsById(id)).isFalse();
-        assertThat(((ConnectionConfig.OutlineConfig) connections
-                                .findById(ref.getConnection().getId())
-                                .orElseThrow()
-                                .getConfig())
-                        .webhookSubscriptionId())
-                .isNull();
+        assertThat(hooks.find(owner.getId(), ref.getConnection().getId())).isEqualTo(HookSet.NONE);
+
         assertThat(references.findByWorkspaceIdAndConnection_Id(
                         owner.getId(), ref.getConnection().getId()))
                 .isEmpty();
@@ -373,10 +367,12 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                     workspace.getId(),
                     IntegrationKind.OUTLINE,
                     "replacement",
-                    new ConnectionConfig.OutlineConfig(
-                            "https://outline.example.test", "fresh-" + id, "key/fresh-route", Set.of()));
+                    new ConnectionConfig.OutlineConfig("https://outline.example.test"));
             ConnectionFixtures.reachState(replacement, IntegrationState.ACTIVE);
-            connections.saveAndFlush(replacement);
+            hooks.replace(
+                    connections.saveAndFlush(replacement),
+                    HookSet.NONE,
+                    ConnectionHookFixtures.subscription("fresh-" + id, "key/fresh-route"));
         });
         var projected =
                 admin.list(reference.getWorkspaceId(), reference.getConnection().getId(), 0, 25);
@@ -428,11 +424,8 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         assertThat(rows.findById(id).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.CONFIRMATION_REQUIRED);
         assertThat(provider.removals).isEmpty();
-        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> repairs.requireAdoptable(
-                        new ConnectionTarget(target.kind(), 1, "provider", null),
-                        new ConnectionConfig.OutlineConfig(
-                                target.origin(), target.resourceId(), "key/new-route", Set.of()),
-                        null)))
+        assertThatThrownBy(() ->
+                        transactions.executeWithoutResult(status -> repairs.requireAdoptableHooks(List.of(target))))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
@@ -452,7 +445,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 connectionId);
         UUID captured = transactions.execute(status -> {
             Connection owner = connections.findById(connectionId).orElseThrow();
-            var fresh = new ConnectionConfig.OutlineConfig("https://outline.example.test", null, null, Set.of());
+            var fresh = new ConnectionConfig.OutlineConfig("https://outline.example.test");
             Connection locked = registrations.prepareCredentialCompletion(owner, fresh, null);
             locked.setConfig(fresh);
             ReflectionTestUtils.setField(locked, "providerTeardownRequestedAt", null);
@@ -483,7 +476,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                     other.getId(),
                     IntegrationKind.OUTLINE,
                     "shared",
-                    new ConnectionConfig.OutlineConfig(target.origin(), target.resourceId(), "key/route", Set.of()));
+                    new ConnectionConfig.OutlineConfig(target.origin()));
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
             owner = connections.saveAndFlush(owner);
             references.save(
@@ -554,7 +547,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                     workspace.getId(),
                     IntegrationKind.SLACK,
                     team,
-                    new ConnectionConfig.SlackConfig(team, "U-BOT", fingerprint, "Team", null, Set.of()));
+                    new ConnectionConfig.SlackConfig(team, "U-BOT", fingerprint, "Team", null));
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
             owner = connections.saveAndFlush(owner);
             var record = rows.save(new ProviderResourceRepair(
@@ -596,16 +589,18 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                     workspace.getId(),
                     IntegrationKind.OUTLINE,
                     "repair",
-                    new ConnectionConfig.OutlineConfig("https://outline.example.test", suffix, "key/route", Set.of()));
+                    new ConnectionConfig.OutlineConfig("https://outline.example.test"));
             provider.upstream.put(suffix, "owned old subscription");
             ConnectionFixtures.reachState(
                     owner, earlierCallUntracked ? IntegrationState.UNINSTALLED : IntegrationState.ACTIVE);
             if (earlierCallUntracked)
                 ReflectionTestUtils.setField(owner, "providerTeardownRequestedAt", clock.instant());
             owner = connections.saveAndFlush(owner);
+            hooks.replace(owner, HookSet.NONE, ConnectionHookFixtures.subscription(suffix, "key/route"));
             registrations.requestRemoval(owner);
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
             ReflectionTestUtils.setField(owner, "providerTeardownRequestedAt", null);
+
             return references
                     .findByWorkspaceIdAndConnection_Id(workspace.getId(), owner.getId())
                     .getFirst()
@@ -614,6 +609,16 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         });
         created.add(Objects.requireNonNull(id));
         return id;
+    }
+
+    private static Resource subscription(String nativeId) {
+        return new Resource(
+                IntegrationKind.OUTLINE,
+                "https://outline.example.test",
+                ProviderResourceAdapter.ResourceType.SUBSCRIPTION,
+                "",
+                nativeId,
+                "ownership");
     }
 
     private static final class FakeProvider implements ProviderResourceAdapter {

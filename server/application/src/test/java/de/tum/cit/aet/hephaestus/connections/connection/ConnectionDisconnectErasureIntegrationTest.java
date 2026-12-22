@@ -50,7 +50,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -588,7 +587,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 owner.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, owner.getAccountLogin(), null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(installationId, owner.getAccountLogin(), null));
         github.setCredentials(new InstallationCredential(installationId, "app"), credentialConverter);
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         return connectionRepository.save(github);

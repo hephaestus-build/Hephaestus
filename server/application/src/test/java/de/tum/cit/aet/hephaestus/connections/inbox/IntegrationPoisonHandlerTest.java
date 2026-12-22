@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -145,6 +146,14 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         var failure = new IllegalStateException("wrapper", new PayloadParsingException("invalid JSON"));
         handler.handleFailure(message, failure);
         verify(store).dead(eq(1L), eq(1), anyString(), any(Duration.class));
+    }
+
+    @Test
+    void shouldHoldADeliveryWithoutAProofOfItsRegistrationAtItsFirstAttempt() {
+        handler.handleFailure(claimed(1), new UnprovenDeliveryException());
+
+        verify(store).dead(1L, 1, UnprovenDeliveryException.class.getName(), Duration.ZERO);
+        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
     }
 
     @ParameterizedTest

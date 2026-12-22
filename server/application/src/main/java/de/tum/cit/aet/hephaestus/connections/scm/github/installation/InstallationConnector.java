@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import java.util.List;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -44,7 +43,7 @@ public class InstallationConnector {
         sourceNamespaces.holdBeforeConnection();
         resourceRepairs.requireAdoptable(
                 new ConnectionTarget(IntegrationKind.GITHUB, workspaceId, instanceKey, null),
-                new GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()),
+                new GitHubAppConfig(installationId, appId, accountLogin, null),
                 null);
 
         // Invariant: one ACTIVE GitHub Connection per workspace.
@@ -70,7 +69,7 @@ public class InstallationConnector {
                             workspaceId,
                             IntegrationKind.GITHUB,
                             instanceKey,
-                            new GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()));
+                            new GitHubAppConfig(installationId, appId, accountLogin, null));
                     fresh.setDisplayName(accountLogin);
                     return connectionRepository.save(fresh);
                 });
@@ -80,8 +79,7 @@ public class InstallationConnector {
                 && !accountLogin.isBlank()
                 && connection.getConfig() instanceof GitHubAppConfig current
                 && !accountLogin.equals(current.orgLogin())) {
-            connection.setConfig(new GitHubAppConfig(
-                    installationId, appId, accountLogin, current.serverUrl(), current.enabledStreams()));
+            connection.setConfig(new GitHubAppConfig(installationId, appId, accountLogin, current.serverUrl()));
             connection.setDisplayName(accountLogin);
             connection = connectionRepository.save(connection);
         }

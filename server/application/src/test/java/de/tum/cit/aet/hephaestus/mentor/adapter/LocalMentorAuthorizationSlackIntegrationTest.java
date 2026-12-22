@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -49,7 +51,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -110,6 +111,9 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
+    private IntegrationAttention attention;
+
+    @Autowired
     private OAuthCallbackService callbacks;
 
     @Autowired
@@ -144,10 +148,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("mentor-" + suffix.substring(0, 8)));
         memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
         var pending = connections.saveAndFlush(new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                null,
-                new ConnectionConfig.SlackConfig(null, null, null, Set.of())));
+                workspace.getId(), IntegrationKind.SLACK, null, new ConnectionConfig.SlackConfig(null, null, null)));
         connection = Objects.requireNonNull(pending.getId());
         install("first-token-" + suffix);
         dm = new Audience(Transport.SLACK, connection, "D" + suffix, null);
@@ -170,7 +171,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                         accountGeneration(),
                         ScopeStamp.NO_READER_POLICY,
                         ScopeStamp.NO_GRANT,
-                        new AuthorityScope.Slack(workspaceId(), connection, guardGeneration(), subject)));
+                        new AuthorityScope.Slack(workspaceId(), connection, storedGeneration(), subject)));
         assertThat(current(stamp, dm)).isTrue();
     }
 
@@ -228,17 +229,17 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldMakeAnEarlierStampStaleWhenTheConnectionIsRevokedAndReconnected() {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long before = guardGeneration();
+        long before = storedGeneration();
 
         ConnectionFixtures.end(connectionLifecycle, connection());
 
-        assertThat(guard()).containsEntry("active", false);
-        assertThat(guardGeneration()).isGreaterThan(before);
+        assertThat(storedBinding()).containsEntry("state", "UNINSTALLED");
+        assertThat(storedGeneration()).isGreaterThan(before);
         assertThat(current(stamp, dm)).isFalse();
         assertThat(capture(actor, binding, dm)).as("a revoked binding").isEmpty();
 
         install("rebound-token-" + suffix);
-        assertThat(guard()).containsEntry("active", true).containsEntry("team_id", team);
+        assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("slack_team_id", team);
         assertThat(current(stamp, dm))
                 .as("the same team and channel do not revive it")
                 .isFalse();
@@ -249,13 +250,13 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldMakeAStampFromBeforeAReinstallStaleAndAdmitOneAfterIt() {
         ScopeStamp before = capture(actor, binding, dm).orElseThrow();
-        long generation = guardGeneration();
+        long generation = storedGeneration();
 
         install("reinstalled-token-" + suffix);
 
         assertThat(connection().getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(guard()).containsEntry("active", true).containsEntry("team_id", team);
-        assertThat(guardGeneration()).isGreaterThan(generation);
+        assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("slack_team_id", team);
+        assertThat(storedGeneration()).isGreaterThan(generation);
         assertThat(current(before, dm))
                 .as("the same team and connection do not keep it")
                 .isFalse();
@@ -269,7 +270,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
 
         connectionLifecycle.disconnect(connection(), DISCONNECT, strategy);
 
-        assertThat(guard()).containsEntry("active", false);
+        assertThat(storedBinding()).containsEntry("state", "UNINSTALLED");
         assertThat(current(before, dm)).isFalse();
         assertThat(capture(actor, binding, dm)).isEmpty();
     }
@@ -281,14 +282,14 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheStampWhenTheEncryptionKeyRotates() {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long before = guardGeneration();
+        long before = storedGeneration();
 
         owner.update(
                 "UPDATE connection SET credentials_encrypted = credentials_encrypted,"
                         + " credentials_key_version = coalesce(credentials_key_version, 0) + 1 WHERE id = ?",
                 connection);
 
-        assertThat(guardGeneration()).isEqualTo(before);
+        assertThat(storedGeneration()).isEqualTo(before);
         assertThat(current(stamp, dm)).isTrue();
     }
 
@@ -303,11 +304,11 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         long before = accountGeneration();
-        long bindingGeneration = guardGeneration();
+        long bindingGeneration = storedGeneration();
 
         accountService.unlinkIdentity(account, identity);
 
-        assertThat(guardGeneration()).as("an unlink is no binding change").isEqualTo(bindingGeneration);
+        assertThat(storedGeneration()).as("an unlink is no binding change").isEqualTo(bindingGeneration);
         assertThat(accountGeneration()).isEqualTo(before + 1);
         assertThat(current(stamp, dm)).as("A's in-flight stamp").isFalse();
         assertThat(capture(actor, binding, dm)).as("A captures again").isEmpty();
@@ -332,12 +333,12 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         long workspaceBefore = workspaceGeneration();
-        long bindingGeneration = guardGeneration();
+        long bindingGeneration = storedGeneration();
 
         memberships.leave(workspaceId(), account);
 
         assertThat(workspaceGeneration()).isGreaterThan(workspaceBefore);
-        assertThat(guardGeneration()).as("a leave is no binding change").isEqualTo(bindingGeneration);
+        assertThat(storedGeneration()).as("a leave is no binding change").isEqualTo(bindingGeneration);
         assertThat(current(stamp, dm)).as("A's in-flight stamp").isFalse();
         assertThat(capture(actor, binding, dm)).as("A captures again").isEmpty();
         assertThat(current(theirs, dm)).as("B's stamp").isTrue();
@@ -363,14 +364,14 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         VerifiedActor colleague = colleague();
         ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long bindingGeneration = guardGeneration();
+        long bindingGeneration = storedGeneration();
 
         owner.update(
                 "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
                 workspaceId(),
                 account);
 
-        assertThat(guardGeneration()).isEqualTo(bindingGeneration);
+        assertThat(storedGeneration()).isEqualTo(bindingGeneration);
         assertThat(current(stamp, dm)).as("A's stamp from before").isFalse();
         assertThat(current(capture(actor, binding, dm).orElseThrow(), dm))
                 .as("A is still a member")
@@ -384,11 +385,11 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         VerifiedActor colleague = colleague();
         ScopeStamp theirs = capture(colleague, binding, dm).orElseThrow();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long bindingGeneration = guardGeneration();
+        long bindingGeneration = storedGeneration();
 
         lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
 
-        assertThat(guardGeneration()).isEqualTo(bindingGeneration + 1);
+        assertThat(storedGeneration()).isEqualTo(bindingGeneration + 1);
         assertThat(capture(actor, binding, dm)).as("a suspended workspace").isEmpty();
 
         lifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
@@ -478,7 +479,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldHoldARevocationUntilTheRecheckCommits() throws Exception {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        long before = guardGeneration();
+        long before = storedGeneration();
         var recheck = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
@@ -487,11 +488,11 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         var revoke = CompletableFuture.runAsync(() -> ConnectionFixtures.end(connectionLifecycle, connection()));
         recheck.commitAfter(revoke, () -> {
             assertThat(revoke).as("the revocation waits for the recheck").isNotDone();
-            assertThat(guardGeneration()).isEqualTo(before);
+            assertThat(storedGeneration()).isEqualTo(before);
         });
         revoke.join();
 
-        assertThat(guardGeneration()).isGreaterThan(before);
+        assertThat(storedGeneration()).isGreaterThan(before);
         assertThat(current(stamp, dm)).isFalse();
     }
 
@@ -516,32 +517,62 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A receive transaction holds the connection while intake captures: capture and recheck never touch it, and a
-     * held recheck leaves the connection free for that receiver.
+     * A receive transaction holds the connection while intake captures in it. Another capture and a recheck answer busy
+     * beside it, never missing, and hold again after it.
      */
     @Test
-    void shouldNeitherLockNorWaitForTheConnection() throws Exception {
+    void shouldAnswerBusyBesideADeliveryThatCapturesUnderItsOwnLock() throws Exception {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
-        var receiver = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", Long.class, connection));
+        var receiver = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", Long.class, connection);
+            assertThat(authorization.captureSlack(actor, binding, dm)).isInstanceOf(Capture.Stamped.class);
+        });
+
+        try {
+            assertThat(recheck(stamp)).isEqualTo(Recheck.BUSY);
+            assertThat(inTransaction(() -> authorization.captureSlack(actor, binding, dm)))
+                    .isEqualTo(new Capture.Busy());
+        } finally {
+            receiver.commitAfter(CompletableFuture.completedFuture(null));
+        }
 
         assertThat(current(stamp, dm)).isTrue();
-        assertThat(capture(actor, binding, dm)).isPresent();
-        receiver.commitAfter(CompletableFuture.completedFuture(null));
+    }
 
-        var recheck = HeldTransaction.holdIn(
+    /** A health report writes the row that the recheck reads: the recheck answers busy, and the stamp stays current. */
+    @Test
+    void shouldKeepTheStampWhenOnlyTheHealthOfTheConnectionChanges() throws Exception {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long before = storedGeneration();
+        var report = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT));
+                () -> attention.report(connection, workspaceId(), Problem.CREDENTIAL_REVOKED, false));
+
         try {
-            assertThat(inTransaction(() -> jdbc.queryForList(
-                            "SELECT id FROM connection WHERE id = ? FOR UPDATE NOWAIT", Long.class, connection)))
-                    .containsExactly(connection);
+            assertThat(recheck(stamp)).isEqualTo(Recheck.BUSY);
         } finally {
-            recheck.commitAfter(CompletableFuture.completedFuture(null));
+            report.commitAfter(CompletableFuture.completedFuture(null));
         }
+
+        assertThat(storedGeneration()).isEqualTo(before);
+        assertThat(current(stamp, dm)).isTrue();
+    }
+
+    /** A session that loaded the connection before the suspension cannot write its old generation back. */
+    @Test
+    void shouldKeepTheGenerationOfASuspensionWhenAnEarlierReadOfTheConnectionIsWritten() {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long before = storedGeneration();
+        Connection earlier = connection();
+
+        lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
+        earlier.setDisplayName("Renamed");
+        connections.saveAndFlush(earlier);
+        lifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
+
+        assertThat(storedGeneration()).isEqualTo(before + 1);
+        assertThat(current(stamp, dm)).isFalse();
     }
 
     /** A channel message in the Slack store of this workspace, which a disconnect erases. Its timestamp. */
@@ -805,13 +836,13 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(workspace.getId());
     }
 
-    private Map<String, @Nullable Object> guard() {
-        return owner.queryForMap("SELECT * FROM slack_binding_guard WHERE connection_id = ?", connection);
+    private Map<String, @Nullable Object> storedBinding() {
+        return owner.queryForMap("SELECT state, slack_team_id FROM connection WHERE id = ?", connection);
     }
 
-    private long guardGeneration() {
-        return Objects.requireNonNull(owner.queryForObject(
-                "SELECT generation FROM slack_binding_guard WHERE connection_id = ?", Long.class, connection));
+    private long storedGeneration() {
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT binding_generation FROM connection WHERE id = ?", Long.class, connection));
     }
 
     private long accountGeneration() {

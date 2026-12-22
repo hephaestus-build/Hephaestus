@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
@@ -11,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -156,7 +158,8 @@ public final class GitLabRouteTestFixtures {
                     workspaceId,
                     repository.getProviderId(),
                     groupId,
-                    Objects.requireNonNull(workspace.getAccountLogin()));
+                    Objects.requireNonNull(workspace.getAccountLogin()),
+                    new Proof(UUID.randomUUID(), connection.getLifecycleGeneration()));
         }
     }
 }

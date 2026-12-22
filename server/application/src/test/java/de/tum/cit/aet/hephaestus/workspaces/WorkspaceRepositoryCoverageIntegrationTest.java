@@ -925,7 +925,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                     .findById(connection.getId())
                                     .orElseThrow();
                             current.setConfig(new ConnectionConfig.GitHubAppConfig(
-                                    INSTALLATION_ID, workspace.getAccountLogin(), null, Set.of()));
+                                    INSTALLATION_ID, workspace.getAccountLogin(), null));
                             connectionRepository.saveAndFlush(current);
                         },
                         List.of(() -> {
@@ -1045,7 +1045,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 saved.getId(),
                 IntegrationKind.GITHUB,
                 null,
-                new ConnectionConfig.GitHubPatConfig(saved.getAccountLogin(), null, Set.of()));
+                new ConnectionConfig.GitHubPatConfig(saved.getAccountLogin(), null));
         connection.setCredentials(new BearerToken(PAT, null), credentialConverter);
         connection.setDisplayName(saved.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);

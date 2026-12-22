@@ -18,7 +18,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -146,8 +145,8 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
 
     private long activeConnection(IntegrationKind kind) {
         ConnectionConfig config = kind == IntegrationKind.GITHUB
-                ? new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of())
-                : new ConnectionConfig.SlackConfig(null, null, null, Set.of());
+                ? new ConnectionConfig.GitHubAppConfig(null, null, null)
+                : new ConnectionConfig.SlackConfig(null, null, null);
         var connection = new Connection(fixtureWorkspaceId, kind, "instance-" + fixtureWorkspaceId, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
@@ -169,7 +168,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "https://gitlab.com",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null)));
+                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null)));
         String nonce = "kind-" + Long.toHexString(System.nanoTime());
 
         assertThatThrownBy(

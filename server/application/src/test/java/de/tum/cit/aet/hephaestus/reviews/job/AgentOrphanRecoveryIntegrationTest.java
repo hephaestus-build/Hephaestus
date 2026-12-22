@@ -925,7 +925,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "17",
-                new ConnectionConfig.GitHubAppConfig(17L, "private-recovery", null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(17L, "private-recovery", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         privateConnections.saveAndFlush(connection);
         var repository = new Repository();

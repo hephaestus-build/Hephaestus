@@ -102,7 +102,7 @@ public class ProviderTeardown {
         if (pending.getState() != IntegrationState.UNINSTALLED) return;
         captureIfNeeded(pending);
         // Erasure never waits for provider proof or retains a credential beyond its existing deadline.
-        pending.releaseProviderFootprint(converter);
+        releaseFootprint(pending);
     }
 
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT10M")
@@ -126,7 +126,7 @@ public class ProviderTeardown {
                                             .isBefore(cutoff))
                             .ifPresent(connection -> {
                                 captureIfNeeded(connection);
-                                connection.releaseProviderFootprint(converter);
+                                releaseFootprint(connection);
                             });
                 });
             } catch (RuntimeException failure) {
@@ -134,6 +134,11 @@ public class ProviderTeardown {
                         log, "provider-teardown-expiry", workspaceId, expired.getId(), failure);
             }
         }
+    }
+
+    private void releaseFootprint(Connection connection) {
+        registrations.forgetHooks(connection);
+        connection.releaseProviderFootprint(converter);
     }
 
     private void captureIfNeeded(Connection connection) {

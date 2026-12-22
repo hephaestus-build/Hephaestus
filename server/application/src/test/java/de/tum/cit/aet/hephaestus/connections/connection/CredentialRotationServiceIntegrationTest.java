@@ -15,7 +15,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -85,6 +84,6 @@ class CredentialRotationServiceIntegrationTest extends AbstractWorkspaceIntegrat
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 instanceKey,
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(100L, null, null));
     }
 }

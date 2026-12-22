@@ -113,8 +113,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         ConnectionConfig config = switch (provider.getType()) {
             case GITHUB ->
                 new ConnectionConfig.GitHubAppConfig(
-                        workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl(), Set.of());
-            case GITLAB -> new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null, Set.of(), null);
+                        workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl());
+            case GITLAB -> new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null);
             default -> throw new IllegalArgumentException("Activity source must be GitHub or GitLab");
         };
         IntegrationKind kind =

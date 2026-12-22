@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
@@ -26,26 +27,20 @@ public class GitLabHeldResources implements HeldResources {
     @Override
     public List<Resource> of(
             @Nullable String instanceKey, ConnectionConfig config, @Nullable CredentialBundle credential) {
+        return List.of();
+    }
+
+    @Override
+    public Resource hook(ConnectionConfig config, HookSet set, HookSet.Hook hook) {
         var gitlab = (GitLabConfig) config;
-        String origin = ScmOrigin.of(gitlab.serverUrl()).orElseThrow();
-        if (gitlab.gitlabWebhookId() == null) {
-            return gitlab.projectHooks().stream()
-                    .map(hook -> new Resource(
-                            IntegrationKind.GITLAB,
-                            origin,
-                            ResourceType.PROJECT_HOOK,
-                            projectParent(gitlab.gitlabGroupId(), hook.projectId()),
-                            Long.toString(hook.hookId()),
-                            gitlab.webhookOwnershipHash()))
-                    .toList();
-        }
-        return List.of(new Resource(
+        Long project = hook.projectId();
+        return new Resource(
                 IntegrationKind.GITLAB,
-                origin,
-                ResourceType.GROUP_HOOK,
-                gitlab.gitlabGroupId().toString(),
-                gitlab.gitlabWebhookId().toString(),
-                gitlab.webhookOwnershipHash()));
+                ScmOrigin.of(gitlab.serverUrl()).orElseThrow(),
+                project == null ? ResourceType.GROUP_HOOK : ResourceType.PROJECT_HOOK,
+                project == null ? gitlab.gitlabGroupId().toString() : projectParent(gitlab.gitlabGroupId(), project),
+                hook.nativeId(),
+                hook.ownershipHash());
     }
 
     /** GitLab gives each hook one ID, so a hook has one exact identity. */

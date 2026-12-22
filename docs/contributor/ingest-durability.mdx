@@ -26,6 +26,15 @@ A GitHub work event without a signed installation ID is dropped with `work-event
 Admission locks the source and recipient connections in connection-ID order across workspaces.
 GitLab and Outline deliveries must also match their connection's verified route.
 The `DeliveryRoute` of the adapter compares them.
+The signed token of a GitLab hook names its registration, its hook and, for a project hook, its project.
+The receiver admits the delivery only if `ConnectionHooks` holds that hook for the connection at that time.
+The stored GitLab event keeps the registration ID and the lifecycle generation of the connection.
+`HookDeliveryAuthority` compares that generation under the lifecycle lock before the handler starts, and again before it writes.
+An event that waits while its hook is replaced is handled. An event from before a reconnect is dropped.
+A GitLab event without any part of this proof comes from an earlier version, so nothing shows if it is from before a reconnect.
+`GitLabRouteAdmission` throws `UnprovenDeliveryException` for it, and the inbox holds it as a dead letter with its payload on the first attempt.
+A replay runs the same check and adds no proof. An event with a malformed proof is dropped.
+A sync reads the current state of a project, so it does not recover the effect of each event.
 If the connection configuration changed while admission waited, the receiver fails the request so the provider can retry against the current route.
 The receiver stores one row for each admitted workspace.
 GitHub installation, installation-repositories and installation-target control events get one row with a NULL workspace, because their handlers can create or repair a connection.

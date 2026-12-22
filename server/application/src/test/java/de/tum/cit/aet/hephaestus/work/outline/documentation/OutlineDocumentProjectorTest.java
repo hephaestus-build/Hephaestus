@@ -85,7 +85,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     }
 
     private static OutlineSource activeConnection() {
-        return new OutlineSource(7L, WORKSPACE_ID, true, SERVER_URL, SERVER_URL, TEAM_ID, false);
+        return new OutlineSource(7L, WORKSPACE_ID, true, SERVER_URL, SERVER_URL, TEAM_ID);
     }
 
     private static final Instant CREATED = Instant.parse("2025-11-01T00:00:00Z");
@@ -318,7 +318,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         second.setId(12L);
         second.setConnectionId(8L);
         String other = "https://other.example.com";
-        var otherConnection = new OutlineSource(8L, WORKSPACE_ID, true, other, other, "other-team", false);
+        var otherConnection = new OutlineSource(8L, WORKSPACE_ID, true, other, other, "other-team");
         when(sources.find(WORKSPACE_ID, 8L)).thenReturn(Optional.of(otherConnection));
         when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
                 .thenReturn(List.of(first, second));

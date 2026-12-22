@@ -69,7 +69,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
 
     private void readyDocument() {
         String url = "https://wiki.example.com";
-        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a", false);
+        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a");
         when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
         document.setId(19L);
         document.setWorkspaceId(7L);

@@ -32,7 +32,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -150,13 +149,13 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepRetentionAndStreamsWhenTheSameTeamIsAuthorizedAgain() {
-        var current = new ConnectionConfig.SlackConfig("T1", "U-OLD", "old", "Acme", 30, Set.of("messages"));
-        var verified = new ConnectionConfig.SlackConfig("T1", "U-NEW", "new", "Renamed", null, Set.of());
+    void shouldKeepRetentionWhenTheSameTeamIsAuthorizedAgain() {
+        var current = new ConnectionConfig.SlackConfig("T1", "U-OLD", "old", "Acme", 30);
+        var verified = new ConnectionConfig.SlackConfig("T1", "U-NEW", "new", "Renamed", null);
         assertThat(strategy.reauthorized(current, verified))
-                .isEqualTo(new ConnectionConfig.SlackConfig("T1", "U-NEW", "new", "Renamed", 30, Set.of("messages")));
+                .isEqualTo(new ConnectionConfig.SlackConfig("T1", "U-NEW", "new", "Renamed", 30));
 
-        var otherTeam = new ConnectionConfig.SlackConfig("T2", "U-NEW", "new", "Other", null, Set.of());
+        var otherTeam = new ConnectionConfig.SlackConfig("T2", "U-NEW", "new", "Other", null);
         assertThat(strategy.reauthorized(current, otherTeam)).isEqualTo(otherTeam);
     }
 

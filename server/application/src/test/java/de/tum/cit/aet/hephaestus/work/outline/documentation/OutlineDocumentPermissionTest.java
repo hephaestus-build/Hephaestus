@@ -54,7 +54,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
             new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
 
     private OutlineSource connection(String origin) {
-        return new OutlineSource(CONNECTION_ID, WORKSPACE_ID, true, origin, origin, TEAM, false);
+        return new OutlineSource(CONNECTION_ID, WORKSPACE_ID, true, origin, origin, TEAM);
     }
 
     private void readableHeader(OutlineSource connection) {
@@ -138,7 +138,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Ambiguous ownership"));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
 
-        var retired = new OutlineSource(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM, false);
+        var retired = new OutlineSource(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM);
         when(connections.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(retired));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
         when(connections.find(WORKSPACE_ID, CONNECTION_ID))
@@ -195,7 +195,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
 
     @Test
     void preservesIdentityAttributionWhenTheDocumentConnectionIsRetired() {
-        var connection = new OutlineSource(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM, false);
+        var connection = new OutlineSource(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM);
         readableHeader(connection);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         assertThat(permission.identities(WORKSPACE_ID, DOCUMENT_ID)).hasSize(3);

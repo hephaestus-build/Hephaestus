@@ -13,7 +13,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.spi.JavaTypeRegistry;
 import org.hibernate.type.format.jackson.Jackson3JsonFormatMapper;
@@ -41,12 +40,10 @@ class NativeHibernateJsonFormatMapperTest extends BaseUnitTest {
         Map<String, List<ConnectionConfig>> original = Map.of(
                 "providers",
                 List.of(
-                        new ConnectionConfig.GitHubPatConfig("acme", null, Set.of("repos")),
+                        new ConnectionConfig.GitHubPatConfig("acme", null),
                         new ConnectionConfig.GitLabConfig(
                                 "https://typed.example",
                                 42L,
-                                null,
-                                Set.of("merge_requests"),
                                 new ConnectionConfig.GitLabTokenMetadata(
                                         null, Instant.parse("2026-10-01T12:00:00Z")))));
         String json = mapper.toString(original, type);

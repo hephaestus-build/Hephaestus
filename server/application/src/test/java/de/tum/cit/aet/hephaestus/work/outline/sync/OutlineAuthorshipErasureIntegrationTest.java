@@ -28,7 +28,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -97,10 +96,8 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "outline-erased-" + UUID.randomUUID().toString().substring(0, 8)));
         var outline = new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                TEAM,
-                new ConnectionConfig.OutlineConfig(SERVER, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.OUTLINE, TEAM, new ConnectionConfig.OutlineConfig(SERVER));
+
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(outline);
         var collection = new OutlineCollection();

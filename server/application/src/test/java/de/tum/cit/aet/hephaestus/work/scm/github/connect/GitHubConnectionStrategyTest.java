@@ -35,7 +35,6 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -109,8 +108,8 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void shouldStoreTheVerifiedInstallationWhenGitHubIsAuthorizedAgain() {
-        var current = new ConnectionConfig.GitHubAppConfig(4242L, null, "old-name", null, Set.of());
-        var verified = new ConnectionConfig.GitHubAppConfig(4242L, 123L, "acme", null, Set.of());
+        var current = new ConnectionConfig.GitHubAppConfig(4242L, null, "old-name", null);
+        var verified = new ConnectionConfig.GitHubAppConfig(4242L, 123L, "acme", null);
         assertThat(strategy().reauthorized(current, verified)).isEqualTo(verified);
     }
 
@@ -170,7 +169,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                         "4242",
                         null,
                         "acme",
-                        new ConnectionConfig.GitHubAppConfig(4242L, 123L, "acme", null, Set.of()),
+                        new ConnectionConfig.GitHubAppConfig(4242L, 123L, "acme", null),
                         null,
                         new VerifiedInstallation(live.data(), RepositorySelection.ALL)));
     }

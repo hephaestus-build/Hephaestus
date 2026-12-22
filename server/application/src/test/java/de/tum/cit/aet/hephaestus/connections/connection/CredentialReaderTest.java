@@ -23,7 +23,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,10 +53,7 @@ class CredentialReaderTest extends BaseUnitTest {
     void setUp() {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         connection = new Connection(
-                7L,
-                IntegrationKind.SLACK,
-                TEAM_ID,
-                new ConnectionConfig.SlackConfig(TEAM_ID, "hephaestus-test", null, Set.of()));
+                7L, IntegrationKind.SLACK, TEAM_ID, new ConnectionConfig.SlackConfig(TEAM_ID, "hephaestus-test", null));
         ReflectionTestUtils.setField(connection, "id", 55L);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
     }

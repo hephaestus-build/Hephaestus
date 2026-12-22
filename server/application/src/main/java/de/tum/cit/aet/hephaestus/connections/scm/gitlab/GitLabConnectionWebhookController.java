@@ -83,7 +83,12 @@ public class GitLabConnectionWebhookController implements CapabilityImplementati
                 IntegrationKind.GITLAB,
                 body,
                 headers,
-                payload -> deriver.deriveConnectionSubject(connectionId, payload),
+                payload -> {
+                    if (!route.get().covers(payload)) {
+                        throw new IllegalArgumentException("A project hook sends only its own project");
+                    }
+                    return deriver.deriveConnectionSubject(connectionId, payload);
+                },
                 deriver.deriveConnectionDedupKey(connectionId, body, headers),
                 route.get().headers());
     }

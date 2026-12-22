@@ -82,7 +82,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -1871,7 +1870,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "note-fixture",
-                new ConnectionConfig.GitLabConfig(savedProvider.getServerUrl(), 42L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig(savedProvider.getServerUrl(), 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var monitor = new RepositoryToMonitor();

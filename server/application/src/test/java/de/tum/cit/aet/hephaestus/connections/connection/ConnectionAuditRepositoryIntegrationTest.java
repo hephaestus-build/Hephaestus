@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -87,6 +86,6 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 teamId,
-                new ConnectionConfig.SlackConfig(teamId, teamId, null, Set.of())));
+                new ConnectionConfig.SlackConfig(teamId, teamId, null)));
     }
 }

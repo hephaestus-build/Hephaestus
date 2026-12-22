@@ -10,16 +10,19 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
+import de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class GitLabRouteCredentialTest {
@@ -27,8 +30,20 @@ class GitLabRouteCredentialTest {
     private static final String KEY = "routing-key-for-tests-0123456789abcdef-long-enough-for-hs512-signing";
     private static final String NEXT_KEY = "next-routing-key-for-tests-0123456789ab";
     private static final String ORIGIN = "https://gitlab.fixture.invalid";
-    private static final GitLabRouteCredential.Route ROUTE =
-            new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop");
+    private static final UUID REGISTRATION = UUID.fromString("0a4f3c1e-7f5e-4a57-9d43-0f1d2c3b4a59");
+    private static final UUID HOOK = UUID.fromString("5b1c9e2d-3a68-4f0b-8c7d-6e5f4a3b2c1d");
+    private static final GitLabRouteCredential.Route ROUTE = route(7L, 3L, 42L, "course.fixture.invalid/workshop");
+
+    private static GitLabRouteCredential.Route route(
+            long connectionId, long workspaceId, long groupId, String groupPath) {
+        return new GitLabRouteCredential.Route(
+                connectionId, workspaceId, ORIGIN, groupId, groupPath, REGISTRATION, HOOK, null);
+    }
+
+    private static GitLabRouteCredential.Route route(UUID registration, UUID hook, @Nullable Long projectId) {
+        return new GitLabRouteCredential.Route(
+                7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop", registration, hook, projectId);
+    }
 
     private static GitLabRouteCredential credential(@Nullable String secret, @Nullable String previous) {
         return new GitLabRouteCredential(
@@ -54,15 +69,37 @@ class GitLabRouteCredentialTest {
         GitLabRouteCredential credential = credential(KEY, null);
         GitLabRouteCredential.Issued issued = credential.issue(ROUTE);
 
-        GitLabRouteCredential.Issued renamed = credential.issue(
-                new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop-previous"));
+        for (var changed : List.of(
+                route(7L, 3L, 42L, "course.fixture.invalid/workshop-previous"),
+                route(UUID.randomUUID(), HOOK, null),
+                route(REGISTRATION, UUID.randomUUID(), null),
+                route(REGISTRATION, HOOK, 7001L))) {
+            GitLabRouteCredential.Issued other = credential.issue(changed);
 
-        assertThat(renamed.keyId()).isEqualTo(issued.keyId());
-        assertThat(renamed.routeId()).isNotEqualTo(issued.routeId());
-        assertThat(credential.verify(issued.token(), 7L, issued.keyId(), renamed.routeId()))
-                .isEmpty();
-        assertThat(credential.verify(renamed.token(), 7L, renamed.keyId(), issued.routeId()))
-                .isEmpty();
+            assertThat(other.keyId()).isEqualTo(issued.keyId());
+            assertThat(other.routeId()).isNotEqualTo(issued.routeId());
+            assertThat(credential.verify(other.token(), 7L, other.keyId(), other.routeId()))
+                    .contains(changed);
+            assertThat(credential.verify(issued.token(), 7L, issued.keyId(), other.routeId()))
+                    .isEmpty();
+            assertThat(credential.verify(other.token(), 7L, other.keyId(), issued.routeId()))
+                    .isEmpty();
+        }
+    }
+
+    @Test
+    void shouldAcceptFromAProjectHookOnlyItsOwnProject() {
+        var json = new JsonMapper();
+        var project = route(REGISTRATION, HOOK, 7001L);
+
+        assertThat(project.covers(json.readTree("{\"project\":{\"id\":7001}}"))).isTrue();
+        assertThat(project.covers(json.readTree("{\"project_id\":7001}"))).isTrue();
+        assertThat(project.covers(json.readTree("{\"project\":{\"id\":7002}}"))).isFalse();
+        assertThat(project.covers(json.readTree("{\"project_id\":7001,\"project\":{\"id\":7002}}")))
+                .isFalse();
+        assertThat(project.covers(json.readTree("{\"project_id\":\"7001\"}"))).isFalse();
+        assertThat(project.covers(json.readTree("{\"group_id\":42}"))).isFalse();
+        assertThat(ROUTE.covers(json.readTree("{\"group_id\":42}"))).isTrue();
     }
 
     @Test
@@ -129,6 +166,14 @@ class GitLabRouteCredentialTest {
         assertRejected(credential, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("admin", true))));
         assertRejected(credential, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("gid", null))));
 
+        // A credential from before registrations had an identity proves none.
+        assertRejected(credential, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("reg", null))));
+        assertRejected(credential, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("hook", null))));
+        assertRejected(credential, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("reg", "1-1-1-1-1"))));
+        assertRejected(credential, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("reg", "other"))));
+        assertRejected(credential, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("pid", "7001"))));
+        assertRejected(credential, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("pid", 0L))));
+
         // Ids are positive integers, never strings, fractions, overflowing or signed values.
         assertRejected(credential, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("wid", "3"))));
         assertRejected(credential, sign(JWSAlgorithm.HS256, keyId, h -> h, claims(b -> b.claim("wid", 3.5))));
@@ -154,23 +199,65 @@ class GitLabRouteCredentialTest {
     }
 
     @Test
+    void shouldNameTheHookOfAReleaseCandidateButAcceptNoDeliveryFromIt() throws Exception {
+        GitLabRouteCredential rotating = credential(NEXT_KEY, KEY);
+        for (String key : List.of(KEY, NEXT_KEY)) {
+            String[] named = releaseCandidateRoute(key, ROUTE).split("/", -1);
+
+            assertThat(rotating.namesReleaseCandidateHook(named[0], named[1], ROUTE))
+                    .isTrue();
+            for (var other : List.of(
+                    route(8L, 3L, 42L, ROUTE.groupPath()),
+                    route(7L, 4L, 42L, ROUTE.groupPath()),
+                    route(7L, 3L, 43L, ROUTE.groupPath()),
+                    route(7L, 3L, 42L, "course.fixture.invalid/other"))) {
+                assertThat(rotating.namesReleaseCandidateHook(named[0], named[1], other))
+                        .isFalse();
+            }
+            assertThat(rotating.names(named[0], named[1], ROUTE)).isFalse();
+        }
+
+        // The token of a release candidate, at the URL that it was registered with.
+        String[] named = releaseCandidateRoute(KEY, ROUTE).split("/", -1);
+        String token = sign(
+                JWSAlgorithm.HS256,
+                named[0],
+                h -> h,
+                claims(b -> b.claim("reg", null).claim("hook", null)));
+        assertThat(rotating.verify(token, 7L, named[0], named[1])).isEmpty();
+        assertThat(credential(NEXT_KEY, null).namesReleaseCandidateHook(named[0], named[1], ROUTE))
+                .as("a retired key")
+                .isFalse();
+        GitLabRouteCredential.Issued current = rotating.issue(ROUTE);
+        assertThat(rotating.namesReleaseCandidateHook(current.keyId(), current.routeId(), ROUTE))
+                .as("a hook with its own identity")
+                .isFalse();
+    }
+
+    /** {@code {keyId}/{routeId}} as a 1.0 release candidate built it: a MAC over the owner of the hook only. */
+    static String releaseCandidateRoute(String secret, GitLabRouteCredential.Route route) {
+        RoutingKeys.Key key = new RoutingKeys(
+                        new WebhookProperties.Routing(secret, null), "hephaestus-gitlab-route-key")
+                .current()
+                .orElseThrow();
+        String owner = route.connectionId() + "\n" + route.workspaceId() + "\n" + route.providerOrigin() + "\n"
+                + route.groupId() + "\n" + route.groupPath();
+        return key.id() + "/" + key.mac("hephaestus-gitlab-route-id\n" + owner).substring(0, 22);
+    }
+
+    @Test
     void shouldRefuseToIssueWhatItWouldNotVerify() {
         GitLabRouteCredential credential = credential(KEY, null);
 
-        assertThatThrownBy(
-                        () -> credential.issue(new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "g".repeat(513))))
+        assertThatThrownBy(() -> credential.issue(route(7L, 3L, 42L, "g".repeat(513))))
                 .isInstanceOf(IllegalArgumentException.class);
         // A zero id in any position is no route.
-        for (var zero : List.of(
-                new GitLabRouteCredential.Route(0L, 3L, ORIGIN, 42L, "group"),
-                new GitLabRouteCredential.Route(7L, 0L, ORIGIN, 42L, "group"),
-                new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 0L, "group"))) {
+        for (var zero : List.of(route(0L, 3L, 42L, "group"), route(7L, 0L, 42L, "group"), route(7L, 3L, 0L, "group"))) {
             assertThatThrownBy(() -> credential.issue(zero)).isInstanceOf(IllegalArgumentException.class);
         }
         // A group path within its 512 characters can still make a token too long to verify: each character of a
         // non-ASCII path takes several bytes once encoded.
-        assertThatThrownBy(
-                        () -> credential.issue(new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "中".repeat(512))))
+        assertThatThrownBy(() -> credential.issue(route(7L, 3L, 42L, "中".repeat(512))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("too long");
     }
@@ -179,11 +266,11 @@ class GitLabRouteCredentialTest {
     void shouldIssueAndVerifyTheSmallestIdsAndTheLongestGroupPath() {
         GitLabRouteCredential credential = credential(KEY, null);
 
-        var smallest = new GitLabRouteCredential.Route(1L, 1L, ORIGIN, 1L, "g");
+        var smallest = route(1L, 1L, 1L, "g");
         GitLabRouteCredential.Issued issued = credential.issue(smallest);
         assertThat(credential.verify(issued.token(), 1L, issued.keyId(), issued.routeId()))
                 .contains(smallest);
-        var longest = new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "g".repeat(512));
+        var longest = route(7L, 3L, 42L, "g".repeat(512));
         GitLabRouteCredential.Issued longIssued = credential.issue(longest);
         assertThat(credential.verify(longIssued.token(), 7L, longIssued.keyId(), longIssued.routeId()))
                 .contains(longest);
@@ -211,7 +298,9 @@ class GitLabRouteCredentialTest {
                 .claim("wid", 3L)
                 .claim("origin", ORIGIN)
                 .claim("gid", 42L)
-                .claim("gpath", "course.fixture.invalid/workshop");
+                .claim("gpath", "course.fixture.invalid/workshop")
+                .claim("reg", REGISTRATION.toString())
+                .claim("hook", HOOK.toString());
         change.accept(builder);
         return builder.build();
     }

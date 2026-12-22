@@ -21,8 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
@@ -53,7 +51,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -125,9 +125,6 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ConnectionMetadataQuery connectionMetadata;
 
     @Autowired
-    private ConnectionAuditRepository audit;
-
-    @Autowired
     private AccountRepository accounts;
 
     @Autowired
@@ -184,7 +181,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 TEAM,
-                new ConnectionConfig.SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null, Set.of()));
+                new ConnectionConfig.SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionId =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());
@@ -350,45 +347,19 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldAdmitNothingWhenTheQuestionIsOlderThanTheLatestActivation() throws Exception {
-        String beforeReconnect = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        audit.save(new ConnectionAudit(
-                connections.findById(connectionId).orElseThrow(),
-                "connection.state",
-                IntegrationState.UNINSTALLED,
-                IntegrationState.ACTIVE,
-                "SYSTEM",
-                null,
-                null,
-                null));
+    void shouldAdmitOnlyAQuestionFromAfterTheLatestActivation() throws Exception {
+        Instant activation = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
+        jdbc.update("UPDATE connection SET activated_at = ? WHERE id = ?", Timestamp.from(activation), connectionId);
 
-        accept(delivery("EvOld", message(beforeReconnect)));
-        accept(delivery("EvNew", message(SlackTs.ofInstant(Instant.now()))));
+        accept(delivery("EvBefore", message(SlackTs.ofInstant(activation.minus(1, ChronoUnit.MICROS)))));
+        accept(delivery("EvAt", message(SlackTs.ofInstant(activation))));
+        accept(delivery("EvAfter", message(SlackTs.ofInstant(activation.plus(1, ChronoUnit.MICROS)))));
 
-        assertThat(payload("EvOld")).isEqualTo("{}");
+        assertThat(payload("EvBefore")).isEqualTo("{}");
+        assertThat(payload("EvAt")).isEqualTo("{}");
         var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
         verify(mentor).admit(admitted.capture());
-        assertThat(admitted.getValue().eventKey().nativeEventId()).isEqualTo("EvNew");
-    }
-
-    @Test
-    void shouldAdmitAQuestionWhenTheConnectionOnlyStayedActive() throws Exception {
-        String beforeTheChange = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        audit.save(new ConnectionAudit(
-                connections.findById(connectionId).orElseThrow(),
-                "connection.state",
-                IntegrationState.ACTIVE,
-                IntegrationState.ACTIVE,
-                "SYSTEM",
-                null,
-                null,
-                null));
-
-        accept(delivery("EvKept", message(beforeTheChange)));
-
-        var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
-        verify(mentor).admit(admitted.capture());
-        assertThat(admitted.getValue().eventKey().nativeEventId()).isEqualTo("EvKept");
+        assertThat(admitted.getValue().eventKey().nativeEventId()).isEqualTo("EvAfter");
     }
 
     @Test

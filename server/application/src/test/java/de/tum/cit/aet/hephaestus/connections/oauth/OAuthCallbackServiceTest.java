@@ -212,15 +212,12 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
         service.completeConnection(unconnected, slackCompletion(), 42L);
 
-        assertThat(unconnected.getConfig()).isEqualTo(new ConnectionConfig.SlackConfig("T1", "Acme", null, Set.of()));
+        assertThat(unconnected.getConfig()).isEqualTo(new ConnectionConfig.SlackConfig("T1", "Acme", null));
     }
 
     private static ConnectFinalization.Completed slackCompletion() {
         return new ConnectFinalization.Completed(
-                "T1",
-                new BearerToken("new-token", null),
-                "Acme",
-                new ConnectionConfig.SlackConfig("T1", "Acme", null, Set.of()));
+                "T1", new BearerToken("new-token", null), "Acme", new ConnectionConfig.SlackConfig("T1", "Acme", null));
     }
 
     @Test
@@ -360,8 +357,8 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
     @Test
     void shouldStoreWhatTheAdapterKeepsWhenAnActiveConnectionIsAuthorizedAgain() {
-        var current = new ConnectionConfig.SlackConfig("T1", "Acme", 30, Set.of("messages"));
-        var merged = new ConnectionConfig.SlackConfig("T1", "Renamed", 30, Set.of("messages"));
+        var current = new ConnectionConfig.SlackConfig("T1", "Acme", 30);
+        var merged = new ConnectionConfig.SlackConfig("T1", "Renamed", 30);
         Connection active = newConnection(8L, 42L, IntegrationKind.SLACK, "T1", IntegrationState.ACTIVE);
         active.setConfig(current);
         var completed = slackCompletion();
@@ -429,11 +426,11 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     private static Connection newConnection(
             long id, long workspaceId, IntegrationKind kind, @Nullable String instanceKey, IntegrationState state) {
         ConnectionConfig cfg = switch (kind) {
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of());
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null);
-            case SLACK -> new ConnectionConfig.SlackConfig(null, null, null, Set.of());
+            case GITHUB -> new ConnectionConfig.GitHubAppConfig(null, null, null);
+            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null);
+            case SLACK -> new ConnectionConfig.SlackConfig(null, null, null);
             case FIGMA -> new ConnectionConfig.FigmaConfig();
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of());
+            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com");
         };
         Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
         ConnectionFixtures.reachState(c, state);

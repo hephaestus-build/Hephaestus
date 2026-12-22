@@ -6697,7 +6697,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 null,
-                new ConnectionConfig.GitHubPatConfig("delivery-contract", null, Set.of()));
+                new ConnectionConfig.GitHubPatConfig("delivery-contract", null));
         connection.setCredentials(new BearerToken("contract-token-" + installation, null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

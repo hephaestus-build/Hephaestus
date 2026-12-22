@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -443,7 +442,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 connect.withToken(
                         workspaceId,
                         "pat",
-                        new ConnectionConfig.GitHubPatConfig(source.account(), null, Set.of()),
+                        new ConnectionConfig.GitHubPatConfig(source.account(), null),
                         source.account(),
                         token,
                         correlation);
@@ -451,7 +450,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 connect.withToken(
                         workspaceId,
                         serverUrl,
-                        new ConnectionConfig.GitLabConfig(serverUrl, source.accountId(), null, Set.of(), null),
+                        new ConnectionConfig.GitLabConfig(serverUrl, source.accountId(), null),
                         source.account(),
                         token,
                         correlation);

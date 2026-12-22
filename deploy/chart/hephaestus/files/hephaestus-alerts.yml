@@ -39,6 +39,14 @@ groups:
         annotations:
           summary: A provider removal or authorization has remained unresolved for an hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A removal that fails in Hephaestus is tried again each hour, so three hours hold more than one failure.
+      - alert: HephaestusProviderRemovalFailing
+        expr: sum by (kind) (increase(integration_provider_repair_attempts_total{job="hephaestus",outcome="internal_error"}[3h])) >= 2
+        labels:
+          severity: warning
+        annotations:
+          summary: Hephaestus failed more than once in 3 hours to process a provider removal
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewModelsUntested
         expr: max by (scope) (llm_review_models_unforced_tool_choice{job="hephaestus",state="unknown"}) > 0
         for: 1h

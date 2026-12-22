@@ -89,7 +89,6 @@ class SourceConnectionReader implements SourceConnections {
                 new Health(
                         row.attentionProblem() == Problem.CREDENTIAL_REVOKED,
                         row.attentionProblem() == Problem.PROVIDER_SUSPENDED,
-                        access.webhookRegistered(),
                         row.config().webhookFailure() != null));
     }
 }

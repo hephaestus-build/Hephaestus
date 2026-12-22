@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
@@ -51,7 +50,7 @@ class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new GitHubAppConfig(installationId, "org", null, Set.of()));
+                new GitHubAppConfig(installationId, "org", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
 
@@ -78,7 +77,7 @@ class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new GitHubAppConfig(installationId, "org", null, Set.of()));
+                new GitHubAppConfig(installationId, "org", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         assertThat(activeInstallations.findActiveInstallationSnapshot(installationId))

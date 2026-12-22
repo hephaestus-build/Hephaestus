@@ -72,8 +72,7 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
 
         var inline = strategy.initiate(request("https://app.getoutline.com"));
 
-        assertThat(inline.config())
-                .isEqualTo(new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of()));
+        assertThat(inline.config()).isEqualTo(new ConnectionConfig.OutlineConfig("https://app.getoutline.com"));
         assertThat(inline.instanceKey()).isEqualTo("team-9");
         assertThat(inline.credentials()).isInstanceOf(BearerToken.class);
         assertThat(((BearerToken) inline.credentials()).token()).isEqualTo("tok-123");

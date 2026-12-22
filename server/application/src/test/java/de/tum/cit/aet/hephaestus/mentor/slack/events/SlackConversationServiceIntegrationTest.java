@@ -72,7 +72,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -241,10 +240,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         for (Workspace each : List.of(workspace, otherWorkspace)) {
             String team = each.getId().equals(workspace.getId()) ? TEAM : OTHER_TEAM;
             Connection slackConnection = new Connection(
-                    each.getId(),
-                    IntegrationKind.SLACK,
-                    team,
-                    new ConnectionConfig.SlackConfig(team, "Slack", null, Set.of()));
+                    each.getId(), IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, "Slack", null));
             ConnectionFixtures.reachState(slackConnection, IntegrationState.ACTIVE);
             connectionRepository.save(slackConnection);
             when(credentials.resolveActive(each.getId()))

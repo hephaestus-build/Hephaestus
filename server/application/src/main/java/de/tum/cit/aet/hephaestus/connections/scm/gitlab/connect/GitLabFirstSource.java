@@ -78,7 +78,7 @@ class GitLabFirstSource implements FirstSource {
         connect.withToken(
                 workspaceId,
                 source.serverUrl(),
-                new GitLabConfig(source.serverUrl(), source.accountId(), null, Set.of(), null),
+                new GitLabConfig(source.serverUrl(), source.accountId(), null),
                 source.account(),
                 token,
                 "create-workspace-" + workspaceId);

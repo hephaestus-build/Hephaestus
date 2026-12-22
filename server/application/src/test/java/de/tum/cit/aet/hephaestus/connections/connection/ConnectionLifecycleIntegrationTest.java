@@ -23,9 +23,10 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -68,6 +69,9 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private ConnectWorkspace connect;
 
     @Autowired
+    private ConnectionMetadataQuery metadata;
+
+    @Autowired
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
@@ -100,8 +104,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(current.getLifecycleGeneration()).isEqualTo(generation);
         assertThat(current.getCredentialsGeneration()).isEqualTo(credentialGeneration);
         assertThat(current.getCredentialsEncrypted()).isNull();
-        assertThat(current.getStateReason()).isEqualTo("Disconnected");
-        assertThat(auditCount(current)).isEqualTo(1);
+        assertThat(reasons(current)).containsExactly("Disconnected");
         assertThat(jdbc.queryForObject(
                         "SELECT cancel_requested FROM sync_job WHERE id = ?",
                         Boolean.class,
@@ -142,7 +145,6 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(current(active).getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(current(active).getLifecycleGeneration()).isEqualTo(generation);
         assertThat(current(active).getCredentialsGeneration()).isEqualTo(credentialGeneration);
-        assertThat(current(active).getStateReason()).isEqualTo("Connected again");
         assertThat(service.findActiveBearerToken(active.getWorkspaceId(), IntegrationKind.GITHUB)
                         .orElseThrow()
                         .token())
@@ -186,9 +188,8 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(connectionLifecycle.replace(stopped, cause("UNINSTALL", "different", "Ignored")))
                 .isFalse();
         var current = current(original);
-        assertThat(current.getStateReason()).isEqualTo("Disconnected");
         assertThat(current.getLifecycleGeneration()).isEqualTo(stopped.getLifecycleGeneration());
-        assertThat(auditCount(current)).isEqualTo(1);
+        assertThat(reasons(current)).containsExactly("Disconnected");
     }
 
     @Test
@@ -277,7 +278,6 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
 
         var current = current(original);
         assertThat(current.grant()).isEqualTo(original.grant());
-        assertThat(current.getStateReason()).isEqualTo(original.getStateReason());
         assertThat(auditCount(current)).isZero();
     }
 
@@ -304,7 +304,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> connect.withToken(
                         workspaceId,
                         "pat",
-                        new ConnectionConfig.GitHubPatConfig("course", null, Set.of()),
+                        new ConnectionConfig.GitHubPatConfig("course", null),
                         "course",
                         "second",
                         "second-connection"))
@@ -325,7 +325,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> connect.withToken(
                         workspace.getId(),
                         "pat",
-                        new ConnectionConfig.GitHubPatConfig("course", null, Set.of()),
+                        new ConnectionConfig.GitHubPatConfig("course", null),
                         "course",
                         " ",
                         "blank-token"))
@@ -351,14 +351,33 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                         grants.hold(connection.getWorkspaceId(), grant).isPresent()));
     }
 
+    @Test
+    void shouldMoveTheActivationWithAReconnectOnly() {
+        var original = connection();
+        long workspaceId = original.getWorkspaceId();
+        var before = Instant.now().minusSeconds(1);
+
+        assertThat(replaceToken(original, "replaced", current(original).grant()))
+                .isPresent();
+        ConnectionFixtures.connect(connectionLifecycle, current(original));
+        ConnectionFixtures.end(connectionLifecycle, current(original));
+        assertThat(metadata.latestActivation(workspaceId, original.getId()))
+                .as("a new token, a connect of an active connection and a disconnect leave it")
+                .contains(Instant.EPOCH);
+
+        ConnectionFixtures.connect(connectionLifecycle, current(original));
+        assertThat(metadata.latestActivation(workspaceId, original.getId()).orElseThrow())
+                .isAfter(before);
+        assertThat(metadata.latestActivation(workspaceId + 1, original.getId()))
+                .as("another workspace")
+                .isEmpty();
+    }
+
     private Connection connection() {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "pat",
-                new ConnectionConfig.GitHubPatConfig("course", null, Set.of()));
+                workspace.getId(), IntegrationKind.GITHUB, "pat", new ConnectionConfig.GitHubPatConfig("course", null));
         connection.setCredentials(new BearerToken("old-generation", null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
@@ -370,6 +389,15 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 connection.getWorkspaceId(),
                 connection.getId()));
+    }
+
+    /** The reasons that the audit keeps for people, the newest first. */
+    private List<@Nullable String> reasons(Connection connection) {
+        return jdbc.queryForList(
+                "SELECT detail FROM connection_audit WHERE workspace_id = ? AND connection_id = ? ORDER BY id DESC",
+                String.class,
+                connection.getWorkspaceId(),
+                connection.getId());
     }
 
     private Connection current(Connection connection) {

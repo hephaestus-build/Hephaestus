@@ -8,22 +8,20 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class PersonSourceNamespaceTest extends BaseUnitTest {
     @Test
     void shouldRejectAGitLabPathBeforeBindingOrReplacingAConnection() {
         String url = "https://gitlab.example";
-        var original = new ConnectionConfig.GitLabConfig(url, 42L, null, Set.of(), null);
+        var original = new ConnectionConfig.GitLabConfig(url, 42L, null);
         var connection = new Connection(1L, IntegrationKind.GITLAB, url, original);
-        var equivalent = new ConnectionConfig.GitLabConfig("HTTPS://GitLab.example:443/", 42L, null, Set.of(), null);
+        var equivalent = new ConnectionConfig.GitLabConfig("HTTPS://GitLab.example:443/", 42L, null);
         connection.setConfig(equivalent);
 
         assertThatThrownBy(() -> new PersonSourceNamespace("GITLAB", url + "/other"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> connection.setConfig(
-                        new ConnectionConfig.GitLabConfig(url + "/other", 42L, null, Set.of(), null)))
+        assertThatThrownBy(() -> connection.setConfig(new ConnectionConfig.GitLabConfig(url + "/other", 42L, null)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(connection.getConfig()).isEqualTo(equivalent);
     }
@@ -46,13 +44,9 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     @Test
     void shouldAllowEquivalentSourceSpellingButRejectRebindingABoundConnection() {
         var connection = new Connection(
-                1L,
-                IntegrationKind.OUTLINE,
-                "bound",
-                new ConnectionConfig.OutlineConfig("https://docs.example", null, null, Set.of()));
-        connection.setConfig(new ConnectionConfig.OutlineConfig("HTTPS://DOCS.EXAMPLE:443/", null, null, Set.of()));
-        assertThatThrownBy(() -> connection.setConfig(
-                        new ConnectionConfig.OutlineConfig("https://another.example", null, null, Set.of())))
+                1L, IntegrationKind.OUTLINE, "bound", new ConnectionConfig.OutlineConfig("https://docs.example"));
+        connection.setConfig(new ConnectionConfig.OutlineConfig("HTTPS://DOCS.EXAMPLE:443/"));
+        assertThatThrownBy(() -> connection.setConfig(new ConnectionConfig.OutlineConfig("https://another.example")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("cannot change its provider instance");
     }

@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.Source
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -37,7 +36,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     private static final long WORKSPACE = 5L;
     private static final String SELF_HOSTED_GITLAB = "https://gitlab.example.org";
 
-    private static final Health HEALTHY = new Health(false, false, null, false);
+    private static final Health HEALTHY = new Health(false, false, false);
 
     @Mock
     private SourceConnections sources;
@@ -60,10 +59,10 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     @Test
     void onlyARefusedCredentialIsARefusal() {
-        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(true, false, null, false)));
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(true, false, false)));
         assertThat(adapter.credentialRefused(WORKSPACE)).isTrue();
 
-        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(false, true, false, true)));
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(false, true, true)));
         assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
 
         active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, HEALTHY));
@@ -179,9 +178,9 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     private static ConnectionView view(IntegrationKind kind, IntegrationState state) {
         ConnectionConfig config = switch (kind) {
-            case GITHUB -> new GitHubAppConfig(7L, 1L, "org", null, Set.of());
-            case GITLAB -> new GitLabConfig(SELF_HOSTED_GITLAB, 3L, null, Set.of(), null);
-            case SLACK -> new SlackConfig("T1", "Team", null, Set.of());
+            case GITHUB -> new GitHubAppConfig(7L, 1L, "org", null);
+            case GITLAB -> new GitLabConfig(SELF_HOSTED_GITLAB, 3L, null);
+            case SLACK -> new SlackConfig("T1", "Team", null);
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
         return new ConnectionView(1L, kind, state, config, null, null);

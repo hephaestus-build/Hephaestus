@@ -17,7 +17,7 @@ interface GitLabConnectionRepository extends Repository<Connection, Long> {
     /** Whether any connection of the workspace, also an uninstalled one, belongs to a GitLab group. */
     @Query(
             value = "SELECT EXISTS (SELECT 1 FROM connection WHERE workspace_id = :workspaceId AND kind = 'GITLAB'"
-                    + " AND config->>'gitlabGroupId' IS NOT NULL)",
+                    + " AND gitlab_group_id IS NOT NULL)",
             nativeQuery = true)
     boolean hasGroupConnection(@Param("workspaceId") long workspaceId);
 }

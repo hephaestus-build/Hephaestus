@@ -4,10 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -19,6 +21,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -29,6 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -44,6 +48,7 @@ public class ProviderResourceRepairs {
     private final ProviderResourceRepairRepository repairs;
     private final ConnectionProviderRepairRepository references;
     private final ConnectionRepository connections;
+    private final ConnectionHooks hooks;
     private final CredentialReader credentials;
     private final ObjectProvider<ProviderResourceAdapter> adapters;
     private final Map<IntegrationKind, HeldResources> held;
@@ -57,6 +62,7 @@ public class ProviderResourceRepairs {
             ProviderResourceRepairRepository repairs,
             ConnectionProviderRepairRepository references,
             ConnectionRepository connections,
+            ConnectionHooks hooks,
             CredentialReader credentials,
             ObjectProvider<ProviderResourceAdapter> adapters,
             List<HeldResources> held,
@@ -65,6 +71,7 @@ public class ProviderResourceRepairs {
         this.repairs = repairs;
         this.references = references;
         this.connections = connections;
+        this.hooks = hooks;
         this.credentials = credentials;
         this.adapters = adapters;
         this.workspaces = workspaces;
@@ -97,13 +104,53 @@ public class ProviderResourceRepairs {
                 .toList();
     }
 
+    /** The resources of a connection's hooks. */
+    List<Resource> hookResources(IntegrationKind kind, ConnectionConfig config, HookSet set) {
+        return set.hooks().stream()
+                .map(hook -> hookResource(kind, config, set, hook))
+                .sorted(Comparator.comparing(Resource::identity))
+                .toList();
+    }
+
+    Resource hookResource(IntegrationKind kind, ConnectionConfig config, HookSet set, HookSet.Hook hook) {
+        return held(kind).hook(config, set, hook);
+    }
+
+    /** Everything that the connection holds at its provider: what its settings and credential name, and its hooks. */
+    @Transactional(readOnly = true)
+    public List<Resource> held(Connection connection) {
+        return held(connection, retainedCredential(connection));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Resource> held(Connection connection, @Nullable CredentialBundle credential) {
+        return Stream.concat(
+                        resources(connection.toRef(), connection.getConfig(), credential).stream(),
+                        hookResources(connection.getKind(), connection.getConfig(), hooks.of(connection)).stream())
+                .toList();
+    }
+
+    /** The connections in any state and workspace that hold {@code hook}. */
+    List<Connection> hookOwners(Resource hook) {
+        return hook.type().hookTarget().stream()
+                .flatMap(target -> hooks.holders(target, hook.resourceId()).stream())
+                .flatMap(holder ->
+                        connections.findByIdAndWorkspaceId(holder.connectionId(), holder.workspaceId()).stream()
+                                .filter(owner -> owner.getKind() == hook.kind())
+                                .filter(owner -> hookResource(
+                                                owner.getKind(), owner.getConfig(), HookSet.NONE, holder.hook())
+                                        .identity()
+                                        .equals(hook.identity())))
+                .toList();
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void coordinate(Connection connection) {
         lockIdentities(connection);
     }
 
     void lockIdentities(Connection connection) {
-        lockIdentities(resources(connection.toRef(), connection.getConfig(), retainedCredential(connection)));
+        lockIdentities(held(connection));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -154,6 +201,7 @@ public class ProviderResourceRepairs {
                         .filter(owner -> !owner.providerRepairWasCaptured())
                         .flatMap(owner -> resources(owner.toRef(), owner.getConfig(), null).stream())
                         .anyMatch(old -> targets.stream().anyMatch(candidate -> overlaps(candidate, old)));
+
         boolean pendingExchange = config instanceof ConnectionConfig.SlackConfig slack
                 && slack.teamId() != null
                 && !alreadyHoldsSlackTeam(target, slack)
@@ -168,9 +216,27 @@ public class ProviderResourceRepairs {
                 || targets.stream()
                         .anyMatch(resource ->
                                 repairs.findByIdentityHash(resource.identity()).isPresent())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "This provider resource is still pending removal. Use a fresh resource or ask an instance admin to review the removal.");
+            throw pendingRemoval();
+        }
+    }
+
+    private static ResponseStatusException pendingRemoval() {
+        return new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "This provider resource is still pending removal. Use a fresh resource or ask an instance admin to review the removal.");
+    }
+
+    /**
+     * Refuses hooks that a removal still waits for, or that a disconnected connection holds whose removal is not
+     * captured yet. The caller holds their identity locks.
+     */
+    void requireAdoptableHooks(Collection<Resource> created) {
+        for (Resource hook : created) {
+            boolean uncapturedRemoval = hookOwners(hook).stream()
+                    .filter(owner -> owner.getState() == IntegrationState.UNINSTALLED
+                            && owner.getProviderTeardownRequestedAt() != null)
+                    .anyMatch(owner -> !owner.providerRepairWasCaptured());
+            if (uncapturedRemoval || repairs.findByIdentityHash(hook.identity()).isPresent()) throw pendingRemoval();
         }
     }
 
@@ -204,10 +270,7 @@ public class ProviderResourceRepairs {
         Objects.requireNonNull(entityManager).clear();
         var pending = references.findByWorkspaceIdAndConnection_Id(workspaceId, connectionId).stream()
                 .map(ConnectionProviderRepair::getRepair)
-                .filter(repair -> switch (repair.resource().type()) {
-                    case REGISTRATION, OAUTH_EXCHANGE -> false;
-                    default -> true;
-                })
+                .filter(repair -> repair.resource().type() != ProviderResourceAdapter.ResourceType.OAUTH_EXCHANGE)
                 .toList();
         if (pending.stream()
                 .anyMatch(repair -> repair.getState() == ProviderResourceRepair.State.CHECKING
@@ -242,7 +305,7 @@ public class ProviderResourceRepairs {
             ConnectionConfig next,
             @Nullable CredentialBundle credential,
             @Nullable UUID exchangeAttempt) {
-        var targets = new ArrayList<>(resources(owner.toRef(), owner.getConfig(), retainedCredential(owner)));
+        var targets = new ArrayList<>(held(owner));
         targets.addAll(resources(owner.toRef(), next, credential));
         if (exchangeAttempt != null) {
             var attempt = repairs.findById(exchangeAttempt).orElseThrow();
@@ -267,9 +330,18 @@ public class ProviderResourceRepairs {
                 || (owned.kind() == target.kind() && held(owned.kind()).overlaps(owned, target));
     }
 
-    public boolean replacementInUse(ConnectionProviderRepairRepository.OwnerRow owner, Resource old) {
-        if (owner.state() != IntegrationState.ACTIVE) return false;
-        List<Resource> current = resources(old.kind(), owner.instanceKey(), owner.config(), null);
+    /** What the connection of {@code owner} holds now, except what only its credential names. */
+    @Transactional(readOnly = true)
+    public List<Resource> current(IntegrationKind kind, ConnectionProviderRepairRepository.OwnerRow owner) {
+        var set = owner.config().holdsHooks() ? hooks.find(owner.workspaceId(), owner.connectionId()) : HookSet.NONE;
+        return Stream.concat(
+                        resources(kind, owner.instanceKey(), owner.config(), null).stream(),
+                        hookResources(kind, owner.config(), set).stream())
+                .toList();
+    }
+
+    /** Whether {@code current}, what an active connection holds, replaces {@code old}. */
+    public boolean replaces(List<Resource> current, Resource old) {
         if (old.type() == ProviderResourceAdapter.ResourceType.REGISTRATION) {
             return old.ownershipHash() != null
                     && current.stream()

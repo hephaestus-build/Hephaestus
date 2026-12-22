@@ -63,6 +63,23 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         verifyNoInteractions(emails);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSendNoEmailWhenAWebhookPostsToAnotherAddress(boolean recovered) {
+        var event = new IntegrationAttentionChangedEvent(
+                3L,
+                7L,
+                IntegrationKind.GITLAB,
+                IntegrationAttentionChangedEvent.Problem.WEBHOOK_AT_OTHER_ADDRESS,
+                recovered,
+                1L,
+                NOW);
+
+        listener.on(new WorkspaceAlertEmailRequested(event, 42L));
+
+        verifyNoInteractions(emails, subscriptions);
+    }
+
     @Test
     void shouldSuppressAnIncidentSupersededByRecovery() {
         assertThat(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)))

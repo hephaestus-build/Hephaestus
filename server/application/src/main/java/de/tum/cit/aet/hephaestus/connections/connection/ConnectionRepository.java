@@ -67,7 +67,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SummaryRow(
                 c.id, c.kind, c.state, c.displayName, c.createdAt, c.updatedAt,
-                CASE WHEN cast(function('jsonb_extract_path_text', c.config, 'type') as String) = 'GITHUB_APP'
+                CASE WHEN cast(function('jsonb_extract_path_text', c.config.settings, 'mode') as String) = 'GITHUB_APP'
                      THEN true ELSE false END,
                 CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END,
                 c.credentialsRotationFailedAt, c.attentionProblem, c.lifecycleGeneration)
@@ -98,16 +98,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         return findAndLockLifecycleConnection(id, workspaceId).orElseThrow(() -> new EmptyResultDataAccessException(1));
     }
 
-    /**
-     * Takes a Slack connection's binding guard for its transition, after the lifecycle lock and before anything the
-     * transition erases. The dispatch fence takes the guard before the provider store and the mentor rows, so a
-     * transition that erased first could deadlock with it. A connection of another kind has no guard row.
-     */
-    @Query(value = """
-            SELECT connection_id FROM slack_binding_guard WHERE workspace_id = :workspaceId AND connection_id = :id
-            FOR NO KEY UPDATE
-            """, nativeQuery = true)
-    Optional<Long> lockBindingGuard(@Param("id") long id, @Param("workspaceId") long workspaceId);
+    @Query("SELECT c.activatedAt FROM Connection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
+    Optional<Instant> findActivatedAt(@Param("id") long id, @Param("workspaceId") long workspaceId);
 
     @Query("SELECT c.version FROM Connection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
     Optional<Long> findLifecycleVersion(@Param("id") long id, @Param("workspaceId") long workspaceId);
@@ -124,6 +116,10 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             value = "SELECT id FROM connection WHERE id = :id AND workspace_id = :workspaceId FOR UPDATE",
             nativeQuery = true)
     Optional<Long> findAndLockLifecycleConnection(@Param("id") long id, @Param("workspaceId") long workspaceId);
+
+    /** Whether the connection is still in the state and lifecycle of an earlier read, from the database. */
+    boolean existsByIdAndWorkspaceIdAndStateAndLifecycleGeneration(
+            long id, long workspaceId, IntegrationState state, long lifecycleGeneration);
 
     Optional<Connection> findByWorkspaceIdAndKindAndInstanceKey(
             long workspaceId, IntegrationKind kind, @Nullable String instanceKey);

@@ -47,7 +47,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -493,7 +492,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "100",
-                new ConnectionConfig.GitHubAppConfig(100L, "app-token", null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(100L, "app-token", null));
         connection.setDisplayName("app-token");
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionRepository.save(connection);
@@ -621,7 +620,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         connect.withToken(
                 workspace.getId(),
                 "pat",
-                new ConnectionConfig.GitHubPatConfig("repo-conflict", null, Set.of()),
+                new ConnectionConfig.GitHubPatConfig("repo-conflict", null),
                 "repo-conflict",
                 "ghp_dummy_token_for_test",
                 "repo-conflict-" + workspace.getId());
@@ -783,7 +782,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 joined.getId(),
                 IntegrationKind.SLACK,
                 "T-answer",
-                new ConnectionConfig.SlackConfig("T-answer", "Engineering", null, Set.of()));
+                new ConnectionConfig.SlackConfig("T-answer", "Engineering", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connectionRepository.save(slack);
 
@@ -1446,7 +1445,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "7001",
-                new ConnectionConfig.GitHubAppConfig(7001L, "github-suspended", null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(7001L, "github-suspended", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
         attention.report(

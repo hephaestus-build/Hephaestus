@@ -27,7 +27,6 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -88,9 +87,10 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                     SELECT 'other-' || n, 'Other ' || n, 'other-' || n, 'ORG', 'ACTIVE'
                     FROM generate_series(2, 1000) n RETURNING id
                 ), connected AS (
-                    INSERT INTO connection (workspace_id, kind, instance_key, state, config)
-                    SELECT id, 'GITHUB', CAST(30000 + id AS text), 'ACTIVE',
-                           jsonb_build_object('type', 'GITHUB_APP', 'installationId', 30000 + id, 'enabledStreams', '[]'::jsonb)
+                    INSERT INTO connection (workspace_id, kind, instance_key, state, server_url, origin,
+                                            github_installation_id, config)
+                    SELECT id, 'GITHUB', CAST(30000 + id AS text), 'ACTIVE', 'https://github.com', 'https://github.com',
+                           30000 + id, '{"mode":"GITHUB_APP"}'
                     FROM added RETURNING workspace_id
                 )
                 INSERT INTO repository_to_monitor (workspace_id, native_id, name_with_owner, generated_paths)
@@ -367,7 +367,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
 
     private Workspace patWorkspace(String slug, long nativeId, String serverUrl) {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
-        var config = new ConnectionConfig.GitHubPatConfig(LOGIN, serverUrl, Set.of());
+        var config = new ConnectionConfig.GitHubPatConfig(LOGIN, serverUrl);
         var connection = new de.tum.cit.aet.hephaestus.connections.connection.Connection(
                 workspace.getId(), IntegrationKind.GITHUB, "pat", config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);

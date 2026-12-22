@@ -115,7 +115,7 @@ class GitLabFirstSourceTest extends BaseUnitTest {
                 .withToken(
                         11L,
                         SERVER,
-                        new ConnectionConfig.GitLabConfig(SERVER, 42L, null, Set.of(), null),
+                        new ConnectionConfig.GitLabConfig(SERVER, 42L, null),
                         "my-group",
                         "glpat-test",
                         "create-workspace-11");

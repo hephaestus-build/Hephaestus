@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverte
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -75,6 +74,6 @@ class GitLabCredentialProviderTest extends BaseUnitTest {
                 workspaceId,
                 IntegrationKind.GITLAB,
                 "200",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 200L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 200L, null));
     }
 }

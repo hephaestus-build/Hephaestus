@@ -43,7 +43,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import liquibase.database.core.PostgresDatabase;
@@ -217,8 +216,9 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         workspace.setAccountLogin(fixture.groupPath());
         workspace = workspaces.saveAndFlush(workspace);
         workspaceIds.add(workspace.getId());
-        var config = new ConnectionConfig.GitLabConfig(fixture.server(), fixture.groupId(), null, Set.of(), null);
+        var config = new ConnectionConfig.GitLabConfig(fixture.server(), fixture.groupId(), null);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, fixture.server(), config);
+
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
         ConnectionFixtures.connect(connectionLifecycle, connection);

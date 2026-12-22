@@ -36,7 +36,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -132,7 +131,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         connect.withToken(
                 workspace.getId(),
                 "pat",
-                new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of()),
+                new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null),
                 Objects.requireNonNull(workspace.getAccountLogin()),
                 "fixture-token",
                 "create-" + accountId);

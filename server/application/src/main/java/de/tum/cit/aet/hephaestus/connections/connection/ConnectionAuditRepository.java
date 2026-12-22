@@ -1,29 +1,17 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.time.Instant;
-import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
- * Writes the history of connections. It offers no general read on purpose: the connection row decides, never its
- * history. {@link #latestActivation} is the one exception.
+ * Writes the history of connections. It offers no read on purpose: the connection row decides, never its history.
  */
 @Repository
 public interface ConnectionAuditRepository
         extends org.springframework.data.repository.Repository<ConnectionAudit, Long> {
-    /** When the connection last became active; empty when no row records it. */
-    @Query("""
-            SELECT MAX(a.occurredAt) FROM ConnectionAudit a
-            WHERE a.workspaceId = :workspaceId AND a.connection.id = :connectionId AND a.toState = 'ACTIVE'
-              AND (a.fromState IS NULL OR a.fromState <> a.toState)
-            """)
-    Optional<Instant> latestActivation(
-            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
-
     ConnectionAudit save(ConnectionAudit audit);
 
     /** For the removal of a workspace. */

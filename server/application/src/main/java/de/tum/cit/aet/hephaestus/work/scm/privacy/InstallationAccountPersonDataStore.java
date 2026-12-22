@@ -31,7 +31,7 @@ final class InstallationAccountPersonDataStore extends JdbcPersonDataStore imple
                 "connection",
                 """
                 t.kind IN ('GITHUB','GITLAB') AND EXISTS (SELECT 1 FROM workspace w
-                    JOIN identity_provider p ON p.type=t.kind AND p.server_url=t.config->>'serverUrl'
+                    JOIN identity_provider p ON p.type=t.kind AND p.server_url=t.server_url
                     JOIN "user" u ON u.provider_id=p.id
                     WHERE w.id=t.workspace_id AND w.account_type='USER' AND u.id=ANY(:users)
                       AND lower(u.login)=lower(w.account_login))

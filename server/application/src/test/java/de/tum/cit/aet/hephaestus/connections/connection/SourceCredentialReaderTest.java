@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class SourceCredentialReaderTest extends BaseUnitTest {
@@ -38,7 +37,7 @@ class SourceCredentialReaderTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseTheDestinationBeforeReadingTheCredential() {
-        active(IntegrationKind.GITHUB, new ConnectionConfig.GitHubPatConfig(null, null, Set.of()));
+        active(IntegrationKind.GITHUB, new ConnectionConfig.GitHubPatConfig(null, null));
 
         assertThat(reader.findActiveBearerConnection(17L, IntegrationKind.GITHUB, origin -> null))
                 .isEmpty();
@@ -48,8 +47,7 @@ class SourceCredentialReaderTest extends BaseUnitTest {
     @Test
     void shouldReadTheTokenAndDestinationFromOneConnection() {
         String url = "https://gitlab.example.test/";
-        var connection =
-                active(IntegrationKind.GITLAB, new ConnectionConfig.GitLabConfig(url, 41L, null, Set.of(), null));
+        var connection = active(IntegrationKind.GITLAB, new ConnectionConfig.GitLabConfig(url, 41L, null));
         var token = new BearerToken("synthetic-credential", null);
         when(credentials.credentialsOf(connection)).thenReturn(Optional.of(token));
 

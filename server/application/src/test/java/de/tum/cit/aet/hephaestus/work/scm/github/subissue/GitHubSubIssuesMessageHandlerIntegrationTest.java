@@ -30,7 +30,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -282,7 +281,7 @@ class GitHubSubIssuesMessageHandlerIntegrationTest extends BaseIntegrationTest {
         long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         var workspace =
                 workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
-        var config = new ConnectionConfig.GitHubAppConfig(installation, workspace.getAccountLogin(), null, Set.of());
+        var config = new ConnectionConfig.GitHubAppConfig(installation, workspace.getAccountLogin(), null);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installation), config);
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);

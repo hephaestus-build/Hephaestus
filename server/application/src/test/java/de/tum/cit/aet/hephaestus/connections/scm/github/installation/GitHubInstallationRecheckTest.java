@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -33,7 +32,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     private static final long CONNECTION = 42L;
     private static final long WORKSPACE = 5L;
     private static final long INSTALLATION = 77L;
-    private static final ConnectionConfig APP = new GitHubAppConfig(INSTALLATION, 7L, "acme", null, Set.of());
+    private static final ConnectionConfig APP = new GitHubAppConfig(INSTALLATION, 7L, "acme", null);
 
     @Mock
     private GitHubAppTokenService appTokens;
@@ -81,7 +80,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
     @Test
     void shouldReadNothingWhenTheConnectionUsesAToken() {
-        connectionIs(IntegrationState.ACTIVE, new GitHubPatConfig("acme", null, Set.of()));
+        connectionIs(IntegrationState.ACTIVE, new GitHubPatConfig("acme", null));
 
         activated();
 

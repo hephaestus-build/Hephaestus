@@ -1689,7 +1689,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace.getId(),
                     IntegrationKind.GITHUB,
                     "public-second",
-                    new ConnectionConfig.GitHubAppConfig(9303L, workspace.getAccountLogin(), null, Set.of())));
+                    new ConnectionConfig.GitHubAppConfig(9303L, workspace.getAccountLogin(), null)));
             ConnectionFixtures.connect(connectionLifecycle, connection);
             var sharedMonitor = new RepositoryToMonitor();
             sharedMonitor.setWorkspace(workspace);
@@ -2022,9 +2022,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             boolean gitlab = provider.getType() == IdentityProviderType.GITLAB;
             IntegrationKind kind = gitlab ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
             ConnectionConfig config = gitlab
-                    ? new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null, Set.of(), null)
-                    : new ConnectionConfig.GitHubAppConfig(
-                            9302L, workspace.getAccountLogin(), provider.getServerUrl(), Set.of());
+                    ? new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null)
+                    : new ConnectionConfig.GitHubAppConfig(9302L, workspace.getAccountLogin(), provider.getServerUrl());
             retireScmSources();
             var connection = connections.saveAndFlush(
                     new Connection(workspace.getId(), kind, "public-" + provider.getType(), config));
@@ -4197,7 +4196,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             workspace.getId(),
                             IntegrationKind.GITLAB,
                             "activity-gitlab",
-                            new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null, Set.of(), null)));
+                            new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null)));
                     ConnectionFixtures.connect(connectionLifecycle, connection);
                 }
                 return work;
@@ -4609,7 +4608,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "activity-open-work",
-                new ConnectionConfig.GitHubAppConfig(9301L, workspace.getAccountLogin(), null, Set.of())));
+                new ConnectionConfig.GitHubAppConfig(9301L, workspace.getAccountLogin(), null)));
         ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 

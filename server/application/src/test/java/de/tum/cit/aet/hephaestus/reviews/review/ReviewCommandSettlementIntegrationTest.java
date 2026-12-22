@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -188,9 +187,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         identities.saveAndFlush(identity);
 
         ConnectionConfig config = isGitHub
-                ? new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of())
-                : new ConnectionConfig.GitLabConfig(origin, author, null, Set.of(), null);
+                ? new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null)
+                : new ConnectionConfig.GitLabConfig(origin, author, null);
         var connection = new Connection(workspace.getId(), kind, null, config);
+
         connection.setCredentials(new BearerToken("test-review-command", null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

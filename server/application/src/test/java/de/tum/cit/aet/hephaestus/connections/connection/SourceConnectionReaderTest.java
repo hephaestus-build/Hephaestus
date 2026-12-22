@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.Webhook
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -30,9 +29,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 class SourceConnectionReaderTest extends BaseUnitTest {
     private static final String GITLAB = "https://gitlab.example.test";
-    private static final GitHubPatConfig PAT = new GitHubPatConfig("acme", null, Set.of());
-    private static final GitHubAppConfig APP = new GitHubAppConfig(101L, "acme", null, Set.of());
-    private static final GitLabConfig GROUP = new GitLabConfig(GITLAB, 41L, null, Set.of(), null);
+    private static final GitHubPatConfig PAT = new GitHubPatConfig("acme", null);
+    private static final GitHubAppConfig APP = new GitHubAppConfig(101L, "acme", null);
+    private static final GitLabConfig GROUP = new GitLabConfig(GITLAB, 41L, null);
 
     private final ConnectionRepository connections = mock(ConnectionRepository.class);
     private final SourceConnectionReader sources = new SourceConnectionReader(connections);
@@ -89,7 +88,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                                 gitHub,
                                 101L,
                                 null,
-                                new Health(false, false, true, false))),
+                                new Health(false, false, false))),
                 Arguments.of(
                         IntegrationKind.GITHUB,
                         PAT,
@@ -99,18 +98,10 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                                 gitHub,
                                 null,
                                 null,
-                                new Health(false, false, null, false))),
-                Arguments.of(IntegrationKind.GITLAB, GROUP, gitLab(false, false)),
+                                new Health(false, false, false))),
+                Arguments.of(IntegrationKind.GITLAB, GROUP, gitLab(false)),
                 Arguments.of(
-                        IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 41L, 9L, Set.of(), null), gitLab(true, false)),
-                Arguments.of(
-                        IntegrationKind.GITLAB,
-                        GROUP.withProjectHook(7L, 8L, "hash", "ownership-marker"),
-                        gitLab(true, false)),
-                Arguments.of(
-                        IntegrationKind.GITLAB,
-                        GROUP.withWebhookFailure(WebhookFailure.HTTP_ERROR),
-                        gitLab(false, true)));
+                        IntegrationKind.GITLAB, GROUP.withWebhookFailure(WebhookFailure.HTTP_ERROR), gitLab(true)));
     }
 
     @ParameterizedTest
@@ -133,14 +124,14 @@ class SourceConnectionReaderTest extends BaseUnitTest {
         return new SourceConnectionRow(7L, kind, IntegrationState.ACTIVE, 2L, 3L, 5L, config, "instance", problem);
     }
 
-    private static SourceConnection gitLab(boolean webhookRegistered, boolean webhookFailed) {
+    private static SourceConnection gitLab(boolean webhookFailed) {
         return source(
                 IntegrationKind.GITLAB,
                 AuthMode.PERSONAL_ACCESS_TOKEN,
                 GITLAB,
                 null,
                 41L,
-                new Health(false, false, webhookRegistered, webhookFailed));
+                new Health(false, false, webhookFailed));
     }
 
     private static SourceConnection source(

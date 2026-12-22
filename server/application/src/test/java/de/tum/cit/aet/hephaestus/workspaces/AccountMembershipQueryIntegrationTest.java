@@ -450,7 +450,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITHUB,
                 "eligibility",
                 new ConnectionConfig.GitHubAppConfig(
-                        workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl(), Set.of())));
+                        workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl())));
         ConnectionFixtures.connect(connectionLifecycle, connection);
         List<Long> ids = List.of(Objects.requireNonNull(linked.getId()), Objects.requireNonNull(unlinked.getId()));
         assertThat(selections.eligibleAccountIds(workspace.getId(), ids)).containsExactly(linked.getId());

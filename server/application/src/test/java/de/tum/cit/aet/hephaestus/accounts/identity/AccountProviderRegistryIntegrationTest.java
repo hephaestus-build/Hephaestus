@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -91,7 +90,7 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
                 mine.getId(),
                 IntegrationKind.OUTLINE,
                 "team-" + suffix,
-                new ConnectionConfig.OutlineConfig(origin + "/", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig(origin + "/"));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         long id = Objects.requireNonNull(provider.getId());

@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +57,7 @@ class SlackMessageServiceLiveTest {
                 workspaceId,
                 IntegrationKind.SLACK,
                 "T-live-e2e",
-                new ConnectionConfig.SlackConfig("T-live-e2e", "hephaestus-test", null, Set.of()));
+                new ConnectionConfig.SlackConfig("T-live-e2e", "hephaestus-test", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken(botToken, null), converter);
         // Prove the round-trip before we ever hit Slack: the stored blob decrypts back to the token.

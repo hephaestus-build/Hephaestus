@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -45,10 +44,7 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     void activeConnection_decryptsBotToken() {
         long workspaceId = 17L;
         Connection connection = new Connection(
-                workspaceId,
-                IntegrationKind.SLACK,
-                "T12345",
-                new ConnectionConfig.SlackConfig("T12345", "Acme", null, Set.of()));
+                workspaceId, IntegrationKind.SLACK, "T12345", new ConnectionConfig.SlackConfig("T12345", "Acme", null));
         connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         IntegrationRef ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId, "T12345", 1L);
@@ -63,10 +59,7 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     void shouldReadTheTokenOfTheConnectionThatIsActiveNow() {
         long workspaceId = 17L;
         Connection connection = new Connection(
-                workspaceId,
-                IntegrationKind.SLACK,
-                "T12345",
-                new ConnectionConfig.SlackConfig("T12345", "Acme", null, Set.of()));
+                workspaceId, IntegrationKind.SLACK, "T12345", new ConnectionConfig.SlackConfig("T12345", "Acme", null));
         connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         when(connectionService.findActive(workspaceId, IntegrationKind.SLACK))

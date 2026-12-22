@@ -214,7 +214,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 IntegrationKind.GITHUB,
                 instanceKey,
-                new ConnectionConfig.GitHubPatConfig("identity", "https://github.com", Set.of()),
+                new ConnectionConfig.GitHubPatConfig("identity", "https://github.com"),
                 token);
     }
 
@@ -1427,7 +1427,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 IntegrationKind.GITLAB,
                 "test-gitlab",
-                new ConnectionConfig.GitLabConfig(server, 1L, null, Set.of(), null),
+                new ConnectionConfig.GitLabConfig(server, 1L, null),
                 "old-test-token");
     }
 

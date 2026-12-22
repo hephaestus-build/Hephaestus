@@ -1699,7 +1699,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 null,
-                new ConnectionConfig.GitHubPatConfig("mentor-journey", null, Set.of()));
+                new ConnectionConfig.GitHubPatConfig("mentor-journey", null));
         connection.setCredentials(new BearerToken("journey-token-" + installation, null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -100,7 +99,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "T" + workspace.getId(),
-                new ConnectionConfig.SlackConfig("T" + workspace.getId(), null, null, Set.of()));
+                new ConnectionConfig.SlackConfig("T" + workspace.getId(), null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }

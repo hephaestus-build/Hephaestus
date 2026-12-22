@@ -259,7 +259,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, workspace.getAccountLogin(), null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(installationId, workspace.getAccountLogin(), null));
         github.setCredentials(new InstallationCredential(installationId, "app"), credentials);
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         connection = connections.save(github);
@@ -1694,7 +1694,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "team-" + workspace.getId(),
-                new ConnectionConfig.OutlineConfig("https://outline.example.test", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://outline.example.test"));
         outline.setCredentials(new BearerToken("outline-token", null), credentials);
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         return Objects.requireNonNull(connections.save(outline).getId());

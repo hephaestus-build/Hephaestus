@@ -36,7 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -726,11 +725,11 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     private static Connection newConnection(
             long id, long workspaceId, IntegrationKind kind, @Nullable String instanceKey, IntegrationState state) {
         ConnectionConfig cfg = switch (kind) {
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of());
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null);
-            case SLACK -> new ConnectionConfig.SlackConfig(null, null, null, Set.of());
+            case GITHUB -> new ConnectionConfig.GitHubAppConfig(null, null, null);
+            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null);
+            case SLACK -> new ConnectionConfig.SlackConfig(null, null, null);
             case FIGMA -> new ConnectionConfig.FigmaConfig();
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of());
+            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com");
         };
         Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
         ConnectionFixtures.reachState(c, state);

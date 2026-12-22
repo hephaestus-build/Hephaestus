@@ -12,12 +12,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -110,6 +113,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 rows,
                 references,
                 mock(ConnectionRepository.class),
+                mock(ConnectionHooks.class),
                 credentials,
                 adapters.getBeanProvider(ProviderResourceAdapter.class),
                 HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())),
@@ -154,86 +158,98 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 Arguments.of(
                         IntegrationKind.GITHUB,
                         "1",
-                        new GitHubAppConfig(1L, 77L, "acme", null, Set.of()),
+                        new GitHubAppConfig(1L, 77L, "acme", null),
                         null,
                         named("github 77 1", "github * 1")),
                 Arguments.of(
                         IntegrationKind.GITHUB,
                         "1",
-                        new GitHubAppConfig(1L, null, "acme", null, Set.of()),
+                        new GitHubAppConfig(1L, null, "acme", null),
                         null,
                         named("github * 1")),
                 // A row that another installation is bound to does not prove which App installed this one.
                 Arguments.of(
                         IntegrationKind.GITHUB,
                         "2",
-                        new GitHubAppConfig(1L, 77L, "acme", null, Set.of()),
+                        new GitHubAppConfig(1L, 77L, "acme", null),
                         null,
                         named("github * 1")),
                 Arguments.of(
-                        IntegrationKind.GITHUB,
-                        null,
-                        new GitHubAppConfig(null, 77L, "acme", null, Set.of()),
-                        null,
-                        List.of()),
+                        IntegrationKind.GITHUB, null, new GitHubAppConfig(null, 77L, "acme", null), null, List.of()),
                 Arguments.of(
                         IntegrationKind.GITHUB,
                         null,
-                        new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()),
+                        new ConnectionConfig.GitHubPatConfig("acme", null),
                         new BearerToken(TOKEN, null),
                         List.of()),
                 Arguments.of(
                         IntegrationKind.SLACK,
                         "T",
-                        new SlackConfig("T", "U1", PRINT, "Team", null, Set.of()),
+                        new SlackConfig("T", "U1", PRINT, "Team", null),
                         null,
                         named("slack user T U1", "slack user T *", "slack token T/U1 a", "slack token T/* a")),
                 Arguments.of(
                         IntegrationKind.SLACK,
                         "T",
-                        new SlackConfig("T", null, PRINT, "Team", null, Set.of()),
+                        new SlackConfig("T", null, PRINT, "Team", null),
                         null,
                         named("slack user T *", "slack token T/* a")),
                 // The credential is newer than the fingerprint beside it.
                 Arguments.of(
                         IntegrationKind.SLACK,
                         "T",
-                        new SlackConfig("T", "U1", OTHER_PRINT, "Team", null, Set.of()),
+                        new SlackConfig("T", "U1", OTHER_PRINT, "Team", null),
                         new BearerToken(TOKEN, null),
                         named("slack user T U1", "slack user T *", "slack token T/U1 a", "slack token T/* a")),
                 Arguments.of(
                         IntegrationKind.SLACK,
                         "T",
-                        new SlackConfig("T", "U1", null, "Team", null, Set.of()),
+                        new SlackConfig("T", "U1", null, "Team", null),
                         null,
                         named("slack user T U1", "slack user T *")),
                 Arguments.of(
                         IntegrationKind.SLACK,
                         null,
-                        new SlackConfig(null, null, null, Set.of()),
+                        new SlackConfig(null, null, null),
                         new BearerToken(TOKEN, null),
                         List.of()),
-                Arguments.of(IntegrationKind.GITLAB, "9", gitlab(9L, 5L), null, named("gitlab group 9 5")),
-                Arguments.of(
-                        IntegrationKind.GITLAB,
-                        "9",
-                        gitlab(9L, null).withProjectHook(7L, 5L, "hash", "marker"),
-                        null,
-                        named("gitlab project 9/7 5")),
-                Arguments.of(IntegrationKind.GITLAB, "9", gitlab(9L, null), null, List.of()),
+                Arguments.of(IntegrationKind.GITLAB, "9", gitlab(9L), null, List.of()),
                 Arguments.of(
                         IntegrationKind.OUTLINE,
                         "outline",
-                        new OutlineConfig("https://outline.example.test", "s1", "key/route", Set.of()),
-                        null,
-                        named("outline s1")),
-                Arguments.of(
-                        IntegrationKind.OUTLINE,
-                        "outline",
-                        new OutlineConfig("https://outline.example.test", null, null, Set.of()),
+                        new OutlineConfig("https://outline.example.test"),
                         null,
                         List.of()),
                 Arguments.of(IntegrationKind.FIGMA, null, new ConnectionConfig.FigmaConfig(), null, List.of()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("hooks")
+    void shouldNameTheHooksThatAConnectionStores(
+            IntegrationKind kind, ConnectionConfig config, HookSet stored, List<Resource> expected) {
+        assertThat(coordination.hookResources(kind, config, stored))
+                .extracting(Resource::identity)
+                .containsExactlyElementsOf(
+                        expected.stream().map(Resource::identity).toList());
+    }
+
+    static List<Arguments> hooks() {
+        return List.of(
+                Arguments.of(
+                        IntegrationKind.GITLAB,
+                        gitlab(9L),
+                        ConnectionHookFixtures.groupHook(5L, null),
+                        named("gitlab group 9 5")),
+                Arguments.of(
+                        IntegrationKind.GITLAB,
+                        gitlab(9L),
+                        ConnectionHookFixtures.projectHooks("hash", new long[] {7L}, new long[] {5L}),
+                        named("gitlab project 9/7 5")),
+                Arguments.of(
+                        IntegrationKind.OUTLINE,
+                        new OutlineConfig("https://outline.example.test"),
+                        ConnectionHookFixtures.subscription("s1", "key/route"),
+                        named("outline s1")));
     }
 
     @ParameterizedTest
@@ -266,21 +282,21 @@ class ProviderResourcePairsTest extends BaseUnitTest {
     }
 
     static List<Arguments> removals() {
-        var slack = new SlackConfig("T", "U1", PRINT, "Team", null, Set.of());
-        var slackWithoutPrint = new SlackConfig("T", null, null, "Team", null, Set.of());
-        var outline = new OutlineConfig("https://outline.example.test/", "s9", "key/route", Set.of());
+        var slack = new SlackConfig("T", "U1", PRINT, "Team", null);
+        var slackWithoutPrint = new SlackConfig("T", null, null, "Team", null);
+        var outline = new OutlineConfig("https://outline.example.test/");
         return List.of(
                 // The App itself removes an installation, so no stored credential belongs to it.
-                Arguments.of("github 77 1", new GitHubAppConfig(1L, 77L, "acme", null, Set.of()), TOKEN, false),
-                Arguments.of("github 77 1", new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()), TOKEN, false),
-                Arguments.of("gitlab group 9 5", gitlab(9L, null), TOKEN, true),
-                Arguments.of("gitlab project 9/7 5", gitlab(9L, null), TOKEN, true),
-                Arguments.of("gitlab group 9 5", gitlab(99L, null), TOKEN, false),
-                Arguments.of("gitlab project 99/7 5", gitlab(9L, null), TOKEN, false),
-                Arguments.of("gitlab project 9/7 5", gitlab(7L, null), TOKEN, false),
-                Arguments.of("gitlab group * 5", gitlab(9L, null), TOKEN, false),
-                Arguments.of("gitlab group - 5", gitlab(9L, null), TOKEN, false),
-                Arguments.of("gitlab elsewhere 9 5", gitlab(9L, null), TOKEN, false),
+                Arguments.of("github 77 1", new GitHubAppConfig(1L, 77L, "acme", null), TOKEN, false),
+                Arguments.of("github 77 1", new ConnectionConfig.GitHubPatConfig("acme", null), TOKEN, false),
+                Arguments.of("gitlab group 9 5", gitlab(9L), TOKEN, true),
+                Arguments.of("gitlab project 9/7 5", gitlab(9L), TOKEN, true),
+                Arguments.of("gitlab group 9 5", gitlab(99L), TOKEN, false),
+                Arguments.of("gitlab project 99/7 5", gitlab(9L), TOKEN, false),
+                Arguments.of("gitlab project 9/7 5", gitlab(7L), TOKEN, false),
+                Arguments.of("gitlab group * 5", gitlab(9L), TOKEN, false),
+                Arguments.of("gitlab group - 5", gitlab(9L), TOKEN, false),
+                Arguments.of("gitlab elsewhere 9 5", gitlab(9L), TOKEN, false),
                 Arguments.of("outline s1", outline, TOKEN, true),
                 Arguments.of("outline elsewhere s1", outline, TOKEN, false),
                 Arguments.of("slack token T/U1 a", slack, TOKEN, true),
@@ -294,8 +310,8 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 Arguments.of("slack user T *", slackWithoutPrint, TOKEN, false));
     }
 
-    private static GitLabConfig gitlab(long group, @Nullable Long hook) {
-        return new GitLabConfig("https://gitlab.example.test", group, hook, Set.of(), null);
+    private static GitLabConfig gitlab(long group) {
+        return new GitLabConfig("https://gitlab.example.test", group, null);
     }
 
     private static Resource resource(String name) {

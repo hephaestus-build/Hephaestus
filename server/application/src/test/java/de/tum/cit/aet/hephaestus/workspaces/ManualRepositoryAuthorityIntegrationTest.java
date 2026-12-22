@@ -46,7 +46,6 @@ import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEve
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -378,8 +377,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     private void moveGitHubServer(long workspaceId) {
         assertThat(connectionSettings.update(workspaceId, IntegrationKind.GITHUB, config -> switch (config) {
                     case ConnectionConfig.GitHubPatConfig c ->
-                        new ConnectionConfig.GitHubPatConfig(
-                                c.orgLogin(), "https://github.enterprise.example.test", c.enabledStreams());
+                        new ConnectionConfig.GitHubPatConfig(c.orgLogin(), "https://github.enterprise.example.test");
                     default -> config;
                 }))
                 .isPresent();
@@ -475,7 +473,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 source.getServerUrl(),
-                new ConnectionConfig.GitLabConfig(source.getServerUrl(), 42L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig(source.getServerUrl(), 42L, null));
         unsaved.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         Connection connection = connections.saveAndFlush(unsaved);
         ConnectionFixtures.connect(connectionLifecycle, connection);
@@ -493,7 +491,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 null,
-                new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), serverUrl, Set.of()));
+                new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), serverUrl));
         connection.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);

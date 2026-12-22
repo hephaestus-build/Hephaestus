@@ -26,6 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
@@ -161,6 +163,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private WorkspaceSummaryQuery workspaceStates;
 
     @Autowired
+    private ConnectionHooks connectionHooks;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
@@ -235,10 +240,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         workspaceId = workspace.getId();
 
         Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                "team-1",
-                new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.OUTLINE, "team-1", new ConnectionConfig.OutlineConfig(SERVER_URL));
+
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionId = connectionRepository.save(connection).getId();
@@ -306,7 +309,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 workspaceId,
                 IntegrationKind.OUTLINE,
                 "team-2",
-                new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://other.example.test"));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         if (state != IntegrationState.ACTIVE) ConnectionFixtures.reachState(other, state);
         return connectionRepository.saveAndFlush(other).getId();
@@ -369,9 +372,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldApplyADeletionOnItsRetryWhenTheKeyIsReplacedWhileItIsHandled() {
-        var connection = storedConnection(connectionId);
-        connection.setConfig(new ConnectionConfig.OutlineConfig(SERVER_URL, "sub", "key/route", Set.of()));
-        connectionRepository.saveAndFlush(connection);
+        ConnectionHookFixtures.store(
+                transactions,
+                connectionRepository,
+                connectionHooks,
+                workspaceId,
+                connectionId,
+                ConnectionHookFixtures.subscription("sub", "key/route"));
         saveBody(connectionId, COLLECTION_ID, "delete this body");
         when(outlineApiClient.getDocumentInfo(eq(SERVER_URL), anyString(), eq(DOC_ONE)))
                 .thenAnswer(call -> {
@@ -383,7 +390,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(Optional.empty());
         var admitting = new OutlineConnectionResolver(
                 connectionRepository,
-                outlineConnections,
+                connectionHooks,
                 connectionGrants,
                 credentialReader,
                 workspaceLocks,

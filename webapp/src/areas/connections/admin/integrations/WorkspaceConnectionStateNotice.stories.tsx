@@ -39,6 +39,14 @@ export const WebhookUnavailable = meta.story({
 	},
 });
 
+/** The webhook belongs to another address, so Hephaestus leaves it alone and promises no repair. */
+export const WebhookAtOtherAddress = meta.story({
+	args: { connectionState: "ACTIVE", webhookAtOtherAddress: true, displayName: "GitLab" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/another address of Hephaestus/iu)).toBeVisible();
+	},
+});
+
 export const ConnectionFailure = meta.story({
 	args: { connectionState: "ACTIVE", displayName: "GitLab", webhookFailure: "CONNECTION_ERROR" },
 	play: async ({ canvas }) => {

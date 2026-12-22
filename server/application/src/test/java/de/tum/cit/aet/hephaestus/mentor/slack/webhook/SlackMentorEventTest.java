@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -16,7 +15,7 @@ class SlackMentorEventTest extends BaseUnitTest {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final ConnectionConfig.SlackConfig BINDING =
-            new ConnectionConfig.SlackConfig("T1", "UBOT", null, "Slack", null, Set.of());
+            new ConnectionConfig.SlackConfig("T1", "UBOT", null, "Slack", null);
 
     @Test
     void shouldReadTheTeamFromTheAuthorizationWhenTheEnvelopeNamesNone() {

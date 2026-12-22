@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPro
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.number;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.text;
 
+import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -49,6 +50,8 @@ public class GitLabRouteWrites {
     private static final Logger log = LoggerFactory.getLogger(GitLabRouteWrites.class);
 
     private final GitLabRouteHold routeHold;
+    private final HookDeliveryAuthority hookAuthority;
+
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceRepositoryMonitors monitors;
     private final WorkspaceScopeFilter workspaceScopeFilter;
@@ -62,6 +65,7 @@ public class GitLabRouteWrites {
 
     public GitLabRouteWrites(
             GitLabRouteHold routeHold,
+            HookDeliveryAuthority hookAuthority,
             RepositoryRepository repositoryRepository,
             WorkspaceRepositoryMonitors monitors,
             WorkspaceScopeFilter workspaceScopeFilter,
@@ -73,6 +77,8 @@ public class GitLabRouteWrites {
             GitLabProjectAdmission projectAdmission,
             RepositoryObservationStore observations) {
         this.routeHold = routeHold;
+        this.hookAuthority = hookAuthority;
+
         this.repositoryRepository = repositoryRepository;
         this.monitors = monitors;
         this.workspaceScopeFilter = workspaceScopeFilter;
@@ -87,13 +93,15 @@ public class GitLabRouteWrites {
 
     /**
      * Locks the admitted connection for the rest of the caller's write transaction, the way every connection lifecycle
-     * change does, and confirms everything the route was admitted for still holds. A handler calls this before its
+     * change does, and confirms everything the route was admitted for still holds, the hook's authority included. A handler calls this before its
      * first write, so a disconnect either finishes first and the handler writes nothing, or waits until it is done.
      */
     public boolean holdActive(AdmittedRoute route) {
+        // The mismatch check waits for the connection and holds it, so the authority is read from what is stored then.
         boolean active =
                 routeHold.mismatch(route.workspaceId(), route.connectionId(), route.groupId(), route.groupPath())
-                        == null;
+                                == null
+                        && hookAuthority.holds(route.workspaceId(), route.connectionId(), route.proof());
         if (!active) {
             log.info("Skipped GitLab delivery: reason=connectionInactive, connectionId={}", route.connectionId());
         }

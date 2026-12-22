@@ -46,7 +46,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -313,7 +312,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(earlier),
-                new ConnectionConfig.GitHubAppConfig(earlier, login, null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(earlier, login, null));
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.save(connection);
         transactions.executeWithoutResult(

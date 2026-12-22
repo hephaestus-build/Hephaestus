@@ -33,19 +33,14 @@ public interface SlackBindings {
     <T> Optional<T> whileConnected(long workspaceId, String teamId, Supplier<T> work);
 
     /**
-     * {@code verified}, with the retention and the streams of {@code current} if both are of one team. Slack does not
-     * know these two: the workspace sets them.
+     * {@code verified}, with the retention of {@code current} if both are of one team. Slack does not know it: the
+     * workspace sets it.
      */
     static ConnectionConfig keepingSettings(ConnectionConfig current, ConnectionConfig verified) {
         var held = (SlackConfig) current;
         var fresh = (SlackConfig) verified;
         if (fresh.teamId() == null || !fresh.teamId().equals(held.teamId())) return fresh;
         return new SlackConfig(
-                fresh.teamId(),
-                fresh.botUserId(),
-                fresh.botTokenFingerprint(),
-                fresh.teamName(),
-                held.retentionDays(),
-                held.enabledStreams());
+                fresh.teamId(), fresh.botUserId(), fresh.botTokenFingerprint(), fresh.teamName(), held.retentionDays());
     }
 }

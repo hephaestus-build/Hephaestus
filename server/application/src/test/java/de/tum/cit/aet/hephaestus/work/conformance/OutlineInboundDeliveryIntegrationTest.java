@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineRouteCredential;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -16,7 +18,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -45,13 +46,15 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Connection connection(Workspace workspace) {
-        var connection = connection(
-                workspace,
-                ORIGIN,
-                new ConnectionConfig.OutlineConfig(
-                        ORIGIN, UUID.randomUUID().toString(), routes.issue().route(), Set.of()));
+        var connection = connection(workspace, ORIGIN, new ConnectionConfig.OutlineConfig(ORIGIN));
         connection.setCredentials(new BearerToken("synthetic-token", null), credentials);
         return connection;
+    }
+
+    @Override
+    HookSet hooks() {
+        return ConnectionHookFixtures.subscription(
+                UUID.randomUUID().toString(), routes.issue().route());
     }
 
     @Override
@@ -66,7 +69,7 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Delivery delivery(Connection connection, String event, String id) {
-        return signed(connection, registeredRoute(connection), event, id, PAYLOAD);
+        return signed(connection, Objects.requireNonNull(held(connection).route()), event, id, PAYLOAD);
     }
 
     @Override
@@ -81,7 +84,12 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
             @Override
             public Delivery delivery(int version, String id) {
                 String time = expected(version);
-                return signed(connection, registeredRoute(connection), "documents.archive", id, """
+                return signed(
+                        connection,
+                        Objects.requireNonNull(held(connection).route()),
+                        "documents.archive",
+                        id,
+                        """
                         {"id":"document-1","model":{"id":"document-1","collectionId":"collection-1",
                          "updatedAt":"%s","archivedAt":"%s"}}""".formatted(time, time));
             }
@@ -105,21 +113,13 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         };
     }
 
-    private static String registeredRoute(Connection connection) {
-        return Objects.requireNonNull(((ConnectionConfig.OutlineConfig) connection.getConfig()).webhookRoute());
-    }
-
     private Delivery signed(Connection connection, String route, String event, String id, String payload) {
         String body = """
                 {"id":"%s","webhookSubscriptionId":"%s","event":"%s","payload":%s}
-                """.formatted(
-                        id,
-                        ((ConnectionConfig.OutlineConfig) connection.getConfig()).webhookSubscriptionId(),
-                        event,
-                        payload);
+                """.formatted(id, held(connection).single().orElseThrow().nativeId(), event, payload);
         String[] segments = route.split("/", 2);
-        String secret = new String(
-                routes.signingSecret(segments[0], segments[1]).orElseThrow(), StandardCharsets.UTF_8);
+        String secret =
+                new String(routes.signingSecret(segments[0], segments[1]).orElseThrow(), StandardCharsets.UTF_8);
         String time = Long.toString(Instant.now().toEpochMilli());
         return new Delivery(
                 "/webhooks/outline/" + route,
@@ -137,7 +137,11 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         var connection = connect(IntegrationState.ACTIVE);
         double before = rejected("connection-route-mismatch");
         var foreign = signed(
-                connection, routes.issue().route(), handledEvent(), UUID.randomUUID().toString(), PAYLOAD);
+                connection,
+                routes.issue().route(),
+                handledEvent(),
+                UUID.randomUUID().toString(),
+                PAYLOAD);
 
         assertThat(post(foreign)).isEqualTo(HttpStatus.ACCEPTED);
 

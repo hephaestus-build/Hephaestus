@@ -174,6 +174,35 @@ If GitLab refuses the list, or no longer shows the project to the token, the las
 Then, the project does not show in shared activity, and answers do not use other people's work from it.
 The [readers metric](./metrics) shows which projects wait, and `HephaestusRepositoryReadersWaiting` reports a long wait ([alert response](./production-operations-runbook#alert-response)).
 
+## After an update
+
+Each webhook token names its own registration. The webhooks of an earlier version do not, so the server answers `401` to them.
+Hephaestus replaces them about two minutes after the server starts: the group webhook, or the webhook of each monitored project.
+GitLab does not send the refused deliveries again. A sync then reads the current work in GitLab, but it does not bring back every change of that time.
+
+If GitLab refuses or does not answer, the old webhook stays in GitLab and Hephaestus tries again every 6 hours.
+Until it is replaced, new work shows only after a sync.
+To check a webhook, open its **Recent events** in GitLab after the update. The latest delivery of the new webhook must show `200` or `202`.
+
+## After the public address changes
+
+Hephaestus leaves a stored webhook alone if that webhook posts to another public address: another scheme, host or port.
+Thus, a restored copy at its own address does not replace or remove the webhook that the live installation uses.
+One such project webhook stops the changes to every project webhook of its workspace.
+The GitLab page of the workspace says when a webhook sends its events to another address.
+
+After a real move to a new address, the old webhooks thus stay, and new work shows only after a sync.
+To complete the move:
+
+1. In GitLab, open the group, or each project that the workspace monitors, then **Settings → Webhooks**.
+2. Delete the webhook whose URL has the old address and contains `/webhooks/gitlab/connections/`.
+
+The next check registers a new webhook at the new address.
+A check runs about two minutes after the server starts, and then every 6 hours.
+
+If you disconnect GitLab before that, the old webhook also stays in GitLab.
+It shows as a block under **Instance administration → Provider removals**. Delete it in GitLab, then release its block.
+
 ## GitLab without group webhooks
 
 Hephaestus registers a webhook on the GitLab group of each workspace, with a token that `WEBHOOK_ROUTING_SECRET` signs.
@@ -183,12 +212,16 @@ GitLab Community Edition and the Free tier have no group webhooks.
 
 If GitLab refuses the group webhook, Hephaestus registers one webhook on each monitored project instead.
 A project webhook needs the Maintainer role on the project, in every GitLab tier.
+If the workspace already has a group webhook, that webhook stays until GitLab accepts a webhook on every monitored project.
+To complete the change, give the token the Maintainer role on each project, or stop monitoring the project.
 Hephaestus manages project webhooks as it manages the group webhook:
 
 - A project that Hephaestus starts to monitor gets its webhook at the next sync.
 - A project that Hephaestus no longer monitors loses its webhook at the next sync.
 - A deleted project loses its webhook with it.
 - A new routing key replaces every project webhook.
+  Each old webhook stays in use until the new webhook of its project exists.
+  A project keeps its old webhook if GitLab refuses the new one. Each sync then tries again.
 - Every 6 hours, Hephaestus replaces a project webhook that GitLab deleted or disabled.
 - A disconnect or a workspace removal removes the webhooks of the connection.
 

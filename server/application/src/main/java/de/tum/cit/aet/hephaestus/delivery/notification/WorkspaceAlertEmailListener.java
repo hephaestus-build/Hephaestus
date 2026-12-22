@@ -42,6 +42,8 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     // Keep the account lock until the outbox write commits, so erasure sees both rows.
     @ApplicationModuleListener
     public void on(WorkspaceAlertEmailRequested event) {
+        // An admin cannot resolve this problem in Hephaestus, so no email tells of it or of its end.
+        if (event.change().problem() == Problem.WEBHOOK_AT_OTHER_ADDRESS) return;
         if (!subscriptions.prepareWorkspaceAlerts(event.accountId())) return;
         emails.enqueue(this, event);
     }
@@ -130,6 +132,8 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 "The workspace is suspended too, so nothing syncs and members cannot open it. First unsuspend the app in %s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
             case WEBHOOK_UNAVAILABLE ->
                 "Hephaestus could not confirm a webhook in %s, so some changes may show only after a sync. Give the token the Owner role on the group, or the Maintainer role on its projects.";
+            case WEBHOOK_AT_OTHER_ADDRESS ->
+                throw new IllegalStateException("No email tells of a webhook at another address");
         };
     }
 
@@ -143,6 +147,8 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 "If an admin also suspended the workspace, select Resume workspace in its settings.";
             case WEBHOOK_UNAVAILABLE ->
                 "If %s still refuses a webhook for a project, changes in that project may show only after a sync.";
+            case WEBHOOK_AT_OTHER_ADDRESS ->
+                throw new IllegalStateException("No email tells of a webhook at another address");
         };
     }
 

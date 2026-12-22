@@ -11,11 +11,19 @@ An event becomes a dead letter in these cases:
 - An unknown failure repeats 10 times (`hephaestus.integration.consumer.poison.max-attempts`). An expired lease counts as one such failure.
 - A temporary failure recurs after the 6-hour window (`hephaestus.integration.consumer.poison.transient-window`). The first temporary failure starts the window. Provider outages and database locks count.
 - A GitHub or GitLab rate limit ends after those 6 hours. The event becomes a dead letter at once.
+- An earlier version of Hephaestus stored a GitLab event without the webhook registration that sent it. Its `errorClass` ends with `UnprovenDeliveryException`.
 
 After a provider outage, replay its dead letters when the provider answers again.
 A dead letter keeps its payload in the provider event inbox for 30 days (`hephaestus.integration.consumer.dead-retention`).
 [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) has every retention time.
 The 10 times, the 6 hours and the 30 days are defaults.
+
+## GitLab events from an earlier version
+
+Do not replay a record whose `errorClass` ends with `UnprovenDeliveryException`.
+Hephaestus cannot check that the connection still accepts the event, and a replay does not change that. The event becomes a dead letter again.
+Compare the project in GitLab with the workspace, and start a sync if work is missing ([Integrations](/user/integrations)).
+A sync reads the current work in GitLab. It does not bring back every change that the event described.
 
 ## Before you start
 

@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
@@ -45,6 +48,9 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     private OutlineSources connectionRepository;
 
     @Mock
+    private ConnectionHookQueries hooks;
+
+    @Mock
     private OutlineCollectionRepository collectionRepository;
 
     @Mock
@@ -58,7 +64,13 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private OutlineConnectionSyncStateProvider provider(String cron, Clock clock) {
         return new OutlineConnectionSyncStateProvider(
-                connectionRepository, collectionRepository, documentRepository, rateLimitTrackerProvider, clock, cron);
+                connectionRepository,
+                hooks,
+                collectionRepository,
+                documentRepository,
+                rateLimitTrackerProvider,
+                clock,
+                cron);
     }
 
     private OutlineConnectionSyncStateProvider provider(String cron) {
@@ -71,8 +83,10 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
     @Test
     void describe_webhookSubscriptionIdPresent_isRegistered() {
-        var connection = new OutlineSource(
-                CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null, true);
+        when(hooks.find(WORKSPACE, CONNECTION_ID))
+                .thenReturn(ConnectionHookFixtures.subscription("subscription", "key/route"));
+        var connection =
+                new OutlineSource(CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null);
         when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
 
         ConnectionSyncDetails details = provider().describe(REF, CONNECTION_ID);
@@ -85,9 +99,9 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
     @Test
     void describe_surfacesTheTrackedRateLimitForTheConnectionHost() {
+        when(hooks.find(WORKSPACE, CONNECTION_ID)).thenReturn(HookSet.NONE);
         String serverUrl = "https://outline.example.test";
-        var connection = new OutlineSource(
-                CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null, true);
+        var connection = new OutlineSource(CONNECTION_ID, REF.workspaceId(), true, serverUrl, null, null);
         when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
 
         RateLimitSnapshot snapshot = new RateLimitSnapshot(
@@ -101,9 +115,10 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     }
 
     @Test
-    void describe_missingSubscription_isNotRegistered() {
-        var connection = new OutlineSource(
-                CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null, false);
+    void describe_noStoredSubscription_isNotRegistered() {
+        when(hooks.find(WORKSPACE, CONNECTION_ID)).thenReturn(HookSet.NONE);
+        var connection =
+                new OutlineSource(CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null);
         when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
 
         assertThat(provider().describe(REF, CONNECTION_ID).webhookRegistered()).isFalse();

@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -135,10 +134,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         workspace = createWorkspace(
                 "slack-chan-" + System.nanoTime(), "Slack Channel Test", "slack-chan-org", AccountType.ORG, owner);
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                "T1",
-                new ConnectionConfig.SlackConfig("T1", null, null, Set.of()));
+                workspace.getId(), IntegrationKind.SLACK, "T1", new ConnectionConfig.SlackConfig("T1", null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }

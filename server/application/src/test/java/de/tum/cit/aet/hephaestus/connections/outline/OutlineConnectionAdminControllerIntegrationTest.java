@@ -9,10 +9,13 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
@@ -28,7 +31,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -45,6 +47,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Proof for {@link OutlineConnectionAdminController}: the secret-adjacent
@@ -71,6 +74,12 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     @Autowired
     private ConnectionRepository connectionRepository;
+
+    @Autowired
+    private ConnectionHooks connectionHooks;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private CredentialBundleConverter credentialConverter;
@@ -150,6 +159,9 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @WithAdminUser
     void shouldReplaceTheKeyAndKeepTheConnectionWhenAnAdminEntersAKeyOfTheSameTeam() {
         ensureAdminMembership(workspace);
+        HookSet held = ConnectionHookFixtures.subscription("subscription-1", "key/route-1");
+        ConnectionHookFixtures.store(
+                transactions, connectionRepository, connectionHooks, workspace.getId(), connection.getId(), held);
         lenient()
                 .when(outlineApiClient.validateToken(SERVER_URL, "outline-new-token"))
                 .thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
@@ -160,8 +172,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .map(BearerToken::token)
                 .contains("outline-new-token");
         Connection stored = connectionRepository.findById(connection.getId()).orElseThrow();
-        assertThat(stored.getConfig())
-                .isEqualTo(new ConnectionConfig.OutlineConfig(SERVER_URL, "subscription-1", "route-1", Set.of()));
+        assertThat(stored.getConfig()).isEqualTo(new ConnectionConfig.OutlineConfig(SERVER_URL));
+        assertThat(connectionHooks.find(workspace.getId(), connection.getId())).isEqualTo(held);
         assertThat(jdbc.queryForList(
                         "SELECT new_value::json ->> 'providerKind' FROM config_audit_event"
                                 + " WHERE workspace_id = ? AND entity_type = 'WORKSPACE_TOKEN'",
@@ -308,10 +320,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     private long formerTeam(String team) {
         var former = new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                team,
-                new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.OUTLINE, team, new ConnectionConfig.OutlineConfig(SERVER_URL));
         ConnectionFixtures.reachState(former, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
         return connectionRepository.saveAndFlush(former).getId();
@@ -374,10 +383,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     private Connection seedActiveOutlineConnection(Workspace ws) {
         Connection seeded = new Connection(
-                ws.getId(),
-                IntegrationKind.OUTLINE,
-                "team-1",
-                new ConnectionConfig.OutlineConfig(SERVER_URL, "subscription-1", "route-1", Set.of()));
+                ws.getId(), IntegrationKind.OUTLINE, "team-1", new ConnectionConfig.OutlineConfig(SERVER_URL));
+
         seeded.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(seeded, IntegrationState.ACTIVE);
         return connectionRepository.save(seeded);

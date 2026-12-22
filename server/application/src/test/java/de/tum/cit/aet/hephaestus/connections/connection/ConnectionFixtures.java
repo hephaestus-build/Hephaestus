@@ -8,24 +8,23 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import java.time.Instant;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 
-/** Test setup follows the same rules as the aggregate. A connection ends only after it was active. */
+/**
+ * Test setup follows the same rules as the aggregate. A connection ends only after it was active. The activation is
+ * before every event that a test sends.
+ */
 public final class ConnectionFixtures {
     private ConnectionFixtures() {}
 
     public static void reachState(Connection connection, IntegrationState target) {
-        reachState(connection, target, null);
-    }
-
-    public static void reachState(Connection connection, IntegrationState target, @Nullable String reason) {
         boolean active = connection.getState() == IntegrationState.ACTIVE;
         if (!active && (target == IntegrationState.ACTIVE || connection.getLifecycleGeneration() == 0)) {
-            connection.connect(ConnectAuthority.CHECKED_AT_PROVIDER, reason);
+            connection.connect(ConnectAuthority.CHECKED_AT_PROVIDER, Instant.EPOCH);
         }
         if (target == IntegrationState.UNINSTALLED && connection.getState() == IntegrationState.ACTIVE) {
-            connection.end(reason);
+            connection.end();
         }
     }
 

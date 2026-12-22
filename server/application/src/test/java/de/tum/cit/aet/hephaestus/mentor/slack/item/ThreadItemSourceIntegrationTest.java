@@ -304,7 +304,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 otherTeam,
-                new ConnectionConfig.SlackConfig(otherTeam, null, null, Set.of()));
+                new ConnectionConfig.SlackConfig(otherTeam, null, null));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         connections.saveAndFlush(other);
 
@@ -686,10 +686,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = workspace.getId();
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                teamId,
-                new ConnectionConfig.SlackConfig(teamId, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.SLACK, teamId, new ConnectionConfig.SlackConfig(teamId, null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.outline.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -32,6 +32,7 @@ import org.springframework.stereotype.Component;
 public class OutlineConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
     private final OutlineSources sources;
+    private final ConnectionHookQueries hooks;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
     private final ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider;
@@ -40,12 +41,15 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
 
     public OutlineConnectionSyncStateProvider(
             OutlineSources sources,
+            ConnectionHookQueries hooks,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
             ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider,
             Clock clock,
             @Value("${hephaestus.integration.outline.sync.cron:0 0 */6 * * *}") String syncCron) {
         this.sources = sources;
+        this.hooks = hooks;
+
         this.collectionRepository = collectionRepository;
         this.documentRepository = documentRepository;
         this.rateLimitTrackerProvider = rateLimitTrackerProvider;
@@ -61,7 +65,9 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     @Override
     public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
         var source = sources.find(ref.workspaceId(), connectionId);
-        Boolean webhookRegistered = source.map(OutlineSource::webhookRegistered).orElse(null);
+        Boolean webhookRegistered = source.map(ignored ->
+                        !hooks.find(ref.workspaceId(), connectionId).hooks().isEmpty())
+                .orElse(null);
 
         // Rate-limit budget observed on the connection's Outline host, or null until the first API call
         // since restart (the UI renders that as "–"). Keyed by server origin — see OutlineRateLimitTracker.

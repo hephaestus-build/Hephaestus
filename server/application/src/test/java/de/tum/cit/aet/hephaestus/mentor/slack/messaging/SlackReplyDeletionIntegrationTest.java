@@ -26,7 +26,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import mockwebserver3.Dispatcher;
@@ -95,10 +94,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
 
     private void connect(long workspaceId, String team) {
         var connection = new Connection(
-                workspaceId,
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "UBOT", null, Set.of()));
+                workspaceId, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, "UBOT", null));
         connection.setCredentials(new BearerToken("xoxb-" + team, null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

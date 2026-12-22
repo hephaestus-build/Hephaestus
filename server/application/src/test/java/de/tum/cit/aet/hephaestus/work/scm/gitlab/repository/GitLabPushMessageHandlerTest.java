@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
@@ -53,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -74,7 +76,7 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
     private static final Long PROVIDER_ID = 2L;
     private static final String DEFAULT_SERVER_URL = "https://gitlab.lrz.de";
     private static final GitLabRouteAdmission.AdmittedRoute ROUTE =
-            new GitLabRouteAdmission.AdmittedRoute(1L, 7L, PROVIDER_ID, 42L, "org");
+            new GitLabRouteAdmission.AdmittedRoute(1L, 7L, PROVIDER_ID, 42L, "org", new Proof(UUID.randomUUID(), 0));
 
     @Mock
     private RepositoryRepository repositoryRepository;

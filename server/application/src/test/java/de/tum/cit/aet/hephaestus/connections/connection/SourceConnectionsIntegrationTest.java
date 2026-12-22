@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -178,7 +177,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "team-" + workspace.getId(),
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://docs.example.test"));
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         long id = connections.saveAndFlush(outline).getId();
 
@@ -191,7 +190,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "gitlab-" + workspace.getId(),
-                new ConnectionConfig.GitLabConfig(GITLAB, 7L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig(GITLAB, 7L, null));
         gitlab.setCredentials(new BearerToken("glpat-stored-token", null), converter);
         ConnectionFixtures.reachState(gitlab, IntegrationState.ACTIVE);
         return connections.saveAndFlush(gitlab);

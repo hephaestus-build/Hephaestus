@@ -174,7 +174,7 @@ class ToolAdapterCheckTest extends BaseUnitTest {
             }
 
             @Override
-            public boolean matches(ConnectionConfig config, long workspaceId, Map<String, String> headers) {
+            public boolean matches(ConnectionConfig config, IntegrationRef connection, Map<String, String> headers) {
                 return false;
             }
         };

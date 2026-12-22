@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -14,7 +16,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
@@ -43,7 +44,12 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Connection connection(Workspace workspace) {
         String origin = gitLab.defaultServerUrl();
-        return connection(workspace, origin, new ConnectionConfig.GitLabConfig(origin, GROUP, null, Set.of(), null));
+        return connection(workspace, origin, new ConnectionConfig.GitLabConfig(origin, GROUP, null));
+    }
+
+    @Override
+    HookSet hooks() {
+        return ConnectionHookFixtures.groupHook(41L, null);
     }
 
     @Override
@@ -90,12 +96,16 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private Delivery signed(Connection connection, String hook, String id, String body) {
         long connectionId = Objects.requireNonNull(connection.getId());
         var workspace = workspace(connection);
+        var held = held(connection);
         var issued = routes.issue(new GitLabRouteCredential.Route(
                 connectionId,
                 Objects.requireNonNull(workspace.getId()),
                 gitLab.defaultServerUrl(),
                 GROUP,
-                workspace.getAccountLogin()));
+                workspace.getAccountLogin(),
+                Objects.requireNonNull(held.registration()),
+                held.single().orElseThrow().id(),
+                null));
         return new Delivery(
                 "/webhooks/gitlab/connections/" + connectionId + "/" + issued.keyId() + "/" + issued.routeId(),
                 Map.of(

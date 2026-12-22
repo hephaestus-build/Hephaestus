@@ -162,7 +162,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         var install = new ConnectInitiation.Install(
                 new BearerToken("ol-fake", null),
                 "team-1",
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("https://wiki.example.com"));
         outline.nextInitiation = install;
         Connection saved = newConnection(99L, 17L, IntegrationKind.OUTLINE, "team-1", IntegrationState.ACTIVE);
         when(admin.createInlineConnection(17L, IntegrationKind.OUTLINE, install, 42L))
@@ -249,11 +249,11 @@ class ConnectionControllerTest extends BaseUnitTest {
     private Connection newConnection(
             long id, long workspaceId, IntegrationKind kind, String instanceKey, IntegrationState state) {
         ConnectionConfig cfg = switch (kind) {
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of());
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 200L, null, Set.of(), null);
-            case SLACK -> new ConnectionConfig.SlackConfig(null, null, null, Set.of());
+            case GITHUB -> new ConnectionConfig.GitHubAppConfig(100L, "acme", null);
+            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 200L, null);
+            case SLACK -> new ConnectionConfig.SlackConfig(null, null, null);
             case FIGMA -> new ConnectionConfig.FigmaConfig();
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of());
+            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com");
         };
         Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
         ConnectionFixtures.reachState(c, state);

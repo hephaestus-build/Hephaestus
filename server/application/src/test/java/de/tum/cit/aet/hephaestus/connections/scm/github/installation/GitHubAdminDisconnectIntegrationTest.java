@@ -32,7 +32,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -442,7 +441,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     IntegrationKind.GITHUB,
                     Long.toString(installation.id()),
-                    new ConnectionConfig.GitHubAppConfig(installation.id(), 1L, installation.login(), null, Set.of())));
+                    new ConnectionConfig.GitHubAppConfig(installation.id(), 1L, installation.login(), null)));
             return ConnectionFixtures.connect(connectionLifecycle, pending);
         }));
     }
@@ -453,7 +452,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 Long.toString(groupId),
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", groupId, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", groupId, null));
         ConnectionFixtures.reachState(gitLab, IntegrationState.ACTIVE);
         return connections.saveAndFlush(gitLab);
     }

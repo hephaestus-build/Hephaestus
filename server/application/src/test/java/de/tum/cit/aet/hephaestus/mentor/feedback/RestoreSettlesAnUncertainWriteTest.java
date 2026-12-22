@@ -52,7 +52,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -281,8 +280,8 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                 : ensureGitHubProvider();
         String owner = workspace.getAccountLogin();
         ConnectionConfig config = isGitLab
-                ? new ConnectionConfig.GitLabConfig(origin, (long) number, null, Set.of(), null)
-                : new ConnectionConfig.GitHubPatConfig(owner, origin, Set.of());
+                ? new ConnectionConfig.GitLabConfig(origin, (long) number, null)
+                : new ConnectionConfig.GitHubPatConfig(owner, origin);
         var connection = new Connection(workspace.getId(), kind, null, config);
         connection.setCredentials(new BearerToken("restore-test-token", null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);

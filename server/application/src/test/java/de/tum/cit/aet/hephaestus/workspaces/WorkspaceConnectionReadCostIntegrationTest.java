@@ -20,7 +20,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,7 +67,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "TREADCOST",
-                new ConnectionConfig.SlackConfig("TREADCOST", "Read cost", null, Set.of()));
+                new ConnectionConfig.SlackConfig("TREADCOST", "Read cost", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connections.saveAndFlush(slack);
 
@@ -93,7 +92,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "read-group",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, 7L, Set.of(), null));
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null));
         ConnectionFixtures.reachState(gitlab, IntegrationState.ACTIVE);
         connections.saveAndFlush(gitlab);
 
@@ -201,8 +200,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
-                new ConnectionConfig.GitHubAppConfig(
-                        installation, "read-new", "https://github.example.test", Set.of()));
+                new ConnectionConfig.GitHubAppConfig(installation, "read-new", "https://github.example.test"));
         ConnectionFixtures.reachState(recent, IntegrationState.UNINSTALLED);
         recent = connections.saveAndFlush(recent);
         jdbc.update(
@@ -273,7 +271,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
                 new ConnectionConfig.GitHubAppConfig(
-                        installation, workspace.getAccountLogin(), "https://api.github.com", Set.of()));
+                        installation, workspace.getAccountLogin(), "https://api.github.com"));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         return workspace;

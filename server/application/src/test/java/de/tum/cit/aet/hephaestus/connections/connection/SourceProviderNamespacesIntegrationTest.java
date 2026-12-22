@@ -32,7 +32,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -97,10 +96,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         String aliasUrl = "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/";
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("namespace-fence"));
         var source = connections.saveAndFlush(new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                "bound",
-                new ConnectionConfig.OutlineConfig(aliasUrl, null, null, Set.of())));
+                workspace.getId(), IntegrationKind.OUTLINE, "bound", new ConnectionConfig.OutlineConfig(aliasUrl)));
+
         var writerPid = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<Connection> writer;
@@ -158,7 +155,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "outline-team",
-                new ConnectionConfig.OutlineConfig("https://" + host, null, null, Set.of())));
+                new ConnectionConfig.OutlineConfig("https://" + host)));
         long connectionId = Objects.requireNonNull(source.getId());
         assertNoConnectionRowWhileTheWriterWaits(connectionId, () -> activate(source));
         assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -171,8 +168,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         String host = UUID.randomUUID() + ".example.test";
         var source = activate(
                 IntegrationKind.OUTLINE,
-                new ConnectionConfig.OutlineConfig("HTTPS://" + host.toUpperCase(Locale.ROOT), null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig("HTTPS://" + host.toUpperCase(Locale.ROOT)));
         long workspaceId = source.getWorkspaceId();
+
         String moved = "https://" + host;
         assertNoConnectionRowWhileTheWriterWaits(
                 Objects.requireNonNull(source.getId()),
@@ -180,7 +178,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         .update(
                                 workspaceId,
                                 IntegrationKind.OUTLINE,
-                                config -> new ConnectionConfig.OutlineConfig(moved, null, null, Set.of()))
+                                config -> new ConnectionConfig.OutlineConfig(moved))
                         .orElseThrow());
         assertThat(providers.findByTypeAndServerUrl(IdentityProviderType.OUTLINE, moved))
                 .isPresent();
@@ -223,11 +221,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "not-an-identity", provider));
         var first = activate(
                 IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig(
-                        "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/", 42L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig("HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/", 42L, null));
         var second = activate(
-                IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("https://" + host + ":8443", 42L, null, Set.of(), null));
+                IntegrationKind.GITLAB, new ConnectionConfig.GitLabConfig("https://" + host + ":8443", 42L, null));
         var seed = new SchemaRowSeeder(jdbc);
         seed.insert(
                 "repository",
@@ -287,8 +283,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         String sourceUrl = "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/";
         assertThat(providers.findByTypeAndServerUrl(IdentityProviderType.OUTLINE, sourceUrl))
                 .isEmpty();
-        var first =
-                activate(IntegrationKind.OUTLINE, new ConnectionConfig.OutlineConfig(sourceUrl, null, null, Set.of()));
+        var first = activate(IntegrationKind.OUTLINE, new ConnectionConfig.OutlineConfig(sourceUrl));
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, sourceUrl)
                 .orElseThrow();
@@ -320,8 +315,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
             assertThat(document.getBodyMarkdown()).isEqualTo("Source-private-canary");
         });
 
-        var second = activate(
-                IntegrationKind.OUTLINE, new ConnectionConfig.OutlineConfig("https://" + host, null, null, Set.of()));
+        var second = activate(IntegrationKind.OUTLINE, new ConnectionConfig.OutlineConfig("https://" + host));
         var mirrored = document(second, "native-42", "needle needle needle");
         var other = document(second, "native-84", "needle");
         long workspaceId = second.getWorkspaceId();
@@ -339,8 +333,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRegisterSlackWithoutAnyFederatedAccountAndKeepAnotherTeamSeparate() {
         databaseTestUtils.cleanDatabase();
-        var first = activate(
-                IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", "not-an-identity", null, Set.of()));
+        var first = activate(IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", "not-an-identity", null));
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow();

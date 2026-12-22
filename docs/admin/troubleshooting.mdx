@@ -230,6 +230,10 @@ The server log shows `Webhook admission refused` with the provider and the reaso
 `work-event-without-source` means that a GitHub work event has no repository or no signed installation.
 `connection-route-mismatch` means that the server, the installation or the route no longer matches.
 
+`connection-route-mismatch` is also the reason when a GitLab webhook delivers after Hephaestus replaced it. That delivery needs no action.
+
+A GitLab webhook from an earlier version gets `401` instead, until Hephaestus replaces it ([After an update](./connect-gitlab#after-an-update)).
+
 **Fix:**
 
 1. Open the integration settings of the workspace, and read the state of the connection.

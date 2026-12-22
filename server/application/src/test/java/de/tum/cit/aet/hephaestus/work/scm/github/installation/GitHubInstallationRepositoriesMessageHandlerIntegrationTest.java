@@ -28,7 +28,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -133,7 +132,7 @@ class GitHubInstallationRepositoriesMessageHandlerIntegrationTest extends BaseIn
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(earlier),
-                new ConnectionConfig.GitHubAppConfig(earlier, "HephaestusTest", null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(earlier, "HephaestusTest", null));
         ConnectionFixtures.reachState(ended, IntegrationState.UNINSTALLED);
         connectionRepository.save(ended);
         List<Long> monitored = monitorRemovedRepositories(workspace, event);

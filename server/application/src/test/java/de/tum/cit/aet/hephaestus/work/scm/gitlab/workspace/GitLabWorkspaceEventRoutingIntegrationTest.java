@@ -27,21 +27,31 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventNotifications;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectKeyDeriver;
@@ -145,6 +155,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -201,6 +212,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private static final String HOOK_MERGE_COMMIT = "b186370e62e2ae348df64fb187c13aff4008457b";
     private static final Instant MERGED_AT = Instant.parse("2026-01-31T18:04:07Z");
     private static final int CLOSED_ISSUE_IID = 5;
+    private static final List<String> PROOF_HEADERS =
+            List.of(ProviderEvent.ROUTE_REGISTRATION, ProviderEvent.ROUTE_HOOK, ProviderEvent.ROUTE_LIFECYCLE);
 
     @DynamicPropertySource
     static void natsProperties(DynamicPropertyRegistry registry) {
@@ -271,6 +284,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private ProviderEventConsumer eventConsumer;
 
     @Autowired
+    private ProviderEventStore eventStore;
+
+    @Autowired
     private ProviderEventNotifications eventNotifications;
 
     /** The server's claimers handle what the receiver stores, as in production. */
@@ -278,9 +294,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate eventJdbc;
-
-    @Autowired
-    private ConnectionService connectionService;
 
     @Autowired
     private ConnectWorkspace connect;
@@ -296,6 +309,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connectionRepository;
+
+    @Autowired
+    private ConnectionHooks connectionHooks;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private CredentialBundleConverter credentialConverter;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -405,7 +427,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         databaseTestUtils.cleanDatabase();
-        claimers = StoredEventHandling.runningClaimers(eventConsumer, eventNotifications);
+        startClaimers();
         doReturn(GROUP_ID).when(preflightService).resolveAccountId(anyString(), any(), anyString());
 
         // The lifecycle sync after initialization runs the scope sync with discovery and issue types only.
@@ -426,18 +448,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         invocation.<Long>getArgument(0), invocation.<String>getArgument(3)))
                 .when(projectSyncService)
                 .fetchProject(anyLong(), eq("glpat-test"), eq(SERVER_URL), anyString());
-        doReturn(Map.of(
-                        MEMBER_USER_ID,
-                        new GitLabUserLookup(
-                                "gid://gitlab/User/" + MEMBER_USER_ID,
-                                "ab12cde",
-                                "Muster, Max (Erika)",
-                                null,
-                                SERVER_URL + "/ab12cde",
-                                null,
-                                null)))
-                .when(gitLabUserService)
-                .fetchCanonicalUsers(anyLong(), anyCollection());
+        doReturn(reportedUsers()).when(gitLabUserService).fetchCanonicalUsers(anyLong(), anyCollection());
         when(gitLabTokenRotationClient.probe(any())).thenReturn(new GitLabTokenRotationClient.TokenInfo(1L, 93L, null));
         when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
                 .thenAnswer(invocation -> registerHook(invocation.getArgument(2)));
@@ -535,21 +546,214 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPersistEventsDeliveredOnWebhookRegistrationWhenGroupIsFirstConnected() throws Exception {
-        when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
-                .thenAnswer(invocation -> {
-                    GitLabWebhookClient.WebhookInfo hook = registerHook(invocation.getArgument(2));
-                    Workspace connecting = Objects.requireNonNull(workspace);
-                    deliver(connecting, fixture("gitlab/issue.open.json"), "issue");
-                    deliver(connecting, fixture("gitlab/note.issue.create.json"), "note");
-                    return hook;
-                });
+    void shouldPersistEventsDeliveredWhileTheFirstSyncOfAConnectedGroupRuns() throws Exception {
         holdFullSync();
 
         Workspace connected = connectGroup();
 
         assertThat(syncBlocked.await(30, SECONDS)).isTrue();
         assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
+        deliver(connected, fixture("gitlab/issue.open.json"), "issue");
+        deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
+        assertIssueAndNotePersistedOnce();
+    }
+
+    @Test
+    void shouldStoreNothingFromAHookThatTheConnectionHasNotRecordedYet() throws Exception {
+        when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
+                .thenAnswer(invocation -> {
+                    GitLabWebhookClient.WebhookInfo hook = registerHook(invocation.getArgument(2));
+                    deliver(Objects.requireNonNull(workspace), fixture("gitlab/issue.open.json"), "early");
+                    return hook;
+                });
+
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+
+        assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
+        assertThat(storedDeliveries(connected, fixture("gitlab/issue.open.json"), "early"))
+                .isZero();
+        deliver(connected, fixture("gitlab/issue.open.json"), "recorded");
+        assertThat(storedDeliveries(connected, fixture("gitlab/issue.open.json"), "recorded"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldHandleAnEventOnceWhenItsHookIsReplacedWhileItWaits() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        stopClaimers();
+        deliver(connected, fixture("gitlab/issue.open.json"), "issue");
+        deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
+        // GitLab retries a delivery with the same idempotency key.
+        deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
+        assertThat(storedDeliveries(connected, fixture("gitlab/note.issue.create.json"), "note"))
+                .isEqualTo(1);
+
+        replaceHook(connected);
+        // The new hook sends the same event under the same event id.
+        deliverOnRoute(connected, fixture("gitlab/note.issue.create.json"), "note");
+        assertThat(storedDeliveries(connected, fixture("gitlab/note.issue.create.json"), "note"))
+                .isEqualTo(1);
+        startClaimers();
+
+        assertIssueAndNotePersistedOnce();
+    }
+
+    @Test
+    void shouldStoreNothingFromAReplacedHook() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        deliver(connected, fixture("gitlab/issue.open.json"), "before");
+        assertThat(storedDeliveries(connected, fixture("gitlab/issue.open.json"), "before"))
+                .isEqualTo(1);
+
+        replaceHook(connected);
+        deliver(connected, fixture("gitlab/issue.open.json"), "after");
+
+        assertThat(storedDeliveries(connected, fixture("gitlab/issue.open.json"), "after"))
+                .isZero();
+        deliverOnRoute(connected, fixture("gitlab/issue.open.json"), "current");
+        assertThat(storedDeliveries(connected, fixture("gitlab/issue.open.json"), "current"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldStoreNothingFromAnEarlierHookWhenTheSameGroupIsReconnected() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        long connectionId = connectionId(connected);
+        GitLabWebhookClient.WebhookConfig earlier = registeredHooks.getLast();
+
+        reconnect(connected);
+        awaitMonitoringIdle();
+
+        assertThat(connectionId(connected)).isEqualTo(connectionId);
+        assertThat(ingest(
+                        connectionId,
+                        routeOf(earlier),
+                        earlier.token(),
+                        SERVER_URL,
+                        "earlier",
+                        bytes(fixture("gitlab/issue.open.json"))))
+                .isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(storedDeliveries(connected, fixture("gitlab/issue.open.json"), "earlier"))
+                .isZero();
+        deliverOnRoute(connected, fixture("gitlab/issue.open.json"), "current");
+        assertThat(storedDeliveries(connected, fixture("gitlab/issue.open.json"), "current"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotHandleAnEventThatWaitedWhileTheSameGroupWasReconnected() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        stopClaimers();
+        deliver(connected, fixture("gitlab/issue.open.json"), "earlier");
+        assertThat(storedDeliveries(connected, fixture("gitlab/issue.open.json"), "earlier"))
+                .isEqualTo(1);
+
+        reconnect(connected);
+        awaitMonitoringIdle();
+        startClaimers();
+
+        awaitAcknowledged();
+        assertEndedUnhandled(storedEvent(connected, fixture("gitlab/issue.open.json"), "earlier"));
+        deliverOnRoute(connected, fixture("gitlab/issue.open.json"), "issue");
+        deliverOnRoute(connected, fixture("gitlab/note.issue.create.json"), "note");
+        assertIssueAndNotePersistedOnce();
+    }
+
+    @Test
+    void shouldHoldAnEventThatAnEarlierVersionQueuedAndHoldItAgainAfterAReplay() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        stopClaimers();
+        deliver(connected, fixture("gitlab/issue.open.json"), "legacy");
+        long event = storedEvent(connected, fixture("gitlab/issue.open.json"), "legacy");
+        for (String header : PROOF_HEADERS) {
+            eventJdbc.update("UPDATE provider_event SET headers = headers - ?::text WHERE id = ?", header, event);
+        }
+
+        startClaimers();
+        awaitAcknowledged();
+        assertHeldWithoutProof(event);
+
+        assertThat(eventStore.replay(connected.getId(), event, 1L)).isPresent();
+        awaitAcknowledged();
+        assertHeldWithoutProof(event);
+
+        // The held event does not stop the events after it.
+        deliver(connected, fixture("gitlab/issue.open.json"), "issue");
+        deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
+        assertIssueAndNotePersistedOnce();
+    }
+
+    @Test
+    void shouldHoldAnEventThatAServerOfAnEarlierVersionStoresAfterTheUpgrade() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        JsonNode payload = fixture("gitlab/issue.open.json");
+
+        // That server names the route of the connection but no registration.
+        eventStore.store(List.of(new EventIntake.Arrival(
+                connected.getId(),
+                IntegrationKind.GITLAB,
+                subjectKeyDeriver.deriveConnectionSubject(connectionId(connected), payload),
+                dedupKey(connected, payload, "late"),
+                Map.of(
+                        ProviderEvent.ROUTE_WORKSPACE,
+                        Long.toString(connected.getId()),
+                        ProviderEvent.ROUTE_ORIGIN,
+                        SERVER_URL,
+                        ProviderEvent.ROUTE_GROUP_ID,
+                        Long.toString(GROUP_ID),
+                        ProviderEvent.ROUTE_GROUP_PATH,
+                        GROUP),
+                bytes(payload))));
+
+        awaitAcknowledged();
+        assertHeldWithoutProof(storedEvent(connected, payload, "late"));
+    }
+
+    @Test
+    void shouldEndAnEventWithAMalformedProofWithoutHoldingIt() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        stopClaimers();
+        deliver(connected, fixture("gitlab/issue.open.json"), "malformed");
+        long event = storedEvent(connected, fixture("gitlab/issue.open.json"), "malformed");
+        eventJdbc.update(
+                "UPDATE provider_event SET headers = headers || jsonb_build_object(?::text, 'other') WHERE id = ?",
+                ProviderEvent.ROUTE_REGISTRATION,
+                event);
+
+        startClaimers();
+
+        awaitAcknowledged();
+        assertEndedUnhandled(event);
+    }
+
+    @Test
+    void shouldWriteNothingWhenTheSameGroupIsReconnectedWhileGitLabIsRead() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        AtomicBoolean reconnected = new AtomicBoolean();
+        doAnswer(invocation -> {
+                    if (reconnected.compareAndSet(false, true)) reconnect(connected);
+                    return reportedUsers();
+                })
+                .when(gitLabUserService)
+                .fetchCanonicalUsers(eq(connected.getId()), anyCollection());
+
+        deliver(connected, fixture("gitlab/issue.open.json"), "earlier");
+
+        awaitAcknowledged();
+        assertThat(reconnected).isTrue();
+        awaitMonitoringIdle();
+        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        deliverOnRoute(connected, fixture("gitlab/issue.open.json"), "issue");
+        deliverOnRoute(connected, fixture("gitlab/note.issue.create.json"), "note");
         assertIssueAndNotePersistedOnce();
     }
 
@@ -1640,8 +1844,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         repositoryToMonitorRepository.save(
                 WorkspaceTestFixtures.repositoryMonitor(elsewhere, REPOSITORY, REPOSITORY_NATIVE_ID));
         long connectionId = connectionId(elsewhere);
-        GitLabRouteCredential.Issued issued = routeCredential.issue(new GitLabRouteCredential.Route(
-                connectionId, elsewhere.getId(), "https://gitlab.example.com", GROUP_ID, GROUP));
+        GitLabRouteCredential.Issued issued = issueForHeldHook(elsewhere, "https://gitlab.example.com");
 
         assertThat(ingest(
                         connectionId,
@@ -1652,6 +1855,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         bytes(fixture("gitlab/issue.open.json"))))
                 .isEqualTo(HttpStatus.ACCEPTED);
 
+        assertThat(storedDeliveries(elsewhere, fixture("gitlab/issue.open.json"), "elsewhere"))
+                .isEqualTo(1);
         awaitAcknowledged();
         assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
@@ -1674,8 +1879,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         "inactive",
                         bytes(fixture("gitlab/issue.open.json"))))
                 .isEqualTo(HttpStatus.ACCEPTED);
-        GitLabRouteCredential.Issued unknownRoute = routeCredential.issue(
-                new GitLabRouteCredential.Route(999_999L, connected.getId(), SERVER_URL, GROUP_ID, GROUP));
+        GitLabRouteCredential.Issued unknownRoute = routeCredential.issue(new GitLabRouteCredential.Route(
+                999_999L, connected.getId(), SERVER_URL, GROUP_ID, GROUP, UUID.randomUUID(), UUID.randomUUID(), null));
         assertThat(ingest(
                         999_999L,
                         routeOf(unknownRoute),
@@ -1885,6 +2090,19 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
+    private static Map<Long, GitLabUserLookup> reportedUsers() {
+        return Map.of(
+                MEMBER_USER_ID,
+                new GitLabUserLookup(
+                        "gid://gitlab/User/" + MEMBER_USER_ID,
+                        "ab12cde",
+                        "Muster, Max (Erika)",
+                        null,
+                        SERVER_URL + "/ab12cde",
+                        null,
+                        null));
+    }
+
     private GitLabWebhookClient.WebhookInfo registerHook(GitLabWebhookClient.WebhookConfig config) throws Exception {
         registeredHooks.add(config);
         GitLabWebhookClient.WebhookInfo hook =
@@ -1901,13 +2119,91 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.ACCEPTED);
     }
 
-    /** Delivers {@code payload} on a route credential issued for {@code target}'s connection and group. */
+    /** Delivers {@code payload} on the hook that {@code target}'s connection holds now. */
     private void deliverOnRoute(Workspace target, JsonNode payload, String deliveryKey) throws Exception {
-        long connectionId = connectionId(target);
-        GitLabRouteCredential.Issued issued = routeCredential.issue(
-                new GitLabRouteCredential.Route(connectionId, target.getId(), SERVER_URL, GROUP_ID, GROUP));
-        assertThat(ingest(connectionId, routeOf(issued), issued.token(), SERVER_URL, deliveryKey, bytes(payload)))
+        GitLabRouteCredential.Issued issued = issueForHeldHook(target, SERVER_URL);
+        assertThat(ingest(
+                        connectionId(target), routeOf(issued), issued.token(), SERVER_URL, deliveryKey, bytes(payload)))
                 .isEqualTo(HttpStatus.ACCEPTED);
+    }
+
+    /** The credential of the group hook that {@code target}'s connection holds. A connection without one gets one. */
+    private GitLabRouteCredential.Issued issueForHeldHook(Workspace target, String serverUrl) {
+        long connectionId = connectionId(target);
+        if (connectionHooks.find(target.getId(), connectionId).hooks().isEmpty()) replaceHook(target);
+        HookSet held = connectionHooks.find(target.getId(), connectionId);
+        return routeCredential.issue(new GitLabRouteCredential.Route(
+                connectionId,
+                target.getId(),
+                serverUrl,
+                GROUP_ID,
+                GROUP,
+                Objects.requireNonNull(held.registration()),
+                held.single().orElseThrow().id(),
+                null));
+    }
+
+    /** Gives {@code target}'s connection the group hook of a new registration, as a completed replacement does. */
+    private void replaceHook(Workspace target) {
+        ConnectionHookFixtures.store(
+                transactionTemplate,
+                connectionRepository,
+                connectionHooks,
+                target.getId(),
+                connectionId(target),
+                ConnectionHookFixtures.groupHook(nextHookId.getAndIncrement(), null));
+    }
+
+    private void startClaimers() {
+        claimers = StoredEventHandling.runningClaimers(eventConsumer, eventNotifications);
+    }
+
+    private void stopClaimers() {
+        Objects.requireNonNull(claimers).stop();
+        claimers = null;
+    }
+
+    /** The inbox rows of the event that {@link #ingest} sent with {@code deliveryKey}. */
+    private long storedDeliveries(Workspace target, JsonNode payload, String deliveryKey) throws Exception {
+        return Objects.requireNonNull(eventJdbc.queryForObject(
+                "SELECT count(*) FROM provider_event WHERE delivery_key = ?",
+                Long.class,
+                dedupKey(target, payload, deliveryKey)));
+    }
+
+    private long storedEvent(Workspace target, JsonNode payload, String deliveryKey) throws Exception {
+        return Objects.requireNonNull(eventJdbc.queryForObject(
+                "SELECT id FROM provider_event WHERE delivery_key = ?",
+                Long.class,
+                dedupKey(target, payload, deliveryKey)));
+    }
+
+    private String dedupKey(Workspace target, JsonNode payload, String deliveryKey) throws Exception {
+        return subjectKeyDeriver.deriveConnectionDedupKey(
+                connectionId(target), bytes(payload), Map.of("X-Gitlab-Event-UUID", eventId(deliveryKey)));
+    }
+
+    /** The inbox keeps the event for a decision, it gets no proof, and its handler wrote nothing. */
+    private void assertHeldWithoutProof(long event) {
+        assertThat(eventJdbc.queryForMap("SELECT state, error_class FROM provider_event WHERE id = ?", event))
+                .containsEntry("state", "DEAD")
+                .containsEntry("error_class", UnprovenDeliveryException.class.getName());
+        for (String header : PROOF_HEADERS) {
+            assertThat(eventJdbc.queryForObject(
+                            "SELECT headers ->> ?::text FROM provider_event WHERE id = ?", String.class, header, event))
+                    .isNull();
+        }
+        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+    }
+
+    private void assertEndedUnhandled(long event) {
+        assertThat(eventJdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, event))
+                .isEqualTo("DONE");
+        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+    }
+
+    private String eventId(String deliveryKey) {
+        return deliveryPrefix + "-" + deliveryKey;
     }
 
     private HttpStatusCode ingest(
@@ -1919,7 +2215,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         request.setContent(body);
         request.addHeader("X-Gitlab-Token", token);
         request.addHeader("X-Gitlab-Instance", instance);
-        request.addHeader("Idempotency-Key", deliveryPrefix + "-" + deliveryKey);
+        request.addHeader("Idempotency-Key", eventId(deliveryKey));
+        request.addHeader("X-Gitlab-Event-UUID", eventId(deliveryKey));
         String[] segments = route.split("/", -1);
         return Objects.requireNonNull(ingress)
                 .ingest(connectionId, segments[0], segments[1], request)
@@ -2071,11 +2368,23 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         connect.withToken(
                 saved.getId(),
                 SERVER_URL,
-                new ConnectionConfig.GitLabConfig(SERVER_URL, 42L, null, Set.of(), null),
+                new ConnectionConfig.GitLabConfig(SERVER_URL, GROUP_ID, null),
                 GROUP,
                 "glpat-test",
                 "event-routing-" + saved.getId());
         return saved;
+    }
+
+    /** Disconnects {@code target} and connects the same group again, with the same token and the same connection. */
+    private void reconnect(Workspace target) {
+        long connectionId = connectionId(target);
+        ConnectionFixtures.end(
+                connectionLifecycle, connectionRepository.findById(connectionId).orElseThrow());
+        transactionTemplate.executeWithoutResult(status -> {
+            Connection ended = connectionRepository.findById(connectionId).orElseThrow();
+            ended.setCredentials(new BearerToken("glpat-test", null), credentialConverter);
+            ConnectionFixtures.connect(connectionLifecycle, ended);
+        });
     }
 
     /** A GitLab workspace connected by an earlier run, with its group known. */
@@ -2196,9 +2505,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     private @Nullable Long webhookId(Workspace target) {
-        return connectionService
-                .findActiveGitLabConfig(target.getId())
-                .map(ConnectionConfig.GitLabConfig::gitlabWebhookId)
+        return connectionHooks
+                .find(target.getId(), connectionId(target))
+                .single()
+                .map(Hook::nativeId)
+                .map(Long::valueOf)
                 .orElse(null);
     }
 

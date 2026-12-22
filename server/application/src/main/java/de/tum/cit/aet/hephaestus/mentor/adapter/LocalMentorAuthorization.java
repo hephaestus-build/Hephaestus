@@ -33,16 +33,15 @@ import org.springframework.transaction.annotation.Transactional;
  * The local authority of a mentor admission: the account generation, then the workspace generation for a workspace or
  * Slack scope, then the binding generation for a Slack scope, then the person's personal context grant in a Slack DM,
  * each read under the row lock that its narrowing writers take. Capture and recheck take the same guards in that order
- * and lock nothing else: never the connection or a source row, which a Slack receive transaction can hold. Only a
- * missing or a stale proof refuses.
+ * and lock nothing else. Only a missing or a stale proof refuses.
  *
- * <p>A guard read never waits: it skips a row that a writer holds, with no error. Any write of the account or the
- * workspace row holds it, also an unrelated edit such as a profile change, so a skipped guard is read again after a
- * short pause, at most {@link #READS} times. A guard that stays held answers busy. The reads run in the caller's
- * transaction and keep its locks while they pause, so the pauses stay short. {@link MentorMetrics#AUTHORITY_BUSY}
- * counts a held guard that a later read found free ({@code recovered}), and one that stayed held: {@code busy} when
- * that fails the caller's work, {@code retried} when the caller tries again within its own short limit
- * ({@link OnBusy#RETRY}).
+ * <p>A guard read never waits: it skips a row that a writer holds, with no error. Any write of the account, the
+ * workspace or the connection row holds it, also an unrelated edit such as a profile change, and so does the receipt of
+ * a Slack event on the connection. A skipped guard is thus read again after a short pause, at most {@link #READS}
+ * times. A guard that stays held answers busy. The reads run in the caller's transaction and keep its locks while they
+ * pause, so the pauses stay short. {@link MentorMetrics#AUTHORITY_BUSY} counts a held guard that a later read found
+ * free ({@code recovered}), and one that stayed held: {@code busy} when that fails the caller's work, {@code retried}
+ * when the caller tries again within its own short limit ({@link OnBusy#RETRY}).
  *
  * <p>No audience has a local reader policy yet: a stamp with another reader epoch is refused. A Slack actor's exact
  * link is checked at capture; a later unlink raises the account generation, so the recheck needs only the generation.

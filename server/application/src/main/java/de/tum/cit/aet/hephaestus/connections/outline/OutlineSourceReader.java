@@ -36,9 +36,7 @@ class OutlineSourceReader implements OutlineSources {
                 workspaceId,
                 row.state() == IntegrationState.ACTIVE,
                 config.serverUrl(),
-                row.outlineOrigin(),
-                row.instanceKey(),
-                config.webhookSubscriptionId() != null
-                        && !config.webhookSubscriptionId().isBlank()));
+                row.origin(),
+                row.instanceKey()));
     }
 }

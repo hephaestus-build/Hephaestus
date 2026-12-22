@@ -362,7 +362,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactlyInAnyOrder(
                         "connection", // The connection links a pending provider removal to its workspace.
                         "connection_provider_repair", // A provider resource still needs confirmation.
-                        "slack_binding_guard", // The inactive guard prevents use of the former Slack binding.
                         "provider_credential_pause", // A deadline for an inactive credential generation has no effect.
                         "auth_event", // Security history has its own retention period.
                         "config_audit_event", // The audit keeps the change without the grant.
@@ -374,8 +373,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "support_share"); // The recipient record stays until the share expires.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT active FROM slack_binding_guard WHERE workspace_id = ?", Boolean.class, ws))
-                .isFalse();
+                        "SELECT bool_and(state = 'UNINSTALLED') FROM connection WHERE workspace_id = ?",
+                        Boolean.class,
+                        ws))
+                .as("no former binding can be used")
+                .isTrue();
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT mcp_client_grant_id IS NULL FROM config_audit_event WHERE workspace_id = ? AND id = ?",
                         Boolean.class,

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.Evidence;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import java.util.Set;
 
 /** An installation as GitHub described it to the app itself, not to the person. */
 public record VerifiedInstallation(InstallationData data, RepositorySelection repositorySelection) implements Evidence {
@@ -16,7 +15,7 @@ public record VerifiedInstallation(InstallationData data, RepositorySelection re
                 Long.toString(data.installationId()),
                 null,
                 data.accountLogin(),
-                new GitHubAppConfig(data.installationId(), appId, data.accountLogin(), null, Set.of()),
+                new GitHubAppConfig(data.installationId(), appId, data.accountLogin(), null),
                 null,
                 this);
     }

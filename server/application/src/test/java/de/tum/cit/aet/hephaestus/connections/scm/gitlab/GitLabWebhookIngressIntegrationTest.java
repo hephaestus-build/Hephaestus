@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -53,8 +55,13 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
     private String secret;
 
     private static final String ORIGIN = "https://gitlab.fixture.invalid";
-    private static final GitLabRouteCredential.Route ROUTE =
-            new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop");
+    private static final UUID REGISTRATION = UUID.randomUUID();
+    private static final UUID HOOK = UUID.randomUUID();
+    private static final GitLabRouteCredential.Route ROUTE = route("course.fixture.invalid/workshop", null);
+
+    private static GitLabRouteCredential.Route route(String groupPath, @Nullable Long projectId) {
+        return new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, groupPath, REGISTRATION, HOOK, projectId);
+    }
 
     private static final byte[] ROUTED_BODY =
             "{\"object_kind\":\"issue\",\"project\":{\"path_with_namespace\":\"course.fixture.invalid/workshop/demo\"}}"
@@ -106,7 +113,22 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("Hephaestus-Route-Workspace", "3")
                 .containsEntry("Hephaestus-Route-Group-Id", "42")
                 .containsEntry("Hephaestus-Route-Group-Path", "course.fixture.invalid/workshop")
-                .containsEntry("Hephaestus-Route-Origin", ORIGIN);
+                .containsEntry("Hephaestus-Route-Origin", ORIGIN)
+                .containsEntry("Hephaestus-Route-Registration", REGISTRATION.toString())
+                .containsEntry("Hephaestus-Route-Hook", HOOK.toString())
+                .doesNotContainKeys("Hephaestus-Route-Project-Id", "Hephaestus-Route-Lifecycle");
+    }
+
+    @Test
+    void shouldStoreNothingWhenAProjectHookDeliversAnotherProject() {
+        GitLabRouteCredential.Issued issued = routeCredential.issue(route("course.fixture.invalid/workshop", 7001L));
+        byte[] foreign = "{\"object_kind\":\"issue\",\"project\":{\"id\":7002}}".getBytes(StandardCharsets.UTF_8);
+
+        assertProblem(
+                postToConnectionResponse(7L, issued, foreign, headers -> headers.set("X-Gitlab-Token", issued.token())),
+                HttpStatus.BAD_REQUEST,
+                "invalid-event-route");
+        verify(publisher, never()).receive(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -132,8 +154,8 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
     void shouldRejectAConnectionCredentialAnywhereElse() {
         GitLabRouteCredential.Issued issued = routeCredential.issue(ROUTE);
         String token = issued.token();
-        GitLabRouteCredential.Issued otherRoute = routeCredential.issue(
-                new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop-renamed"));
+        GitLabRouteCredential.Issued otherRoute =
+                routeCredential.issue(route("course.fixture.invalid/workshop-renamed", null));
 
         assertProblem(
                 postToConnectionResponse(8L, issued, ROUTED_BODY, headers -> headers.set("X-Gitlab-Token", token)),

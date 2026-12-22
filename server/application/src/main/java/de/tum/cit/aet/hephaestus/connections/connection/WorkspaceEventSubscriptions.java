@@ -47,6 +47,15 @@ public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
     }
 
     private List<Subscription> subscribers(DeliveryRoute route, String subject) {
+        var holders = route.holders(subject);
+        if (holders.isPresent()) {
+            return holders.get().stream()
+                    .filter(holder ->
+                            admitted(route, holder.workspaceId(), subject).isPresent())
+                    .sorted(Comparator.comparingLong(Subscription::workspaceId)
+                            .thenComparingLong(Subscription::connectionId))
+                    .toList();
+        }
         return route.workspaces(subject).orElseGet(() -> connected(route.kind())).stream()
                 .distinct()
                 .sorted()

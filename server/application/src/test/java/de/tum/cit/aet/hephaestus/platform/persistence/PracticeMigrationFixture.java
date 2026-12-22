@@ -77,7 +77,7 @@ public final class PracticeMigrationFixture {
     }
 
     /** Applies every pending change set that comes before the first one of {@code changelog}. */
-    static void upgradeBefore(TestDatabase database, String context, String changelog) throws Exception {
+    public static void upgradeBefore(TestDatabase database, String context, String changelog) throws Exception {
         try (var connection = dataSource(database).getConnection();
                 var liquibase = new Liquibase(
                         "db/master.xml",

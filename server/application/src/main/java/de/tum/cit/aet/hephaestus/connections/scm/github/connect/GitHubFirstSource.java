@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -115,7 +114,7 @@ class GitHubFirstSource implements FirstSource {
         connect.withToken(
                 workspaceId,
                 TOKEN_INSTANCE,
-                new GitHubPatConfig(source.account(), null, Set.of()),
+                new GitHubPatConfig(source.account(), null),
                 source.account(),
                 token,
                 "create-workspace-" + workspaceId);

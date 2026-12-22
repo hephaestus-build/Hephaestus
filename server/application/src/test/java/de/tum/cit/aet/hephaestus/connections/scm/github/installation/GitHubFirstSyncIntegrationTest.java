@@ -49,7 +49,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
@@ -288,7 +287,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         startServer(new TokenBootstrap(() -> connect.withToken(
                 workspace.getId(),
                 "pat",
-                new ConnectionConfig.GitHubPatConfig(login, null, Set.of()),
+                new ConnectionConfig.GitHubPatConfig(login, null),
                 login,
                 "token",
                 "bootstrap-" + login)));
@@ -305,7 +304,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         startServer(new TokenBootstrap(() -> connect.withToken(
                 workspace.getId(),
                 "https://gitlab.com",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", accountId, null, Set.of(), null),
+                new ConnectionConfig.GitLabConfig("https://gitlab.com", accountId, null),
                 login,
                 "token",
                 "bootstrap-" + login)));

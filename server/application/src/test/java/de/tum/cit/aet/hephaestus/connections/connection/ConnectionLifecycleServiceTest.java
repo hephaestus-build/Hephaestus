@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -42,7 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -86,6 +88,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     @Mock
     private ProviderResourceRepairs resourceRepairs;
 
+    @Mock
+    private ProviderResourceRegistrations resourceRegistrations;
+
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private CredentialBundleConverter credentialConverter;
     private ConnectionLifecycle connectionLifecycle;
@@ -104,7 +109,6 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         // Provider teardown runs through a TransactionTemplate over this manager; a stub status is
         // enough to let the template execute, and it lets us assert the propagation it asked for.
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        var resourceRegistrations = mock(ProviderResourceRegistrations.class);
         connectionLifecycle = new ConnectionLifecycle(
                 connectionRepository,
                 auditRepository,
@@ -145,7 +149,6 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         Connection result = connectionLifecycle.connectNew(connection, automatic("corr-1", "linked"));
 
         assertThat(result.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(result.getStateReason()).isEqualTo("linked");
 
         ArgumentCaptor<ConnectionAudit> audit = ArgumentCaptor.forClass(ConnectionAudit.class);
         verify(auditRepository).save(audit.capture());
@@ -155,6 +158,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(audit.getValue().getToState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(audit.getValue().getEventType()).isEqualTo("INSTALL_BIND");
         assertThat(audit.getValue().getCorrelationId()).isEqualTo("corr-1");
+        assertThat(audit.getValue().getDetail()).isEqualTo("linked");
         verify(connectionRepository).save(connection);
     }
 
@@ -166,7 +170,6 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 connectionLifecycle.connect(connection, new ConnectFinalization.Completed("100", null, "acme"), 42L);
 
         assertThat(result.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(result.getStateReason()).isEqualTo("acme");
         ArgumentCaptor<ConnectionAudit> audit = ArgumentCaptor.forClass(ConnectionAudit.class);
         verify(auditRepository).save(audit.capture());
         assertThat(audit.getValue().getFromState()).isEqualTo(IntegrationState.UNINSTALLED);
@@ -175,6 +178,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(audit.getValue().getActorKind()).isEqualTo("USER");
         assertThat(audit.getValue().getActorAccountId()).isEqualTo(42L);
         assertThat(audit.getValue().getCorrelationId()).startsWith("oauth-100-");
+        assertThat(audit.getValue().getDetail()).isEqualTo("acme");
     }
 
     @Test
@@ -205,20 +209,25 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         verify(connectionRepository, never()).save(any());
     }
 
-    /** The project hooks of the earlier lifetime wait for their removal. The new one must not claim them. */
+    /** The hooks of the earlier lifetime wait for their removal. The new one must not claim them. */
     @Test
-    void shouldPlanAReconnectWithoutTheHooksOfTheEarlierLifetime() {
-        var exclusions = new ConnectionConfig.GitLabProjectExclusions(Set.of(), Map.of());
-        var hooks = List.of(new ConnectionConfig.GitLabProjectHook(5L, 6L));
-        var config = new ConnectionConfig.GitLabConfig(
-                "https://gitlab.example", 12L, null, Set.of(), null, exclusions, null, null, hooks, null, null);
+    void shouldForgetTheHooksOfTheEarlierLifetimeBeforeAReconnectIsActive() {
+        var config = new ConnectionConfig.GitLabConfig("https://gitlab.example", 12L, null);
         Connection connection = connection(56L, IntegrationKind.GITLAB, config);
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        var stateAtTheForgetting = new AtomicReference<IntegrationState>();
+        doAnswer(call -> {
+                    stateAtTheForgetting.set(connection.getState());
+                    return null;
+                })
+                .when(resourceRegistrations)
+                .forgetHooks(connection);
 
         ConnectionFixtures.connect(connectionLifecycle, connection);
 
-        verify(resourceRepairs).requireAdoptableChange(connection, config.withoutWebhooks(), null);
-        assertThat(connection.getConfig()).isEqualTo(config.withoutWebhooks());
+        assertThat(stateAtTheForgetting).hasValue(IntegrationState.UNINSTALLED);
+        assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
+        verify(resourceRepairs).requireAdoptableChange(connection, config, null);
     }
 
     @Test
@@ -258,34 +267,22 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(journal.facts()).as("an ending that erases no local data").isEmpty();
     }
 
-    @Test
-    void shouldForgetTheWebhooksWhenAConnectionEnds() {
-        Connection gitLab = connection(
-                56L,
-                IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("https://gitlab.example", 12L, 34L, Set.of(), null));
-        Connection outline = connection(
-                57L,
-                IntegrationKind.OUTLINE,
-                new ConnectionConfig.OutlineConfig(
-                        "https://outline.example", "subscription-1", "key/route-1", Set.of()));
+    /** The hooks of an admin's disconnect stay until {@link ProviderTeardown} removed them at the provider. */
+    @ParameterizedTest
+    @EnumSource(Ending.class)
+    void shouldForgetTheHooksOnlyWhenTheEndingDoesNotWaitForTheProvider(Ending ending) {
+        Connection connection = connectionInState(IntegrationState.ACTIVE);
 
-        connectionLifecycle.replace(gitLab, cause("gitlab"));
-        connectionLifecycle.replace(outline, cause("outline"));
+        endWith(ending, connection, cause("hooks"), connection.grant());
 
-        var gitLabConfig = (ConnectionConfig.GitLabConfig) gitLab.getConfig();
-        assertThat(gitLabConfig.gitlabWebhookId()).isNull();
-        assertThat(gitLabConfig.gitlabGroupId()).isEqualTo(12L);
-        var outlineConfig = (ConnectionConfig.OutlineConfig) outline.getConfig();
-        assertThat(outlineConfig.webhookSubscriptionId()).isNull();
-        assertThat(outlineConfig.webhookRoute()).isNull();
-        assertThat(outlineConfig.serverUrl()).isEqualTo("https://outline.example");
+        verify(resourceRegistrations, times(ending == Ending.DISCONNECT ? 0 : 1))
+                .forgetHooks(connection);
     }
 
     @Test
     void shouldFindTheReferencedConnectionByItsIdAfterItEnded() {
-        Connection connection = connection(
-                58L, IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("team-1", "Acme", null, Set.of()));
+        Connection connection =
+                connection(58L, IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("team-1", "Acme", null));
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         IntegrationRef ref = connection.toRef();
 
@@ -482,6 +479,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(connectionLifecycle.uninstallFromProvider(connection, request, refused))
                 .isFalse();
         verify(connectionRepository).save(any(Connection.class));
+        verify(eventPublisher).publishEvent(any(ConnectionLifecycleEvent.Deactivated.class));
     }
 
     private enum Ending {
@@ -580,7 +578,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "100",
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(100L, null, null));
         // Lifecycle events carry the connection id; persisted rows always have one.
         setId(connection, 55L);
         lenient()
@@ -619,7 +617,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     /** A workspace can still have two connections of one kind, and the provider answered for the named one. */
     @Test
     void shouldReplaceTheTokenOfTheNamedConnectionWhenAnotherOneIsNewer() {
-        var config = new ConnectionConfig.GitHubPatConfig("acme", null, Set.of());
+        var config = new ConnectionConfig.GitHubPatConfig("acme", null);
         Connection named = connection(11L, IntegrationKind.GITHUB, config);
         Connection newer = connection(12L, IntegrationKind.GITHUB, config);
         named.setCredentials(new BearerToken("old", null), credentialConverter);
@@ -643,8 +641,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseToReplaceTheTokenOfAnAppInstallation() {
-        Connection app = connection(
-                11L, IntegrationKind.GITHUB, new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+        Connection app =
+                connection(11L, IntegrationKind.GITHUB, new ConnectionConfig.GitHubAppConfig(100L, null, null));
 
         var replaceToken = new ReplaceToken(
                 connectionRepository,

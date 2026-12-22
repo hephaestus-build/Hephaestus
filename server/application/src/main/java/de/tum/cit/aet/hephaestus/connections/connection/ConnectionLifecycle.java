@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
-import java.util.ArrayList;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -298,26 +298,22 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         // the identity coordination and the connection row (ProviderSyncLocks).
         sourceNamespaces.holdBeforeConnection();
         var credential = resourceRepairs.retainedCredential(requested);
-        var ref = requested.toRef();
         long seenGeneration = requested.getLifecycleGeneration();
-        ConnectionConfig next = requested.getState() == IntegrationState.ACTIVE
-                ? requested.getConfig()
-                : requested.getConfig().withoutRegistrations();
-        var identities = new ArrayList<>(resourceRepairs.resources(ref, requested.getConfig(), credential));
-        identities.addAll(resourceRepairs.resources(ref, next, credential));
-        resourceRepairs.requireAdoptableChange(requested, next, credential);
+        var identities = resourceRepairs.held(requested, credential);
+        resourceRepairs.requireAdoptableChange(requested, requested.getConfig(), credential);
         Connection connection = lockCurrent(requested, identities, locked -> {});
         if (connection.getState() == IntegrationState.ACTIVE) return connection;
         requireSeen(connection, seenGeneration);
         connection.requireConnectable(authority);
-        connection.detachProviderWebhook();
+        resourceRegistrations.forgetHooks(connection);
         sourceNamespaces.ensure(connection.getKind(), connection.getConfig());
         writeHistory(
                 connection,
                 connection.isNeverConnected() ? null : IntegrationState.UNINSTALLED,
                 IntegrationState.ACTIVE,
                 cause);
-        connection.connect(authority, cause.detail());
+        // The column keeps microseconds, and an event is compared with the stored value.
+        connection.connect(authority, clock.instant().truncatedTo(ChronoUnit.MICROS));
         connection.finishProviderCredentialRetention();
         Connection saved = connectionRepository.save(connection);
         lifecycleEffects.activated(saved);
@@ -334,11 +330,9 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             Ending ending,
             Consumer<Connection> admit,
             Consumer<Connection> beforeEnding) {
-        var ref = requested.toRef();
-        long workspaceId = ref.workspaceId();
+        long workspaceId = requested.getWorkspaceId();
         long seenGeneration = requested.getLifecycleGeneration();
-        List<Resource> identities =
-                resourceRepairs.resources(ref, requested.getConfig(), resourceRepairs.retainedCredential(requested));
+        List<Resource> identities = resourceRepairs.held(requested);
         resourceRepairs.coordinateEnding(workspaceId, identities);
         Connection connection = lockCurrent(requested, identities, admit);
         long connectionId = connection.getId();
@@ -359,11 +353,12 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         if (ending.footprint != Footprint.RELEASED) resourceRegistrations.requestRemoval(connection);
         beforeEnding.accept(connection);
         writeHistory(connection, IntegrationState.ACTIVE, IntegrationState.UNINSTALLED, cause);
-        connection.end(cause.detail());
+        connection.end();
         if (ending.footprint == Footprint.KEPT_UNTIL_REMOVED) {
             connection.requestProviderTeardown(clock.instant());
             connection.markProviderRepairCaptured();
         } else {
+            resourceRegistrations.forgetHooks(connection);
             connection.releaseProviderFootprint(credentialConverter);
         }
         Connection saved = connectionRepository.save(connection);
@@ -379,7 +374,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         long connectionId = requested.getId();
         long workspaceId = requested.getWorkspaceId();
         connectionRepository.acquireLifecycleLock(connectionId, workspaceId);
-        connectionRepository.lockBindingGuard(connectionId, workspaceId);
         Long persistedVersion = connectionRepository
                 .findLifecycleVersion(connectionId, workspaceId)
                 .orElseThrow();
@@ -392,10 +386,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         // Before the comparison of provider resources: a reconnect changes those too, and the caller then has to read
         // the connection again, not send the same request again.
         admit.accept(connection);
-        resourceRepairs.requireCoordinated(
-                identities,
-                resourceRepairs.resources(
-                        connection.toRef(), connection.getConfig(), resourceRepairs.retainedCredential(connection)));
+        resourceRepairs.requireCoordinated(identities, resourceRepairs.held(connection));
         return connection;
     }
 

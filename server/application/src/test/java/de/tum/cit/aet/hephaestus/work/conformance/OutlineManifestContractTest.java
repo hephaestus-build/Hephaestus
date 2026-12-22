@@ -59,7 +59,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.OutlineConfig(origin(), "sub", null, Set.of());
+        return new ConnectionConfig.OutlineConfig(origin());
     }
 
     @Override
@@ -82,8 +82,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                         connection.getState() == IntegrationState.ACTIVE,
                         origin(),
                         origin(),
-                        connection.getInstanceKey(),
-                        true)));
+                        connection.getInstanceKey())));
         var providers = mock(GitProviderRegistry.class);
         when(providers.findProviderId("OUTLINE", origin())).thenReturn(Optional.of(19L));
         var suppression = mock(PersonProcessingSuppression.class);
@@ -114,7 +113,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                             when(providers.findProviderId("OUTLINE", other)).thenReturn(Optional.of(20L));
                             when(connections.find(anyLong(), eq(connection.getId())))
                                     .thenReturn(Optional.of(new OutlineSource(
-                                            connection.getId(), WORKSPACE, true, other, other, "T1", true)));
+                                            connection.getId(), WORKSPACE, true, other, other, "T1")));
                         }
                         case DISCONNECTED, OTHER_WORKSPACE -> {
                             /* The same stored row must now fail permission. */

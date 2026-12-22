@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -26,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -188,7 +190,8 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     /** A hook's user on an admitted route, which GitLab reports with the hook's profile and no bot flag. */
     private void storeHookUser(GitLabWebhookUser user) {
         long id = Objects.requireNonNull(user.id());
-        var route = new GitLabRouteAdmission.AdmittedRoute(1L, 1L, providerId, 1L, "group");
+        var route = new GitLabRouteAdmission.AdmittedRoute(
+                1L, 1L, providerId, 1L, "group", new Proof(UUID.randomUUID(), 0));
         var reported = new GitLabUserLookup(gid(id), user.username(), user.name(), null, null, null, null);
         transactionTemplate.executeWithoutResult(status -> GitLabRouteTestFixtures.handle(
                 route, Map.of(id, reported), null, () -> gitLabUserService.findOrCreateUser(user, providerId)));

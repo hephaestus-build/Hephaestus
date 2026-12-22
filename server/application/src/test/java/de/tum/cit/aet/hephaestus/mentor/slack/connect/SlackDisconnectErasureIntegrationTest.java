@@ -53,7 +53,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -169,10 +168,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, memberId, Membership.WorkspaceRole.ADMIN);
         practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "disconnect-erase");
         Connection slack = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                TEAM,
-                new ConnectionConfig.SlackConfig(TEAM, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.SLACK, TEAM, new ConnectionConfig.SlackConfig(TEAM, null, null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
@@ -254,7 +250,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 neighbour.getId(),
                 IntegrationKind.SLACK,
                 "TOTHER",
-                new ConnectionConfig.SlackConfig("TOTHER", null, null, Set.of()));
+                new ConnectionConfig.SlackConfig("TOTHER", null, null));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         other.setCredentials(new BearerToken("xoxb-other", null), credentialConverter);
         long otherId = connectionRepository.saveAndFlush(other).getId();

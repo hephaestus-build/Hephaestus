@@ -9,6 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
@@ -232,6 +236,21 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     .sum();
         }
 
+        /** The hooks of the connection. The replay registers no hook, so the first delivery stores one. */
+        private HookSet hooks(long connectionId) {
+            var hooks = context.getBean(ConnectionHooks.class);
+            if (hooks.find(workspace.getId(), connectionId).hooks().isEmpty()) {
+                ConnectionHookFixtures.store(
+                        context.getBean(TransactionTemplate.class),
+                        connections,
+                        hooks,
+                        workspace.getId(),
+                        connectionId,
+                        ConnectionHookFixtures.groupHook(702L, null));
+            }
+            return hooks.find(workspace.getId(), connectionId);
+        }
+
         private void webhook(String step, String name, boolean valid, int expectedStatus, boolean queued)
                 throws Exception {
             var request = replay.webhook(name);
@@ -251,9 +270,17 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                         .findActive(workspace.getId(), kind)
                         .orElseThrow()
                         .getId());
+                HookSet held = hooks(id);
                 var route = context.getBean(GitLabRouteCredential.class)
                         .issue(new GitLabRouteCredential.Route(
-                                id, workspace.getId(), gitLabProperties.defaultServerUrl(), 42L, OWNER));
+                                id,
+                                workspace.getId(),
+                                gitLabProperties.defaultServerUrl(),
+                                42L,
+                                OWNER,
+                                Objects.requireNonNull(held.registration()),
+                                held.single().map(Hook::id).orElseThrow(),
+                                null));
                 signed = post.uri(ApiWebTestClient.root(
                                 context,
                                 GitLabConnectionWebhookController.PATH_PREFIX + id + "/" + route.keyId() + "/"

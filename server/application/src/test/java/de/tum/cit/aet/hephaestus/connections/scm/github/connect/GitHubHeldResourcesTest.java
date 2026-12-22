@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubA
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class GitHubHeldResourcesTest extends BaseUnitTest {
@@ -15,7 +14,7 @@ class GitHubHeldResourcesTest extends BaseUnitTest {
 
     @Test
     void shouldHoldAnInstallationOfTheEnterpriseServerThatTheConnectionNames() {
-        var config = new GitHubAppConfig(1L, 77L, "acme", "https://github.example.test/", Set.of());
+        var config = new GitHubAppConfig(1L, 77L, "acme", "https://github.example.test/");
 
         assertThat(held.of("1", config, null))
                 .containsExactly(new Resource(

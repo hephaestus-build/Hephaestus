@@ -215,12 +215,17 @@ public class ProviderEventReceiver {
                     // Retry selection on the current route instead of attributing an old event to a new config.
                     throw new TransientDataAccessResourceException("Connection changed during webhook admission");
                 }
-                if (!route.matches(connection.getConfig(), workspaceId, stored)) {
+                if (!route.matches(connection.getConfig(), connection.toRef(), stored)) {
                     rejected(provider, "connection-route-mismatch");
                     continue;
                 }
-                var arrival = new EventIntake.Arrival(
-                        workspaceId, kind, subject, deliveryKey, from(route.serverUrl(configured), stored), body);
+                var headers = from(route.serverUrl(configured), stored);
+                if (stored.containsKey(ProviderEvent.ROUTE_REGISTRATION)) {
+                    // The hook can be replaced before this event is handled. The lifecycle proves that the connection
+                    // was not disconnected in between.
+                    headers.put(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(connection.getLifecycleGeneration()));
+                }
+                var arrival = new EventIntake.Arrival(workspaceId, kind, subject, deliveryKey, headers, body);
                 if (handoff == null) arrivals.add(arrival);
                 else {
                     long id = candidate.connectionId();

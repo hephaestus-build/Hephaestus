@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,22 +75,22 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 slug + "-named",
-                new ConnectionConfig.GitHubAppConfig(1L, "legacy-login", null, Set.of())));
+                new ConnectionConfig.GitHubAppConfig(1L, "legacy-login", null)));
         long unnamed = connection(new Connection(
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 slug + "-unnamed",
-                new ConnectionConfig.GitHubAppConfig(2L, "legacy-login", null, Set.of())));
+                new ConnectionConfig.GitHubAppConfig(2L, "legacy-login", null)));
         long slack = connection(new Connection(
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 slug + "-slack",
-                new ConnectionConfig.SlackConfig("T1", null, null, "Team", null, Set.of())));
+                new ConnectionConfig.SlackConfig("T1", null, null, "Team", null)));
         long outline = connection(new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 slug + "-outline",
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of())));
+                new ConnectionConfig.OutlineConfig("https://docs.example.test")));
         long id = Objects.requireNonNull(workspace.getId());
         if (purged) jdbc.update("UPDATE workspace SET status='PURGED' WHERE id=?", id);
         return new Mixed(id, named, unnamed, slack, outline);
@@ -219,7 +218,7 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
                 mixed.workspace(),
                 IntegrationKind.GITLAB,
                 "remedy-gitlab-group",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null, Set.of(), null));
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null));
         long group = connection(gitlab);
 
         assertThatThrownBy(() -> namespaces.eraseConfirmed(adminId, mixed.workspace(), List.of(group)))

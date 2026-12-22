@@ -30,7 +30,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,7 +51,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
 
     private static final BearerToken NEW_TOKEN = new BearerToken("ghp-new", null);
     private static final IntegrationRef GITHUB = new IntegrationRef(IntegrationKind.GITHUB, 7L, "acme", 11L);
-    private static final ConnectionConfig PAT = new ConnectionConfig.GitHubPatConfig("x", null, Set.of());
+    private static final ConnectionConfig PAT = new ConnectionConfig.GitHubPatConfig("x", null);
 
     @Mock
     private ConnectionRepository connections;
@@ -127,7 +126,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     void shouldCheckTheTokenForTheServerAndTheGroupOfTheConnection() {
         stored(
                 IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 42L, null, Set.of(), null),
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 42L, null),
                 IntegrationState.ACTIVE);
         when(providerCheck.kind()).thenReturn(IntegrationKind.GITLAB);
         var refused = new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "refused");
@@ -181,7 +180,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     void shouldNotSendATokenToTheProviderForAConnectionThatTakesNone() {
         stored(
                 IntegrationKind.GITHUB,
-                new ConnectionConfig.GitHubAppConfig(200L, "acme", null, Set.of()),
+                new ConnectionConfig.GitHubAppConfig(200L, "acme", null),
                 IntegrationState.ACTIVE);
 
         assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
@@ -210,7 +209,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     void shouldStoreNothingWhenNoCheckOfTheIntegrationRuns() {
         stored(
                 IntegrationKind.OUTLINE,
-                new ConnectionConfig.OutlineConfig("https://outline.example.com", null, null, Set.of()),
+                new ConnectionConfig.OutlineConfig("https://outline.example.com"),
                 IntegrationState.ACTIVE);
         when(providerCheck.kind()).thenReturn(IntegrationKind.GITHUB);
 

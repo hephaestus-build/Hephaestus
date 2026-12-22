@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -50,7 +49,7 @@ class GitHubCredentialProviderTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheInstallationWithoutReadingItsStoredCredential() {
-        active(new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of()));
+        active(new ConnectionConfig.GitHubAppConfig(100L, "acme", null));
 
         assertThat(provider.resolve(GITHUB)).contains(new InstallationCredential(100L, "42"));
         verifyNoInteractions(credentials);
@@ -58,7 +57,7 @@ class GitHubCredentialProviderTest extends BaseUnitTest {
 
     @Test
     void shouldReadNoCredentialForATokenConnectionThatStoresNone() {
-        active(new ConnectionConfig.GitHubPatConfig(null, null, Set.of()));
+        active(new ConnectionConfig.GitHubPatConfig(null, null));
 
         assertThat(provider.resolve(GITHUB)).isEmpty();
         verifyNoInteractions(credentials);

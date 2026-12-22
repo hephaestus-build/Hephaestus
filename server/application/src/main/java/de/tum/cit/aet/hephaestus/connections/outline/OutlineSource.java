@@ -10,5 +10,4 @@ public record OutlineSource(
         boolean active,
         @Nullable String serverUrl,
         @Nullable String origin,
-        @Nullable String teamId,
-        boolean webhookRegistered) {}
+        @Nullable String teamId) {}

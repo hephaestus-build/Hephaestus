@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -147,7 +146,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 ended.getWorkspaceId(),
                 IntegrationKind.SLACK,
                 team,
-                new ConnectionConfig.SlackConfig(team, "Replacement", null, Set.of())));
+                new ConnectionConfig.SlackConfig(team, "Replacement", null)));
         assertThat(attention.isCurrent(alert)).isTrue();
 
         move(replacement, IntegrationState.ACTIVE);
@@ -193,6 +192,6 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "T" + suffix,
-                new ConnectionConfig.SlackConfig("T" + suffix, "Attention test", null, Set.of())));
+                new ConnectionConfig.SlackConfig("T" + suffix, "Attention test", null)));
     }
 }

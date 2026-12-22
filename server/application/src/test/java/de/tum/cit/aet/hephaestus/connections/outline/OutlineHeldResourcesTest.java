@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
@@ -13,31 +14,28 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class OutlineHeldResourcesTest extends BaseUnitTest {
+    private static final OutlineConfig CONFIG = new OutlineConfig("https://outline.example.test");
     private final OutlineHeldResources held = new OutlineHeldResources(
             new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))));
 
     @Test
     void shouldProveItsSubscriptionByTheAddressThatItPostsTo() {
-        assertThat(held.of("team", config("key/route"), null))
-                .singleElement()
-                .extracting(Resource::ownershipHash)
+        assertThat(subscription("key/route").ownershipHash())
                 .isEqualTo(ProviderResourceAdapter.fingerprint(
                         "https://receiver.example.test/webhooks/outline/key/route"));
     }
 
     @Test
     void shouldHoldASubscriptionWithoutProofWhenItsRouteWasNotRecorded() {
-        assertThat(held.of("team", config(null), null))
-                .singleElement()
-                .extracting(Resource::ownershipHash)
-                .isNull();
+        assertThat(subscription(null).ownershipHash()).isNull();
     }
 
     @Test
@@ -46,7 +44,7 @@ class OutlineHeldResourcesTest extends BaseUnitTest {
         var elsewhere = new Resource(
                 IntegrationKind.OUTLINE, "https://other.example.test", ResourceType.SUBSCRIPTION, "", "s1", null);
 
-        assertThat(held.removalCredential(elsewhere, config("key/route"), () -> {
+        assertThat(held.removalCredential(elsewhere, CONFIG, () -> {
                     reads.incrementAndGet();
                     return Optional.<CredentialBundle>of(new BearerToken("ol_api", null));
                 }))
@@ -54,7 +52,12 @@ class OutlineHeldResourcesTest extends BaseUnitTest {
         assertThat(reads).hasValue(0);
     }
 
-    private static OutlineConfig config(@Nullable String route) {
-        return new OutlineConfig("https://outline.example.test", "s1", route, Set.of());
+    private Resource subscription(@Nullable String route) {
+        var set = new HookSet(
+                UUID.randomUUID(),
+                HookSet.Target.SUBSCRIPTION,
+                route,
+                List.of(new HookSet.Hook(UUID.randomUUID(), null, "s1", null)));
+        return held.hook(CONFIG, set, set.hooks().getFirst());
     }
 }

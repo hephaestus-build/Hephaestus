@@ -44,7 +44,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -161,7 +160,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 existing.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, login, null, Set.of())));
+                new ConnectionConfig.GitHubAppConfig(installationId, login, null)));
 
         installationRequests.recordFiltered(
                 installationId, accountId, login, ProvisioningListener.AccountType.ORGANIZATION);
@@ -188,7 +187,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 existing.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, login, null, Set.of())));
+                new ConnectionConfig.GitHubAppConfig(installationId, login, null)));
 
         installationCreated(ProvisioningListener.AccountType.ORGANIZATION);
 
@@ -485,7 +484,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(earlier),
-                new ConnectionConfig.GitHubAppConfig(earlier, login, null, Set.of()));
+                new ConnectionConfig.GitHubAppConfig(earlier, login, null));
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.save(connection);
         transactions.executeWithoutResult(

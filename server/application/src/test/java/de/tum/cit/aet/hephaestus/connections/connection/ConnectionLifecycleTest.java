@@ -8,43 +8,49 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.Set;
-import org.jspecify.annotations.Nullable;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class ConnectionLifecycleTest extends BaseUnitTest {
+    private static final Instant FIRST = Instant.ofEpochSecond(1_800_000_000);
+    private static final Instant LATER = FIRST.plusSeconds(1);
+
     /** An automatic bind may create a connection. It may not bring back one that ended. */
     @ParameterizedTest
     @EnumSource(IntegrationKind.class)
     void shouldConnectANewConnectionButNotAnEndedOneWithoutACheckAtTheProvider(IntegrationKind kind) {
         var connection = connection(kind);
 
-        connection.connect(ConnectAuthority.NONE, "bound");
-        assertState(connection, IntegrationState.ACTIVE, "bound", 1);
+        connection.connect(ConnectAuthority.NONE, FIRST);
+        assertState(connection, IntegrationState.ACTIVE, 1);
+        assertThat(connection.getActivatedAt()).isEqualTo(FIRST);
 
-        connection.end("removed");
-        assertState(connection, IntegrationState.UNINSTALLED, "removed", 2);
+        connection.end();
+        assertState(connection, IntegrationState.UNINSTALLED, 2);
 
-        assertThatThrownBy(() -> connection.connect(ConnectAuthority.NONE, "bound again"))
+        assertThatThrownBy(() -> connection.connect(ConnectAuthority.NONE, LATER))
                 .isInstanceOf(IllegalStateException.class);
-        assertState(connection, IntegrationState.UNINSTALLED, "removed", 2);
+        assertState(connection, IntegrationState.UNINSTALLED, 2);
+        assertThat(connection.getActivatedAt()).isEqualTo(FIRST);
 
-        connection.connect(ConnectAuthority.CHECKED_AT_PROVIDER, "connected again");
-        assertState(connection, IntegrationState.ACTIVE, "connected again", 3);
+        connection.connect(ConnectAuthority.CHECKED_AT_PROVIDER, LATER);
+        assertState(connection, IntegrationState.ACTIVE, 3);
+        assertThat(connection.getActivatedAt()).isEqualTo(LATER);
     }
 
     @ParameterizedTest
     @EnumSource(ConnectAuthority.class)
     void shouldRefuseTheStateThatTheConnectionAlreadyHas(ConnectAuthority authority) {
         var connection = connection(IntegrationKind.GITHUB);
-        assertThatThrownBy(() -> connection.end("never active")).isInstanceOf(IllegalStateException.class);
-        assertState(connection, IntegrationState.UNINSTALLED, null, 0);
+        assertThatThrownBy(() -> connection.end()).isInstanceOf(IllegalStateException.class);
+        assertState(connection, IntegrationState.UNINSTALLED, 0);
 
-        connection.connect(authority, "bound");
-        assertThatThrownBy(() -> connection.connect(authority, "again")).isInstanceOf(IllegalStateException.class);
-        assertState(connection, IntegrationState.ACTIVE, "bound", 1);
+        connection.connect(authority, FIRST);
+        assertThatThrownBy(() -> connection.connect(authority, LATER)).isInstanceOf(IllegalStateException.class);
+        assertState(connection, IntegrationState.ACTIVE, 1);
+        assertThat(connection.getActivatedAt()).isEqualTo(FIRST);
     }
 
     @Test
@@ -55,23 +61,20 @@ class ConnectionLifecycleTest extends BaseUnitTest {
                         figma.setCredentials(new BearerToken("synthetic", null), mock(CredentialBundleConverter.class)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(figma.hasCredentials()).isFalse();
-        assertThat(figma.getConfig().enabledStreams()).isEmpty();
     }
 
-    private static void assertState(
-            Connection connection, IntegrationState state, @Nullable String reason, long generation) {
+    private static void assertState(Connection connection, IntegrationState state, long generation) {
         assertThat(connection.getState()).isEqualTo(state);
-        assertThat(connection.getStateReason()).isEqualTo(reason);
         assertThat(connection.getLifecycleGeneration()).isEqualTo(generation);
     }
 
     private static Connection connection(IntegrationKind kind) {
         ConnectionConfig config = switch (kind) {
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(100L, null, "course", null, Set.of());
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null);
-            case SLACK -> new ConnectionConfig.SlackConfig("T1", "Course", null, Set.of());
+            case GITHUB -> new ConnectionConfig.GitHubAppConfig(100L, "course", null);
+            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null);
+            case SLACK -> new ConnectionConfig.SlackConfig("T1", "Course", null);
             case FIGMA -> new ConnectionConfig.FigmaConfig();
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://outline.example.test", null, null, Set.of());
+            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://outline.example.test");
         };
         return new Connection(1L, kind, "identity", config);
     }
