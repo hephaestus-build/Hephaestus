@@ -79,9 +79,9 @@ vp run format:java:check
 ```
 
 If `vp run format` cannot find the merge base of your change with `origin/main`, it runs `format:java`.
-Otherwise, it runs `format:java` only when your change touches one of these files:
+Otherwise, it formats the changed Java sources directly, without Gradle.
+It runs `format:java` when the formatter is not in the Gradle cache, or when your change touches one of these files:
 
-- a Java source
 - a Gradle build script (`*.gradle.kts`)
 - `server/gradle/libs.versions.toml`
 - `server/buildscript-gradle.lockfile`

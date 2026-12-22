@@ -169,7 +169,7 @@ The hook compares the same paths as `check:affected`, and runs these checks:
   The hook says that it did not check the Java format when the cache is missing.
   It says the same without a JDK of the version in `.java-version`.
   `vp run format` repairs the changed Java files with the same formatter.
-  It starts Gradle only for a Gradle file, or when that formatter cannot run.
+  It starts Gradle only for a Gradle file, without a merge base, or when that formatter cannot run.
 - **Lint** of the changed source files that Oxlint reads. `oxlintTargets` in `scripts/lib/push-gates.ts` lists the paths outside `webapp/` and `extension/`.
   The lint of a TypeScript file also type-checks that file.
 - **Markdown lint** of the changed docs pages.

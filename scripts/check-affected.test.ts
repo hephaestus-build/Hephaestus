@@ -19,13 +19,14 @@ import {
 	serverDocs,
 	touchesCluster,
 } from "./check-affected.ts";
-import { matchesAny, pushScopes, textChecks } from "./check-push.ts";
+import { fileChecks, matchesAny, pushScopes, textChecks } from "./check-push.ts";
 import {
 	environmentForGitFixture,
 	environmentWithoutGitRepository,
 } from "./lib/git-environment.ts";
 import { asArray, asRecord, asString, at } from "./lib/json.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+import { formatGlobs } from "./lib/push-gates.ts";
 
 await test("accepts only the documented arguments", () => {
 	assert.equal(parseBase([]), "origin/main");
@@ -256,7 +257,10 @@ await test("selects the webapp for the server resources its tests and stories re
 	}
 });
 
-await test("each tracked file selects the CI leg that runs the checks of its hook scopes", async () => {
+/** The CI leg that formats and lints the files of a tree. */
+const legOfTree = (tree?: string) => (tree === "webapp" || tree === "extension" ? tree : "tooling");
+
+await test("each tracked file selects the CI leg that runs its checks of the hook", async () => {
 	const filters = pathFilters(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const legOf = {
 		agents: "tooling",
@@ -282,6 +286,15 @@ await test("each tracked file selects the CI leg that runs the checks of its hoo
 		// A file that selects every scope is one whose readers the hook does not know. The leg of the repository checks
 		// always judges it, and the tree legs judge it where their filters name it.
 		const legs = scopes.length === every ? ["tooling"] : scopes.map((scope) => legOf[scope]);
+		const trees = Object.entries(formatGlobs).filter(([, globs]) => matchesAny(file, globs));
+		legs.push(...trees.map(([tree]) => legOfTree(tree)));
+		for (const { name } of fileChecks([file])) {
+			if (name.startsWith("Java format")) {
+				legs.push("server");
+			} else if (!name.startsWith("format")) {
+				legs.push(legOfTree(/^lint of (?<tree>\w+)\/$/u.exec(name)?.groups?.tree));
+			}
+		}
 		return [...new Set(legs)]
 			.filter((leg) => !matchesAny(file, filters[leg] ?? []))
 			.map((leg) => `${leg}: ${file}`);

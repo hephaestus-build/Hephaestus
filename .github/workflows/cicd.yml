@@ -573,8 +573,8 @@ jobs:
               - 'server/application/src/main/resources/practices/default-catalog.json'
               - 'server/application/src/main/resources/practices/default-catalog.schema.json'
               - 'server/application/src/main/resources/practices/guidance/**'
-              # Lint and typecheck of the practice scripts and of the webapp's tools run on this leg.
-              - 'server/application/src/main/resources/practices/scripts/**'
+              # Lint and typecheck of the scripts below server/ and of the webapp's tools run on this leg.
+              - 'server/**/*.{js,ts}'
               - 'webapp/tools/**'
               # The docs use these colors.
               - 'webapp/src/styles/theme-tokens.css'
