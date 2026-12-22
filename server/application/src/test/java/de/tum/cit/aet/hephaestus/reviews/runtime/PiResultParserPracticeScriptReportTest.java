@@ -378,7 +378,8 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
         assertThat(runs)
                 .extracting(PracticeScriptRunReport::practiceSlug, PracticeScriptRunReport::status)
                 .containsExactly(
-                        tuple("comment-quality", ScriptRunStatus.OK), tuple("error-handling", ScriptRunStatus.NOT_FINISHED));
+                        tuple("comment-quality", ScriptRunStatus.OK),
+                        tuple("error-handling", ScriptRunStatus.NOT_FINISHED));
         assertThat(failures()).isZero();
     }
 
@@ -439,7 +440,8 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
         assertThat(runs)
                 .extracting(PracticeScriptRunReport::practiceSlug, PracticeScriptRunReport::status)
                 .containsExactly(
-                        tuple("comment-quality", ScriptRunStatus.NOT_FINISHED), tuple("error-handling", ScriptRunStatus.OK));
+                        tuple("comment-quality", ScriptRunStatus.NOT_FINISHED),
+                        tuple("error-handling", ScriptRunStatus.OK));
         assertThat(runs.getFirst())
                 .isEqualTo(PracticeScriptRunReport.notFinished("comment-quality", ScriptKind.BUILTIN));
         assertThat(failures()).isEqualTo(1d);
@@ -455,7 +457,8 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
         assertThat(runs)
                 .extracting(PracticeScriptRunReport::practiceSlug, PracticeScriptRunReport::status)
                 .containsExactly(
-                        tuple("comment-quality", ScriptRunStatus.OK), tuple("error-handling", ScriptRunStatus.NOT_FINISHED));
+                        tuple("comment-quality", ScriptRunStatus.OK),
+                        tuple("error-handling", ScriptRunStatus.NOT_FINISHED));
         assertThat(failures()).isEqualTo(1d);
     }
 
@@ -467,7 +470,8 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
         assertThat(runs)
                 .extracting(PracticeScriptRunReport::practiceSlug, PracticeScriptRunReport::status)
                 .containsExactly(
-                        tuple("comment-quality", ScriptRunStatus.NOT_FINISHED), tuple("error-handling", ScriptRunStatus.OK));
+                        tuple("comment-quality", ScriptRunStatus.NOT_FINISHED),
+                        tuple("error-handling", ScriptRunStatus.OK));
     }
 
     @ParameterizedTest

@@ -131,8 +131,8 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
                         "The review is unavailable in this workspace"));
         var mapper = new JsonMapper();
         var meters = new SimpleMeterRegistry();
-        var recorder = new PracticeScriptRunRecorder(
-                new PiResultParser(mapper, meters), runs, meters, mapper, assignments);
+        var recorder =
+                new PracticeScriptRunRecorder(new PiResultParser(mapper, meters), runs, meters, mapper, assignments);
 
         assertThatCode(() -> recorder.record(job, null, Instant.EPOCH)).doesNotThrowAnyException();
         verifyNoInteractions(runs);
