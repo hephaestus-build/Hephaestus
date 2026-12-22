@@ -23,9 +23,9 @@ import type {
 	SarifExport,
 } from "@/areas/reviews/admin/practice-reviews/report/ReviewReportPage";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import type { ProblemBaselineState } from "@/areas/reviews/vocabulary/scan-baseline-defs";
 import type { ScanEntryStatus } from "@/areas/reviews/vocabulary/scan-entry-defs";
+import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useRetryView } from "@/components/common/use-retry-view";

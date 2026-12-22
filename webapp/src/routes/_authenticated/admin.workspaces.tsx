@@ -10,7 +10,6 @@ import {
 	listMembershipsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceView } from "@/api/types.gen";
-import { accountName } from "@/lib/account-name";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { WORKSPACE_ROLE_LABELS } from "@/areas/workspaces/admin/members/workspace-members";
 import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
@@ -24,6 +23,7 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { accountName } from "@/lib/account-name";
 import { instanceAdminHead } from "@/lib/page-title";
 import {
 	problemDetailOf,

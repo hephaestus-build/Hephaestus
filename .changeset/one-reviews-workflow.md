@@ -8,7 +8,7 @@ A review of a repository now also uses the practices about the repository itself
 
 The routes under `/workspaces/{workspaceSlug}/practices/scans` are removed:
 
-- `POST /practices/scans` is now `POST /practices/reviews`. The body has `repositoryItemId` and `budgetUsd`, and each review uses every practice that reviews repositories.
+- `POST /practices/scans` is now `POST /practices/reviews`. The body has `repositoryItemId` and `budgetUsd`, and each review uses every practice that reviews repositories. It answers with `reviewId`, and no longer with the whole scan.
 - `GET /practices/scans` is now `GET /practices/reviews?kind=SCAN`.
 - `GET /practices/scans/{scanId}` is now `GET /practices/reviews/{reviewId}`.
 - `PATCH /practices/scans/{scanId}/status` is now `POST /practices/reviews/{reviewId}/cancel`.

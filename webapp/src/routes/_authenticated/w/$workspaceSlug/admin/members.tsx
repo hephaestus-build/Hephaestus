@@ -15,7 +15,6 @@ import {
 	removeMemberMutation,
 	setMemberHiddenMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { accountName } from "@/lib/account-name";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	assignableWorkspaceRoles,
@@ -32,6 +31,7 @@ import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/Wo
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { accountName } from "@/lib/account-name";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { getProviderLabel } from "@/lib/provider/provider-labels";

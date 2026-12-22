@@ -1,0 +1,2 @@
+# A project has one Reviews workflow (ADR 0167), so `POST /practices/reviews/{reviewId}/cancel` replaces this route. Only the Scans page of the web app called it. A browser tab of the previous release shows an error there until it reloads.
+in API PATCH /workspaces/{workspaceSlug}/practices/scans/{scanId}/status api path removed without deprecation

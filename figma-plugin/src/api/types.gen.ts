@@ -408,7 +408,7 @@ export type PracticeFileProblem = {
 };
 
 export type ProblemDetail = {
-	activeScanId?: string;
+	activeReviewId?: string;
 	by?: string;
 	callbackError?: string;
 	connectionId?: number;
@@ -445,7 +445,7 @@ export type ProblemDetail = {
 	 */
 	requestId?: string;
 	retryAfterSeconds?: number;
-	scanId?: string;
+	reviewId?: string;
 	slackError?: string;
 	state?: string;
 	status: number;

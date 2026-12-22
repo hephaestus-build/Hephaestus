@@ -9,7 +9,6 @@ import type {
 	ReviewBoundFeedback,
 	ReviewResultDetail,
 } from "@/api/types.gen";
-import { accountName } from "@/lib/account-name";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import {
@@ -33,6 +32,7 @@ import { observationSummaryText } from "@/components/practice-vocabulary/observa
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { Badge } from "@/components/ui/badge";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { accountName } from "@/lib/account-name";
 import { hasText } from "@/lib/text";
 
 import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./CorrectionReason";

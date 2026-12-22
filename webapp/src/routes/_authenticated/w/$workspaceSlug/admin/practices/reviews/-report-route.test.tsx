@@ -9,6 +9,7 @@ import type { ReviewDetail, ScanReport } from "@/api/types.gen";
 import { withheldReview } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import type { RepositoryReview } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
+import { WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";

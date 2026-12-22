@@ -1,4 +1,0 @@
-# #5654: no new break. The public-absent-values entries accept the older one: ScanCounts' files and
-# practiceItemPairs may be absent. With the scan's counts now optional, the tool words that break again here.
-# .changeset/scan-content-state.md tells API clients.
-in API GET /workspaces/{workspaceSlug}/practices/scans/{scanId}/report the response property `counts/practiceItemPairs` became optional for the status `200` (shared schema: `ScanCounts`, also at `practices/items/counts`, `recordedCounts/anyOf[#/components/schemas/ScanCounts]`)

@@ -17,12 +17,12 @@ import type {
 	PracticeRepositoryRequest,
 	PracticeRepositorySettingControl,
 } from "@/areas/practices/admin/practices/WorkspacePracticeRepositoryCard";
-import { useMonitoredRepositories } from "@/hooks/use-monitored-repositories";
 import {
 	usePracticeRepositoryRead,
 	usePracticeRepositoryRefresh,
 	useRecentSignIn,
 } from "@/areas/practices/hooks/use-practice-repository";
+import { useMonitoredRepositories } from "@/hooks/use-monitored-repositories";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 

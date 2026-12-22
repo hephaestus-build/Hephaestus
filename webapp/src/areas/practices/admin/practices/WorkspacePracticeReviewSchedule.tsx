@@ -8,7 +8,6 @@ import {
 	REVIEW_BATCH_STATUS_DEFS,
 	reviewBatchSkipSummary,
 } from "@/areas/practices/vocabulary/review-batch-status-defs";
-import { reviewBudgetError } from "@/lib/review-budget";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { InlineLink } from "@/components/common/InlineLink";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -43,6 +42,7 @@ import { Switch } from "@/components/ui/switch";
 import { asDate } from "@/lib/dates";
 import { ITEM_KIND, itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
 import { formatCapUsd } from "@/lib/money";
+import { reviewBudgetError } from "@/lib/review-budget";
 import { hasText } from "@/lib/text";
 
 export interface WorkspacePracticeReviewScheduleProps {

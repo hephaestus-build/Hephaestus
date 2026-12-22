@@ -4,10 +4,7 @@ import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import type { ScanReport } from "@/api/types.gen";
 import { utcDayOf, withheldReview } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import {
-	UTC_DAY_TITLE,
-	WITHHELD_CONTENT,
-} from "@/areas/reviews/vocabulary/review-content-state";
+import { UTC_DAY_TITLE, WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
 import { formatCalendarDate } from "@/lib/dates";
 import { withStandardPage } from "@/stories/decorators";
 import { StatefulPatch } from "@/stories/stateful";

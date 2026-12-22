@@ -202,7 +202,6 @@ tags:
 - name: review-batch
 - name: review-request
 - name: review-schedule
-- name: scan
 - description: |-
     A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. Every route
      answers 404 while team mentoring is off in the workspace.
@@ -16920,6 +16919,55 @@ paths:
       summary: List practice reviews with result and feedback outcomes
       tags:
       - Practice reviews
+    post:
+      description: Reviews the head of the repository's monitored default branch.
+        The review stops when its cost reaches budgetUsd. One repository review runs
+        in a workspace at a time.
+      operationId: reviewRepository
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepositoryReviewRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRequested"
+          description: Accepted
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Review a repository
+      tags:
+      - Practice reviews
   /workspaces/{workspaceSlug}/practices/reviews/feedback:
     get:
       operationId: listReviewFeedback
@@ -18584,119 +18632,9 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - feedback-review
-  /workspaces/{workspaceSlug}/practices/scans:
+  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report:
     get:
-      operationId: listScans
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: repositoryItemId
-        required: false
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      - in: query
-        name: status
-        required: false
-        schema:
-          $ref: "#/components/schemas/ReviewStatus"
-      - in: query
-        name: page
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 0
-          minimum: 0
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 25
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OffsetPageDTOScanSummary"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List repository scans
-      tags:
-      - scan
-    post:
-      operationId: startScan
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: header
-        name: Idempotency-Key
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/StartScanRequest"
-        required: true
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ScanSummary"
-          description: Accepted
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Start a repository scan
-      tags:
-      - scan
-  /workspaces/{workspaceSlug}/practices/scans/{scanId}:
-    get:
-      operationId: getScan
+      operationId: getReviewReport
       parameters:
       - description: Workspace slug
         in: path
@@ -18708,48 +18646,7 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       - in: path
-        name: scanId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ScanDetail"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a repository scan
-      tags:
-      - scan
-  /workspaces/{workspaceSlug}/practices/scans/{scanId}/report:
-    get:
-      operationId: getScanReport
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: scanId
+        name: reviewId
         required: true
         schema:
           type: string
@@ -18773,12 +18670,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Read a scan report
+      summary: Read the report of a repository review
       tags:
-      - scan
-  /workspaces/{workspaceSlug}/practices/scans/{scanId}/report/items:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/items:
     get:
-      operationId: listScanReportItems
+      operationId: listReviewReportItems
       parameters:
       - description: Workspace slug
         in: path
@@ -18790,7 +18687,7 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       - in: path
-        name: scanId
+        name: reviewId
         required: true
         schema:
           type: string
@@ -18853,12 +18750,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List the items in a scan report
+      summary: List the items in a review report
       tags:
-      - scan
-  /workspaces/{workspaceSlug}/practices/scans/{scanId}/report/problems:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/problems:
     get:
-      operationId: listScanReportProblems
+      operationId: listReviewReportProblems
       parameters:
       - description: Workspace slug
         in: path
@@ -18870,7 +18767,7 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       - in: path
-        name: scanId
+        name: reviewId
         required: true
         schema:
           type: string
@@ -18934,12 +18831,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List the problems in a scan report
+      summary: List the problems in a review report
       tags:
-      - scan
-  /workspaces/{workspaceSlug}/practices/scans/{scanId}/report/sarif:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif:
     get:
-      operationId: exportScanSarif
+      operationId: exportReviewSarif
       parameters:
       - description: Workspace slug
         in: path
@@ -18951,7 +18848,7 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       - in: path
-        name: scanId
+        name: reviewId
         required: true
         schema:
           type: string
@@ -18969,7 +18866,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The scan has not finished, its repository source is unavailable,\
+          description: "The review has not finished, its repository source is unavailable,\
             \ Hephaestus last recorded the repository as not public, or no sync confirmed\
             \ it public within the maximum age: the export covers public repositories\
             \ only (ADR 0125 decision 7)"
@@ -18985,62 +18882,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Export a scan report as SARIF
+      summary: Export a review report as SARIF
       tags:
-      - scan
-  /workspaces/{workspaceSlug}/practices/scans/{scanId}/status:
-    patch:
-      operationId: updateScanStatus
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: scanId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CancelScanRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ScanDetail"
-          description: Completed
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ScanDetail"
-          description: Accepted
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Cancel a repository scan
-      tags:
-      - scan
+      - Practice reviews
   /workspaces/{workspaceSlug}/practices/standings:
     get:
       description: "Returns each practice's standing, direction, supporting results,\
@@ -21475,7 +21319,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TeamReviewRequested"
+                $ref: "#/components/schemas/ReviewRequested"
           description: The review of the version
         "404":
           content:
@@ -22142,8 +21986,6 @@ components:
       - status
     AccountStatus:
       type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
       examples:
       - UNCLAIMED
       - ACTIVE
@@ -23116,15 +22958,6 @@ components:
           minItems: 1
       required:
       - faults
-    CancelScanRequest:
-      type: object
-      properties:
-        status:
-          type: string
-          enum:
-          - CANCELLED
-      required:
-      - status
     CardCommand:
       discriminator:
         mapping:
@@ -30037,36 +29870,6 @@ components:
       - size
       - totalElements
       - totalPages
-    OffsetPageDTOScanSummary:
-      type: object
-      description: One numbered page of a list
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/ScanSummary"
-        page:
-          type: integer
-          format: int32
-          description: "This page's number, from 0"
-        size:
-          type: integer
-          format: int32
-          description: The most rows a page holds
-        totalElements:
-          type: integer
-          format: int64
-          description: Rows in the whole list
-        totalPages:
-          type: integer
-          format: int32
-          description: Pages in the whole list
-      required:
-      - content
-      - page
-      - size
-      - totalElements
-      - totalPages
     OffsetPageDTOSyncJob:
       type: object
       description: One numbered page of a list
@@ -32537,7 +32340,7 @@ components:
     ProblemDetail:
       type: object
       properties:
-        activeScanId:
+        activeReviewId:
           type: string
           format: uuid
         by:
@@ -32597,7 +32400,7 @@ components:
         retryAfterSeconds:
           type: integer
           format: int64
-        scanId:
+        reviewId:
           type: string
           format: uuid
         slackError:
@@ -33054,9 +32857,7 @@ components:
           type: string
         provider:
           type: string
-          description: "Extensible enum: a client accepts a value that the examples\
-            \ do not name."
-          examples:
+          enum:
           - GITHUB
           - GITLAB
           - SLACK
@@ -34122,6 +33923,18 @@ components:
       - id
       - name
       - nameWithOwner
+    RepositoryReviewRequest:
+      type: object
+      properties:
+        budgetUsd:
+          type: string
+          description: The review's cost limit in US dollars
+        repositoryItemId:
+          type: string
+          pattern: "[1-9][0-9]*"
+      required:
+      - budgetUsd
+      - repositoryItemId
     RepositorySelection:
       type: string
       enum:
@@ -35172,21 +34985,18 @@ components:
       type: object
       description: |-
         How a review differs from its baseline, the newest earlier closed review of the same setup and item (ADR 0167
-         decision 6). The three sides are independent: one commit with other pinned evidence is the same version with changed
-         evidence. Only the evidence can be unknown; the constructor refuses an unknown version or setup.
+         decision 6). The two sides are independent: one commit that other practices review is the same version with a changed
+         setup.
       properties:
         baselineReviewId:
           type: string
           format: uuid
-        evidence:
-          $ref: "#/components/schemas/ReviewDifference"
         setup:
           $ref: "#/components/schemas/ReviewDifference"
         version:
           $ref: "#/components/schemas/ReviewDifference"
       required:
       - baselineReviewId
-      - evidence
       - setup
       - version
     ReviewComparison:
@@ -35217,8 +35027,7 @@ components:
       - reviewId
     ReviewContentState:
       type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name. What this read shows of the review's content. HIDDEN: an administrator\
+      description: "What this read shows of the review's content. HIDDEN: an administrator\
         \ outside the team sees the review's setup, status, cost, and coverage by\
         \ process state. Each of its times is the start of its UTC day, and a list\
         \ sorts and filters it by that day. UNAVAILABLE: the submitted version that\
@@ -35343,10 +35152,6 @@ components:
         createdAt:
           type: string
           format: date-time
-        evidence:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReviewEvidence"
         feedback:
           $ref: "#/components/schemas/ReviewFeedbackCounts"
         generatedPaths:
@@ -35433,7 +35238,6 @@ components:
       - contentState
       - coverage
       - createdAt
-      - evidence
       - feedback
       - generatedPaths
       - id
@@ -35458,39 +35262,10 @@ components:
       - versionKind
     ReviewDifference:
       type: string
-      description: Whether one side of a review differs from its baseline. Only the
-        evidence can be unknown.
+      description: Whether one side of a review differs from its baseline.
       enum:
       - SAME
       - CHANGED
-      - UNKNOWN
-    ReviewEvidence:
-      type: object
-      description: |-
-        One source of evidence from outside the reviewed version, pinned when the review was created, such as the CI runs of
-         a commit. Its slot names the source, for example <code>ci.observed</code>.
-      properties:
-        readAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        slot:
-          type: string
-        state:
-          $ref: "#/components/schemas/ReviewEvidenceState"
-      required:
-      - readAt
-      - slot
-      - state
-    ReviewEvidenceState:
-      type: string
-      description: What the server read for one evidence source when it created the
-        review. A missing or incomplete source leaves its criteria Could not determine.
-      enum:
-      - PRESENT
-      - INCOMPLETE
-      - MISSING
     ReviewExcludedFile:
       type: object
       description: A file that the inventory left out before planning. It has no pairs.
@@ -36816,6 +36591,16 @@ components:
       examples:
       - SUBMITTED
       - REFUSED
+    ReviewRequested:
+      type: object
+      description: "The review that this request started, or the one that already\
+        \ answered it."
+      properties:
+        reviewId:
+          type: string
+          format: uuid
+      required:
+      - reviewId
     ReviewResult:
       type: object
       description: An observation on a review list.
@@ -37124,11 +36909,6 @@ components:
         nextRunAt:
           type: string
           format: date-time
-        setupId:
-          type:
-          - string
-          - "null"
-          format: uuid
         updatedAt:
           type: string
           format: date-time
@@ -37145,7 +36925,6 @@ components:
       - lastRunAt
       - lookbackDays
       - nextRunAt
-      - setupId
       - updatedAt
       - version
     ReviewScheduleInput:
@@ -37270,8 +37049,6 @@ components:
       - running
     ReviewStopReason:
       type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
       examples:
       - TIMED_OUT
       - EXECUTION_FAILED
@@ -38007,70 +37784,6 @@ components:
       - include
       - itemKind
       - reads
-    ScanDetail:
-      type: object
-      properties:
-        baselineScanId:
-          type: string
-          format: uuid
-        budgetUsd:
-          type: string
-        chargedCostUsd:
-          type:
-          - string
-          - "null"
-        completedAt:
-          type: string
-          format: date-time
-        contentState:
-          $ref: "#/components/schemas/ReviewContentState"
-        counts:
-          $ref: "#/components/schemas/ScanCounts"
-          description: The scan's counts; absent unless contentState is SHOWN
-        createdAt:
-          type: string
-          format: date-time
-        id:
-          type: string
-          format: uuid
-        itemVersion:
-          type: string
-        origin:
-          $ref: "#/components/schemas/ReviewOrigin"
-        practiceCount:
-          type: integer
-          format: int32
-        practices:
-          type: array
-          items:
-            $ref: "#/components/schemas/ScanPracticeRef"
-        progress:
-          $ref: "#/components/schemas/ScanProgress"
-        ref:
-          type: string
-        repository:
-          $ref: "#/components/schemas/ItemRef"
-        requestedBy:
-          $ref: "#/components/schemas/AccountRef"
-        startedAt:
-          type: string
-          format: date-time
-        status:
-          $ref: "#/components/schemas/ReviewStatus"
-        stopReason:
-          $ref: "#/components/schemas/ReviewStopReason"
-      required:
-      - budgetUsd
-      - chargedCostUsd
-      - contentState
-      - createdAt
-      - id
-      - origin
-      - practiceCount
-      - practices
-      - progress
-      - repository
-      - status
     ScanExcludedFile:
       type: object
       properties:
@@ -38088,31 +37801,6 @@ components:
       - path
       - reason
       - sizeBytes
-    ScanPracticeRef:
-      type: object
-      properties:
-        number:
-          type: integer
-          format: int32
-        practiceId:
-          type: string
-          pattern: "^[1-9][0-9]*$"
-        practiceName:
-          type: string
-        practiceSlug:
-          type: string
-        practiceVersionId:
-          type: string
-          pattern: "^[1-9][0-9]*$"
-        reviewDigest:
-          type: string
-      required:
-      - number
-      - practiceId
-      - practiceName
-      - practiceSlug
-      - practiceVersionId
-      - reviewDigest
     ScanPracticeReport:
       type: object
       properties:
@@ -38158,28 +37846,6 @@ components:
       - reason
       - reviewDigest
       - status
-    ScanProgress:
-      type: object
-      properties:
-        activeJobs:
-          type: integer
-          format: int32
-        listedPairs:
-          type:
-          - "null"
-          - integer
-          format: int32
-        queuedJobs:
-          type: integer
-          format: int32
-        terminalPairs:
-          type: integer
-          format: int32
-      required:
-      - activeJobs
-      - listedPairs
-      - queuedJobs
-      - terminalPairs
     ScanReport:
       type: object
       properties:
@@ -38190,10 +37856,11 @@ components:
           - string
           - "null"
           format: uuid
+        budgetUsd:
+          type: string
+          description: The review's cost limit in US dollars
         comparison:
           $ref: "#/components/schemas/Comparison"
-        complete:
-          type: boolean
         counts:
           $ref: "#/components/schemas/ScanCounts"
         exclusions:
@@ -38218,10 +37885,22 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ScanCounts"
           - type: "null"
+        ref:
+          type: string
+          description: The reviewed branch
         removalGuard:
           $ref: "#/components/schemas/RemovalGuard"
-        scan:
-          $ref: "#/components/schemas/ScanSummary"
+        requestedBy:
+          anyOf:
+          - $ref: "#/components/schemas/AccountRef"
+            description: Who requested the review; null for a recurring check
+          - type: "null"
+          description: Who requested the review; null for a recurring check
+        reviewId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/ReviewStatus"
         withheldReasons:
           type: array
           items:
@@ -38229,8 +37908,8 @@ components:
       required:
       - availability
       - baselineScanId
+      - budgetUsd
       - comparison
-      - complete
       - counts
       - exclusions
       - listingComplete
@@ -38238,8 +37917,11 @@ components:
       - practices
       - problemChanges
       - recordedCounts
+      - ref
       - removalGuard
-      - scan
+      - requestedBy
+      - reviewId
+      - status
       - withheldReasons
     ScanReportItem:
       discriminator:
@@ -38306,54 +37988,6 @@ components:
       - PUBLIC
       - NOT_PUBLIC
       - UNCONFIRMED
-    ScanSummary:
-      type: object
-      properties:
-        baselineScanId:
-          type: string
-          format: uuid
-        completedAt:
-          type: string
-          format: date-time
-        contentState:
-          $ref: "#/components/schemas/ReviewContentState"
-        counts:
-          $ref: "#/components/schemas/ScanCounts"
-          description: The scan's counts; absent unless contentState is SHOWN
-        createdAt:
-          type: string
-          format: date-time
-        id:
-          type: string
-          format: uuid
-        itemVersion:
-          type: string
-        origin:
-          $ref: "#/components/schemas/ReviewOrigin"
-        practiceCount:
-          type: integer
-          format: int32
-        ref:
-          type: string
-        repository:
-          $ref: "#/components/schemas/ItemRef"
-        requestedBy:
-          $ref: "#/components/schemas/AccountRef"
-        startedAt:
-          type: string
-          format: date-time
-        status:
-          $ref: "#/components/schemas/ReviewStatus"
-        stopReason:
-          $ref: "#/components/schemas/ReviewStopReason"
-      required:
-      - contentState
-      - createdAt
-      - id
-      - origin
-      - practiceCount
-      - repository
-      - status
     ScopeEvidence:
       type: object
       properties:
@@ -38802,47 +38436,6 @@ components:
       - CURRENT_REVIEWS
       - EARLIER_REVIEWS
       - EARLIER_REVIEWS_CRITERIA_UNKNOWN
-    StartScanRequest:
-      type: object
-      properties:
-        budgetUsd:
-          type: string
-        expectedVersion:
-          type:
-          - string
-          - "null"
-          maxLength: 1024
-          minLength: 1
-        practiceSlugs:
-          type:
-          - "null"
-          - array
-          items:
-            type: string
-            maxLength: 128
-            minLength: 0
-          maxItems: 1000
-          minItems: 1
-        ref:
-          type:
-          - string
-          - "null"
-          maxLength: 1024
-          minLength: 1
-        repositoryItemId:
-          type: string
-          pattern: "[1-9][0-9]*"
-        reuse:
-          type:
-          - boolean
-          - "null"
-      required:
-      - budgetUsd
-      - expectedVersion
-      - practiceSlugs
-      - ref
-      - repositoryItemId
-      - reuse
     StartTrialRequest:
       type: object
       description: |-
@@ -40031,16 +39624,6 @@ components:
           format: uuid
       required:
       - versionId
-    TeamReviewRequested:
-      type: object
-      description: "The team's review of the version: the one this request started,\
-        \ or the one the version already had."
-      properties:
-        reviewId:
-          type: string
-          format: uuid
-      required:
-      - reviewId
     TeamReviewSetup:
       type: object
       description: The review setup that a team project is offered and the practices

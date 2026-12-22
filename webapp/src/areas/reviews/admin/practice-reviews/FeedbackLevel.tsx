@@ -9,7 +9,6 @@ import type {
 	FeedbackSend,
 	ReviewFeedbackDetail,
 } from "@/api/types.gen";
-import { accountName } from "@/lib/account-name";
 import { FeedbackChecks } from "@/areas/reviews/practice-trace/FeedbackChecks";
 import {
 	DELIVERY_STATE_DEFS,
@@ -62,6 +61,7 @@ import {
 	CodeBlockTitle,
 } from "@/components/ui/code-block";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { accountName } from "@/lib/account-name";
 import { hasText } from "@/lib/text";
 
 import { CorrectionReasonPopover, type CorrectionReasonCopy } from "./CorrectionReason";

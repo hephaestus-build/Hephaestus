@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon, ArrowLeftIcon, DownloadIcon, InfoIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { definitionFor } from "@/components/common/status-def";
 
 import type {
+	ProblemBaselineState,
 	ReviewDetail,
 	ReviewStatus,
 	ScanReport,
@@ -12,20 +12,25 @@ import type {
 } from "@/api/types.gen";
 import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ReviewDayTime } from "@/areas/reviews/admin/practice-reviews/ReviewDayTime";
-import { accountName } from "@/lib/account-name";
+import { showsTimes, withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
+import {
+	REMOVAL_GUARD_DEFS,
+	SCAN_COMPARISON_DEFS,
+} from "@/areas/reviews/vocabulary/scan-baseline-defs";
+import {
+	type ScanEntryStatus,
+	SCAN_EXCLUSION_SENTENCES,
+} from "@/areas/reviews/vocabulary/scan-entry-defs";
 import {
 	PracticeTabsList,
 	PracticeTabsRail,
 	PracticeTabsTrigger,
 } from "@/components/common/practice-tabs";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { PageLayout } from "@/components/layout/PageLayout";
-import {
-	showsTimes,
-	withheldContentWords,
-} from "@/areas/reviews/vocabulary/review-content-state";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	REVIEW_STATUS_DEFS,
@@ -34,6 +39,7 @@ import {
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { accountName } from "@/lib/account-name";
 import { formatDate } from "@/lib/dates";
 import { formatCapUsd } from "@/lib/money";
 import { problemDetailOf } from "@/lib/problem-detail";

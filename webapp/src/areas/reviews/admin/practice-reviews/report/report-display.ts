@@ -1,9 +1,9 @@
 import type { ItemRef, ReviewStatus, ScanCounts } from "@/api/types.gen";
+import { NOT_REVIEWED_SENTENCE } from "@/areas/reviews/vocabulary/scan-entry-defs";
 import {
 	isActiveReview,
 	reviewReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { NOT_REVIEWED_SENTENCE } from "@/areas/reviews/vocabulary/scan-entry-defs";
 import { itemName } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
