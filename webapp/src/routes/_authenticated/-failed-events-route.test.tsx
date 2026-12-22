@@ -1,3 +1,4 @@
+import { notifyManager } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -10,6 +11,7 @@ import { toast } from "@/lib/toast";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
+import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import {
 	loadRouteCode,
@@ -276,23 +278,30 @@ describe("integrations overview", () => {
 	});
 
 	it("keeps the warning through an outage, but not after a refusal", async () => {
-		const answer = (status: number) =>
-			server.use(http.get(WORKSPACE_API, () => HttpResponse.json({ status }, { status })));
 		serveEvents(WORKSPACE_API, { first: { content: [event] } });
 		const queryClient = testQueryClient();
+		const readAgainWith = async (status: number) => {
+			server.use(http.get(WORKSPACE_API, () => HttpResponse.json({ status }, { status })));
+			await act(async () => {
+				await queryClient.invalidateQueries();
+				// TanStack Query tells React about a settled read later, in the order of this queue.
+				const told = deferred();
+				notifyManager.schedule(() => told.resolve());
+				await told.promise;
+			});
+		};
 		renderRouteAt(OVERVIEW_PAGE, queryClient);
 		await screen.findByRole("link", { name: "Review failed events" }, ROUTE_RENDER_WAIT);
 
-		answer(503);
-		await act(async () => queryClient.invalidateQueries());
+		await readAgainWith(503);
 		screen.getByRole("link", { name: "Review failed events" });
 
-		answer(404);
-		await act(async () => queryClient.invalidateQueries());
-		expect(screen.queryByRole("link", { name: "Review failed events" })).toBeNull();
+		await readAgainWith(404);
+		await waitFor(() =>
+			expect(screen.queryByRole("link", { name: "Review failed events" })).toBeNull(),
+		);
 
-		answer(503);
-		await act(async () => queryClient.invalidateQueries());
+		await readAgainWith(503);
 		await screen.findByText("We could not check for failed events");
 		expect(screen.queryByRole("link", { name: "Review failed events" })).toBeNull();
 	});
