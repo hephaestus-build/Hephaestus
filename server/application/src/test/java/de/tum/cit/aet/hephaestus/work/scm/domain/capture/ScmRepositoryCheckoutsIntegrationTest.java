@@ -226,7 +226,8 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStopBeforeTheCredentialWhenTheConnectedServerChangesDuringACheckout() {
         when(tokens.serverUrl(anyLong()))
-                .thenReturn(Optional.of(SERVER_URL), Optional.of("https://gitlab.moved.example"));
+                .thenReturn(Optional.of(SERVER_URL))
+                .thenReturn(Optional.of("https://gitlab.moved.example"));
 
         assertThatThrownBy(() -> checkouts.checkout(workspace.getId(), "owner/repo", "main", null))
                 .isInstanceOf(RepositoryCheckoutException.class)
