@@ -9,9 +9,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
@@ -20,7 +21,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -107,9 +107,9 @@ class GitLabWorkMarkerReaderTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReportWhetherAMergeRequestNoteHasALinePosition(boolean onLine) {
-        var config = new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 123L, null, Set.of(), null);
+        var settings = new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://gitlab.example.test");
         var credential =
-                new ActiveScm(1L, 0L, IntegrationKind.GITLAB, config, new BearerToken("synthetic-token", null));
+                new ActiveScm(1L, 0L, IntegrationKind.GITLAB, settings, new BearerToken("synthetic-token", null));
         var gitlab = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);

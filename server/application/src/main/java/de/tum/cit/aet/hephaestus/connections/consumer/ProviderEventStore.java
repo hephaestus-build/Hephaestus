@@ -82,6 +82,9 @@ public class ProviderEventStore {
             int leaseEpoch,
             @Nullable Instant transientSince) {}
 
+    /** An event whose lease expired; {@code dead} when that used its last attempt. */
+    public record Reaped(long id, @Nullable Long workspaceId, String subject, int attempt, boolean dead) {}
+
     /** Why a leased event goes back to the inbox; it decides the failure budget and the transient window. */
     public enum RetryKind {
         TRANSIENT,
@@ -203,12 +206,19 @@ public class ProviderEventStore {
      * Takes back the leases that expired: the server that held them stopped. An event that used its attempts becomes a
      * dead letter, so an event that stops each server that handles it cannot stop them all in turn.
      *
-     * @return the number of events taken back
+     * @return the events taken back
      */
     @Transactional
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
-    public int reapExpired(int maxAttempts) {
-        return events.reapExpired(maxAttempts);
+    public List<Reaped> reapExpired(int maxAttempts) {
+        return events.reapExpired(maxAttempts).stream()
+                .map(row -> new Reaped(
+                        row.getId(),
+                        row.getWorkspaceId(),
+                        row.getSubject(),
+                        row.getAttempt(),
+                        "DEAD".equals(row.getState())))
+                .toList();
     }
 
     /** Records a handler step in the caller's transaction; false when an earlier attempt committed it. */

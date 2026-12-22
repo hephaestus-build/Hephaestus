@@ -104,7 +104,8 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
     void eraseWorkspace_locksTheChannelsBeforeTheContextFenceAndTheFenceBeforeTheConversations() {
         eraser.eraseWorkspace(42L);
 
-        var order = inOrder(actions, slackMonitoredChannelRepository, contextFence, events, conversationFeedbackErasure);
+        var order =
+                inOrder(actions, slackMonitoredChannelRepository, contextFence, events, conversationFeedbackErasure);
         order.verify(actions).eraseKinds(eq(42L), anyList());
         order.verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
         order.verify(contextFence).exclude(List.of(42L));

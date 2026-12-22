@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import java.net.URI;
@@ -55,9 +55,10 @@ public class ScriptedGitLabTransport {
                                         && ScriptedGitLabNotes.SERVER.equals(call.getArgument(2)))
                                     return gitlab.getObject().provider().forScope(call.<Long>getArgument(0));
                                 if (method.equals("forRestoreRead")
-                                        && call.<ActiveScm>getArgument(0).config()
-                                                instanceof ConnectionConfig.GitLabConfig config
-                                        && ScriptedGitLabNotes.SERVER.equals(config.serverUrl()))
+                                        && call.<ActiveScm>getArgument(0).kind() == IntegrationKind.GITLAB
+                                        && ScriptedGitLabNotes.SERVER.equals(call.<ActiveScm>getArgument(0)
+                                                .connection()
+                                                .serverUrl()))
                                     return gitlab.getObject().restoreClient();
                                 return call.callRealMethod();
                             }));

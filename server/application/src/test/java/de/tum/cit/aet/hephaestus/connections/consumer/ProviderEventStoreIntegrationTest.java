@@ -6,12 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore.Arrival;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlFailures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.lang.ref.Reference;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,6 +44,9 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ProviderEventStore store;
+
+    @Autowired
+    private ProviderEventRepository events;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -350,7 +356,10 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(stale.transientSince()).isNotNull();
         jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", stale.id());
 
-        assertThat(store.reapExpired(5)).isEqualTo(1);
+        assertThat(store.reapExpired(5)).singleElement().satisfies(reaped -> {
+            assertThat(reaped.id()).isEqualTo(stale.id());
+            assertThat(reaped.dead()).isFalse();
+        });
         Claimed current = store.claim(LEASE).orElseThrow();
 
         assertThat(current.transientSince()).isNull();
@@ -362,15 +371,79 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndAnEventThatUsedItsAttemptsAsADeadLetterWhenItsLeaseExpires() {
-        store.store(List.of(arrival("github.?.?.installation", "x-1")));
+        store.store(List.of(
+                arrival("github.?.?.installation", "x-1"), arrival("github.?.?.installation_repositories", "x-2")));
         Claimed claimed = store.claim(LEASE).orElseThrow();
+        assertThat(delivery(claimed)).isEqualTo("x-1");
         jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", claimed.id());
 
-        assertThat(store.reapExpired(1)).isEqualTo(1);
+        assertThat(store.reapExpired(1))
+                .containsExactly(new ProviderEventStore.Reaped(claimed.id(), null, "github.?.?.installation", 1, true));
 
         assertThat(store.deadLetters(null, 0, 10))
+                .filteredOn(dead -> dead.id() == claimed.id())
                 .singleElement()
                 .satisfies(dead -> assertThat(dead.errorClass()).isEqualTo("LeaseExpired"));
+        // The ended event holds its scope no longer.
+        assertThat(store.claim(LEASE))
+                .hasValueSatisfying(next -> assertThat(delivery(next)).isEqualTo("x-2"));
+    }
+
+    @Test
+    void shouldReportWhenTheNewestDeadLetterEndedAlsoAfterARestart() {
+        store.store(List.of(arrival("github.?.?.installation", "d-1")));
+        Claimed claimed = store.claim(LEASE).orElseThrow();
+        poison.handleFailure(claimed, new PayloadParsingException("invalid"));
+        long endedAt = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT CAST(EXTRACT(EPOCH FROM ended_at) AS bigint) FROM provider_event WHERE id = ?",
+                Long.class,
+                claimed.id()));
+
+        // A new sampler has no memory of the dead letter, as after a restart or on a second server.
+        var meters = new SimpleMeterRegistry();
+        var sampler = new ProviderEventBacklogSampler(events, meters);
+        try {
+            sampler.sample();
+            assertThat(newestDead(meters, "github")).isEqualTo(endedAt);
+            assertThat(newestDead(meters, "gitlab")).isZero();
+
+            store.replay(null, claimed.id(), 42L);
+            sampler.sample();
+            assertThat(newestDead(meters, "github")).isZero();
+        } finally {
+            // Micrometer holds the gauge's state by weak reference; the sampler owns that state.
+            Reference.reachabilityFence(sampler);
+        }
+    }
+
+    private static long newestDead(SimpleMeterRegistry meters, String provider) {
+        return (long) meters.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_NEWEST_DEAD_TIMESTAMP_SECONDS)
+                .tag("provider", provider)
+                .gauge()
+                .value();
+    }
+
+    @Test
+    void shouldRunTheNextEventOfTheScopeWhenAnOutageEndsTheEventBeforeIt() {
+        store.store(List.of(
+                arrival("github.?.?.installation", "w-1"), arrival("github.?.?.installation_repositories", "w-2")));
+        Claimed first = store.claim(LEASE).orElseThrow();
+        poison.handleFailure(first, badGateway());
+        jdbc.update("""
+                UPDATE provider_event
+                   SET transient_since = clock_timestamp() - interval '6 hours 1 minute',
+                       available_at = clock_timestamp() + interval '1 hour'
+                 WHERE id = ?
+                """, first.id());
+        assertThat(store.claim(LEASE)).as("the waiting event holds its scope").isEmpty();
+
+        poison.handleFailure(nextAttempt(first.id()), badGateway());
+
+        assertThat(store.deadLetters(null, 0, 10))
+                .extracting(ProviderEventStore.DeadLetter::id)
+                .contains(first.id());
+        assertThat(store.claim(LEASE))
+                .hasValueSatisfying(next -> assertThat(delivery(next)).isEqualTo("w-2"));
     }
 
     @Test

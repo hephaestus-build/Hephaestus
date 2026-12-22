@@ -26,6 +26,13 @@ erDiagram
         NUMERIC(10,2) personal_account_monthly_budget_usd
     }
 
+    LlmBudget {
+        VARCHAR(32) purse PK
+        NUMERIC(12,2) monthly_usd
+        VARCHAR(16) origin
+        BIGINT version "NOT NULL"
+    }
+
     LlmCallPermit {
         UUID id PK
         TIMESTAMPTZ acquired_at "NOT NULL"

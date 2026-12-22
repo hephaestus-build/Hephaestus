@@ -58,15 +58,13 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
         assertThat(figma.kind().family()).isEqualTo(IntegrationFamily.SUBMISSION);
         assertThat(IdentityProviderType.FIGMA.kind()).isEqualTo(figma.kind());
         assertThat(figma.enabled()).isFalse();
-        assertThat(figma.declaredCapabilities()).isEmpty();
+        assertThat(figma.capabilities().declared()).isEmpty();
         assertThat(figma.reviewContribution()).isEqualTo(IntegrationManifest.ReviewContribution.none());
         var routing = new IntegrationKindRouting();
         assertThat(routing.routes(figma.kind())).isFalse();
         assertThat(ConsumerSubjectMath.streamNameFor(figma.kind())).isEmpty();
         new IntegrationFrameworkBootstrap(
                         registry,
-                        List.of(),
-                        List.of(),
                         List.of(),
                         List.of(),
                         List.of(),

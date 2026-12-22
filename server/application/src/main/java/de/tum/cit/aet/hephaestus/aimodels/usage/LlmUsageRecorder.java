@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -34,12 +35,17 @@ public class LlmUsageRecorder {
     private static final Logger log = LoggerFactory.getLogger(LlmUsageRecorder.class);
 
     private final LlmUsageEventRepository usageRepository;
+    private final LlmBudgetRepository budgetRepository;
     private final LlmBudgetService budgetService;
     private final MeterRegistry meterRegistry;
 
     public LlmUsageRecorder(
-            LlmUsageEventRepository usageRepository, LlmBudgetService budgetService, MeterRegistry meterRegistry) {
+            LlmUsageEventRepository usageRepository,
+            LlmBudgetRepository budgetRepository,
+            LlmBudgetService budgetService,
+            MeterRegistry meterRegistry) {
         this.usageRepository = usageRepository;
+        this.budgetRepository = budgetRepository;
         this.budgetService = budgetService;
         this.meterRegistry = meterRegistry;
     }
@@ -175,11 +181,30 @@ public class LlmUsageRecorder {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID open(OpenCall call) {
+        return insert(call, null);
+    }
+
+    /** After the draft claim locks, before the model lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LlmBudget.Choice lockInstallationBudget() {
+        return budgetRepository.lockInstallationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
+    }
+
+    /** Use one database instant for the month and the insert, even if the lock waited across midnight. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<UUID> openInstallation(OpenCall call, LlmBudget.Choice choice) {
+        Instant at = usageRepository.databaseClock();
+        if (!budgetService.fitsInstallation(choice, call, at)) return Optional.empty();
+        return Optional.of(insert(call, at));
+    }
+
+    private UUID insert(OpenCall call, @Nullable Instant at) {
         UUID id = TimeOrderedIds.next();
         LlmPriceSnapshot price = call.price();
         usageRepository.insertOpen(
                 id,
                 call,
+                at,
                 price.pricingState() == UsagePricingState.UNPRICED
                         ? null
                         : BigDecimal.ZERO.setScale(LlmPriceSnapshot.LEDGER_SCALE));

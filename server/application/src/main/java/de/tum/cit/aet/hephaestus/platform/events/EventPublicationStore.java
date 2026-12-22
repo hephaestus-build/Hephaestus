@@ -86,6 +86,13 @@ public class EventPublicationStore {
         return jdbc.query(sql, (row, index) -> stored(row), arguments.toArray());
     }
 
+    /** A publication blocks evaluation from its source transaction until its listener finishes. */
+    public List<String> incompleteIds() {
+        return jdbc.query(
+                "SELECT id FROM event_publication WHERE completion_date IS NULL",
+                (row, index) -> Objects.requireNonNull(row.getString("id")));
+    }
+
     /**
      * Counts the open rows by listener. It reads no payload, so it also counts a row whose event type an upgrade
      * removed. A failed row at {@code maxAttempts} is exhausted at once, however young; a running last attempt can

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.evaluation;
 
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationCredentials;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
+import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationProperties;
 import java.util.List;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -23,6 +23,7 @@ class EvaluationConfiguration {
             "hephaestus.integration.github.app.client-secret",
             "hephaestus.integration.slack.client-secret",
             "hephaestus.integration.slack.signing-secret",
+            "hephaestus.integration.slack.previous-signing-secret",
             "hephaestus.workspace.default.token",
             "hephaestus.workspace.gitlab-default.token",
             "spring.mail.password");
@@ -60,14 +61,5 @@ class EvaluationConfiguration {
                 throw new IllegalStateException("Controlled clock cannot run with stored login credentials");
             }
         };
-    }
-
-    @Bean
-    EvaluationWork evaluationPublications(JdbcClient jdbc) {
-        // The registry records the follow-up with its source transaction and deletes it after the listener ends.
-        return workspaceIds -> jdbc.sql("SELECT id FROM event_publication WHERE completion_date IS NULL")
-                .query((rs, row) ->
-                        new EvaluationWork.Item("event_publication", rs.getString("id"), "INCOMPLETE", null))
-                .list();
     }
 }

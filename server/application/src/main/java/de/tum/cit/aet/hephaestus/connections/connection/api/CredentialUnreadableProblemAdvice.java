@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection.api;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
