@@ -482,6 +482,21 @@ describe("practice review list routes", () => {
 		screen.getByText(/Feedback from personal reviews stays off this list/u);
 	});
 
+	it.each(["practiceSlug", "groupSlug"])(
+		"does not say that personal feedback is left out when two values of %s send no filter",
+		async (filter) => {
+			const { feedbackUrls } = recordRequests();
+
+			renderRouteAtWithRouter(
+				`/w/acme/admin/practices/reviews/feedback?${filter}=["first","second"]`,
+			);
+			await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
+
+			expect(values(feedbackUrls.at(-1), filter)).toStrictEqual([]);
+			expect(screen.queryByText(/Feedback from personal reviews stays off this list/u)).toBeNull();
+		},
+	);
+
 	it("sends the location filter to the feedback endpoint", async () => {
 		const { feedbackUrls, locationCountUrls } = recordRequests();
 
