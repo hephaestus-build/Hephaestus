@@ -212,10 +212,11 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             long workspaceId, IntegrationKind kind, IntegrationState state);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.connections.api.IntegrationRef(c.kind, c.workspace.id, c.instanceKey, c.id)
-        FROM Connection c WHERE c.workspace.id = :workspaceId AND c.kind = :kind
+        SELECT new de.tum.cit.aet.hephaestus.connections.api.IntegrationRef(c.kind, c.workspaceId, c.instanceKey, c.id)
+        FROM Connection c JOIN Workspace w ON w.id = c.workspaceId
+        WHERE c.workspaceId = :workspaceId AND c.kind = :kind
           AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
-          AND c.workspace.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
+          AND w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
         """)
     List<IntegrationRef> findActiveRefs(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
