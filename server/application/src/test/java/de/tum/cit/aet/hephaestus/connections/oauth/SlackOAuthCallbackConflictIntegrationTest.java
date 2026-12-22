@@ -354,7 +354,12 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         String issued = state(workspace, admin);
         end(ending, workspace, admin);
 
-        assertNotAllowed(jsonCallback(issued, 403));
+        switch (ending) {
+            case ROLE_REMOVED, MEMBERSHIP_ENDED -> assertNotAllowed(jsonCallback(issued, 403));
+            // A state counts only while its account is active.
+            case ACCOUNT_BLOCKED, ACCOUNT_DELETION ->
+                assertThat(jsonCallback(issued, 400).getProperties()).containsEntry("callbackError", "invalid_state");
+        }
 
         verifyNoInteractions(slackOAuthClient);
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId())).isEmpty();
