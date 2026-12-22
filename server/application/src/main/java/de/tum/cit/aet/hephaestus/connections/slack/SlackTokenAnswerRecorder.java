@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.slack;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierQuery;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.platform.async.CredentialReadabilityExecutor;
@@ -29,7 +28,6 @@ class SlackTokenAnswerRecorder implements SlackTokenAnswers {
 
     private final IntegrationAttention attention;
     private final ObjectProvider<SlackRemoval> removal;
-    private final RestoreBarrierQuery restore;
     private final TaskExecutor recorder;
     private final TaskExecutor checks;
     private final Set<Long> checking = ConcurrentHashMap.newKeySet();
@@ -38,12 +36,10 @@ class SlackTokenAnswerRecorder implements SlackTokenAnswers {
     SlackTokenAnswerRecorder(
             IntegrationAttention attention,
             ObjectProvider<SlackRemoval> removal,
-            RestoreBarrierQuery restore,
             @Qualifier(CredentialReadabilityExecutor.BEAN_NAME) TaskExecutor recorder,
             @Qualifier(TaskExecutionAutoConfiguration.APPLICATION_TASK_EXECUTOR_BEAN_NAME) TaskExecutor checks) {
         this.attention = attention;
         this.removal = removal;
-        this.restore = restore;
         this.recorder = recorder;
         this.checks = checks;
     }
@@ -80,10 +76,7 @@ class SlackTokenAnswerRecorder implements SlackTokenAnswers {
         try {
             checks.execute(() -> {
                 try {
-                    // A restored token can be older than the one that the workspace uses, and the restore checks call
-                    // Slack with it. Its end must not erase what the restore brought back while those checks run.
-                    if (restore.isUp()) record(workspaceId, token, true);
-                    else slack.onEndedToken(workspaceId, new BearerToken(token, null));
+                    slack.onEndedToken(workspaceId, new BearerToken(token, null));
                 } catch (RuntimeException e) {
                     logFailure("check", workspaceId, e);
                     record(workspaceId, token, true);

@@ -5,9 +5,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
@@ -50,6 +52,8 @@ class SlackUninstallService implements SlackRemoval {
     private final ConnectionService connectionService;
     private final ConnectionQueries queries;
     private final ConnectionCommands connectionCommands;
+    private final ConnectionMetadataQuery metadata;
+    private final RestoreBarrierHistory restore;
     private final CredentialReader credentials;
     private final SlackTokenCheck tokens;
     private final ConnectionStrategy connectionStrategy;
@@ -62,6 +66,8 @@ class SlackUninstallService implements SlackRemoval {
             ConnectionService connectionService,
             ConnectionQueries queries,
             ConnectionCommands connectionCommands,
+            ConnectionMetadataQuery metadata,
+            RestoreBarrierHistory restore,
             CredentialReader credentials,
             SlackTokenCheck tokens,
             List<ConnectionStrategy> strategies,
@@ -72,6 +78,8 @@ class SlackUninstallService implements SlackRemoval {
         this.connectionService = connectionService;
         this.queries = queries;
         this.connectionCommands = connectionCommands;
+        this.metadata = metadata;
+        this.restore = restore;
         this.credentials = credentials;
         this.tokens = tokens;
         var slack = strategies.stream()
@@ -127,6 +135,10 @@ class SlackUninstallService implements SlackRemoval {
                         .filter(token -> token.token().equals(refused.token()))
                         .isPresent());
         active.ifPresent(connection -> {
+            if (mayPredateARestore(connection, workspaceId)) {
+                attention.observeCredential(IntegrationKind.SLACK, workspaceId, refused.token(), true);
+                return;
+            }
             String teamId = connection.getInstanceKey();
             if (teamId == null || !tokens.isRevoked(teamId, refused)) return;
             var request = new ConnectionService.TransitionRequest(
@@ -139,6 +151,19 @@ class SlackUninstallService implements SlackRemoval {
                     "Slack refused a call because the bot token has ended");
             remove(new IntegrationRef(IntegrationKind.SLACK, workspaceId, teamId), connection, request);
         });
+    }
+
+    /**
+     * A restore can bring back a token that a later connect had replaced. Slack refuses it, but the app is still
+     * installed, so its end must not erase what the restore brought back. Slack connects only through a new
+     * authorization, so an activation after the restore proves a new token.
+     */
+    private boolean mayPredateARestore(Connection connection, long workspaceId) {
+        return restore.lastHeldSince()
+                .filter(held -> metadata.latestActivation(workspaceId, connection.getId())
+                        .filter(connected -> connected.isAfter(held))
+                        .isEmpty())
+                .isPresent();
     }
 
     private Optional<BearerToken> storedToken(Connection connection) {

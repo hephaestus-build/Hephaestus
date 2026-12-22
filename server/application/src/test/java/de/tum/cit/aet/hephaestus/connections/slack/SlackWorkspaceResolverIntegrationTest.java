@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.slack.events;
+package de.tum.cit.aet.hephaestus.connections.slack;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,13 +8,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.Set;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -27,16 +25,22 @@ import org.springframework.dao.DataIntegrityViolationException;
 class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
-    private SlackBindings bindings;
-
-    @Autowired
     private ConnectionRepository connections;
 
+    @Autowired
     private SlackWorkspaceResolver resolver;
 
-    @BeforeEach
-    void createResolver() {
-        resolver = new SlackWorkspaceResolver(bindings);
+    @Test
+    void shouldRejectChannelMessagesWhenTheInstalledTeamDoesNotMatchTheRoute() {
+        var owner = workspace();
+        var connection = new Connection(
+                owner,
+                IntegrationKind.SLACK,
+                "T-ROUTE",
+                new ConnectionConfig.SlackConfig("T-OTHER", null, null, Set.of()));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connections.saveAndFlush(connection);
+        assertThat(resolver.resolveChannelWorkspaceId("T-ROUTE")).isEmpty();
     }
 
     @Test
@@ -45,6 +49,7 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
         connect(workspace, "T-BOUND", IntegrationState.ACTIVE);
 
         assertThat(resolver.resolveWorkspaceId("T-BOUND")).contains(workspace.getId());
+        assertThat(resolver.resolveChannelWorkspaceId("T-BOUND")).contains(workspace.getId());
     }
 
     @Test
@@ -53,6 +58,7 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(resolver.resolveWorkspaceId("T-UNBOUND")).isEmpty();
         assertThat(resolver.resolveWorkspaceId("T-ENDED")).isEmpty();
+        assertThat(resolver.resolveChannelWorkspaceId("T-ENDED")).isEmpty();
         assertThat(resolver.resolveWorkspaceId("")).isEmpty();
     }
 

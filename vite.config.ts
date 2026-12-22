@@ -202,9 +202,9 @@ export default defineConfig({
 			"check:affected": run("node scripts/check-affected.ts"),
 			"check:push": run("node scripts/check-push.ts"),
 			// `--continue` runs every task that a failure does not block, so one run reports each independent
-			// failure (format, PMD, architecture). Any failure still fails the task and the push.
+			// failure (format, PMD, compilation). Any failure still fails the task and the push.
 			"check:push:server": run(
-				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest :application:architectureTest --quiet --continue`,
+				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest :application:testClasses --quiet --continue`,
 			),
 
 			// Formatting

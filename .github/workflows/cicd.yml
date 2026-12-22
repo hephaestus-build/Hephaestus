@@ -494,6 +494,12 @@ jobs:
               - 'server/**'
               # The server packages the feedback writing guide into its jar.
               - 'docs/contributor/practice-feedback-language.mdx'
+              # The architecture tests read these pages; check-affected.test.ts holds them in step with
+              # `serverDocs` in scripts/check-affected.ts.
+              - 'docs/admin/dsms/personal-data-map.mdx'
+              - 'docs/contributor/api-error-handling.mdx'
+              - 'docs/contributor/system-design.mdx'
+              - 'docs/user/integrations.mdx'
               - 'scripts/check-gradle-verification-metadata.ts'
               - 'scripts/e2e-identity-seed-database.ts'
               - 'scripts/e2e-setup.ts'

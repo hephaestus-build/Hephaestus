@@ -69,7 +69,7 @@ class ConnectionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldForgetAProblemOnlyWhenTheConnectionEnds() {
+    void shouldWithdrawAWaitingAlertOnlyWhenTheConnectionEnds() {
         Connection connection = connection();
         connection.transitionTo(IntegrationState.ACTIVE, "INITIATE", null);
         connection.changeAttention(Problem.CREDENTIAL_REVOKED);
@@ -79,7 +79,7 @@ class ConnectionTest extends BaseUnitTest {
         assertThat(connection.getAttentionRevision()).isEqualTo(1);
 
         connection.transitionTo(IntegrationState.UNINSTALLED, "DISCONNECT", null);
-        assertThat(connection.getAttentionProblem()).isNull();
+        assertThat(connection.getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
         assertThat(connection.getAttentionRevision()).isEqualTo(2);
     }
 

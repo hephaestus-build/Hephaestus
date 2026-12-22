@@ -523,12 +523,13 @@ The gauge does not see a change of the model behind an alias.
 
 ## Person erasure metrics
 
-A person's erasure deletes the Slack replies of Hephaestus that it lists, through the outbox, and waits until Slack answered each delete.
+A person's erasure first waits until the database writes that were open at its start have ended.
+It deletes the Slack replies of Hephaestus that it lists, through the outbox, and waits until Slack answered each delete.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `person_data_slack_reply_deletes_total` | Counter | `outcome`, `code` | Answers to the deletes of Hephaestus's own Slack replies |
-| `person_data_erasure_waiting` | Gauge | none | Erasing requests that wait for Slack to answer a send or a delete |
+| `person_data_erasure_waiting` | Gauge | none | Erasing requests that wait for open database writes to end, or for Slack to answer a send or a delete |
 | `person_data_erasure_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest waiting request started to wait. 0 when no request waits |
 | `person_data_slack_reply_deletes_blocked` | Gauge | `code` | Deletes that can still run and whose latest answer was `code` |
 | `person_data_copy_fence_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest request for the person data copy fence started to wait. 0 when no request waits |
@@ -542,7 +543,7 @@ No metric has a person, request, workspace or message label.
 A count above 0 after a recovery means that the research steward still owes removals.
 The runbook is [The recovery completes with unknown releases](./erasure-recovery#the-recovery-completes-with-unknown-releases).
 
-`HephaestusPersonErasureStuck` reports a wait longer than the delete retry allows.
+`HephaestusPersonErasureStuck` reports a wait longer than its limit allows.
 `HephaestusSlackCredentialKeyMissing` reports deletes that a missing credential key blocks for an hour.
 `HephaestusCopyFenceStuck` reports a copy fence wait that does not end.
 
@@ -690,8 +691,9 @@ The Slack errors `token_revoked` and `account_inactive` mean that the token has 
 Hephaestus then asks Slack once more, and disconnects Slack if Slack confirms it.
 A disconnected connection does not count.
 If Hephaestus cannot finish this check, the connection counts as refused, and the next refused call starts the check again.
-While a restore [holds sends](./reconcile-after-restore), Hephaestus does not start the check, because the restored token can be an old one.
-The connection then counts as refused.
+After a restore, Hephaestus does not start this check for a connection from before the restore, because the restored token can be an old one.
+The connection then counts as refused, also after the restore [hold on sends](./reconcile-after-restore) ends.
+To start the check again for later refusals, disconnect Slack and connect it again.
 
 The count goes down when an admin replaces the credential.
 For GitLab, Slack and Outline, it also goes down when the provider accepts the credential again.

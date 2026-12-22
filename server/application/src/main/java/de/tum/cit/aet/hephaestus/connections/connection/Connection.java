@@ -312,8 +312,8 @@ public class Connection {
         state = next;
         stateReason = reason;
         lifecycleGeneration++;
-        // Nobody can solve a problem of an ended connection, and a waiting alert would name the wrong cause.
-        if (next == IntegrationState.UNINSTALLED && attentionProblem != null) changeAttention(null);
+        // An alert that still waits for delivery asks for a repair that a disconnected connection no longer offers.
+        if (next == IntegrationState.UNINSTALLED) attentionRevision++;
     }
 
     public void setConfig(ConnectionConfig config) {

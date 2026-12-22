@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
@@ -24,18 +25,27 @@ import de.tum.cit.aet.hephaestus.delivery.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
+    private static final String WORKSPACE = "https://hephaestus.example/w/owned";
     private static final Instant NOW = Instant.parse("2026-09-13T12:00:00Z");
     private final IntegrationAttention attention = mock(IntegrationAttention.class);
     private final ConnectionQueries connections = mock(ConnectionQueries.class);
@@ -56,7 +66,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
             links,
             Clock.fixed(NOW, ZoneOffset.UTC));
     private final IntegrationAttentionChangedEvent change = new IntegrationAttentionChangedEvent(
-            3L, 7L, IntegrationKind.SLACK, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED, false, 1L, NOW);
+            3L, 7L, IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, false, 1L, NOW);
 
     @Test
     void shouldSkipTheOutboxWhenTheAccountCannotReceiveNotifications() {
@@ -95,75 +105,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     @Test
     void shouldSendToTheCurrentSubscribedWorkspaceOwnerWithUnsubscribeHeaders() {
-        slackConnection(IntegrationState.UNINSTALLED);
-        readyToSend(change);
-        EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)));
-        assertThat(message.to()).isEqualTo("admin@example.org");
-        assertThat(message.unsubscribeUrl()).isEqualTo("https://example.org/unsubscribe/token");
-        assertThat(message.text())
-                .contains(
-                        "Slack in workspace Owned",
-                        "Hephaestus deleted the messages",
-                        "https://hephaestus.example/w/owned/admin/settings");
-        assertThat(message.html())
-                .contains("Slack", ">Owned</span>", "href=\"https://hephaestus.example/w/owned/admin/settings\"");
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationState.class,
-            names = {"ACTIVE", "SUSPENDED"})
-    void shouldNotSayThatDataWasErasedBeforeTheSlackConnectionEnds(IntegrationState state) {
-        readyToSend(change);
-        slackConnection(state);
-
-        EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)));
-
-        assertThat(message.text()).contains("Connect Slack again").doesNotContain("deleted");
-    }
-
-    @Test
-    void shouldNameTheReasonsForWhichOutlineRefusesAKey() {
-        var event = new IntegrationAttentionChangedEvent(
-                3L,
-                7L,
-                IntegrationKind.OUTLINE,
-                IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED,
-                false,
-                1L,
-                NOW);
-        readyToSend(event);
-
-        assertThat(sent(listener.prepare(new WorkspaceAlertEmailRequested(event, 42L)))
-                        .text())
-                .contains("Outline no longer accepts the API key", "suspended its owner")
-                .doesNotContain("revoked");
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "CREDENTIAL_EXPIRING,false,expires soon",
-        "CREDENTIAL_REVOKED,false,credentials",
-        "CREDENTIAL_EXPIRING,true,connected again"
-    })
-    void shouldSendGitLabCredentialAlertsToSubscribedWorkspaceAdministrators(
-            IntegrationAttentionChangedEvent.Problem problem, boolean recovered, String description) {
-        var event = new IntegrationAttentionChangedEvent(3L, 7L, IntegrationKind.GITLAB, problem, recovered, 1L, NOW);
-        when(attention.isCurrent(event)).thenReturn(true);
-        when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
-                .thenReturn(Optional.of("token"));
-        when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));
-        when(memberships.membershipsForAccount(42L))
-                .thenReturn(List.of(new AccountMembershipQuery.MembershipView(7L, "owned", "Owned", Role.ADMIN)));
-        when(links.url("token")).thenReturn("https://example.org/unsubscribe/token");
-        when(links.confirmationUrl("token")).thenReturn("https://example.org/unsubscribe/token/confirm");
-        when(emails.configured()).thenReturn(true);
-        EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(event, 42L)));
-        assertThat(message.text()).contains("GitLab", description).doesNotContain("glpat-");
-    }
-
-    private void readyToSend(IntegrationAttentionChangedEvent event) {
-        when(attention.isCurrent(event)).thenReturn(true);
+        when(attention.isCurrent(change)).thenReturn(true);
         when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
                 .thenReturn(Optional.of("token"));
         when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));
@@ -172,6 +114,108 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         when(links.url("token")).thenReturn("https://example.org/unsubscribe/token");
         when(links.confirmationUrl("token")).thenReturn("https://example.org/unsubscribe/token/confirm");
         when(emails.configured()).thenReturn(true);
+        EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)));
+        assertThat(message.to()).isEqualTo("admin@example.org");
+        assertThat(message.unsubscribeUrl()).isEqualTo("https://example.org/unsubscribe/token");
+    }
+
+    /** Every alert that the event can carry, so a new tool or problem needs a page that exists. */
+    static Stream<Arguments> alerts() {
+        return Arrays.stream(IntegrationKind.values())
+                .flatMap(kind -> Arrays.stream(Problem.values())
+                        .flatMap(problem ->
+                                Stream.of(false, true).map(recovered -> Arguments.of(kind, problem, recovered))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("alerts")
+    void shouldNameTheToolAndTheWorkspaceAndOpenAPageThatExists(
+            IntegrationKind kind, Problem problem, boolean recovered) throws IOException {
+        EmailMessage message = alert(kind, problem, recovered);
+
+        assertThat(message.subject()).containsIgnoringCase(kind.name()).contains("Owned");
+        // Hephaestus sees a refused token. It does not see who ended it, or why.
+        assertThat(message.text()).doesNotContainIgnoringCase("revoked").doesNotContain("%s");
+        assertThat(link(message)).startsWith(WORKSPACE + "/");
+        assertThat(Files.readString(Path.of("../../webapp/src/routeTree.gen.ts")))
+                .contains("'/w/$workspaceSlug" + link(message).substring(WORKSPACE.length()) + "'");
+    }
+
+    /** Every alert that the server reports today. */
+    @ParameterizedTest
+    @CsvSource({
+        "GITHUB,CREDENTIAL_REVOKED,false,/admin/integrations/scm,GitHub no longer accepts the connection to Owned",
+        "GITHUB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,Alert closed: GitHub no longer accepts the connection to Owned",
+        "GITHUB,PROVIDER_SUSPENDED,false,/admin/settings,The Hephaestus app for Owned is suspended in GitHub",
+        "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
+        "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations/scm,The GitLab token for Owned needs a replacement",
+        "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,Alert closed: the GitLab token for Owned needs a replacement",
+        "GITLAB,CREDENTIAL_REVOKED,false,/admin/integrations/scm,GitLab no longer accepts the connection to Owned",
+        "GITLAB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,Alert closed: GitLab no longer accepts the connection to Owned",
+        "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,Hephaestus could not confirm live changes from GitLab for Owned",
+        "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations/scm,Alert closed: Hephaestus could not confirm live changes from GitLab for Owned",
+        "SLACK,CREDENTIAL_REVOKED,false,/admin/integrations/slack,Slack no longer accepts the connection to Owned",
+        "SLACK,CREDENTIAL_REVOKED,true,/admin/integrations/slack,Alert closed: Slack no longer accepts the connection to Owned"
+    })
+    void shouldNameTheProblemAndOpenThePageThatFixesIt(
+            IntegrationKind kind, Problem problem, boolean recovered, String path, String subject) {
+        EmailMessage message = alert(kind, problem, recovered);
+
+        assertThat(message.subject()).isEqualTo(subject);
+        assertThat(link(message)).isEqualTo(WORKSPACE + path);
+        assertThat(message.html()).contains("href=\"" + WORKSPACE + path + "\"");
+    }
+
+    @Test
+    void shouldLinkToGitHubOnlyWhileTheAppIsSuspendedThere() {
+        String installations = "https://github.com/settings/installations";
+
+        EmailMessage suspended = alert(IntegrationKind.GITHUB, Problem.PROVIDER_SUSPENDED, false);
+        assertThat(suspended.text()).contains("Manage installation on GitHub: " + installations);
+        assertThat(suspended.html()).contains("href=\"" + installations + "\"");
+
+        EmailMessage active = alert(IntegrationKind.GITHUB, Problem.PROVIDER_SUSPENDED, true);
+        assertThat(active.text()).doesNotContain("Manage installation on GitHub");
+        assertThat(active.html()).doesNotContain("Manage installation on GitHub");
+    }
+
+    @Test
+    void shouldSayWhichSlackDataWasErased() {
+        slackConnection(IntegrationState.UNINSTALLED);
+
+        assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, false)
+                        .text())
+                .contains(
+                        "Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSayThatSlackChannelsNeedToBeAddedAndActivatedAgain(boolean recovered) {
+        slackConnection(recovered ? IntegrationState.ACTIVE : IntegrationState.UNINSTALLED);
+
+        assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, recovered)
+                        .text())
+                .contains("add each channel that you want, then select Activate monitoring");
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"ACTIVE", "SUSPENDED"})
+    void shouldNotSayThatDataWasErasedBeforeTheSlackConnectionEnds(IntegrationState state) {
+        slackConnection(state);
+
+        assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, false)
+                        .text())
+                .contains("Slack refuses the token", "connect it again")
+                .doesNotContain("deleted", "add each channel");
+    }
+
+    @Test
+    void shouldAskForANewOutlineKeyAndNotForANewConnection() {
+        assertThat(alert(IntegrationKind.OUTLINE, Problem.CREDENTIAL_REVOKED, false)
+                        .text())
+                .contains("suspended its owner", "Replace the key")
+                .doesNotContain("connect it again");
     }
 
     private void slackConnection(IntegrationState state) {
@@ -183,6 +227,30 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
                         new ConnectionConfig.SlackConfig("T1", "Acme", null, Set.of()),
                         "T1",
                         "Acme")));
+    }
+
+    private EmailMessage alert(IntegrationKind kind, Problem problem, boolean recovered) {
+        var event = new IntegrationAttentionChangedEvent(3L, 7L, kind, problem, recovered, 1L, NOW);
+        when(attention.isCurrent(event)).thenReturn(true);
+        when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
+                .thenReturn(Optional.of("token"));
+        when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));
+        when(memberships.membershipsForAccount(42L))
+                .thenReturn(List.of(new AccountMembershipQuery.MembershipView(7L, "owned", "Owned", Role.ADMIN)));
+        when(links.url("token")).thenReturn("https://example.org/unsubscribe/token");
+        when(links.confirmationUrl("token")).thenReturn("https://example.org/unsubscribe/token/confirm");
+        when(emails.configured()).thenReturn(true);
+        return sent(listener.prepare(new WorkspaceAlertEmailRequested(event, 42L)));
+    }
+
+    private static String link(EmailMessage message) {
+        String label = "Open in Hephaestus: ";
+        return message.text()
+                .lines()
+                .filter(line -> line.startsWith(label))
+                .map(line -> line.substring(label.length()))
+                .findFirst()
+                .orElseThrow();
     }
 
     private static EmailMessage sent(Prepared prepared) {

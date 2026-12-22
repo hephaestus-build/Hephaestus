@@ -9,19 +9,23 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
@@ -43,6 +47,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -69,6 +74,12 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
     @Mock
     private ConnectionCommands connectionCommands;
+
+    @Mock
+    private ConnectionMetadataQuery metadata;
+
+    @Mock
+    private RestoreBarrierHistory restore;
 
     @Mock
     private CredentialReader credentials;
@@ -107,6 +118,8 @@ class SlackUninstallServiceTest extends BaseUnitTest {
                 connectionService,
                 queries,
                 connectionCommands,
+                metadata,
+                restore,
                 credentials,
                 tokens,
                 strategies,
@@ -277,6 +290,40 @@ class SlackUninstallServiceTest extends BaseUnitTest {
         assertThat(request.getValue().correlationId()).isEqualTo("slack-token-ended-7-3");
         verify(connectionStrategy).eraseLocalData(REF);
         verify(attention).reportEnded(7L, WORKSPACE);
+    }
+
+    /** Also after the hold ended: the stored token stays the one that the restore brought back. */
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0})
+    void shouldOnlyWarnAboutAnEndedTokenFromBeforeARestore(long connectedAfterTheHold) {
+        when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
+        when(metadata.latestActivation(WORKSPACE, 7L))
+                .thenReturn(Optional.of(NOW.plusSeconds(connectedAfterTheHold)), Optional.empty());
+
+        service().onEndedToken(WORKSPACE, TOKEN);
+        service().onEndedToken(WORKSPACE, TOKEN);
+
+        verify(attention, times(2)).observeCredential(IntegrationKind.SLACK, WORKSPACE, TOKEN.token(), true);
+        verifyNoMoreInteractions(attention);
+        verifyNoInteractions(tokens);
+        verify(connectionService, never()).uninstallFromProvider(any(), any(), any());
+        verify(connectionStrategy, never()).eraseLocalData(any());
+    }
+
+    @Test
+    void shouldEndAConnectionThatAnAdminMadeAfterTheRestore() {
+        when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        when(connection.getInstanceKey()).thenReturn(TEAM);
+        when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
+        when(metadata.latestActivation(WORKSPACE, 7L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
+        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
+        when(connectionService.uninstallFromProvider(eq(connection), any(), eq(CHECKED)))
+                .thenReturn(Optional.of(connection));
+
+        service().onEndedToken(WORKSPACE, TOKEN);
+
+        verify(connectionStrategy).eraseLocalData(REF);
     }
 
     @Test

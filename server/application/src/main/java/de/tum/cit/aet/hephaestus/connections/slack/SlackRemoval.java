@@ -14,7 +14,8 @@ public interface SlackRemoval {
 
     /**
      * Starts the check of {@link #onUninstall} without a notice, because Slack answered a call that {@code refused} has
-     * ended. Does nothing when the workspace's active connection stores another token by now.
+     * ended. Does nothing when the workspace's active connection stores another token by now. After a restore, a token
+     * from before it only becomes a problem of the connection, until an admin disconnects Slack and connects it again.
      */
     void onEndedToken(long workspaceId, BearerToken refused);
 }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -26,11 +27,10 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackChannelLifecycleService {
 
-    private final SlackWorkspaceResolver workspaceResolver;
+    private final SlackBindings workspaceResolver;
     private final SlackChannelConsentService consentService;
 
-    public SlackChannelLifecycleService(
-            SlackWorkspaceResolver workspaceResolver, SlackChannelConsentService consentService) {
+    public SlackChannelLifecycleService(SlackBindings workspaceResolver, SlackChannelConsentService consentService) {
         this.workspaceResolver = workspaceResolver;
         this.consentService = consentService;
     }

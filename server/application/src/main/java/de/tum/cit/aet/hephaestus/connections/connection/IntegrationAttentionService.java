@@ -5,12 +5,14 @@ import de.tum.cit.aet.hephaestus.connections.events.ConnectionCredentialsReplace
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -173,6 +175,22 @@ public class IntegrationAttentionService implements IntegrationAttention {
                 .filter(connection -> event.recovered()
                         ? connection.getAttentionProblem() == null
                         : connection.getAttentionProblem() == event.problem())
+                .filter(connection -> offersRepair(connection, event.workspaceId()))
                 .isPresent();
+    }
+
+    /** Delivery asks again, because a report can also arrive after its connection stopped. */
+    private boolean offersRepair(Connection connection, long workspaceId) {
+        return switch (connection.getState()) {
+            case PENDING, ACTIVE -> true;
+            case SUSPENDED -> false;
+            // Slack reports a removed app after its connection ended. A connection to another team answers that alert.
+            case UNINSTALLED ->
+                connection.getAttentionProblem() == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED
+                        && !connections.existsByWorkspaceIdAndKindAndStateIn(
+                                workspaceId,
+                                connection.getKind(),
+                                Set.of(IntegrationState.ACTIVE, IntegrationState.SUSPENDED));
+        };
     }
 }
