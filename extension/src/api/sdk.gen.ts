@@ -1710,6 +1710,50 @@ export const adminGetConfigurationReadiness = <ThrowOnError extends boolean = fa
 	});
 
 /**
+ * List unassigned installation dead letters
+ */
+export const listInstanceDeadLetters = <ThrowOnError extends boolean = false>(
+	options?: Options<ListInstanceDeadLettersData, ThrowOnError>,
+): RequestResult<ListInstanceDeadLettersResponses, ListInstanceDeadLettersErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		ListInstanceDeadLettersResponses,
+		ListInstanceDeadLettersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/dead-letters",
+		...options,
+	});
+
+/**
+ * Replay an unassigned installation dead letter
+ */
+export const replayInstanceDeadLetter = <ThrowOnError extends boolean = false>(
+	options: Options<ReplayInstanceDeadLetterData, ThrowOnError>,
+): RequestResult<ReplayInstanceDeadLetterResponses, ReplayInstanceDeadLetterErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ReplayInstanceDeadLetterResponses,
+		ReplayInstanceDeadLetterErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/dead-letters/{id}/replays",
+		...options,
+	});
+
+/**
  * Whether this instance can send email at all
  */
 export const getEmailStatus = <ThrowOnError extends boolean = false>(
@@ -1822,50 +1866,6 @@ export const declineGitHubInstallation = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/github-installations/{installationId}/decline",
-		...options,
-	});
-
-/**
- * List unassigned installation dead letters
- */
-export const listInstanceDeadLetters = <ThrowOnError extends boolean = false>(
-	options?: Options<ListInstanceDeadLettersData, ThrowOnError>,
-): RequestResult<ListInstanceDeadLettersResponses, ListInstanceDeadLettersErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		ListInstanceDeadLettersResponses,
-		ListInstanceDeadLettersErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/dead-letters",
-		...options,
-	});
-
-/**
- * Replay an unassigned installation dead letter
- */
-export const replayInstanceDeadLetter = <ThrowOnError extends boolean = false>(
-	options: Options<ReplayInstanceDeadLetterData, ThrowOnError>,
-): RequestResult<ReplayInstanceDeadLetterResponses, ReplayInstanceDeadLetterErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		ReplayInstanceDeadLetterResponses,
-		ReplayInstanceDeadLetterErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/dead-letters/{id}/replays",
 		...options,
 	});
 
@@ -6379,7 +6379,7 @@ export const createWorkspace = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List GitLab groups accessible to a PAT
+ * List GitLab groups accessible to an access token
  */
 export const listGitLabGroups = <ThrowOnError extends boolean = false>(
 	options: Options<ListGitLabGroupsData, ThrowOnError>,
@@ -6401,33 +6401,7 @@ export const listGitLabGroups = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Validate a GitLab PAT before workspace creation
- */
-export const validateGitLabToken = <ThrowOnError extends boolean = false>(
-	options: Options<ValidateGitLabTokenData, ThrowOnError>,
-): RequestResult<ValidateGitLabTokenResponses, ValidateGitLabTokenErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		ValidateGitLabTokenResponses,
-		ValidateGitLabTokenErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/gitlab/token-validation",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List one page of the projects in a GitLab group and its subgroups that a PAT can read
+ * List one page of the projects in a GitLab group and its subgroups that an access token can read
  */
 export const listGitLabProjects = <ThrowOnError extends boolean = false>(
 	options: Options<ListGitLabProjectsData, ThrowOnError>,
@@ -6445,6 +6419,32 @@ export const listGitLabProjects = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/gitlab/projects",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Validate a GitLab access token before workspace creation
+ */
+export const validateGitLabToken = <ThrowOnError extends boolean = false>(
+	options: Options<ValidateGitLabTokenData, ThrowOnError>,
+): RequestResult<ValidateGitLabTokenResponses, ValidateGitLabTokenErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ValidateGitLabTokenResponses,
+		ValidateGitLabTokenErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/gitlab/token-validation",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -7243,9 +7243,9 @@ export const getIntegrationCatalog = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Live state of the API token behind this workspace's Outline connection
+ * Live state of the API key behind this workspace's Outline connection
  *
- * Probes Outline directly. Reports whether the token is still accepted and, when the token may list its own key, its name, expiry and last use. Outline cannot rotate a key from a key, so an expiring token is renewed in Outline and re-entered here.
+ * Probes Outline directly. Reports whether the key is still accepted and, when the key may list itself, its name, expiry and last use. Outline cannot rotate a key from a key, so an expiring key is renewed in Outline and re-entered here.
  */
 export const getOutlineApiKeyStatus = <ThrowOnError extends boolean = false>(
 	options: Options<GetOutlineApiKeyStatusData, ThrowOnError>,
@@ -7751,6 +7751,42 @@ export const updateConversationTurnStatus = <ThrowOnError extends boolean = fals
 	});
 
 /**
+ * List this workspace's dead letters
+ */
+export const listDeadLetters = <ThrowOnError extends boolean = false>(
+	options: Options<ListDeadLettersData, ThrowOnError>,
+): RequestResult<ListDeadLettersResponses, ListDeadLettersErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListDeadLettersResponses, ListDeadLettersErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/dead-letters",
+		...options,
+	});
+
+/**
+ * Replay a dead letter in this workspace
+ */
+export const replayDeadLetter = <ThrowOnError extends boolean = false>(
+	options: Options<ReplayDeadLetterData, ThrowOnError>,
+): RequestResult<ReplayDeadLetterResponses, ReplayDeadLetterErrors, ThrowOnError> =>
+	(options.client ?? client).post<ReplayDeadLetterResponses, ReplayDeadLetterErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/dead-letters/{id}/replays",
+		...options,
+	});
+
+/**
  * Update workspace feature flags
  */
 export const updateFeatures = <ThrowOnError extends boolean = false>(
@@ -7918,42 +7954,6 @@ export const submitHostVersion = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-/**
- * List this workspace's dead letters
- */
-export const listDeadLetters = <ThrowOnError extends boolean = false>(
-	options: Options<ListDeadLettersData, ThrowOnError>,
-): RequestResult<ListDeadLettersResponses, ListDeadLettersErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListDeadLettersResponses, ListDeadLettersErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/dead-letters",
-		...options,
-	});
-
-/**
- * Replay a dead letter in this workspace
- */
-export const replayDeadLetter = <ThrowOnError extends boolean = false>(
-	options: Options<ReplayDeadLetterData, ThrowOnError>,
-): RequestResult<ReplayDeadLetterResponses, ReplayDeadLetterErrors, ThrowOnError> =>
-	(options.client ?? client).post<ReplayDeadLetterResponses, ReplayDeadLetterErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/dead-letters/{id}/replays",
-		...options,
 	});
 
 /**
@@ -8793,7 +8793,7 @@ export const registerOutlineCollection = <ThrowOnError extends boolean = false>(
 /**
  * List the Outline collections available to mirror (live proxy; doubles as connectivity probe)
  *
- * Proxies Outline's collections.list with the stored token under a bounded interactive page budget. Served with Cache-Control: no-store — the live upstream view must not be cached.
+ * Proxies Outline's collections.list with the stored API key under a bounded interactive page budget. Served with Cache-Control: no-store — the live upstream view must not be cached.
  */
 export const listOutlineCollectionCandidates = <ThrowOnError extends boolean = false>(
 	options: Options<ListOutlineCollectionCandidatesData, ThrowOnError>,

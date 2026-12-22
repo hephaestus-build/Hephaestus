@@ -757,6 +757,108 @@ paths:
       summary: Get redacted configuration readiness
       tags:
       - Configuration Readiness
+  /admin/dead-letters:
+    get:
+      operationId: listInstanceDeadLetters
+      parameters:
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTODeadLetter"
+          description: "A page of dead letters, oldest first"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The cursor is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List unassigned installation dead letters
+      tags:
+      - instance-dead-letter
+  /admin/dead-letters/{id}/replays:
+    post:
+      operationId: replayInstanceDeadLetter
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeadLetter"
+          description: "The dead letter, which waits to be processed again"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No unassigned dead letter has this ID
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The replay could not be recorded, so nothing changed"
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Replay an unassigned installation dead letter
+      tags:
+      - instance-dead-letter
   /admin/email/status:
     get:
       operationId: getEmailStatus
@@ -968,108 +1070,6 @@ paths:
       summary: Decline a GitHub App installation
       tags:
       - git-hub-installation-admin
-  /admin/dead-letters:
-    get:
-      operationId: listInstanceDeadLetters
-      parameters:
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 100
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTODeadLetter"
-          description: "A page of dead letters, oldest first"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The cursor is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an instance admin, or must sign in again"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List unassigned installation dead letters
-      tags:
-      - instance-dead-letter
-  /admin/dead-letters/{id}/replays:
-    post:
-      operationId: replayInstanceDeadLetter
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DeadLetter"
-          description: "The dead letter, which waits to be processed again"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The account is not an instance admin, or must sign in again"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: No unassigned dead letter has this ID
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The replay could not be recorded, so nothing changed"
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Replay an unassigned installation dead letter
-      tags:
-      - instance-dead-letter
   /admin/llm/call-pools:
     get:
       operationId: adminListLlmCallPools
@@ -3392,7 +3392,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOProviderResourceCleanup"
-          description: A page of the provider repairs of this instance
+          description: A page of the provider resources that wait for cleanup on this
+            instance
         "403":
           content:
             application/problem+json:
@@ -8233,57 +8234,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List GitLab groups accessible to a PAT
-      tags:
-      - git-lab-token-validation
-  /workspaces/gitlab/token-validation:
-    post:
-      operationId: validateGitLabToken
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/GitLabTokenValidationRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitLabTokenValidationResponse"
-          description: Validation result
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The token is absent, or the server address is not valid"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Only an instance admin may create a workspace here, or GitLab\
-            \ is not enabled"
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: This instance reads another GitLab server
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Validate a GitLab PAT before workspace creation
+      summary: List GitLab groups accessible to an access token
       tags:
       - git-lab-token-validation
   /workspaces/gitlab/projects:
@@ -8356,7 +8307,57 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List one page of the projects in a GitLab group and its subgroups that
-        a PAT can read
+        an access token can read
+      tags:
+      - git-lab-token-validation
+  /workspaces/gitlab/token-validation:
+    post:
+      operationId: validateGitLabToken
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitLabTokenValidationRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabTokenValidationResponse"
+          description: Validation result
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The token is absent, or the server address is not valid"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Only an instance admin may create a workspace here, or GitLab\
+            \ is not enabled"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This instance reads another GitLab server
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Validate a GitLab access token before workspace creation
       tags:
       - git-lab-token-validation
   /workspaces/providers:
@@ -10676,10 +10677,10 @@ paths:
       - Connections
   /workspaces/{workspaceSlug}/connections/outline/api-key:
     get:
-      description: "Probes Outline directly. Reports whether the token is still accepted\
-        \ and, when the token may list its own key, its name, expiry and last use.\
-        \ Outline cannot rotate a key from a key, so an expiring token is renewed\
-        \ in Outline and re-entered here."
+      description: "Probes Outline directly. Reports whether the key is still accepted\
+        \ and, when the key may list itself, its name, expiry and last use. Outline\
+        \ cannot rotate a key from a key, so an expiring key is renewed in Outline\
+        \ and re-entered here."
       operationId: getOutlineApiKeyStatus
       parameters:
       - description: Workspace slug
@@ -10697,7 +10698,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OutlineApiKeyStatus"
-          description: Token state returned
+          description: API key state returned
         "403":
           content:
             application/problem+json:
@@ -10722,7 +10723,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Live state of the API token behind this workspace's Outline connection
+      summary: Live state of the API key behind this workspace's Outline connection
       tags:
       - Connections
   /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup:
@@ -10767,7 +10768,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOProviderResourceCleanup"
-          description: A page of provider repairs
+          description: A page of the provider resources of this connection that wait
+            for cleanup
         "403":
           content:
             application/problem+json:
@@ -11930,6 +11932,126 @@ paths:
       summary: Stop a turn
       tags:
       - Conversation
+  /workspaces/{workspaceSlug}/dead-letters:
+    get:
+      operationId: listDeadLetters
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 100
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTODeadLetter"
+          description: "A page of dead letters, oldest first"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The cursor is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List this workspace's dead letters
+      tags:
+      - dead-letter
+  /workspaces/{workspaceSlug}/dead-letters/{id}/replays:
+    post:
+      operationId: replayDeadLetter
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeadLetter"
+          description: "The dead letter, which waits to be processed again"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no dead letter with this ID
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Replay a dead letter in this workspace
+      tags:
+      - dead-letter
   /workspaces/{workspaceSlug}/features:
     patch:
       operationId: updateFeatures
@@ -12465,126 +12587,6 @@ paths:
       summary: Submit a version of work captured in an editor
       tags:
       - Host
-  /workspaces/{workspaceSlug}/dead-letters:
-    get:
-      operationId: listDeadLetters
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 100
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTODeadLetter"
-          description: "A page of dead letters, oldest first"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The cursor is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace does not exist, or the account cannot open it"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List this workspace's dead letters
-      tags:
-      - dead-letter
-  /workspaces/{workspaceSlug}/dead-letters/{id}/replays:
-    post:
-      operationId: replayDeadLetter
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DeadLetter"
-          description: "The dead letter, which waits to be processed again"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no dead letter with this ID
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Replay a dead letter in this workspace
-      tags:
-      - dead-letter
   /workspaces/{workspaceSlug}/llm/available-models:
     get:
       operationId: workspaceListAvailableLlmModels
@@ -14198,7 +14200,7 @@ paths:
       - Outline collections
   /workspaces/{workspaceSlug}/outline/collections/candidates:
     get:
-      description: "Proxies Outline's collections.list with the stored token under\
+      description: "Proxies Outline's collections.list with the stored API key under\
         \ a bounded interactive page budget. Served with Cache-Control: no-store —\
         \ the live upstream view must not be cached."
       operationId: listOutlineCollectionCandidates
@@ -21713,7 +21715,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Slack is not connected for this workspace, or the account\
-            \ has no Slack link for its team"
+            \ has no link to its Slack workspace"
         "409":
           content:
             application/problem+json:
@@ -25049,12 +25051,17 @@ components:
       - kind
     ConnectOutlineRequest:
       type: object
-      description: Connect or reconnect an Outline team
+      description: Connect or reconnect an Outline workspace
       example:
         kind: OUTLINE
         serverUrl: https://wiki.example.com
         apiKey: example-token
       properties:
+        apiKey:
+          type: string
+          description: Outline API key
+          maxLength: 512
+          minLength: 1
         kind:
           type: string
           enum:
@@ -25065,15 +25072,10 @@ components:
             address.
           maxLength: 512
           minLength: 1
-        apiKey:
-          type: string
-          description: Outline API key
-          maxLength: 512
-          minLength: 1
       required:
+      - apiKey
       - kind
       - serverUrl
-      - apiKey
     ConnectSlackRequest:
       type: object
       description: Connect a Slack workspace. The answer is an address where a Slack
@@ -25204,6 +25206,13 @@ components:
       - WEBHOOK_AT_OTHER_ADDRESS
       - WEBHOOK_CONNECTION_ERROR
       - WEBHOOK_HTTP_ERROR
+    ConnectionState:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - ACTIVE
+      - DISCONNECTED
     ConnectionSummary:
       type: object
       description: A connection between a workspace and an integration
@@ -25331,41 +25340,6 @@ components:
       - completed
       - noticeVersion
       - participateInResearch
-    DeadLetter:
-      type: object
-      description: "A provider event that failed for good: its provider, why, and\
-        \ whether someone replayed it."
-      properties:
-        earliestRetryAt:
-          type: string
-          format: date-time
-          description: The earliest time a replay can run after a rate limit. The
-            wait is at most 24 hours. Absent when no provider wait remains.
-        errorClass:
-          type: string
-        failedAt:
-          type: string
-          format: date-time
-        id:
-          type: integer
-          format: int64
-        provider:
-          $ref: "#/components/schemas/IntegrationKind"
-        receivedAt:
-          type: string
-          format: date-time
-        replayedAt:
-          type: string
-          format: date-time
-        replayedBy:
-          type: integer
-          format: int64
-      required:
-      - errorClass
-      - failedAt
-      - id
-      - provider
-      - receivedAt
     Contributor:
       type: object
       description: Information about a contributor to the Hephaestus project
@@ -26598,6 +26572,13 @@ components:
       type: object
       description: Request to create a new workspace
       properties:
+        accessToken:
+          type: string
+          description: "Access token. Required for both kinds: a GitLab access token\
+            \ or a GitHub personal access token. Stored encrypted at rest."
+          example: glpat-...
+          maxLength: 512
+          minLength: 0
         accountLogin:
           type: string
           description: Git provider account login (GitHub org/user or GitLab group
@@ -26623,13 +26604,6 @@ components:
           - GITHUB
           - GITLAB
           example: GITLAB
-        accessToken:
-          type: string
-          description: Personal Access Token. Required for both kinds (GitLab API
-            or GitHub PAT). Stored encrypted at rest.
-          example: glpat-...
-          maxLength: 512
-          minLength: 0
         repositorySelection:
           $ref: "#/components/schemas/RepositorySelection"
           description: "GitLab only. ALL monitors every project of the group, including\
@@ -26752,19 +26726,6 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
-    CursorPageDTODeadLetter:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/DeadLetter"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
     CursorPageDTOConversationEntry:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -26773,6 +26734,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ConversationEntry"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTODeadLetter:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeadLetter"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -26901,6 +26875,41 @@ components:
       - IN_HOUSE
       - CLOUD
       - UNDECLARED
+    DeadLetter:
+      type: object
+      description: "A provider event that failed for good: its provider, why, and\
+        \ whether someone replayed it."
+      properties:
+        earliestRetryAt:
+          type: string
+          format: date-time
+          description: The earliest time a replay can run after a rate limit. The
+            wait is at most 24 hours. Absent when no provider wait remains.
+        errorClass:
+          type: string
+        failedAt:
+          type: string
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        provider:
+          $ref: "#/components/schemas/IntegrationKind"
+        receivedAt:
+          type: string
+          format: date-time
+        replayedAt:
+          type: string
+          format: date-time
+        replayedBy:
+          type: integer
+          format: int64
+      required:
+      - errorClass
+      - failedAt
+      - id
+      - provider
+      - receivedAt
     DeadlinePassedCard:
       type: object
       description: A composed copy whose first write did not start by its deadline;
@@ -28321,6 +28330,36 @@ components:
       enum:
       - USER
       - ORGANIZATION
+    GitHubInstallation:
+      type: object
+      description: A GitHub App installation and an instance admin's decision on it
+      properties:
+        accountLogin:
+          type: string
+          description: "Absent for a personal account whose adopted workspace was\
+            \ deleted, or whose person was erased"
+        accountType:
+          $ref: "#/components/schemas/GitHubAccountType"
+        decidedAt:
+          type: string
+          format: date-time
+        installationId:
+          type: integer
+          format: int64
+        receivedAt:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/GitHubInstallationStatus"
+        workspaceSlug:
+          type: string
+          description: The workspace that the adoption created; absent once that workspace
+            is deleted
+      required:
+      - accountType
+      - installationId
+      - receivedAt
+      - status
     GitHubInstallationClaim:
       type: object
       description: What happens next with the GitHub App installation that the signed-in
@@ -28352,36 +28391,6 @@ components:
           minLength: 0
       required:
       - code
-    GitHubInstallation:
-      type: object
-      description: A GitHub App installation and an instance admin's decision on it
-      properties:
-        accountType:
-          $ref: "#/components/schemas/GitHubAccountType"
-        accountLogin:
-          type: string
-          description: "Absent for a personal account whose adopted workspace was\
-            \ deleted, or whose person was erased"
-        decidedAt:
-          type: string
-          format: date-time
-        installationId:
-          type: integer
-          format: int64
-        receivedAt:
-          type: string
-          format: date-time
-        status:
-          $ref: "#/components/schemas/GitHubInstallationStatus"
-        workspaceSlug:
-          type: string
-          description: The workspace that the adoption created; absent once that workspace
-            is deleted
-      required:
-      - accountType
-      - installationId
-      - receivedAt
-      - status
     GitHubInstallationStatus:
       type: string
       enum:
@@ -28398,7 +28407,7 @@ components:
           example: https://github.com/apps/hephaestus/installations/new
     GitLabGroup:
       type: object
-      description: GitLab group accessible to the provided PAT
+      description: GitLab group accessible to the provided access token
       properties:
         avatarUrl:
           type: string
@@ -28424,51 +28433,9 @@ components:
       - fullPath
       - id
       - name
-    GitLabTokenValidationRequest:
-      type: object
-      description: Request to validate a GitLab PAT or list accessible groups before
-        workspace creation
-      properties:
-        groupFullPath:
-          type: string
-          description: "GitLab group full path, used to validate the token against\
-            \ the group when /api/v4/user refuses it"
-          example: my-org/my-team
-        accessToken:
-          type: string
-          description: GitLab Personal Access Token to validate
-          example: your-gitlab-token
-          minLength: 1
-        serverUrl:
-          type: string
-          description: "The default GitLab instance this server reads from, which\
-            \ is also used when omitted; any other instance is refused."
-          example: https://gitlab.example.com
-      required:
-      - accessToken
-    GitLabTokenValidationResponse:
-      type: object
-      description: Result of GitLab PAT validation
-      properties:
-        error:
-          type: string
-          description: Error message if validation failed
-        userId:
-          type: integer
-          format: int64
-          description: GitLab user ID or group ID
-        username:
-          type: string
-          description: Username of the token owner (personal tokens) or group name
-            (group tokens)
-        valid:
-          type: boolean
-          description: Whether the token is valid
-      required:
-      - valid
     GitLabProject:
       type: object
-      description: GitLab project of a group that the provided PAT can read
+      description: GitLab project of a group that the provided access token can read
       properties:
         fullPath:
           type: string
@@ -28526,6 +28493,48 @@ components:
       - pathWithNamespace
       - repositoryItemId
       - stopReceipt
+    GitLabTokenValidationRequest:
+      type: object
+      description: Request to validate a GitLab access token or list accessible groups
+        before workspace creation
+      properties:
+        accessToken:
+          type: string
+          description: GitLab access token to validate
+          example: your-gitlab-token
+          minLength: 1
+        groupFullPath:
+          type: string
+          description: "GitLab group full path, used to validate the token against\
+            \ the group when /api/v4/user refuses it"
+          example: my-org/my-team
+        serverUrl:
+          type: string
+          description: "The default GitLab instance this server reads from, which\
+            \ is also used when omitted; any other instance is refused."
+          example: https://gitlab.example.com
+      required:
+      - accessToken
+    GitLabTokenValidationResponse:
+      type: object
+      description: Result of GitLab access token validation
+      properties:
+        error:
+          type: string
+          description: Error message if validation failed
+        userId:
+          type: integer
+          format: int64
+          description: GitLab user ID or group ID
+        username:
+          type: string
+          description: Username of the token owner (personal tokens) or group name
+            (group tokens)
+        valid:
+          type: boolean
+          description: Whether the token is valid
+      required:
+      - valid
     GrantSlackPersonalContextRequest:
       type: object
       description: The retention and export terms that the person read before they
@@ -29245,11 +29254,11 @@ components:
           type: integer
           format: int64
           exclusiveMinimum: 0
-        subject:
+        providerTeamId:
           type: string
           maxLength: 255
           minLength: 1
-        providerTeamId:
+        subject:
           type: string
           maxLength: 255
           minLength: 1
@@ -29493,13 +29502,6 @@ components:
       - NOT_ENABLED
       - CHOSEN_WITH_WORKSPACE
       - PROBLEM
-    ConnectionState:
-      type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
-      - ACTIVE
-      - DISCONNECTED
     IntroducedBasis:
       allOf:
       - $ref: "#/components/schemas/ClaimBasis"
@@ -31567,6 +31569,32 @@ components:
       - doesNotApply
       - met
       - notMet
+    OutlineApiKeyStatus:
+      type: object
+      description: Live state of the API key behind the workspace's Outline connection
+      properties:
+        accepted:
+          type: boolean
+          description: "Whether Outline still accepts the stored key. False means\
+            \ revoked, expired or rejected."
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the key lapses. Absent for a key created without an expiry.
+        last4:
+          type: string
+          description: "Last four characters of the key, as Outline reports them"
+        lastActiveAt:
+          type: string
+          format: date-time
+          description: When Outline last saw the key used
+        name:
+          type: string
+          description: "The key's name in Outline. Absent when the key cannot list\
+            \ itself (a scoped key, or one owned by a user who cannot see it) — sync\
+            \ is unaffected."
+      required:
+      - accepted
     OutlineCollection:
       type: object
       description: A mirrored Outline collection with its sync state and live document
@@ -31664,7 +31692,7 @@ components:
       - urlId
     OutlineCollectionCandidate:
       type: object
-      description: "An Outline collection the token can see, offered in the add-collection\
+      description: "An Outline collection the API key can see, offered in the add-collection\
         \ picker"
       properties:
         alreadyMirrored:
@@ -31701,33 +31729,6 @@ components:
       enum:
       - PENDING
       - COMPLETE
-    OutlineApiKeyStatus:
-      type: object
-      description: Live state of the API token behind the workspace's Outline connection
-      properties:
-        accepted:
-          type: boolean
-          description: "Whether Outline still accepts the stored token. False means\
-            \ revoked, expired or rejected."
-        expiresAt:
-          type: string
-          format: date-time
-          description: When the token lapses. Absent for a key created without an
-            expiry.
-        last4:
-          type: string
-          description: "Last four characters of the token, as Outline reports them"
-        lastActiveAt:
-          type: string
-          format: date-time
-          description: When Outline last saw the token used
-        name:
-          type: string
-          description: "The token's name in Outline. Absent when the token cannot\
-            \ list its own key (a scoped key, or one owned by a user who cannot see\
-            \ it) — sync is unaffected."
-      required:
-      - accepted
     OverviewWindow:
       type: object
       properties:
@@ -34382,7 +34383,7 @@ components:
       - REGISTRATION
     ProviderResourceCleanup:
       type: object
-      description: "A repair's provider identity is pseudonymous security data, never\
+      description: "A removal's provider identity is pseudonymous security data, never\
         \ an authorization credential."
       properties:
         createdAt:
@@ -35056,18 +35057,18 @@ components:
         kind: GITLAB
         accessToken: example-token
       properties:
-        kind:
-          type: string
-          enum:
-          - GITLAB
         accessToken:
           type: string
           description: A GitLab access token that can read the group
           maxLength: 512
           minLength: 1
+        kind:
+          type: string
+          enum:
+          - GITLAB
       required:
-      - kind
       - accessToken
+      - kind
     RecordResearchRemovals:
       type: object
       properties:
@@ -40020,7 +40021,7 @@ components:
           description: Slack channel id (stable C…/G… id; the natural key)
         slackTeamId:
           type: string
-          description: Slack team (workspace) id the channel belongs to
+          description: ID of the Slack workspace that the channel belongs to
       required:
       - channelName
       - consentAnnouncedAt
@@ -40079,46 +40080,6 @@ components:
             $ref: "#/components/schemas/WorkspaceSlackPreferences"
       required:
       - workspaces
-    WorkspaceSlackPreferences:
-      type: object
-      description: One workspace's Slack preferences of the signed-in person.
-      properties:
-        activeMonitoredChannelCount:
-          type: integer
-          format: int64
-        bindingRevision:
-          type: string
-          description: Send this value when you allow channel messages or grant personal
-            context. Reload if it changes.
-        channelMessagesAllowed:
-          type: boolean
-        personalContext:
-          $ref: "#/components/schemas/SlackPersonalContext"
-        removed:
-          type: boolean
-          description: |-
-            whether the Slack connection ended and its data is not erased yet; the person can still turn off the
-                 use of their channel messages, which erases them now, but cannot allow it
-        slackAccountConnected:
-          type: boolean
-          description: |-
-            whether the person's Slack account is connected to their account now; after a
-                 disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them
-        slackTeamId:
-          type: string
-        slackTeamName:
-          type: string
-        workspaceName:
-          type: string
-        workspaceSlug:
-          type: string
-      required:
-      - personalContext
-      - removed
-      - slackAccountConnected
-      - slackTeamId
-      - workspaceName
-      - workspaceSlug
     StagedCard:
       type: object
       description: The copy is ready and posts on its own; <code>deadlineAt</code>
@@ -44050,6 +44011,46 @@ components:
       - people
       - repositories
       - selectedRepositories
+    WorkspaceSlackPreferences:
+      type: object
+      description: One workspace's Slack preferences of the signed-in person.
+      properties:
+        activeMonitoredChannelCount:
+          type: integer
+          format: int64
+        bindingRevision:
+          type: string
+          description: Send this value when you allow channel messages or grant personal
+            context. Reload if it changes.
+        channelMessagesAllowed:
+          type: boolean
+        personalContext:
+          $ref: "#/components/schemas/SlackPersonalContext"
+        removed:
+          type: boolean
+          description: |-
+            whether the Slack connection ended and its data is not erased yet; the person can still turn off the
+                 use of their channel messages, which erases them now, but cannot allow it
+        slackAccountConnected:
+          type: boolean
+          description: |-
+            whether the person's Slack account is connected to their account now; after a
+                 disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them
+        slackTeamId:
+          type: string
+        slackTeamName:
+          type: string
+        workspaceName:
+          type: string
+        workspaceSlug:
+          type: string
+      required:
+      - personalContext
+      - removed
+      - slackAccountConnected
+      - slackTeamId
+      - workspaceName
+      - workspaceSlug
     WorkspaceSplit:
       type: object
       description: "How the developers with a standing split across one practice group\

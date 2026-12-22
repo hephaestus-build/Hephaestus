@@ -10,7 +10,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * List GitLab groups accessible to a PAT
+ * List GitLab groups accessible to an access token
  */
 export const listGitLabGroups = <ThrowOnError extends boolean = false>(
 	options: Options<ListGitLabGroupsData, ThrowOnError>,

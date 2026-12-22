@@ -13,7 +13,7 @@ erDiagram
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(48) kind UK "NOT NULL"
-        VARCHAR(128) instance_key UK
+        VARCHAR(128) credentials_associated_data "NOT NULL"
         VARCHAR(256) display_name
         VARCHAR(32) state "NOT NULL"
         JSONB config "NOT NULL"
@@ -23,20 +23,20 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
         BIGINT version "NOT NULL"
         INTEGER credentials_key_version
-        TIMESTAMPTZ credentials_rotation_failed_at
-        BIGINT attention_revision "NOT NULL"
+        TIMESTAMPTZ credentials_reencryption_failed_at
+        BIGINT problems_revision "NOT NULL"
         BIGINT credentials_generation "NOT NULL"
-        TIMESTAMPTZ provider_teardown_requested_at
+        TIMESTAMPTZ provider_resource_cleanup_requested_at
         BIGINT lifecycle_generation "NOT NULL"
-        BIGINT provider_repair_capture_generation
+        BIGINT provider_resource_cleanup_recorded_for_generation
         VARCHAR(512) origin
         VARCHAR(512) server_url
         BIGINT github_app_id
         BIGINT github_installation_id
         BIGINT gitlab_group_id
-        VARCHAR(64) slack_team_id
+        VARCHAR(128) provider_team_id UK
         TIMESTAMPTZ activated_at
-        BIGINT binding_generation "NOT NULL"
+        BIGINT authorization_generation "NOT NULL"
         TIMESTAMPTZ erase_after
         JSONB problems "NOT NULL"
     }
@@ -56,7 +56,7 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
     }
 
-    ConnectionHook {
+    ConnectionWebhook {
         UUID id PK
         UUID registration_id FK,UK "NOT NULL"
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -66,7 +66,7 @@ erDiagram
         VARCHAR(64) ownership_hash
     }
 
-    ConnectionHookRegistration {
+    ConnectionWebhookRegistration {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         BIGINT connection_id FK,UK "NOT NULL"
@@ -74,20 +74,10 @@ erDiagram
         VARCHAR(255) route
     }
 
-    ConnectionProviderRepair {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT connection_id FK,UK "NOT NULL"
-        UUID repair_id FK,UK "NOT NULL"
-        BIGINT credentials_generation "NOT NULL"
-        BIGINT lifecycle_generation "NOT NULL"
-        BIGINT connection_version "NOT NULL"
-    }
-
-    GithubInstallationRequest {
+    GithubInstallation {
         BIGINT installation_id PK
         BIGINT account_id
-        VARCHAR(16) account_kind "NOT NULL"
+        VARCHAR(16) account_type "NOT NULL"
         VARCHAR(255) account_login
         TIMESTAMPTZ decided_at
         BIGINT decided_by_account_id FK
@@ -143,7 +133,7 @@ erDiagram
         TIMESTAMPTZ processed_at "NOT NULL"
     }
 
-    ProviderResourceRepair {
+    ProviderResourceOperation {
         UUID id PK
         VARCHAR(64) identity_hash UK "NOT NULL"
         VARCHAR(48) kind "NOT NULL"
@@ -161,28 +151,37 @@ erDiagram
         BIGINT removal_attempts "NOT NULL"
     }
 
+    ProviderResourceOperationOwner {
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        UUID operation_id PK,FK
+        BIGINT credentials_generation "NOT NULL"
+        BIGINT lifecycle_generation "NOT NULL"
+        BIGINT connection_version "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
-    Connection ||--|| ConnectionHookRegistration : has
+    Connection ||--|| ConnectionWebhookRegistration : has
 
     %% One-to-Many relationships
     Workspace ||--o{ Connection : has
     Connection ||--o{ ConnectionAudit : connection_id
     Account ||--o{ ConnectionAudit : has
     Connection ||--o{ ConnectionAudit : connection_id
-    ConnectionHookRegistration ||--o{ ConnectionHook : has
-    ProviderResourceRepair ||--o{ ConnectionProviderRepair : has
-    Connection ||--o{ ConnectionProviderRepair : has
-    Workspace ||--o{ ConnectionProviderRepair : has
-    Account ||--o{ GithubInstallationRequest : has
-    Workspace ||--o{ GithubInstallationRequest : has
+    ConnectionWebhookRegistration ||--o{ ConnectionWebhook : has
+    Account ||--o{ GithubInstallation : has
+    Workspace ||--o{ GithubInstallation : has
     Account ||--o{ OauthStateNonce : has
     Connection ||--o{ OauthStateNonce : has
     Workspace ||--o{ ProviderEvent : has
     ProviderEvent ||--o{ ProviderEventStep : has
+    Connection ||--o{ ProviderResourceOperationOwner : has
+    ProviderResourceOperation ||--o{ ProviderResourceOperationOwner : has
+    Workspace ||--o{ ProviderResourceOperationOwner : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

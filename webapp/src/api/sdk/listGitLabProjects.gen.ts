@@ -10,7 +10,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * List one page of the projects in a GitLab group and its subgroups that a PAT can read
+ * List one page of the projects in a GitLab group and its subgroups that an access token can read
  */
 export const listGitLabProjects = <ThrowOnError extends boolean = false>(
 	options: Options<ListGitLabProjectsData, ThrowOnError>,

@@ -2268,13 +2268,19 @@ export const ConnectGitHubRequestSchema = {
 
 export const ConnectOutlineRequestSchema = {
 	type: "object",
-	description: "Connect or reconnect an Outline team",
+	description: "Connect or reconnect an Outline workspace",
 	example: {
 		kind: "OUTLINE",
 		serverUrl: "https://wiki.example.com",
 		apiKey: "example-token",
 	},
 	properties: {
+		apiKey: {
+			type: "string",
+			description: "Outline API key",
+			maxLength: 512,
+			minLength: 1,
+		},
 		kind: {
 			type: "string",
 			enum: ["OUTLINE"],
@@ -2285,14 +2291,8 @@ export const ConnectOutlineRequestSchema = {
 			maxLength: 512,
 			minLength: 1,
 		},
-		apiKey: {
-			type: "string",
-			description: "Outline API key",
-			maxLength: 512,
-			minLength: 1,
-		},
 	},
-	required: ["kind", "serverUrl", "apiKey"],
+	required: ["apiKey", "kind", "serverUrl"],
 } as const;
 
 export const ConnectSlackRequestSchema = {
@@ -2436,6 +2436,12 @@ export const ConnectionProblemTypeSchema = {
 		"WEBHOOK_CONNECTION_ERROR",
 		"WEBHOOK_HTTP_ERROR",
 	],
+} as const;
+
+export const ConnectionStateSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["ACTIVE", "DISCONNECTED"],
 } as const;
 
 export const ConnectionSummarySchema = {
@@ -2587,47 +2593,6 @@ export const ConsentStatusSchema = {
 		},
 	},
 	required: ["completed", "noticeVersion", "participateInResearch"],
-} as const;
-
-export const DeadLetterSchema = {
-	type: "object",
-	description:
-		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
-	properties: {
-		earliestRetryAt: {
-			type: "string",
-			format: "date-time",
-			description:
-				"The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.",
-		},
-		errorClass: {
-			type: "string",
-		},
-		failedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		provider: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		receivedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		replayedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		replayedBy: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
 export const ContributorSchema = {
@@ -3992,6 +3957,14 @@ export const CreateWorkspaceRequestSchema = {
 	type: "object",
 	description: "Request to create a new workspace",
 	properties: {
+		accessToken: {
+			type: "string",
+			description:
+				"Access token. Required for both kinds: a GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
+			example: "glpat-...",
+			maxLength: 512,
+			minLength: 0,
+		},
 		accountLogin: {
 			type: "string",
 			description: "Git provider account login (GitHub org/user or GitLab group path)",
@@ -4016,14 +3989,6 @@ export const CreateWorkspaceRequestSchema = {
 			description: "Integration kind to provision. SLACK flows through OAuth, not this endpoint.",
 			enum: ["GITHUB", "GITLAB"],
 			example: "GITLAB",
-		},
-		accessToken: {
-			type: "string",
-			description:
-				"Personal Access Token. Required for both kinds (GitLab API or GitHub PAT). Stored encrypted at rest.",
-			example: "glpat-...",
-			maxLength: 512,
-			minLength: 0,
 		},
 		repositorySelection: {
 			$ref: "#/components/schemas/RepositorySelection",
@@ -4177,14 +4142,14 @@ export const CursorPageDTOConfigAuditEntryViewSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTODeadLetterSchema = {
+export const CursorPageDTOConversationEntrySchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/DeadLetter",
+				$ref: "#/components/schemas/ConversationEntry",
 			},
 		},
 		nextCursor: {
@@ -4195,14 +4160,14 @@ export const CursorPageDTODeadLetterSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOConversationEntrySchema = {
+export const CursorPageDTODeadLetterSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/ConversationEntry",
+				$ref: "#/components/schemas/DeadLetter",
 			},
 		},
 		nextCursor: {
@@ -4378,6 +4343,47 @@ export const CursorPageDTOTeamVersionSchema = {
 export const DataHandlingTierSchema = {
 	type: "string",
 	enum: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
+} as const;
+
+export const DeadLetterSchema = {
+	type: "object",
+	description:
+		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
+	properties: {
+		earliestRetryAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.",
+		},
+		errorClass: {
+			type: "string",
+		},
+		failedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		receivedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		replayedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		replayedBy: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
 export const DeadlinePassedCardSchema = {
@@ -6065,6 +6071,41 @@ export const GitHubAccountTypeSchema = {
 	enum: ["USER", "ORGANIZATION"],
 } as const;
 
+export const GitHubInstallationSchema = {
+	type: "object",
+	description: "A GitHub App installation and an instance admin's decision on it",
+	properties: {
+		accountLogin: {
+			type: "string",
+			description:
+				"Absent for a personal account whose adopted workspace was deleted, or whose person was erased",
+		},
+		accountType: {
+			$ref: "#/components/schemas/GitHubAccountType",
+		},
+		decidedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		installationId: {
+			type: "integer",
+			format: "int64",
+		},
+		receivedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		status: {
+			$ref: "#/components/schemas/GitHubInstallationStatus",
+		},
+		workspaceSlug: {
+			type: "string",
+			description: "The workspace that the adoption created; absent once that workspace is deleted",
+		},
+	},
+	required: ["accountType", "installationId", "receivedAt", "status"],
+} as const;
+
 export const GitHubInstallationClaimSchema = {
 	type: "object",
 	description:
@@ -6100,41 +6141,6 @@ export const GitHubInstallationClaimRequestSchema = {
 	required: ["code"],
 } as const;
 
-export const GitHubInstallationSchema = {
-	type: "object",
-	description: "A GitHub App installation and an instance admin's decision on it",
-	properties: {
-		accountType: {
-			$ref: "#/components/schemas/GitHubAccountType",
-		},
-		accountLogin: {
-			type: "string",
-			description:
-				"Absent for a personal account whose adopted workspace was deleted, or whose person was erased",
-		},
-		decidedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		installationId: {
-			type: "integer",
-			format: "int64",
-		},
-		receivedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		status: {
-			$ref: "#/components/schemas/GitHubInstallationStatus",
-		},
-		workspaceSlug: {
-			type: "string",
-			description: "The workspace that the adoption created; absent once that workspace is deleted",
-		},
-	},
-	required: ["accountType", "installationId", "receivedAt", "status"],
-} as const;
-
 export const GitHubInstallationStatusSchema = {
 	type: "string",
 	enum: ["PENDING", "DECLINED", "ADOPTED"],
@@ -6154,7 +6160,7 @@ export const GitHubProviderSchema = {
 
 export const GitLabGroupSchema = {
 	type: "object",
-	description: "GitLab group accessible to the provided PAT",
+	description: "GitLab group accessible to the provided access token",
 	properties: {
 		avatarUrl: {
 			type: "string",
@@ -6186,61 +6192,9 @@ export const GitLabGroupSchema = {
 	required: ["fullPath", "id", "name"],
 } as const;
 
-export const GitLabTokenValidationRequestSchema = {
-	type: "object",
-	description:
-		"Request to validate a GitLab PAT or list accessible groups before workspace creation",
-	properties: {
-		groupFullPath: {
-			type: "string",
-			description:
-				"GitLab group full path, used to validate the token against the group when /api/v4/user refuses it",
-			example: "my-org/my-team",
-		},
-		accessToken: {
-			type: "string",
-			description: "GitLab Personal Access Token to validate",
-			example: "your-gitlab-token",
-			minLength: 1,
-		},
-		serverUrl: {
-			type: "string",
-			description:
-				"The default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.",
-			example: "https://gitlab.example.com",
-		},
-	},
-	required: ["accessToken"],
-} as const;
-
-export const GitLabTokenValidationResponseSchema = {
-	type: "object",
-	description: "Result of GitLab PAT validation",
-	properties: {
-		error: {
-			type: "string",
-			description: "Error message if validation failed",
-		},
-		userId: {
-			type: "integer",
-			format: "int64",
-			description: "GitLab user ID or group ID",
-		},
-		username: {
-			type: "string",
-			description: "Username of the token owner (personal tokens) or group name (group tokens)",
-		},
-		valid: {
-			type: "boolean",
-			description: "Whether the token is valid",
-		},
-	},
-	required: ["valid"],
-} as const;
-
 export const GitLabProjectSchema = {
 	type: "object",
-	description: "GitLab project of a group that the provided PAT can read",
+	description: "GitLab project of a group that the provided access token can read",
 	properties: {
 		fullPath: {
 			type: "string",
@@ -6308,6 +6262,58 @@ export const GitLabStoppedProjectSchema = {
 		},
 	},
 	required: ["pathWithNamespace", "repositoryItemId", "stopReceipt"],
+} as const;
+
+export const GitLabTokenValidationRequestSchema = {
+	type: "object",
+	description:
+		"Request to validate a GitLab access token or list accessible groups before workspace creation",
+	properties: {
+		accessToken: {
+			type: "string",
+			description: "GitLab access token to validate",
+			example: "your-gitlab-token",
+			minLength: 1,
+		},
+		groupFullPath: {
+			type: "string",
+			description:
+				"GitLab group full path, used to validate the token against the group when /api/v4/user refuses it",
+			example: "my-org/my-team",
+		},
+		serverUrl: {
+			type: "string",
+			description:
+				"The default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.",
+			example: "https://gitlab.example.com",
+		},
+	},
+	required: ["accessToken"],
+} as const;
+
+export const GitLabTokenValidationResponseSchema = {
+	type: "object",
+	description: "Result of GitLab access token validation",
+	properties: {
+		error: {
+			type: "string",
+			description: "Error message if validation failed",
+		},
+		userId: {
+			type: "integer",
+			format: "int64",
+			description: "GitLab user ID or group ID",
+		},
+		username: {
+			type: "string",
+			description: "Username of the token owner (personal tokens) or group name (group tokens)",
+		},
+		valid: {
+			type: "boolean",
+			description: "Whether the token is valid",
+		},
+	},
+	required: ["valid"],
 } as const;
 
 export const GrantSlackPersonalContextRequestSchema = {
@@ -7145,12 +7151,12 @@ export const IdentitySchema = {
 			format: "int64",
 			exclusiveMinimum: 0,
 		},
-		subject: {
+		providerTeamId: {
 			type: "string",
 			maxLength: 255,
 			minLength: 1,
 		},
-		providerTeamId: {
+		subject: {
 			type: "string",
 			maxLength: 255,
 			minLength: 1,
@@ -7409,12 +7415,6 @@ export const IntegrationNextActionSchema = {
 export const IntegrationNoActionReasonSchema = {
 	type: "string",
 	enum: ["ERASING", "NOT_ENABLED", "CHOSEN_WITH_WORKSPACE", "PROBLEM"],
-} as const;
-
-export const ConnectionStateSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["ACTIVE", "DISCONNECTED"],
 } as const;
 
 export const IntroducedBasisSchema = {
@@ -9890,6 +9890,38 @@ export const OutcomeVectorSchema = {
 	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
 } as const;
 
+export const OutlineApiKeyStatusSchema = {
+	type: "object",
+	description: "Live state of the API key behind the workspace's Outline connection",
+	properties: {
+		accepted: {
+			type: "boolean",
+			description:
+				"Whether Outline still accepts the stored key. False means revoked, expired or rejected.",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the key lapses. Absent for a key created without an expiry.",
+		},
+		last4: {
+			type: "string",
+			description: "Last four characters of the key, as Outline reports them",
+		},
+		lastActiveAt: {
+			type: "string",
+			format: "date-time",
+			description: "When Outline last saw the key used",
+		},
+		name: {
+			type: "string",
+			description:
+				"The key's name in Outline. Absent when the key cannot list itself (a scoped key, or one owned by a user who cannot see it) — sync is unaffected.",
+		},
+	},
+	required: ["accepted"],
+} as const;
+
 export const OutlineCollectionSchema = {
 	type: "object",
 	description: "A mirrored Outline collection with its sync state and live document count",
@@ -9984,7 +10016,7 @@ export const OutlineCollectionSchema = {
 
 export const OutlineCollectionCandidateSchema = {
 	type: "object",
-	description: "An Outline collection the token can see, offered in the add-collection picker",
+	description: "An Outline collection the API key can see, offered in the add-collection picker",
 	properties: {
 		alreadyMirrored: {
 			type: "boolean",
@@ -10026,38 +10058,6 @@ export const OutlineCollectionMirrorStateSchema = {
 export const OutlineCollectionSyncStatusSchema = {
 	type: "string",
 	enum: ["PENDING", "COMPLETE"],
-} as const;
-
-export const OutlineApiKeyStatusSchema = {
-	type: "object",
-	description: "Live state of the API token behind the workspace's Outline connection",
-	properties: {
-		accepted: {
-			type: "boolean",
-			description:
-				"Whether Outline still accepts the stored token. False means revoked, expired or rejected.",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-			description: "When the token lapses. Absent for a key created without an expiry.",
-		},
-		last4: {
-			type: "string",
-			description: "Last four characters of the token, as Outline reports them",
-		},
-		lastActiveAt: {
-			type: "string",
-			format: "date-time",
-			description: "When Outline last saw the token used",
-		},
-		name: {
-			type: "string",
-			description:
-				"The token's name in Outline. Absent when the token cannot list its own key (a scoped key, or one owned by a user who cannot see it) — sync is unaffected.",
-		},
-	},
-	required: ["accepted"],
 } as const;
 
 export const OverviewWindowSchema = {
@@ -13369,7 +13369,7 @@ export const ProviderResourceAdapterResourceTypeSchema = {
 export const ProviderResourceCleanupSchema = {
 	type: "object",
 	description:
-		"A repair's provider identity is pseudonymous security data, never an authorization credential.",
+		"A removal's provider identity is pseudonymous security data, never an authorization credential.",
 	properties: {
 		createdAt: {
 			type: "string",
@@ -14188,18 +14188,18 @@ export const ReconnectGitLabRequestSchema = {
 		accessToken: "example-token",
 	},
 	properties: {
-		kind: {
-			type: "string",
-			enum: ["GITLAB"],
-		},
 		accessToken: {
 			type: "string",
 			description: "A GitLab access token that can read the group",
 			maxLength: 512,
 			minLength: 1,
 		},
+		kind: {
+			type: "string",
+			enum: ["GITLAB"],
+		},
 	},
-	required: ["kind", "accessToken"],
+	required: ["accessToken", "kind"],
 } as const;
 
 export const RecordResearchRemovalsSchema = {
@@ -20245,7 +20245,7 @@ export const SlackMonitoredChannelSchema = {
 		},
 		slackTeamId: {
 			type: "string",
-			description: "Slack team (workspace) id the channel belongs to",
+			description: "ID of the Slack workspace that the channel belongs to",
 		},
 	},
 	required: [
@@ -20314,58 +20314,6 @@ export const SlackUserPreferencesSchema = {
 		},
 	},
 	required: ["workspaces"],
-} as const;
-
-export const WorkspaceSlackPreferencesSchema = {
-	type: "object",
-	description: "One workspace's Slack preferences of the signed-in person.",
-	properties: {
-		activeMonitoredChannelCount: {
-			type: "integer",
-			format: "int64",
-		},
-		bindingRevision: {
-			type: "string",
-			description:
-				"Send this value when you allow channel messages or grant personal context. Reload if it changes.",
-		},
-		channelMessagesAllowed: {
-			type: "boolean",
-		},
-		personalContext: {
-			$ref: "#/components/schemas/SlackPersonalContext",
-		},
-		removed: {
-			type: "boolean",
-			description:
-				"whether the Slack connection ended and its data is not erased yet; the person can still turn off the\n     use of their channel messages, which erases them now, but cannot allow it",
-		},
-		slackAccountConnected: {
-			type: "boolean",
-			description:
-				"whether the person's Slack account is connected to their account now; after a\n     disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them",
-		},
-		slackTeamId: {
-			type: "string",
-		},
-		slackTeamName: {
-			type: "string",
-		},
-		workspaceName: {
-			type: "string",
-		},
-		workspaceSlug: {
-			type: "string",
-		},
-	},
-	required: [
-		"personalContext",
-		"removed",
-		"slackAccountConnected",
-		"slackTeamId",
-		"workspaceName",
-		"workspaceSlug",
-	],
 } as const;
 
 export const StagedCardSchema = {
@@ -24942,6 +24890,58 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
+} as const;
+
+export const WorkspaceSlackPreferencesSchema = {
+	type: "object",
+	description: "One workspace's Slack preferences of the signed-in person.",
+	properties: {
+		activeMonitoredChannelCount: {
+			type: "integer",
+			format: "int64",
+		},
+		bindingRevision: {
+			type: "string",
+			description:
+				"Send this value when you allow channel messages or grant personal context. Reload if it changes.",
+		},
+		channelMessagesAllowed: {
+			type: "boolean",
+		},
+		personalContext: {
+			$ref: "#/components/schemas/SlackPersonalContext",
+		},
+		removed: {
+			type: "boolean",
+			description:
+				"whether the Slack connection ended and its data is not erased yet; the person can still turn off the\n     use of their channel messages, which erases them now, but cannot allow it",
+		},
+		slackAccountConnected: {
+			type: "boolean",
+			description:
+				"whether the person's Slack account is connected to their account now; after a\n     disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them",
+		},
+		slackTeamId: {
+			type: "string",
+		},
+		slackTeamName: {
+			type: "string",
+		},
+		workspaceName: {
+			type: "string",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: [
+		"personalContext",
+		"removed",
+		"slackAccountConnected",
+		"slackTeamId",
+		"workspaceName",
+		"workspaceSlug",
+	],
 } as const;
 
 export const WorkspaceSplitSchema = {

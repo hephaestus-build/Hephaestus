@@ -308,35 +308,6 @@ export const adminListConfigAuditEventsResponseTransformer = async (
 	return data;
 };
 
-const gitHubInstallationSchemaResponseTransformer = (data: any) => {
-	if (data.decidedAt) {
-		data.decidedAt = new Date(data.decidedAt);
-	}
-	data.receivedAt = new Date(data.receivedAt);
-	return data;
-};
-
-export const listGitHubInstallationsResponseTransformer = async (
-	data: any,
-): Promise<ListGitHubInstallationsResponse> => {
-	data = data.map((item: any) => gitHubInstallationSchemaResponseTransformer(item));
-	return data;
-};
-
-export const adoptGitHubInstallationResponseTransformer = async (
-	data: any,
-): Promise<AdoptGitHubInstallationResponse> => {
-	data = gitHubInstallationSchemaResponseTransformer(data);
-	return data;
-};
-
-export const declineGitHubInstallationResponseTransformer = async (
-	data: any,
-): Promise<DeclineGitHubInstallationResponse> => {
-	data = gitHubInstallationSchemaResponseTransformer(data);
-	return data;
-};
-
 const deadLetterSchemaResponseTransformer = (data: any) => {
 	if (data.earliestRetryAt) {
 		data.earliestRetryAt = new Date(data.earliestRetryAt);
@@ -365,6 +336,35 @@ export const replayInstanceDeadLetterResponseTransformer = async (
 	data: any,
 ): Promise<ReplayInstanceDeadLetterResponse> => {
 	data = deadLetterSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitHubInstallationSchemaResponseTransformer = (data: any) => {
+	if (data.decidedAt) {
+		data.decidedAt = new Date(data.decidedAt);
+	}
+	data.receivedAt = new Date(data.receivedAt);
+	return data;
+};
+
+export const listGitHubInstallationsResponseTransformer = async (
+	data: any,
+): Promise<ListGitHubInstallationsResponse> => {
+	data = data.map((item: any) => gitHubInstallationSchemaResponseTransformer(item));
+	return data;
+};
+
+export const adoptGitHubInstallationResponseTransformer = async (
+	data: any,
+): Promise<AdoptGitHubInstallationResponse> => {
+	data = gitHubInstallationSchemaResponseTransformer(data);
+	return data;
+};
+
+export const declineGitHubInstallationResponseTransformer = async (
+	data: any,
+): Promise<DeclineGitHubInstallationResponse> => {
+	data = gitHubInstallationSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2137,6 +2137,20 @@ export const updateConversationTurnStatusResponseTransformer = async (
 	return data;
 };
 
+export const listDeadLettersResponseTransformer = async (
+	data: any,
+): Promise<ListDeadLettersResponse> => {
+	data = cursorPageDtoDeadLetterSchemaResponseTransformer(data);
+	return data;
+};
+
+export const replayDeadLetterResponseTransformer = async (
+	data: any,
+): Promise<ReplayDeadLetterResponse> => {
+	data = deadLetterSchemaResponseTransformer(data);
+	return data;
+};
+
 export const updateFeaturesResponseTransformer = async (
 	data: any,
 ): Promise<UpdateFeaturesResponse> => {
@@ -2215,20 +2229,6 @@ export const submitHostVersionResponseTransformer = async (
 	data: any,
 ): Promise<SubmitHostVersionResponse> => {
 	data = hostSubmittedVersionSchemaResponseTransformer(data);
-	return data;
-};
-
-export const listDeadLettersResponseTransformer = async (
-	data: any,
-): Promise<ListDeadLettersResponse> => {
-	data = cursorPageDtoDeadLetterSchemaResponseTransformer(data);
-	return data;
-};
-
-export const replayDeadLetterResponseTransformer = async (
-	data: any,
-): Promise<ReplayDeadLetterResponse> => {
-	data = deadLetterSchemaResponseTransformer(data);
 	return data;
 };
 

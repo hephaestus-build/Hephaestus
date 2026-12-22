@@ -10,7 +10,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Validate a GitLab PAT before workspace creation
+ * Validate a GitLab access token before workspace creation
  */
 export const validateGitLabToken = <ThrowOnError extends boolean = false>(
 	options: Options<ValidateGitLabTokenData, ThrowOnError>,

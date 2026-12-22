@@ -12,7 +12,7 @@ import type {
 /**
  * List the Outline collections available to mirror (live proxy; doubles as connectivity probe)
  *
- * Proxies Outline's collections.list with the stored token under a bounded interactive page budget. Served with Cache-Control: no-store — the live upstream view must not be cached.
+ * Proxies Outline's collections.list with the stored API key under a bounded interactive page budget. Served with Cache-Control: no-store — the live upstream view must not be cached.
  */
 export const listOutlineCollectionCandidates = <ThrowOnError extends boolean = false>(
 	options: Options<ListOutlineCollectionCandidatesData, ThrowOnError>,
