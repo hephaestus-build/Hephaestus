@@ -4,8 +4,10 @@ import static de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters.MAX
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries.Pro
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -87,7 +90,12 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         file = data.result(scenario, scan, account);
     }
 
+    /** The filter of the staff pages, which alone take a currentness filter. */
     private static ResultQueryFilter current(@Nullable String practice) {
+        return currentForPerson(practice).forStaff(TeamContent.NONE);
+    }
+
+    private static ResultQueryFilter currentForPerson(@Nullable String practice) {
         return new ResultQueryFilter(
                 null, null, null, practice, null, null, null, null, Currentness.CURRENT, null, null, null, null);
     }
@@ -154,6 +162,34 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         assertThat(results.list(ws, filter, ResultSort.NEWEST, false, PAGE).getContent())
                 .extracting(Result::getId)
                 .containsExactly(file.getId());
+    }
+
+    @Test
+    void shouldKeepPersonalFindingsOutOfTheStaffCandidates(@Autowired PracticeVersionService versions) {
+        var owner = scenario.owner();
+        var other = versions.create(new PracticeVersionService.NewPractice(
+                ws,
+                "personal-only",
+                owner.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                owner.account().getId()));
+        var personal = reviews.result(
+                new ReviewIntegrationData.Scenario(owner.workspace(), owner.account(), other, owner.item()),
+                ResultOutcome.NOT_MET,
+                Instant.now().minusSeconds(30));
+        long filePin = Objects.requireNonNull(file.getPracticeVersionId());
+        long personalPin = Objects.requireNonNull(personal.getPracticeVersionId());
+
+        var person = statements.measure(() -> results.list(ws, currentForPerson(null), ResultSort.NEWEST, false, PAGE));
+        var staff = statements.measure(() -> results.list(ws, current(null), ResultSort.NEWEST, false, PAGE));
+
+        assertThat(pins(person, List.of(ws))).containsExactlyInAnyOrder(filePin, personalPin);
+        assertThat(pins(staff, List.of(ws, "{}", "{}"))).containsExactly(filePin);
+        assertThat(staff.value().getContent()).extracting(Result::getId).containsExactly(file.getId());
+        assertThat(results.countMatching(ws, current(null), false)).isOne();
+        assertThat(results.countMatching(ws, current(other.getSlug()), false)).isZero();
     }
 
     @Test
@@ -245,7 +281,8 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                     List.of(ws, account, Timestamp.from(Instant.EPOCH)),
                     "SELECT r.id,r.workspace_id,r.review_id",
                     List.of("{" + file.getId() + "}"));
-            var all = statements.measure(() -> results.list(ws, ResultQueryFilter.ALL, ResultSort.NEWEST, false, PAGE));
+            var staff = ResultQueryFilter.ALL.forStaff(TeamContent.NONE);
+            var all = statements.measure(() -> results.list(ws, staff, ResultSort.NEWEST, false, PAGE));
             assertThat(all.sql()).noneMatch(sql -> sql.contains(PINS) || sql.contains("FROM practice "));
             plan("plain history page", sql(all, "SELECT r.* FROM result"), List.of(ws, "{}", "{}", 20, 0L));
         }
@@ -283,11 +320,8 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> candidates(String label, SqlStatementCounter.Measurement<?> read, int expected, List<?> args) {
-        var query = sql(read, PINS);
-        assertThat(query).contains("LIMIT " + (MAX_CANDIDATE_PINS + 1));
-        var pins = jdbc.queryForList(query, Long.class, args.toArray()).stream()
-                .map(Objects::requireNonNull)
-                .toList();
+        assertThat(sql(read, PINS)).contains("LIMIT " + (MAX_CANDIDATE_PINS + 1));
+        var pins = pins(read, args);
         log.info("Review filter candidates {} size={} cap={}", label, pins.size(), MAX_CANDIDATE_PINS);
         assertThat(pins)
                 .hasSize(expected)
@@ -295,6 +329,12 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                 .doesNotHaveDuplicates()
                 .contains(Objects.requireNonNull(file.getPracticeVersionId()));
         return pins;
+    }
+
+    private List<Long> pins(SqlStatementCounter.Measurement<?> read, List<?> args) {
+        return jdbc.queryForList(sql(read, PINS), Long.class, args.toArray()).stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     private void explain(
