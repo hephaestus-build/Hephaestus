@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.delivery.egress.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -99,13 +100,13 @@ public class GitHubSummaryWriter implements SummaryWriter {
             String body = formatter.footer(target.item()).summary(content);
             if (review && target.commandCommentId() != null)
                 body = reviewBody(targets, target, parseSubjectExternalId(subject), body);
-            response = gitHubProvider
-                    .forWrites(scopeId, egressGuard::requireDeliveryAllowed)
+            var write = new GraphQlWrite(egressGuard);
+            var request = gitHubProvider
+                    .forWrites(scopeId, write)
                     .documentName(review ? "UpdateFeedbackReview" : "UpdateIssueComment")
                     .variable("id", externalId)
-                    .variable("body", body)
-                    .execute()
-                    .block(GRAPHQL_TIMEOUT);
+                    .variable("body", body);
+            response = write.send(request, GRAPHQL_TIMEOUT);
         } catch (OutboundEgressSuppressedException e) {
             throw e;
         } catch (RuntimeException e) {

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -344,6 +345,53 @@ class FeedbackSendServiceTest {
         verify(targets, never()).resolveExisting(any());
         verify(notes, never()).findPosted(any(), any());
         verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldWithholdFeedbackWhenSilentModeStopsTheWriteItself() {
+        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
+        when(notes.liveHead(target)).thenReturn(LiveHead.CURRENT);
+        when(notes.postPackage(eq(target), any(), any())).thenThrow(new OutboundEgressSuppressedException("test"));
+        when(transactions.claim(eq(1L), eq(id), eq(owner)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.POST, List.of(copy(FeedbackCopyState.PLANNED)), 1));
+
+        silentSender(mock(PostedCopyCorrector.class)).send(owner);
+
+        verify(transactions).refuseTarget(1L, id, owner, FeedbackStopReason.INSTANCE_SILENCED);
+        verify(transactions, never()).error(anyLong(), any(), any());
+        verify(transactions).finish(1L, id, owner);
+    }
+
+    @Test
+    void shouldKeepAWithdrawalWaitingWhenSilentModeStopsTheWriteItself() {
+        var corrector = mock(PostedCopyCorrector.class);
+        doThrow(new OutboundEgressSuppressedException("test")).when(corrector).correct(any(), any(), any());
+        when(transactions.claim(eq(1L), eq(id), eq(owner)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.RETRACT, List.of(copy(FeedbackCopyState.POSTED)), 1));
+
+        assertThat(silentSender(corrector).send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.SILENCED));
+        verify(transactions, never()).error(anyLong(), any(), any());
+        verify(transactions, never()).refuseTarget(anyLong(), any(), any(), any());
+        verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    private FeedbackSendService silentSender(PostedCopyCorrector corrector) {
+        var silent = mock(SilentModeQuery.class);
+        when(silent.isSilentModeEngaged()).thenReturn(true);
+        return new FeedbackSendService(
+                transactions,
+                targets,
+                List.of(notes),
+                corrector,
+                new FeedbackReadbackMeters(meters),
+                mock(FeedbackProviderReadback.class),
+                mock(FeedbackOwnCopyEditor.class),
+                gate,
+                silent,
+                Clock.systemUTC());
     }
 
     @Test

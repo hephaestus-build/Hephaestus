@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
@@ -19,12 +20,14 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +35,7 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /** The GitHub side of the thread resolution contract: read the thread, change it only when needed, confirm it. */
@@ -129,6 +133,31 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
 
         assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
         assertThat(mutations).isEmpty();
+    }
+
+    @Test
+    void shouldDeferTheChangeWhenSilentModeStartsBetweenTheCheckAndTheSend() {
+        var answers = List.of(false, true).iterator();
+        var silentNow = EgressGuards.of(answers::next, () -> false);
+        var factory = new ProviderGraphQlClientFactory();
+        var sent = new AtomicInteger();
+        var client = factory.create(
+                WebClient.builder()
+                        .baseUrl("https://github.example.test/graphql")
+                        .exchangeFunction(request -> {
+                            sent.incrementAndGet();
+                            return Mono.error(new AssertionError("The write must stay here"));
+                        })
+                        .build(),
+                Mono::just);
+        when(provider.forWrites(eq(1L), any())).thenAnswer(call -> factory.withWriteGuard(client, call.getArgument(1)));
+
+        var change = new GitHubThreadResolutionWriter(provider, silentNow, ScmFeedbackFixtures.resolver())
+                .resolveThread(TARGET, copy(), true, BOT);
+
+        assertThat(change.outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);
+        assertThat(sent).hasValue(0);
+        assertThat(answers.hasNext()).as("the send asked again").isFalse();
     }
 
     @Test

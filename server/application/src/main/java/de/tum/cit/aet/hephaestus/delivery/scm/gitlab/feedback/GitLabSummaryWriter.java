@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.delivery.egress.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -79,13 +80,13 @@ public class GitLabSummaryWriter implements SummaryWriter {
         try {
             String body = formatter.footer(target.item()).summary(content);
             egressGuard.requireDeliveryAllowed("gitlab.update-summary");
-            response = gitLabProvider
-                    .forWrites(scopeId, egressGuard::requireDeliveryAllowed)
+            var write = new GraphQlWrite(egressGuard);
+            var request = gitLabProvider
+                    .forWrites(scopeId, write)
                     .documentName("UpdateNote")
                     .variable("id", externalId)
-                    .variable("body", body)
-                    .execute()
-                    .block(GRAPHQL_TIMEOUT);
+                    .variable("body", body);
+            response = write.send(request, GRAPHQL_TIMEOUT);
         } catch (OutboundEgressSuppressedException e) {
             throw e;
         } catch (RuntimeException e) {

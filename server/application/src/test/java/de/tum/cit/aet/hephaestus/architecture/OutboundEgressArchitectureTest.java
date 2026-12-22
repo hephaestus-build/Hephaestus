@@ -7,12 +7,15 @@ import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.Wi
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.egress.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
@@ -25,8 +28,10 @@ import de.tum.cit.aet.hephaestus.work.scm.common.MutationGuardInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import java.time.Duration;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.graphql.client.RSocketGraphQlClient;
@@ -318,6 +323,19 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .should()
                 .callMethodWhere(target(name("forWrites")).or(target(name("withWriteGuard"))))
                 .because("only a declared delivery gateway may take a client that can send a mutation")
+                .check(classes);
+
+        classes()
+                .that(new DescribedPredicate<>("take a client that can send a mutation") {
+                    @Override
+                    public boolean test(JavaClass type) {
+                        return type.getMethodCallsFromSelf().stream()
+                                .anyMatch(call -> call.getTarget().getName().equals("forWrites"));
+                    }
+                })
+                .should()
+                .callMethod(GraphQlWrite.class, "send", GraphQlClient.RequestSpec.class, Duration.class)
+                .because("a refused write must reach its record as held, not as a failed transport")
                 .check(classes);
     }
 }

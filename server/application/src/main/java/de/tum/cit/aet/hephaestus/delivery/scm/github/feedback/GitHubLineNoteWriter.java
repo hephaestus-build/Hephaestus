@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNod
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.egress.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -266,11 +267,10 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private ClientGraphQlResponse execute(long workspace, String document, Map<String, Object> variables) {
-        var request = gitHubProvider
-                .forWrites(workspace, egressGuard::requireDeliveryAllowed)
-                .documentName(document);
+        var write = new GraphQlWrite(egressGuard);
+        var request = gitHubProvider.forWrites(workspace, write).documentName(document);
         variables.forEach(request::variable);
-        var response = request.execute().block(GRAPHQL_TIMEOUT);
+        var response = write.send(request, GRAPHQL_TIMEOUT);
         if (response == null || !response.getErrors().isEmpty())
             throw new FeedbackDeliveryException("GitHub did not confirm the review operation");
         gitHubProvider.trackRateLimit(workspace, response);
@@ -683,16 +683,16 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                 String resultPath = fileCopy
                         ? "updateIssueComment.issueComment"
                         : "updatePullRequestReviewComment.pullRequestReviewComment";
-                ClientGraphQlResponse response = gitHubProvider
-                        .forWrites(workspaceId, egressGuard::requireDeliveryAllowed)
+                var write = new GraphQlWrite(egressGuard);
+                var request = gitHubProvider
+                        .forWrites(workspaceId, write)
                         .document(
                                 fileCopy
                                         ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
                                         : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
                         .variable("id", externalRef)
-                        .variable("body", rewritten)
-                        .execute()
-                        .block(GRAPHQL_TIMEOUT);
+                        .variable("body", rewritten);
+                var response = write.send(request, GRAPHQL_TIMEOUT);
                 if (response == null || !response.getErrors().isEmpty()) {
                     outcomes.add(CopyUpdateReceipt.transientFailure(
                             copy.copyId(), "Provider did not confirm the correction"));

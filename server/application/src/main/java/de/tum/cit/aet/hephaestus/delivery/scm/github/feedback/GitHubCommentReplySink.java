@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.delivery.egress.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
@@ -90,12 +91,12 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
     public String reply(long workspaceId, long itemId, Target target, String text, String marker) {
         String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
         egressGuard.requireDeliveryAllowed("github.answer-request-comment");
-        var response = gitHub.forWrites(workspaceId, egressGuard::requireDeliveryAllowed)
+        var write = new GraphQlWrite(egressGuard);
+        var request = gitHub.forWrites(workspaceId, write)
                 .documentName("AddPullRequestComment")
                 .variable("subjectId", target.subject())
-                .variable("body", body)
-                .execute()
-                .block(GRAPHQL_TIMEOUT);
+                .variable("body", body);
+        var response = write.send(request, GRAPHQL_TIMEOUT);
         if (response != null) gitHub.trackRateLimit(workspaceId, response);
         if (response == null
                 || !response.isValid()

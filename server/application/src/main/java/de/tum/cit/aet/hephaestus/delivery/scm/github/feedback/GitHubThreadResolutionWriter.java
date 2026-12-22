@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.delivery.egress.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -102,15 +103,15 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
                     resolved ? "github.resolve-feedback-thread" : "github.reopen-feedback-thread"))
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "Silent Mode holds the change");
             String field = resolved ? "resolveReviewThread" : "unresolveReviewThread";
-            var written = gitHubProvider
-                    .forWrites(workspaceId, egressGuard::requireDeliveryAllowed)
+            var write = new GraphQlWrite(egressGuard);
+            var request = gitHubProvider
+                    .forWrites(workspaceId, write)
                     .document(
                             resolved
                                     ? "mutation ResolveFeedbackThread($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}"
                                     : "mutation ReopenFeedbackThread($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}")
-                    .variable("id", thread)
-                    .execute()
-                    .block(GRAPHQL_TIMEOUT);
+                    .variable("id", thread);
+            var written = write.send(request, GRAPHQL_TIMEOUT);
             if (written == null || !written.getErrors().isEmpty())
                 return ThreadChange.of(
                         copy.copyId(), ThreadChange.Outcome.TRANSIENT, "Provider did not confirm the thread state");
