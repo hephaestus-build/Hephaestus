@@ -49,7 +49,7 @@ public class WorkspaceConnector implements ConnectWorkspace {
 
         // Invariant: one ACTIVE GitHub Connection per workspace.
         for (Connection existing : connectionRepository.findByWorkspaceIdAndStateAndKindIn(
-                workspaceId, IntegrationState.ACTIVE, List.of(ref.kind()))) {
+                workspaceId, IntegrationState.ACTIVE, List.of(IntegrationKind.GITHUB))) {
             if (instanceKey.equals(existing.getInstanceKey())) {
                 continue;
             }
@@ -64,10 +64,10 @@ public class WorkspaceConnector implements ConnectWorkspace {
         }
 
         Connection connection = connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, ref.kind(), instanceKey)
+                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, IntegrationKind.GITHUB, instanceKey)
                 .orElseGet(() -> {
                     GitHubAppConfig config = new GitHubAppConfig(installationId, appId, accountLogin, null, Set.of());
-                    return create(workspaceId, ref.kind(), instanceKey, config, accountLogin);
+                    return create(workspaceId, IntegrationKind.GITHUB, instanceKey, config, accountLogin);
                 });
 
         // Refresh accountLogin/orgLogin if renamed since first bind.

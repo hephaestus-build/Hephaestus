@@ -189,7 +189,7 @@ public class ThreadCaptureSource {
         var matches = connections.findActiveRefs(pinned.workspaceId()).stream()
                 .filter(ref -> team.equals(ref.instanceKey()))
                 .toList();
-        return matches.size() == 1 && (pinned.connectionId() == null || pinned.equals(matches.getFirst()));
+        return matches.size() == 1 && pinned.equals(matches.getFirst());
     }
 
     private static CaptureContribution noProvider() {
