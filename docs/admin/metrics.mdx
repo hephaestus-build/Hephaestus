@@ -691,6 +691,7 @@ The Slack errors `token_revoked` and `account_inactive` mean that the token has 
 Hephaestus then asks Slack once more, and disconnects Slack if Slack confirms it.
 A disconnected connection does not count.
 If Hephaestus cannot finish this check, the connection counts as refused, and the next refused call starts the check again.
+
 After a restore, Hephaestus does not start this check for a connection from before the restore, because the restored token can be an old one.
 The connection then counts as refused, also after the restore [hold on sends](./reconcile-after-restore) ends.
 To start the check again for later refusals, disconnect Slack and connect it again.
