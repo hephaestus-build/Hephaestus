@@ -638,7 +638,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @EnumSource(
             value = SyncType.class,
             names = {"LABELS", "MILESTONES"})
-    void shouldRetainProviderPresentInventoryWhenTheConnectionReturnsAfterARefusedWrite(SyncType phase) {
+    void shouldLeaveTheInventoryAsItIsWhenTheConnectionEndsAndReturnsDuringASync(SyncType phase) {
         Workspace own = workspace("inventory-" + phase.name().toLowerCase(Locale.ROOT), persistUser("inventory-owner"));
         IdentityProvider source = provider("https://inventory.example.test");
         Connection connection = connect(own, source);
@@ -685,7 +685,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         SyncResult result = phase == SyncType.LABELS
                 ? labelSync.syncLabelsForRepository(own.getId(), repository)
                 : milestoneSync.syncMilestonesForRepository(own.getId(), repository);
-        assertThat(result).isEqualTo(SyncResult.completed(1));
+        // The connection that returned is a new grant. A read of the ended one stores and removes nothing.
+        assertThat(result).isEqualTo(SyncResult.completed(0));
         List<String> titles = phase == SyncType.LABELS
                 ? labels.findAllByRepository_Id(repository.getId()).stream()
                         .map(Label::getName)
@@ -693,7 +694,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 : milestones.findAllByRepository_Id(repository.getId()).stream()
                         .map(Milestone::getTitle)
                         .toList();
-        assertThat(titles).containsExactlyInAnyOrder("Provider present", "New provider item");
+        assertThat(titles).containsExactlyInAnyOrder("Provider present", "Actually stale");
         assertThat(page).hasValue(2);
     }
 
