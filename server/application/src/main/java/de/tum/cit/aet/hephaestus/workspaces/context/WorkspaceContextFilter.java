@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProf
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
@@ -40,6 +41,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
@@ -172,6 +174,9 @@ public class WorkspaceContextFilter implements Filter {
             }
 
             var workspace = workspaceOpt.get();
+            // Each record from here on names the workspace, a refusal's too. Only the operator reads it: the answer to a
+            // refused caller stays the one for a workspace that does not exist.
+            MDC.put(StructuredLogKeys.WORKSPACE_ID, String.valueOf(workspace.getId()));
 
             boolean isReadRequest = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
             boolean allowLifecycleDelete = isBasePath && "DELETE".equalsIgnoreCase(method);

@@ -2,12 +2,16 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -20,6 +24,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.json.JsonMapper;
 
 class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -419,6 +424,92 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNameOnlyTheWorkspaceIdInTheRecordOfAServedRequest() {
+        Workspace workspace = workspaceOfTheAdmin("logged-space");
+
+        try (var records = new LogCapture(WorkspaceEchoControllers.class, Level.INFO)) {
+            requestContextEcho(workspace.getWorkspaceSlug());
+
+            assertNamesOnlyTheWorkspaceId(records.encoded(), workspace, "admin");
+        }
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNameOnlyTheWorkspaceIdInTheRecordOfAFailedRequest() {
+        Workspace workspace = workspaceOfTheAdmin("failing-space");
+
+        try (var records = new LogCapture(GlobalControllerAdvice.class)) {
+            webTestClient
+                    .post()
+                    .uri("/workspaces/{workspaceSlug}/context-echo", workspace.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .bodyValue("request-body-canary")
+                    .exchange()
+                    .expectStatus()
+                    .is5xxServerError()
+                    .expectBody(Void.class);
+
+            assertNamesOnlyTheWorkspaceId(records.encoded(), workspace, "request-body-canary");
+        }
+    }
+
+    /** The operator's record names the workspace. The stranger's answer is the one for a workspace that does not exist. */
+    @Test
+    @WithMentorUser
+    void shouldNameTheWorkspaceIdInTheRecordOfARefusedRequestAndNotInItsAnswer() {
+        persistUser("mentor");
+        Workspace workspace = createWorkspace(
+                "refusing-space", "Refusing title", "refusing", AccountType.ORG, persistUser("refusing-owner"));
+
+        try (var records = new LogCapture(WorkspaceContextFilter.class, Level.DEBUG)) {
+            ProblemDetail refused = notFound(workspace.getWorkspaceSlug());
+
+            assertNamesOnlyTheWorkspaceId(records.encoded(), workspace, "refusing-owner");
+            ProblemDetail unknown = notFound("no-such-space");
+            assertThat(refused.getTitle()).isEqualTo(unknown.getTitle());
+            assertThat(refused.getDetail())
+                    .isEqualTo(Objects.requireNonNull(unknown.getDetail())
+                            .replace("no-such-space", workspace.getWorkspaceSlug()));
+            assertThat(Objects.requireNonNull(refused.getProperties())).containsOnlyKeys("requestId");
+        }
+    }
+
+    private Workspace workspaceOfTheAdmin(String slug) {
+        Workspace workspace =
+                createWorkspace(slug, "Private title of " + slug, slug, AccountType.ORG, persistUser("admin"));
+        ensureAdminMembership(workspace);
+        return workspace;
+    }
+
+    private ProblemDetail notFound(String slug) {
+        return Objects.requireNonNull(webTestClient
+                .get()
+                .uri("/workspaces/{workspaceSlug}/context-echo", slug)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private static void assertNamesOnlyTheWorkspaceId(List<String> records, Workspace workspace, String privateText) {
+        assertThat(records).isNotEmpty().allSatisfy(record -> {
+            assertThat(JsonMapper.shared()
+                            .readTree(record)
+                            .at("/context/workspace/id")
+                            .asString())
+                    .isEqualTo(String.valueOf(workspace.getId()));
+            assertThat(record)
+                    .doesNotContain(workspace.getWorkspaceSlug(), workspace.getDisplayName(), privateText);
+        });
     }
 
     private WorkspaceEchoControllers.WorkspaceContextSnapshot requestContextEcho(String slug) {

@@ -567,7 +567,13 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
         Logger logger = (Logger) LoggerFactory.getLogger(ConversationLiveHub.class);
         Level previous = logger.getLevel();
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>() {
+            @Override
+            protected void append(ILoggingEvent event) {
+                event.prepareForDeferredProcessing();
+                super.append(event);
+            }
+        };
         appender.start();
         logger.addAppender(appender);
         try {
@@ -584,6 +590,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
             assertThat(emitter.retryTime()).isBetween(1_500L, 2_000L);
             assertThat(appender.list).singleElement().satisfies(event -> {
                 assertThat(event.getFormattedMessage()).doesNotContain(privateFailureText);
+                assertThat(event.getMDCPropertyMap()).containsEntry("workspace.id", Long.toString(WORKSPACE));
                 assertThat(event.getThrowableProxy()).isNull();
             });
         } finally {

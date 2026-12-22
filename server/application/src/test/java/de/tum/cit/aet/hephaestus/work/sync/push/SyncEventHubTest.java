@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WebServerDrainProbe;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
@@ -137,10 +138,13 @@ class SyncEventHubTest extends BaseUnitTest {
         RecordingEmitter emitter = createdEmitters.get(0);
         accessUnreadable = true;
 
-        live.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
+        try (var records = new LogCapture(SyncEventHub.class)) {
+            live.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
 
-        await().atMost(Duration.ofSeconds(2))
-                .untilAsserted(() -> assertThat(emitter.completed()).isTrue());
+            await().atMost(Duration.ofSeconds(2))
+                    .untilAsserted(() -> assertThat(emitter.completed()).isTrue());
+            assertThat(records.encoded()).singleElement().asString().contains("\"workspace\":{\"id\":\"1\"}");
+        }
         assertThat(emitter.dataFrames()).isEmpty();
         assertThat(live.subscriberCount(WORKSPACE_ID)).isZero();
         assertThat(counter("integration.sync.sse.events", "outcome", "access_unreadable"))
