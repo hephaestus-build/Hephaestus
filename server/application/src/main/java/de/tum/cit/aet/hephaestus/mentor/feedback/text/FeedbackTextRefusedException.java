@@ -26,7 +26,7 @@ public class FeedbackTextRefusedException extends RuntimeException {
         return destination;
     }
 
-    /** A {@code FeedbackTextPolicy.Rule} name. */
+    /** A {@code FeedbackTextPolicy.Rule} name, or {@code ONLY_REVIEW_TERMS} for a note that cleaning would empty. */
     public String rule() {
         return rule;
     }
