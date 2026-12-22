@@ -131,7 +131,7 @@ class CascadeTableTest extends BaseUnitTest {
             SANDBOX_RUNS + "shouldRevokeTheSandboxAndRefuseTheRunningAttemptWhenAnAccessChangeIsAnnounced";
 
     /** How each source erasure changes the context, which revokes the workspace's conversation sandboxes. */
-    private static final String CONTEXT_CHANGING_ERASURES = "A disconnect of an active or a suspended connection"
+    private static final String CONTEXT_CHANGING_ERASURES = "A disconnect of an active connection"
             + " (ConnectionLifecycleEffects), a channel erasure, an SCM mirror erasure, a repository removal and a"
             + " withdrawal of a repository's kept work announce the change. Each change revokes the workspace's"
             + " conversation sandboxes. A document that Outline deleted, alone or with its collection, or that an"
@@ -142,8 +142,6 @@ class CascadeTableTest extends BaseUnitTest {
     private static final List<String> CONTEXT_CHANGE_PROOFS = List.of(
             "connections.connection.ConnectionServiceTest#"
                     + "disconnect_erasesUnderTheFenceAndKeepsTheFootprintForTheProviderTeardown",
-            "connections.connection.ConnectionServiceTest#"
-                    + "disconnect_ofASuspendedConnection_tellsRunningTurnsTheContextChanged",
             "mentor.slack.channel.SlackChannelConsentServiceTest#"
                     + "transitionToRevoked_tellsRunningTurnsTheContextChanged",
             "work.outline.collection.OutlineCollectionAdminServiceTest#"

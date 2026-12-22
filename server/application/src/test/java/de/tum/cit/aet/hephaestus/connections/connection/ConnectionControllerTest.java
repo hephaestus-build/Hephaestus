@@ -124,7 +124,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         long workspaceId = 42L;
         Connection a = newConnection(11L, workspaceId, IntegrationKind.GITHUB, "100", IntegrationState.ACTIVE);
         Connection b =
-                newConnection(12L, workspaceId, IntegrationKind.GITLAB, "gitlab.com:200", IntegrationState.SUSPENDED);
+                newConnection(12L, workspaceId, IntegrationKind.GITLAB, "gitlab.com:200", IntegrationState.UNINSTALLED);
         when(admin.listForWorkspace(workspaceId)).thenReturn(List.of(a, b));
 
         ResponseEntity<List<ConnectionSummaryDTO>> response = controller.list(ctx(workspaceId));
@@ -135,7 +135,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         assertThat(body.get(0).id()).isEqualTo(11L);
         assertThat(body.get(0).kind()).isEqualTo(IntegrationKind.GITHUB);
         assertThat(body.get(1).kind()).isEqualTo(IntegrationKind.GITLAB);
-        assertThat(body.get(1).state()).isEqualTo(IntegrationState.SUSPENDED);
+        assertThat(body.get(1).state()).isEqualTo(IntegrationState.UNINSTALLED);
     }
 
     @Test
@@ -222,40 +222,9 @@ class ConnectionControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void updateStatus_toSuspended_transitionsAndPersistsReason() {
-        long workspaceId = 42L;
-        Connection c = newConnection(7L, workspaceId, IntegrationKind.GITHUB, "100", IntegrationState.ACTIVE);
-        when(admin.findInWorkspaceOrThrow(workspaceId, 7L)).thenReturn(c);
-        when(connectionService.transition(any(Connection.class), any(TransitionRequest.class)))
-                .thenAnswer(inv -> {
-                    Connection conn = inv.getArgument(0);
-                    ConnectionFixtures.reachState(
-                            conn, IntegrationState.SUSPENDED, ((TransitionRequest) inv.getArgument(1)).detail());
-                    return conn;
-                });
-
-        ResponseEntity<ConnectionSummaryDTO> response = controller.updateStatus(
-                ctx(workspaceId),
-                7L,
-                new UpdateConnectionStatusRequestDTO(IntegrationState.SUSPENDED, "scheduled maintenance"),
-                null);
-
-        assertThat(response.getStatusCode().value()).isEqualTo(200);
-        assertNotNull(response.getBody());
-        assertThat(response.getBody().state()).isEqualTo(IntegrationState.SUSPENDED);
-
-        ArgumentCaptor<TransitionRequest> req = ArgumentCaptor.forClass(TransitionRequest.class);
-        verify(connectionService).transition(any(Connection.class), req.capture());
-        assertThat(req.getValue().next()).isEqualTo(IntegrationState.SUSPENDED);
-        assertThat(req.getValue().eventType()).isEqualTo("SUSPEND");
-        assertThat(req.getValue().detail()).isEqualTo("scheduled maintenance");
-        assertThat(req.getValue().actorKind()).isEqualTo("ADMIN");
-    }
-
-    @Test
     void updateStatus_toActive_transitions() {
         long workspaceId = 42L;
-        Connection c = newConnection(7L, workspaceId, IntegrationKind.GITHUB, "100", IntegrationState.SUSPENDED);
+        Connection c = newConnection(7L, workspaceId, IntegrationKind.GITHUB, "100", IntegrationState.PENDING);
         when(admin.findInWorkspaceOrThrow(workspaceId, 7L)).thenReturn(c);
         when(connectionService.transition(any(Connection.class), any(TransitionRequest.class)))
                 .thenAnswer(inv -> {
@@ -265,7 +234,10 @@ class ConnectionControllerTest extends BaseUnitTest {
                 });
 
         ResponseEntity<ConnectionSummaryDTO> response = controller.updateStatus(
-                ctx(workspaceId), 7L, new UpdateConnectionStatusRequestDTO(IntegrationState.ACTIVE, null), null);
+                ctx(workspaceId),
+                7L,
+                new UpdateConnectionStatusRequestDTO(IntegrationState.ACTIVE, "back in use"),
+                null);
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertNotNull(response.getBody());
@@ -275,6 +247,8 @@ class ConnectionControllerTest extends BaseUnitTest {
         verify(connectionService).transition(any(Connection.class), req.capture());
         assertThat(req.getValue().next()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(req.getValue().eventType()).isEqualTo("REACTIVATE");
+        assertThat(req.getValue().detail()).isEqualTo("back in use");
+        assertThat(req.getValue().actorKind()).isEqualTo("ADMIN");
     }
 
     @Test

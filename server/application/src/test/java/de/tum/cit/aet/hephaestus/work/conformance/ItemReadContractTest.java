@@ -18,7 +18,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 abstract class ItemReadContractTest extends ConnectedManifestContractTest {
     enum Denial {
         ITEM_WITHDRAWN,
-        SUSPENDED,
+        DISCONNECTED,
         FOREIGN_INSTANCE,
         OTHER_WORKSPACE
     }
@@ -42,8 +42,8 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
                     .isTrue();
         }
 
-        if (denial == Denial.SUSPENDED) {
-            ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED, "test");
+        if (denial == Denial.DISCONNECTED) {
+            ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED, "test");
         }
         read.restrict().accept(denial);
         long workspace = denial == Denial.OTHER_WORKSPACE ? WORKSPACE + 1 : WORKSPACE;

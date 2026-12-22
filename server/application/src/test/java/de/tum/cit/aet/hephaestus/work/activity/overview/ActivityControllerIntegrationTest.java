@@ -1853,7 +1853,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             for (IntegrationState state : List.of(
                     IntegrationState.PENDING,
                     IntegrationState.ACTIVE,
-                    IntegrationState.SUSPENDED,
                     IntegrationState.UNINSTALLED,
                     IntegrationState.ACTIVE)) {
                 ConnectionFixtures.reachState(connection, state);
@@ -1872,7 +1871,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                                     monitored.getProviderId()),
                             true);
                 }
-                boolean available = state == IntegrationState.ACTIVE || state == IntegrationState.SUSPENDED;
+                boolean available = state == IntegrationState.ACTIVE;
                 assertThat(page().people()).hasSize(available ? 1 : 0);
                 get("/people", uri -> uri)
                         .isOk()
@@ -4626,8 +4625,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var sources = connections.findByWorkspaceId(workspace.getId()).stream()
                 .filter(source ->
                         source.getKind() == IntegrationKind.GITHUB || source.getKind() == IntegrationKind.GITLAB)
-                .filter(source ->
-                        source.getState() == IntegrationState.ACTIVE || source.getState() == IntegrationState.SUSPENDED)
+                .filter(source -> source.getState() == IntegrationState.ACTIVE)
                 .toList();
         sources.forEach(source -> ConnectionFixtures.reachState(source, IntegrationState.UNINSTALLED));
         connections.saveAllAndFlush(sources);

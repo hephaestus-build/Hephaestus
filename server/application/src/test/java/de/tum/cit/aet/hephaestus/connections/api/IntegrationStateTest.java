@@ -15,27 +15,13 @@ class IntegrationStateTest extends BaseUnitTest {
                 .isTrue();
         assertThat(IntegrationState.PENDING.canTransitionTo(IntegrationState.UNINSTALLED))
                 .isTrue();
-        assertThat(IntegrationState.PENDING.canTransitionTo(IntegrationState.SUSPENDED))
-                .isFalse();
     }
 
     @Test
-    void activeCanTransitionToSuspendedOrUninstalled() {
-        assertThat(IntegrationState.ACTIVE.canTransitionTo(IntegrationState.SUSPENDED))
-                .isTrue();
+    void activeCanOnlyTransitionToUninstalled() {
         assertThat(IntegrationState.ACTIVE.canTransitionTo(IntegrationState.UNINSTALLED))
                 .isTrue();
         assertThat(IntegrationState.ACTIVE.canTransitionTo(IntegrationState.PENDING))
-                .isFalse();
-    }
-
-    @Test
-    void suspendedCanReactivateOrUninstall() {
-        assertThat(IntegrationState.SUSPENDED.canTransitionTo(IntegrationState.ACTIVE))
-                .isTrue();
-        assertThat(IntegrationState.SUSPENDED.canTransitionTo(IntegrationState.UNINSTALLED))
-                .isTrue();
-        assertThat(IntegrationState.SUSPENDED.canTransitionTo(IntegrationState.PENDING))
                 .isFalse();
     }
 
@@ -44,8 +30,6 @@ class IntegrationStateTest extends BaseUnitTest {
         assertThat(IntegrationState.UNINSTALLED.transitionTo(IntegrationState.ACTIVE))
                 .contains(IntegrationState.Transition.RECONNECT);
         assertThat(IntegrationState.UNINSTALLED.canTransitionTo(IntegrationState.PENDING))
-                .isFalse();
-        assertThat(IntegrationState.UNINSTALLED.canTransitionTo(IntegrationState.SUSPENDED))
                 .isFalse();
         assertThat(IntegrationState.UNINSTALLED.canTransitionTo(IntegrationState.UNINSTALLED))
                 .isFalse();

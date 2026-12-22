@@ -635,7 +635,13 @@ export const zConfigurationStatus = z.string();
 
 export const zConnectionConfigWebhookFailure = z.enum(["CONNECTION_ERROR", "HTTP_ERROR"]);
 
-export const zConnectionHealth = z.enum(["PENDING", "HEALTHY", "DEGRADED", "FAILED", "SUSPENDED"]);
+export const zConnectionHealth = z.enum([
+	"PENDING",
+	"HEALTHY",
+	"DEGRADED",
+	"FAILED",
+	"DISCONNECTED",
+]);
 
 export const zConsentStatus = z.object({
 	completed: z.boolean(),
@@ -2087,7 +2093,7 @@ export const zInitiateConnectionRequest = z.object({
 	userInput: z.record(z.string(), z.string()).optional(),
 });
 
-export const zIntegrationState = z.enum(["PENDING", "ACTIVE", "SUSPENDED", "UNINSTALLED"]);
+export const zIntegrationState = z.enum(["PENDING", "ACTIVE", "UNINSTALLED"]);
 
 /**
  * Detailed view of a single Connection — extends {@link ConnectionSummaryDTO ConnectionSummaryDTO} with the
@@ -2126,7 +2132,7 @@ export const zConnectionDetail = z.object({
 
 /**
  * Wire shape returned by the <code>GET /workspaces/{workspaceSlug</code>/connections}
- * list + by lifecycle endpoints (suspend, reactivate). Lightweight — no config, no
+ * list + by the lifecycle endpoint. Lightweight — no config, no
  * credentials, no audit.
  */
 export const zConnectionSummary = z.object({
@@ -6422,7 +6428,6 @@ export const zSlackScopes = z.object({
 export const zSlackUserWorkspacePreferences = z.object({
 	activeMonitoredChannelCount: z.int().optional(),
 	channelMessagesAllowed: z.boolean().optional(),
-	paused: z.boolean(),
 	personalContext: zSlackPersonalContext,
 	slackAccountConnected: z.boolean(),
 	slackTeamId: z.string(),

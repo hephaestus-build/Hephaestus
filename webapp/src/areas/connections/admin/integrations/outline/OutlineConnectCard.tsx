@@ -157,7 +157,7 @@ export function OutlineConnectCard({
 							) : (
 								// The server stores a key only on an active connection.
 								<p className="text-sm text-muted-foreground">
-									To replace the API key, resume the Outline connection first.
+									You can replace the API key when the Outline connection is active.
 								</p>
 							)}
 						</>

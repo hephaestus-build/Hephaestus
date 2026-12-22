@@ -19,17 +19,27 @@ import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispat
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairRepository;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.connections.repair.ReleaseProviderResourceRepairRequestDTO;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -39,6 +49,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -107,6 +119,18 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private ConnectionProviderRepairRepository repairReferences;
+
+    @Autowired
+    private OrganizationRepository organizations;
+
+    @Autowired
+    private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private WorkspaceSummaryQuery workspaceQueries;
+
+    @Autowired
+    private SyncJobService jobs;
 
     private Workspace workspace;
     private Connection connection;
@@ -203,13 +227,12 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .orElseThrow()
                 .resource();
         long freshInstallation = System.nanoTime();
-        assertThat(connectionService.upsertGitHubAppConnection(
-                        workspace,
-                        1L,
-                        freshInstallation,
-                        workspace.getAccountLogin(),
-                        UUID.randomUUID().toString()))
-                .isTrue();
+        connectionService.upsertGitHubAppConnection(
+                workspace,
+                1L,
+                freshInstallation,
+                workspace.getAccountLogin(),
+                UUID.randomUUID().toString());
         Connection fresh = connectionRepository
                 .findByWorkspaceIdAndKindAndInstanceKey(
                         workspace.getId(), IntegrationKind.GITHUB, Long.toString(freshInstallation))
@@ -328,6 +351,72 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .isNull();
     }
 
+    @Test
+    void shouldLetASyncStartFirstWhenItHoldsTheWorkspaceOfADisconnect() throws Exception {
+        linkOrganization();
+        var start = HeldTransaction.holdIn(
+                new TransactionTemplate(transactionManager),
+                jdbcTemplate,
+                () -> assertThat(workspaceQueries.findStateForUpdate(workspace.getId()))
+                        .isPresent(),
+                this::startSync);
+
+        var disconnect = CompletableFuture.runAsync(this::disconnect);
+        start.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
+
+        assertThatThrownBy(() -> disconnect.get(20, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(ConnectionBusyException.class);
+        assertConnectionUntouched();
+        assertThat(syncJobCount()).isOne();
+    }
+
+    @Test
+    void shouldRefuseASyncStartThatWaitsForADisconnect() throws Exception {
+        linkOrganization();
+        var disconnect =
+                HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbcTemplate, this::disconnect);
+
+        var start = CompletableFuture.runAsync(this::startSync);
+        disconnect.commitAfter(start, () -> assertThat(start).isNotDone());
+
+        assertThatThrownBy(() -> start.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(SyncStateConflictException.class);
+        assertThat(connectionRepository
+                        .findById(connection.getId())
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(syncJobCount()).isZero();
+    }
+
+    /** The erasure of a workspace with an organization unlinks it, which locks the workspace row. */
+    private void linkOrganization() {
+        var organization = new Organization();
+        organization.setNativeId(System.nanoTime());
+        organization.setLogin(workspace.getAccountLogin());
+        organization.setHtmlUrl("https://github.com/" + workspace.getAccountLogin());
+        organization.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
+        workspace.setOrganizationId(organizations.save(organization).getId());
+        workspace = workspaceRepository.save(workspace);
+    }
+
+    private void startSync() {
+        jobs.beginJob(new SyncJobRequest(
+                workspace.getId(),
+                connection.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.MANUAL,
+                null));
+    }
+
+    private @Nullable Long syncJobCount() {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM sync_job WHERE workspace_id = ? AND connection_id = ?",
+                Long.class,
+                workspace.getId(),
+                connection.getId());
+    }
+
     private @Nullable Long ownedRepairCount() {
         return jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM connection_provider_repair WHERE workspace_id = ? AND connection_id = ?",
@@ -347,9 +436,12 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         Connection reloaded = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(reloaded.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(reloaded.getCredentialsEncrypted()).isNotNull();
-        assertThat(connectionAuditRepository.findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(
-                        workspace.getId(), connection.getId()))
-                .noneSatisfy(audit -> assertThat(audit.getToState()).isEqualTo(IntegrationState.UNINSTALLED));
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT to_state FROM connection_audit WHERE workspace_id = ? AND connection_id = ?",
+                        String.class,
+                        workspace.getId(),
+                        connection.getId()))
+                .doesNotContain("UNINSTALLED");
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .hasSize(1);
     }

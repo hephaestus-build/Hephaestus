@@ -14,8 +14,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ConnectionAuditRepository extends JpaRepository<ConnectionAudit, Long> {
-    List<ConnectionAudit> findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(long workspaceId, long connectionId);
-
     /** When the connection last became active; empty when no row records it. */
     @Query("""
             SELECT MAX(a.occurredAt) FROM ConnectionAudit a

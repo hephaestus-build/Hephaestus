@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionResourcesChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
@@ -266,7 +267,7 @@ public class ConnectionService {
 
     /**
      * Decrypts the stored {@link BearerToken} of one Connection regardless of state. Empty once
-     * credentials were purged (the UNINSTALLED transition) — SUSPENDED rows still resolve.
+     * credentials were purged (the UNINSTALLED transition).
      */
     @Transactional(readOnly = true)
     public Optional<BearerToken> findBearerToken(long workspaceId, long connectionId) {
@@ -321,19 +322,15 @@ public class ConnectionService {
         return !Objects.equals(current.configuredUrl(), next.configuredUrl());
     }
 
-    /** Explicit project stops also survive a paused connection and its later resumption. */
     @Transactional
     public Optional<Connection> updateGitLabProjectExclusions(
             long workspaceId, UnaryOperator<ConnectionConfig.GitLabProjectExclusions> mutator) {
         return connectionRepository
                 .findActive(workspaceId, IntegrationKind.GITLAB)
-                .or(() -> connectionRepository.findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        workspaceId, IntegrationKind.GITLAB, IntegrationState.SUSPENDED))
                 .filter(connection -> {
                     connectionRepository.acquireLifecycleLock(connection.getId(), workspaceId);
                     Objects.requireNonNull(entityManager).refresh(connection);
-                    return connection.getState() == IntegrationState.ACTIVE
-                            || connection.getState() == IntegrationState.SUSPENDED;
+                    return connection.getState() == IntegrationState.ACTIVE;
                 })
                 .filter(connection -> connection.getConfig() instanceof ConnectionConfig.GitLabConfig)
                 .map(connection -> {
@@ -355,7 +352,7 @@ public class ConnectionService {
      */
     @Transactional
     public Optional<BearerTokenReplacement> rotateBearerToken(
-            long workspaceId, IntegrationKind kind, BearerToken bundle, @Nullable CredentialFence expected) {
+            long workspaceId, IntegrationKind kind, BearerToken bundle, @Nullable ConnectionGrant expected) {
         return connectionRepository.findActive(workspaceId, kind).flatMap(c -> {
             if (c.getConfig() instanceof ConnectionConfig.GitHubAppConfig) {
                 throw new ConnectionModeConflictException("The GitHub connection of workspace "
@@ -367,7 +364,7 @@ public class ConnectionService {
             Objects.requireNonNull(entityManager).refresh(c);
             if (c.getState() != IntegrationState.ACTIVE
                     || c.getConfig() instanceof ConnectionConfig.GitHubAppConfig
-                    || (expected != null && !expected.matches(c))) {
+                    || (expected != null && !expected.equals(c.grant()))) {
                 return Optional.empty();
             }
             boolean replacedExisting = c.hasCredentials();
@@ -383,29 +380,19 @@ public class ConnectionService {
         });
     }
 
-    /** The credential and lifecycle that authorized an irreversible provider call. */
-    public record CredentialFence(long connectionId, long credentialsGeneration, long lifecycleGeneration) {
-        public boolean matches(Connection connection) {
-            return connection.getId() == connectionId
-                    && connection.getCredentialsGeneration() == credentialsGeneration
-                    && connection.getLifecycleGeneration() == lifecycleGeneration;
-        }
-    }
-
     /**
      * Upsert the workspace's GitHub App binding to {@code installationId}. Retires
      * any non-matching SCM-side row first (clearing its credentials via the
      * {@link IntegrationState#UNINSTALLED} transition), then activates the
      * {@code (workspace, GITHUB, installationId)} row. An active binding keeps its state and
-     * generation. A row that an admin suspended follows the account's name, but it stays suspended and retires nothing.
+     * generation.
      *
-     * @return whether the row is active
      * @throws IllegalStateException if an admin disconnected the row, or ended it after it was read
      * @throws org.springframework.web.server.ResponseStatusException if the removal of the installation at GitHub is
      *     still unresolved
      */
     @Transactional
-    public boolean upsertGitHubAppConnection(
+    public void upsertGitHubAppConnection(
             Workspace workspace, long appId, long installationId, @Nullable String accountLogin, String correlationId) {
         String instanceKey = Long.toString(installationId);
         // It may retire one connection and then activate this one, which registers its namespace.
@@ -414,15 +401,10 @@ public class ConnectionService {
         resourceRepairs.requireAdoptable(
                 ref, new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()), null);
 
-        boolean suspended = connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(ref.workspaceId(), ref.kind(), instanceKey)
-                .filter(row -> row.getState() == IntegrationState.SUSPENDED)
-                .isPresent();
-
         // Invariant: one ACTIVE GitHub Connection per workspace.
         for (Connection existing : connectionRepository.findByWorkspaceIdAndStateAndKindIn(
                 workspace.getId(), IntegrationState.ACTIVE, List.of(IntegrationKind.GITHUB))) {
-            if (suspended || instanceKey.equals(existing.getInstanceKey())) {
+            if (instanceKey.equals(existing.getInstanceKey())) {
                 continue;
             }
             applyTransition(
@@ -459,7 +441,6 @@ public class ConnectionService {
             connection.setDisplayName(accountLogin);
             connection = connectionRepository.save(connection);
         }
-        if (suspended) return false;
 
         if (connection.getState() != IntegrationState.ACTIVE) {
             connection = applyTransition(
@@ -479,8 +460,6 @@ public class ConnectionService {
             if (connection.getState() != IntegrationState.ACTIVE)
                 throw new IllegalStateException("Only a person can connect installation " + installationId + " again");
         }
-
-        return true;
     }
 
     /**
@@ -548,7 +527,7 @@ public class ConnectionService {
      */
     @Transactional
     public Optional<Connection> uninstallFromProvider(
-            Connection connection, TransitionRequest req, CredentialFence refused) {
+            Connection connection, TransitionRequest req, ConnectionGrant refused) {
         if (req.next() != IntegrationState.UNINSTALLED) {
             throw new IllegalArgumentException("Provider removal must transition to UNINSTALLED");
         }
@@ -557,7 +536,7 @@ public class ConnectionService {
                 connection,
                 req,
                 locked -> {
-                    if (!refused.matches(locked)) {
+                    if (!refused.equals(locked.grant())) {
                         throw new OptimisticLockingFailureException(
                                 "Connection " + locked.getId() + " changed after the provider refused its credential");
                     }
@@ -644,7 +623,7 @@ public class ConnectionService {
                 connection,
                 req,
                 locked -> {
-                    resourceRegistrations.requestRemoval(locked, false);
+                    resourceRegistrations.requestRemoval(locked);
                     if (erase == null) return;
                     erase.run();
                     ConnectionErasures.record(
@@ -685,6 +664,8 @@ public class ConnectionService {
             }
             identities.addAll(resourceRepairs.resources(requestedRef, next, credential));
             resourceRepairs.requireAdoptableChange(requested, next, credential);
+        } else if (beforeLocalTransition != null) {
+            resourceRepairs.coordinateErasure(workspaceId, identities);
         } else {
             resourceRepairs.coordinate(identities);
         }
@@ -743,12 +724,6 @@ public class ConnectionService {
             });
         }
         if (req.next() == IntegrationState.ACTIVE) {
-            if (current == IntegrationState.SUSPENDED
-                    && (connection.getKind() == IntegrationKind.GITLAB
-                            || connection.getKind() == IntegrationKind.OUTLINE)
-                    && !connection.providerRepairWasCaptured()) {
-                resourceRegistrations.requestRemoval(connection, current == IntegrationState.SUSPENDED);
-            }
             connection.detachProviderWebhook();
             sourceNamespaces.ensure(connection.getKind(), connection.getConfig());
         }
@@ -766,9 +741,8 @@ public class ConnectionService {
                 req.detail());
         audit.setActorAccountId(req.actorAccountId());
         auditRepository.save(audit);
-        if ((req.next() == IntegrationState.UNINSTALLED && retainForTeardown)
-                || req.next() == IntegrationState.SUSPENDED) {
-            resourceRegistrations.requestRemoval(connection, req.next() == IntegrationState.SUSPENDED);
+        if (req.next() == IntegrationState.UNINSTALLED && retainForTeardown) {
+            resourceRegistrations.requestRemoval(connection);
         }
         connection.transitionTo(req.next(), req.eventType(), req.detail());
         Instant now = clock.instant();

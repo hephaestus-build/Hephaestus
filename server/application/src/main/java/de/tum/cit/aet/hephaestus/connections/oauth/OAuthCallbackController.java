@@ -232,7 +232,7 @@ public class OAuthCallbackController {
                     HttpStatus.INTERNAL_SERVER_ERROR);
         }
 
-        Connection connection;
+        @Nullable Connection connection;
         try {
             connection = callbackService.findAttemptConnection(binding);
         } catch (EntityNotFoundException e) {
@@ -251,7 +251,8 @@ public class OAuthCallbackController {
                     wantsJson);
         }
         try {
-            callbackService.validateKnownCallbackTarget(connection, allParams == null ? Map.of() : allParams);
+            if (connection != null)
+                callbackService.validateKnownCallbackTarget(connection, allParams == null ? Map.of() : allParams);
         } catch (IllegalStateException | OAuthCallbackService.InstanceConnectedElsewhereException refused) {
             return workspaceRedirect(
                     failure(
@@ -266,8 +267,9 @@ public class OAuthCallbackController {
                             wantsJson),
                     binding);
         }
-        IntegrationRef ref =
-                new IntegrationRef(kind, binding.workspaceId(), connection.getInstanceKey(), connection.getId());
+        IntegrationRef ref = connection == null
+                ? new IntegrationRef(kind, binding.workspaceId(), null)
+                : new IntegrationRef(kind, binding.workspaceId(), connection.getInstanceKey(), connection.getId());
 
         ConnectFinalization result;
         try {
@@ -311,13 +313,14 @@ public class OAuthCallbackController {
     }
 
     private ResponseEntity<?> handleCompleted(
-            Connection connection,
+            @Nullable Connection connection,
             ConnectFinalization.Completed completed,
             StateBinding binding,
             IntegrationKind kind,
             boolean wantsJson) {
         try {
-            callbackService.completeConnection(connection, completed, binding.actorAccountId());
+            if (connection == null) callbackService.completeFirstConnection(binding, completed);
+            else callbackService.completeConnection(connection, completed, binding.actorAccountId());
         } catch (OAuthCallbackService.InstanceConnectedElsewhereException e) {
             return failure(kind.name(), "connected_elsewhere", e.getMessage(), HttpStatus.CONFLICT, wantsJson);
         } catch (ResponseStatusException pendingResource) {
@@ -330,8 +333,9 @@ public class OAuthCallbackController {
                     wantsJson);
         } catch (IllegalStateException e) {
             log.warn(
-                    "OAuth complete rejected by transition guard for connection={}: {}",
-                    connection.getId(),
+                    "OAuth complete rejected: workspace={}, kind={}, error={}",
+                    binding.workspaceId(),
+                    kind,
                     e.getClass().getSimpleName());
             return failure(kind.name(), "transition_conflict", TRANSITION_CONFLICT, HttpStatus.CONFLICT, wantsJson);
         }

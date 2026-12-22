@@ -10,11 +10,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubUserAuthorizationException;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationReconnection;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -47,12 +49,15 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
     private final OAuthStateService oauthStateService;
     private final GitHubAppUserAuthorizationClient userAuthorization;
     private final ScmWorkspaceContentEraser contentEraser;
+    private final GitHubInstallationReconnection reconnection;
 
     public GitHubConnectionStrategy(
             GitHubProperties gitHubProperties,
             OAuthStateService oauthStateService,
             GitHubAppUserAuthorizationClient userAuthorization,
-            ScmWorkspaceContentEraser contentEraser) {
+            ScmWorkspaceContentEraser contentEraser,
+            GitHubInstallationReconnection reconnection) {
+        this.reconnection = reconnection;
         this.app = gitHubProperties.app();
         this.oauthStateService = oauthStateService;
         this.userAuthorization = userAuthorization;
@@ -133,6 +138,20 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
             return new ConnectFinalization.Failed(
                     "GitHub could not confirm your access to this installation. Connect GitHub again.");
         }
+    }
+
+    @Override
+    public void holdForCompletion(IntegrationRef target) {
+        reconnection.hold(installationId(target));
+    }
+
+    @Override
+    public void afterCompletion(IntegrationRef target) {
+        reconnection.connected(installationId(target), target.workspaceId());
+    }
+
+    private static long installationId(IntegrationRef target) {
+        return Long.parseLong(Objects.requireNonNull(target.instanceKey()));
     }
 
     private ConnectFinalization verify(IntegrationRef ref, long installationId, String code) {

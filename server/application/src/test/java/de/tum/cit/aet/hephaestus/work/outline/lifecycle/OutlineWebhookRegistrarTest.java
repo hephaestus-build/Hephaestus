@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
@@ -65,7 +66,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     private static final long CONNECTION_ID = 11L;
     private static final String SERVER_URL = "https://outline.example.test";
     private static final Grant GRANT = new Grant(
-            new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, "team-1", CONNECTION_ID), SERVER_URL, 3L, 5L);
+            WORKSPACE_ID, "team-1", SERVER_URL, new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 3L, 5L));
     private static final String API_ORIGIN = "https://heph.example.com/";
     private static final String ROUTING_SECRET = "outline-route-test-routing-secret-0123456789";
     private static final OutlineRouteCredential CREDENTIAL = credential(ROUTING_SECRET);

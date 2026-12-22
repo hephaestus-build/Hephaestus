@@ -28,21 +28,21 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
     private JdbcTemplate jdbc;
 
     @Test
-    void shouldReadOnlyTheConnectionAuditOfTheNamedWorkspace() {
+    void shouldFindAConnectionEventOnlyInItsOwnWorkspace() {
         var owner = persistUser("audit-owner");
         Workspace first = createWorkspace("audit-first", "First audit", "audit-first", AccountType.ORG, owner);
         Workspace second = createWorkspace("audit-second", "Second audit", "audit-second", AccountType.ORG, owner);
         Connection firstConnection = connection(first, "TAUDIT1");
-        Connection secondConnection = connection(second, "TAUDIT2");
-        ConnectionAudit firstAudit = audit(firstConnection);
-        audit(secondConnection);
+        audits.saveAndFlush(new ConnectionAudit(
+                firstConnection,
+                "INITIATE",
+                null,
+                IntegrationState.ACTIVE,
+                "ADMIN",
+                "audit-owner",
+                "audit-test",
+                null));
 
-        assertThat(audits.findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(first.getId(), firstConnection.getId()))
-                .extracting(ConnectionAudit::getId)
-                .containsExactly(firstAudit.getId());
-        assertThat(audits.findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(
-                        second.getId(), firstConnection.getId()))
-                .isEmpty();
         assertThat(audits.containsEvent(firstConnection.getId(), first.getId(), "INITIATE", "audit-test"))
                 .isTrue();
         assertThat(audits.containsEvent(firstConnection.getId(), second.getId(), "INITIATE", "audit-test"))
@@ -64,7 +64,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
                 event(firstConnection, "INSTALL_BIND", "install-bind-1", "Bound by an admin"),
                 ConnectionAuditRetentionJob.RETENTION_DAYS + 1);
         long otherExpired = recordedDaysAgo(
-                event(secondConnection, "SUSPEND", "suspend-2", "Paused for the audit"),
+                event(secondConnection, "DISCONNECT", "disconnect-2", "Left by an admin"),
                 ConnectionAuditRetentionJob.RETENTION_DAYS + 1);
         long inside = recordedDaysAgo(
                 event(firstConnection, "PAT_ROTATED", "rotated-1", "Rotated by an admin"),
@@ -97,7 +97,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(audits.containsEvent(firstConnection.getId(), first.getId(), "INSTALL_BIND", "install-bind-1"))
                 .as("a year-old bind still stops its replay")
                 .isTrue();
-        assertThat(audits.containsEvent(secondConnection.getId(), second.getId(), "SUSPEND", "suspend-2"))
+        assertThat(audits.containsEvent(secondConnection.getId(), second.getId(), "DISCONNECT", "disconnect-2"))
                 .isTrue();
     }
 
@@ -105,7 +105,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
         return audits.saveAndFlush(new ConnectionAudit(
                 connection,
                 type,
-                IntegrationState.SUSPENDED,
+                IntegrationState.PENDING,
                 IntegrationState.ACTIVE,
                 "ADMIN",
                 "retention-owner",
@@ -126,10 +126,5 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
                 IntegrationKind.SLACK,
                 teamId,
                 new ConnectionConfig.SlackConfig(teamId, teamId, null, Set.of())));
-    }
-
-    private ConnectionAudit audit(Connection connection) {
-        return audits.saveAndFlush(new ConnectionAudit(
-                connection, "INITIATE", null, IntegrationState.ACTIVE, "ADMIN", "audit-owner", "audit-test", null));
     }
 }

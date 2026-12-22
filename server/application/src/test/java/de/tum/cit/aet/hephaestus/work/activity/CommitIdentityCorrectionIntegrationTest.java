@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -274,9 +275,7 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
         var activeScm = mock(ActiveScmCredentials.class);
         when(activeScm.withToken(1L))
                 .thenReturn(Optional.of(new ActiveScm(
-                        1L,
-                        0L,
-                        IntegrationKind.GITHUB,
+                        new ConnectionGrant(1L, IntegrationKind.GITHUB, 0L, 0L),
                         new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, serverUrl),
                         new BearerToken("synthetic-correction-test-token", null))));
         CommitIdentityProvider provider = new CommitIdentityProvider() {

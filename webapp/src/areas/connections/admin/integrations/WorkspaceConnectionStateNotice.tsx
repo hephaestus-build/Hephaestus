@@ -1,10 +1,4 @@
-import {
-	CircleAlertIcon,
-	CircleDashedIcon,
-	KeyRoundIcon,
-	PlugZapIcon,
-	WebhookOffIcon,
-} from "lucide-react";
+import { CircleDashedIcon, KeyRoundIcon, PlugZapIcon, WebhookOffIcon } from "lucide-react";
 import type * as React from "react";
 
 import type { ConnectionDetail } from "@/api/types.gen";
@@ -44,13 +38,6 @@ const STATE_COPY: Partial<Record<ConnectionState, StateCopy>> = {
 		// Benign and self-resolving — no action is owed, so this must not shout.
 		variant: "default",
 	},
-	SUSPENDED: {
-		icon: <CircleAlertIcon />,
-		title: "Syncing is paused",
-		describe: (name) =>
-			`${name} was suspended by the provider, so nothing is syncing. Reconnect to resume.`,
-		variant: "warning",
-	},
 	UNINSTALLED: {
 		icon: <PlugZapIcon />,
 		title: "The app was removed",
@@ -87,8 +74,8 @@ export interface WorkspaceConnectionStateNoticeProps {
 
 /**
  * The one place a non-ACTIVE connection state is explained to an admin. Every integration renders it,
- * so a suspended Slack and a suspended Outline read identically. Severity tracks consequence:
- * SUSPENDED/UNINSTALLED mean sync is stopped, so they warn; PENDING resolves on its own and stays quiet.
+ * so a removed Slack and a removed Outline read identically. Severity tracks consequence:
+ * UNINSTALLED means sync is stopped, so it warns; PENDING resolves on its own and stays quiet.
  *
  * A credential the server's key cannot read is explained here too, on top of whatever state the
  * connection is in: it is the one condition that leaves a connection ACTIVE while everything that

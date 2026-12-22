@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 public class OutlineConnectionResolver implements OutlineAccess {
     private final ConnectionRepository connections;
+    private final ConnectionGrants grants;
     private final CredentialReader credentials;
     private final WorkspaceLocks workspaces;
 
@@ -36,11 +38,10 @@ public class OutlineConnectionResolver implements OutlineAccess {
                     var config = (ConnectionConfig.OutlineConfig) row.getConfig();
                     return new Install(
                             new Grant(
-                                    new IntegrationRef(
-                                            ref.kind(), ref.workspaceId(), row.getInstanceKey(), row.getId()),
+                                    ref.workspaceId(),
+                                    Objects.requireNonNull(row.getInstanceKey()),
                                     Objects.requireNonNull(config.serverUrl()),
-                                    row.getLifecycleGeneration(),
-                                    row.getCredentialsGeneration()),
+                                    row.grant()),
                             () -> credentials
                                     .credentialsOf(row)
                                     .filter(BearerToken.class::isInstance)
@@ -59,9 +60,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
         // The workspace before the connection, as a purge locks them. The mirror starts a fresh transaction for each
         // attempt. Lock before the first binding read.
         return workspaces.holdActive(grant.workspaceId())
-                && connections
-                        .findAndLockLifecycleConnection(grant.connectionId(), grant.workspaceId())
-                        .isPresent()
+                && grants.hold(grant.workspaceId(), grant.connection()).isPresent()
                 && current(grant).isPresent();
     }
 
@@ -74,8 +73,8 @@ public class OutlineConnectionResolver implements OutlineAccess {
                         .tryHoldGrant(
                                 grant.workspaceId(),
                                 grant.connectionId(),
-                                grant.lifecycleGeneration(),
-                                grant.credentialsGeneration())
+                                grant.connection().lifecycleGeneration(),
+                                grant.connection().credentialGeneration())
                         .isPresent()
                 && current(grant).isPresent();
     }

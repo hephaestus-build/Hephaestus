@@ -208,8 +208,8 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldReportSetupOpenWhenTheConnectionIsSuspendedAndItsRepositoriesRemain() {
-        var workspace = workspaceWithReaderRole("onboarding-suspended", Membership.WorkspaceRole.ADMIN);
+    void shouldReportSetupOpenWhenTheConnectionEndedAndItsRepositoriesRemain() {
+        var workspace = workspaceWithReaderRole("onboarding-disconnected", Membership.WorkspaceRole.ADMIN);
         connectActivitySource(workspace, ensureGitHubProvider());
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, workspace.getAccountLogin() + "/example", workspace.getId()));
@@ -226,14 +226,14 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
         sourceConnectionService.transition(
                 connection,
                 new ConnectionService.TransitionRequest(
-                        IntegrationState.SUSPENDED,
-                        "TEST_SUSPENDED",
+                        IntegrationState.UNINSTALLED,
+                        "TEST_DISCONNECTED",
                         "SYSTEM",
                         "activity-fixture",
                         UUID.randomUUID().toString(),
-                        "Source suspended"));
+                        "Source disconnected"));
 
-        // A suspended connection keeps its monitored repositories, so only the connection decides here.
+        // This transition erases no monitored repository, so only the connection decides here.
         assertThat(sourceConnections.findActive(workspace.getId(), IntegrationKind.GITHUB))
                 .isEmpty();
         assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);

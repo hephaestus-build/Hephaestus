@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -291,7 +293,6 @@ public class Connection {
      * Checks the transition before the application service performs local erasure or audit writes.
      * A reconnect reuses the vendor natural key and row. INITIATE means the strategy verified fresh credentials;
      * OAUTH_COMPLETE proves a team or installation only for Slack and GitHub. Other events cannot revive the row.
-     * An automatic bind activates only a row whose state {@linkplain IntegrationState#admitsAutomaticBind() admits it}.
      */
     void requireTransitionTo(IntegrationState next, String eventType) {
         if (state == next) return;
@@ -299,9 +300,7 @@ public class Connection {
         boolean verifiedReconnect = "INITIATE".equals(eventType)
                 || ((kind == IntegrationKind.SLACK || kind == IntegrationKind.GITHUB)
                         && "OAUTH_COMPLETE".equals(eventType));
-        if (transition.isEmpty()
-                || (transition.get() == IntegrationState.Transition.RECONNECT && !verifiedReconnect)
-                || (AUTOMATIC_BIND.equals(eventType) && !state.admitsAutomaticBind()))
+        if (transition.isEmpty() || (transition.get() == IntegrationState.Transition.RECONNECT && !verifiedReconnect))
             throw new IllegalStateException("Connection " + id + " cannot change from " + state + " to " + next + ".");
     }
 
@@ -397,6 +396,11 @@ public class Connection {
         this.credentialsAlg = CredentialBundleConverter.ALGORITHM_TAG;
         this.credentialsKeyVersion = converter.activeKeyVersion();
         this.credentialsRotationFailedAt = null;
+    }
+
+    /** What this row authorizes as it was loaded. {@link ConnectionGrants#hold} compares it with the stored row. */
+    public ConnectionGrant grant() {
+        return new ConnectionGrant(getId(), kind, lifecycleGeneration, credentialsGeneration);
     }
 
     public long getLifecycleGeneration() {

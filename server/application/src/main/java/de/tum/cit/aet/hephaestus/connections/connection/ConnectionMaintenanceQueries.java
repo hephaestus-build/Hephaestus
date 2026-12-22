@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,14 +18,6 @@ public class ConnectionMaintenanceQueries {
     public Optional<InstallationSnapshot> findActiveInstallationSnapshot(long installationId) {
         return connections.findActiveInstallationSnapshot(Long.toString(installationId));
     }
-
-    @Transactional(readOnly = true)
-    @WorkspaceAgnostic("Finds suspended GitLab hooks across workspaces; each removal takes its scoped lifecycle lock")
-    public List<WebhookCleanupCandidate> findSuspendedGitLabWebhookCandidates() {
-        return connections.findSuspendedWebhookCandidates(IntegrationKind.GITLAB);
-    }
-
-    public record WebhookCleanupCandidate(long connectionId, long workspaceId) {}
 
     public record InstallationSnapshot(Long connectionId, Long workspaceId, long lifecycleGeneration, Long version) {}
 }

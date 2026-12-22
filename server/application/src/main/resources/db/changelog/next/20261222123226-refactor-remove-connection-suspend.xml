@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+      Liquibase checks the preconditions of every changelog before it runs the first change set. So this stop leaves the
+      database as it was, and the previous release can start again.
+    -->
+    <preConditions onFail="HALT" onError="HALT" onFailMessage="The upgrade stopped before it changed the database, because a suspended connection exists. This release has no suspended connections, and only a person can decide to resume or to disconnect each one. To list them, run: SELECT c.id, w.slug, c.kind FROM connection c JOIN workspace w ON w.id = c.workspace_id WHERE c.state = 'SUSPENDED'; Start the previous release again. Resume or disconnect each one there, then start the upgrade again. The migration guide entry &quot;Resume or disconnect each suspended connection&quot; gives the steps.">
+        <or>
+            <not>
+                <tableExists tableName="connection"/>
+            </not>
+            <sqlCheck expectedResult="0">SELECT count(*) FROM connection WHERE state = 'SUSPENDED'</sqlCheck>
+        </or>
+    </preConditions>
+    <changeSet id="1797926986640-1" author="hephaestus">
+        <comment>A connection is pending, active or uninstalled. The check at the start of this file found no suspended connection, and this constraint refuses a new one. The history in connection_audit keeps the old state and its checks.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE connection
+    DROP CONSTRAINT IF EXISTS ck_connection_state,
+    ADD CONSTRAINT ck_connection_state CHECK (state IN ('PENDING', 'ACTIVE', 'UNINSTALLED')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE connection
+    DROP CONSTRAINT IF EXISTS ck_connection_state,
+    ADD CONSTRAINT ck_connection_state CHECK (state IN ('PENDING', 'ACTIVE', 'SUSPENDED', 'UNINSTALLED'));
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797926986640-2" author="hephaestus">
+        <comment>Validation reads every row without blocking reads or writes, and validating a valid check again does nothing.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE connection VALIDATE CONSTRAINT ck_connection_state</sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE connection
+    DROP CONSTRAINT ck_connection_state,
+    ADD CONSTRAINT ck_connection_state CHECK (state IN ('PENDING', 'ACTIVE', 'UNINSTALLED')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797926986640-3" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="event_publication" columnName="listener_id"/>
+        </preConditions>
+        <comment>This listener removed the webhooks of suspended GitLab connections. It is gone, and so is its work, because no connection is suspended now. An open delivery to it could never complete and would raise the alert for overdue deliveries.</comment>
+        <sql><![CDATA[
+DELETE FROM event_publication
+WHERE listener_id = 'de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated(de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent$Deactivated)';
+        ]]></sql>
+        <!-- The previous release has nothing to do for these deliveries either: no connection was suspended. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1797926986640-4" author="hephaestus">
+        <comment>A request for a first connection names no connection, because the connection is created when the provider confirms. A server of the previous version still names one in each request that it starts. The rollback removes the open requests that name none, and the person starts again.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE oauth_state_nonce ALTER COLUMN connection_id DROP NOT NULL</sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+DELETE FROM oauth_state_nonce WHERE connection_id IS NULL;
+ALTER TABLE oauth_state_nonce ALTER COLUMN connection_id SET NOT NULL;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

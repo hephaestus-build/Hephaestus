@@ -193,13 +193,13 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         var managed = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(managed.getState()).isEqualTo(IntegrationState.ACTIVE);
         jdbcTemplate.update(
-                "UPDATE connection SET state = 'SUSPENDED' WHERE workspace_id = ? AND id = ?",
+                "UPDATE connection SET state = 'UNINSTALLED' WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
                 connection.getId());
 
         assertThatThrownBy(() -> syncJobService.beginJob(reconciliation()))
                 .isInstanceOf(SyncStateConflictException.class)
-                .hasMessageContaining("SUSPENDED");
+                .hasMessageContaining("UNINSTALLED");
     }
 
     @Test

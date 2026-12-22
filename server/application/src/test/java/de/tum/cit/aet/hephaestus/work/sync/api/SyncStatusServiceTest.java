@@ -135,12 +135,12 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void getStatus_suspendedConnection_healthIsSuspended() {
+    void getStatus_disconnectedConnection_healthIsDisconnected() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.SUSPENDED, "100")));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED, "100")));
 
-        assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.SUSPENDED);
+        assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DISCONNECTED);
     }
 
     @Test
@@ -394,7 +394,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void triggerSync_notActiveConnection_throwsStateConflict() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.SUSPENDED, "100")));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED, "100")));
 
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncStateConflictException.class);

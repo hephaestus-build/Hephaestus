@@ -19,8 +19,6 @@ public interface ConnectionQueries {
 
     Optional<ConnectionSnapshot> findActive(long workspaceId, IntegrationKind kind);
 
-    Optional<ConnectionConfig> findActiveOrSuspendedConfig(long workspaceId, IntegrationKind kind);
-
     boolean hasConnectionInState(long workspaceId, IntegrationKind kind, IntegrationState state);
 
     Optional<ConnectionView> findReferenced(IntegrationRef ref);

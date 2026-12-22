@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubUserAuthorizationException;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationReconnection;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import java.net.URI;
 import java.util.Map;
@@ -51,6 +52,9 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Mock
     private ScmWorkspaceContentEraser contentEraser;
 
+    @Mock
+    private GitHubInstallationReconnection reconnection;
+
     private GitHubConnectionStrategy strategy() {
         return strategy(INSTALL_URL);
     }
@@ -64,7 +68,19 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                 new GitHubProperties(new GitHubProperties.App(123, null, privateKey, installationUrl, null, null)),
                 oauthStateService,
                 userAuthorization,
-                contentEraser);
+                contentEraser,
+                reconnection);
+    }
+
+    @Test
+    void shouldHoldAndRecordTheVerifiedInstallationWhenTheConnectionCompletes() {
+        var target = new IntegrationRef(IntegrationKind.GITHUB, 7L, "4242");
+
+        strategy().holdForCompletion(target);
+        verify(reconnection).hold(4242L);
+
+        strategy().afterCompletion(target);
+        verify(reconnection).connected(4242L, 7L);
     }
 
     @Test

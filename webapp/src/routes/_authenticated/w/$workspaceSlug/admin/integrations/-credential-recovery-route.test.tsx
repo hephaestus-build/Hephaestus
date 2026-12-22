@@ -733,31 +733,30 @@ describe("GitLab disconnect", () => {
 		refused.mockRestore();
 	});
 
-	it.each(["SUSPENDED", "PENDING"] as const)(
-		"offers no disconnect for a %s GitLab connection",
-		async (connectionState) => {
-			const { entry } = mockConnection("GITLAB");
-			server.use(
-				http.get("*/workspaces/acme/connections/catalog", () =>
-					HttpResponse.json([{ ...entry, connectionState, credentialsUnreadableSince: undefined }]),
-				),
-			);
-			const queryClient = testQueryClient();
-			renderRouteAt("/w/acme/admin/integrations/scm", queryClient);
+	it("offers no disconnect for a pending GitLab connection", async () => {
+		const { entry } = mockConnection("GITLAB");
+		server.use(
+			http.get("*/workspaces/acme/connections/catalog", () =>
+				HttpResponse.json([
+					{ ...entry, connectionState: "PENDING", credentialsUnreadableSince: undefined },
+				]),
+			),
+		);
+		const queryClient = testQueryClient();
+		renderRouteAt("/w/acme/admin/integrations/scm", queryClient);
 
-			await waitFor(
-				() =>
-					expect(
-						queryClient.getQueryData(
-							getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } }),
-						),
-					).toBeDefined(),
-				ROUTE_RENDER_WAIT,
-			);
-			await screen.findByText("Repository sync state", undefined, ROUTE_RENDER_WAIT);
-			expect(screen.queryByRole("button", { name: /^Disconnect/u })).toBeNull();
-		},
-	);
+		await waitFor(
+			() =>
+				expect(
+					queryClient.getQueryData(
+						getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } }),
+					),
+				).toBeDefined(),
+			ROUTE_RENDER_WAIT,
+		);
+		await screen.findByText("Repository sync state", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: /^Disconnect/u })).toBeNull();
+	});
 
 	it("offers no disconnect for a GitHub connection", async () => {
 		mockConnection("GITHUB");
@@ -1131,7 +1130,7 @@ describe("stopped GitLab projects", () => {
 
 	it.each([
 		["a GitHub connection", "GITHUB", "ACTIVE"],
-		["a paused GitLab connection", "GITLAB", "SUSPENDED"],
+		["a pending GitLab connection", "GITLAB", "PENDING"],
 	] as const)(
 		"does not read or offer stopped projects on %s",
 		async (_case, kind, connectionState) => {
@@ -1398,12 +1397,12 @@ describe("GitLab project choice", () => {
 		expect(choice.reads.count).toBe(0);
 	});
 
-	it("does not ask for a project choice while the GitLab connection is paused", async () => {
+	it("does not ask for a project choice while the GitLab connection is pending", async () => {
 		const { entry } = mockConnection("GITLAB");
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 				HttpResponse.json([
-					{ ...entry, connectionState: "SUSPENDED", credentialsUnreadableSince: undefined },
+					{ ...entry, connectionState: "PENDING", credentialsUnreadableSince: undefined },
 				]),
 			),
 		);
@@ -2443,7 +2442,7 @@ describe("integration sync history", () => {
 					HttpResponse.json([{ ...entry, kind, credentialsStored: false }]),
 				),
 				http.get("*/workspaces/:workspaceSlug/connections", () =>
-					HttpResponse.json([{ id: 7, kind: "OUTLINE", state: "SUSPENDED" }]),
+					HttpResponse.json([{ id: 7, kind: "OUTLINE", state: "PENDING" }]),
 				),
 				http.get("*/workspaces/other/connections/7/sync/jobs", async ({ request }) => {
 					requestedPages.push(new URL(request.url).searchParams.get("page"));

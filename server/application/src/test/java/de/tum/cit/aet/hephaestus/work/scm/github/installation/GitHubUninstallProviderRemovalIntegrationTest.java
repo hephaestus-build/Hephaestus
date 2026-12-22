@@ -248,7 +248,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldEndOnlyTheSuspendedConnectionWhenTheWorkspaceReadsItsWorkFromGitLab() throws Exception {
+    void shouldKeepTheWorkspaceWhenItReadsItsWorkFromGitLabNow() throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
         transactionTemplate.executeWithoutResult(status -> {
@@ -256,7 +256,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
                     .findByWorkspaceIdAndKindAndInstanceKey(
                             workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
                     .orElseThrow();
-            ConnectionFixtures.reachState(github, IntegrationState.SUSPENDED);
+            ConnectionFixtures.reachState(github, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(github);
         });
         Connection gitlab = gitLabConnection(workspace);

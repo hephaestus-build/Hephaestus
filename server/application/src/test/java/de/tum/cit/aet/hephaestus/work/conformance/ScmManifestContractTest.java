@@ -108,7 +108,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                     switch (denial) {
                         case ITEM_WITHDRAWN ->
                             when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(false);
-                        case SUSPENDED ->
+                        case DISCONNECTED ->
                             when(connections.findActiveSource(WORKSPACE, connection.getKind()))
                                     .thenReturn(Optional.empty());
                         case FOREIGN_INSTANCE ->

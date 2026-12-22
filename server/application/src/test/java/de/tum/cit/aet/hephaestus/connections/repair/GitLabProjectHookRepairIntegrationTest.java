@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -125,6 +126,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 connections,
                 credentials,
                 adapters.getBeanProvider(ProviderResourceAdapter.class),
+                mock(WorkspaceSummaryQuery.class),
                 Clock.systemUTC());
         ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
         var transactionsAdvice = new TransactionInterceptor();
@@ -239,12 +241,9 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveTheHookOfEveryProjectOnDisconnect() {
         Connection owner = owner(Map.of(7L, 40L, 8L, 41L));
 
-        transactions.executeWithoutResult(status -> registrations.requestRemoval(
-                connections
-                        .findByIdAndWorkspaceId(
-                                owner.getId(), owner.getWorkspace().getId())
-                        .orElseThrow(),
-                false));
+        transactions.executeWithoutResult(status -> registrations.requestRemoval(connections
+                .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
+                .orElseThrow()));
         List<Captured> pending = repairsOf(owner);
         pending.forEach(repair -> dispatcher.dispatch(repair.id()));
 
@@ -375,7 +374,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
             Connection stored = connections
                     .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
                     .orElseThrow();
-            ConnectionFixtures.reachState(stored, IntegrationState.SUSPENDED);
+            ConnectionFixtures.reachState(stored, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(stored);
         });
 

@@ -17,6 +17,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
@@ -52,6 +54,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     private static final long WS = 7L;
     private static final long CONNECTION_ID = 42L;
     private static final String SERVER_URL = "https://outline.example.test";
+    private static final ConnectionGrant CHECKED = new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 3L);
 
     @Mock
     private ConnectionService connectionService;
@@ -75,18 +78,22 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     private CredentialReader credentials;
 
     @Mock
+    private ConnectionGrants grants;
+
+    @Mock
     private WorkspaceLocks workspaces;
 
     private OutlineConnectionAdminService service() {
         lenient().when(connection.getInstanceKey()).thenReturn("team-1");
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
+        lenient().when(connection.grant()).thenReturn(CHECKED);
         lenient()
                 .when(connection.getConfig())
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
         lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
         return new OutlineConnectionAdminService(
-                new OutlineConnectionResolver(connections, credentials, workspaces),
+                new OutlineConnectionResolver(connections, grants, credentials, workspaces),
                 connectionService,
                 connectionCommands,
                 apiClient,
@@ -157,7 +164,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         var admin = service();
         storedToken("ol_live_key");
         when(apiClient.validateToken(SERVER_URL, "ol_live_key")).thenAnswer(invocation -> {
-            when(connection.getCredentialsGeneration()).thenReturn(1L);
+            when(connection.grant()).thenReturn(new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L));
             return new OutlineApiClient.OutlineIdentity("team-1", "Acme", "user-1");
         });
 
@@ -250,9 +257,9 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         lenient().when(connection.getInstanceKey()).thenReturn("team-1");
         when(apiClient.validateToken(SERVER_URL, "ol_new"))
                 .thenReturn(new OutlineApiClient.OutlineIdentity("team-1", "Acme", "user-1"));
-        // The fence no longer matches: another admin reconnected or replaced the key in between.
+        // The grant no longer matches: another admin reconnected or replaced the key in between.
         when(connectionService.rotateBearerToken(
-                        eq(WS), eq(IntegrationKind.OUTLINE), eq(new BearerToken("ol_new", null)), any()))
+                        eq(WS), eq(IntegrationKind.OUTLINE), eq(new BearerToken("ol_new", null)), eq(CHECKED)))
                 .thenReturn(Optional.empty());
         doAnswer(invocation -> {
                     Consumer<TransactionStatus> work = invocation.getArgument(0);

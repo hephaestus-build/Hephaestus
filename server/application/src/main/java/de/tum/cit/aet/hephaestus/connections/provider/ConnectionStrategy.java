@@ -37,6 +37,16 @@ public interface ConnectionStrategy extends CapabilityImplementation {
     ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams);
 
     /**
+     * Holds the provider instance of a verified callback, so that the provider's own event on it waits for the result.
+     * Joins the transaction that completes the connection, after the copy fence and before any workspace or connection
+     * row.
+     */
+    default void holdForCompletion(IntegrationRef target) {}
+
+    /** Updates the adapter's own records in the same transaction, after the connection is active. */
+    default void afterCompletion(IntegrationRef target) {}
+
+    /**
      * Where a callback carrying no state goes when it is the provider ending a flow started on its own site rather
      * than from a workspace: a path in the application, such as {@code /} for home. It connects nothing, so the
      * callback sends the person there instead of reporting a failure. Empty when the callback is not one.

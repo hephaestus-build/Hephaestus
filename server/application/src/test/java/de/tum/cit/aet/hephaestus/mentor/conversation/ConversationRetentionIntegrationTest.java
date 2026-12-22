@@ -136,10 +136,6 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private void connectSlack(Workspace connected) {
-        connectSlack(connected, IntegrationState.ACTIVE);
-    }
-
-    private void connectSlack(Workspace connected, IntegrationState state) {
         Connection connection = connections.saveAndFlush(new Connection(
                 connected,
                 IntegrationKind.SLACK,
@@ -154,17 +150,6 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
                         "T-" + connected.getId(),
                         UUID.randomUUID().toString(),
                         "Slack connected"));
-        if (state != IntegrationState.ACTIVE) {
-            connectionService.transition(
-                    connections.findById(connection.getId()).orElseThrow(),
-                    new ConnectionService.TransitionRequest(
-                            state,
-                            "TEST_SUSPENDED",
-                            "SYSTEM",
-                            "T-" + connected.getId(),
-                            UUID.randomUUID().toString(),
-                            "Slack suspended"));
-        }
     }
 
     /** A summary of the conversation over its entries so far, written now. */
@@ -664,16 +649,6 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(erased(otherRead))
                 .as("a workspace without Slack copies no channel message")
                 .isFalse();
-    }
-
-    @Test
-    void shouldEraseACopyingToolResultWhileTheSlackConnectionIsSuspended() {
-        connectSlack(workspace, IntegrationState.SUSPENDED);
-        UUID oldRead = entry(main, "TOOL_RESULT", "read", Duration.ofDays(24), "words-channel-message");
-
-        conversationRetention.sweepCopiesNow();
-
-        assertThat(erased(oldRead)).isTrue();
     }
 
     /**

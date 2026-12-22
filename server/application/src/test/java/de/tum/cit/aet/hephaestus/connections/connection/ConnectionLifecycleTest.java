@@ -19,13 +19,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class ConnectionLifecycleTest extends BaseUnitTest {
-    private static final Set<String> EDGES = Set.of(
-            "PENDING/ACTIVE",
-            "PENDING/UNINSTALLED",
-            "ACTIVE/SUSPENDED",
-            "ACTIVE/UNINSTALLED",
-            "SUSPENDED/ACTIVE",
-            "SUSPENDED/UNINSTALLED");
+    private static final Set<String> EDGES = Set.of("PENDING/ACTIVE", "PENDING/UNINSTALLED", "ACTIVE/UNINSTALLED");
     private static final List<String> EVENTS = List.of("INITIATE", "OAUTH_COMPLETE", "UNVERIFIED");
 
     private static Stream<Arguments> transitions() {

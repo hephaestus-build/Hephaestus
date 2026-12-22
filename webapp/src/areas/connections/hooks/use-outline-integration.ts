@@ -246,8 +246,8 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	const candidates = useCollectionCandidates(workspaceSlug, isConnectionActive);
 
 	return {
-		// Exposed even when SUSPENDED: reading job history is safe, and a suspended connection is when
-		// an admin most needs to see what the last run did. Sync controls stay gated (isConnectionActive).
+		// Exposed also while the connection is not active: reading job history is safe, and an admin then
+		// needs to see what the last run did. Sync controls stay gated (isConnectionActive).
 		connectionId,
 		repairConnectionId: repairConnection?.id,
 		hasConnection,
@@ -261,7 +261,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		tokenState,
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
 		// The per-collection observability ledger — the same shared table SCM and Slack mount. Shown
-		// even when suspended, so an admin can see how far behind each collection got before sync stopped.
+		// also while the connection is not active, so an admin can see how far each collection got.
 		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
 		connectCardProps: {

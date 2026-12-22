@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -490,46 +491,47 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldRejectTheOldLifecycleAfterPauseAndResumeDuringThePost() {
-        var connection = connection("resumed-old");
+    void shouldRejectTheOldTokenAfterADisconnectAndReconnectDuringThePost() {
+        var connection = connection("disconnected-old");
         long workspace = connection.getWorkspace().getId();
         var before = current(connection);
         when(rotation.probe(forWorkspace(workspace)))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
                         1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(1)));
         when(rotation.rotateToken(forWorkspace(workspace), any())).thenAnswer(invocation -> {
-            var paused = connections.transition(
+            var disconnected = connections.transition(
                     current(connection),
                     new ConnectionService.TransitionRequest(
-                            IntegrationState.SUSPENDED,
-                            "SUSPEND",
+                            IntegrationState.UNINSTALLED,
+                            "DISCONNECT",
                             "SYSTEM",
                             null,
                             UUID.randomUUID().toString(),
-                            "Pause"));
+                            "Disconnected"));
             connections.transition(
-                    paused,
+                    disconnected,
                     new ConnectionService.TransitionRequest(
                             IntegrationState.ACTIVE,
-                            "RESUME",
+                            "INITIATE",
                             "SYSTEM",
                             null,
                             UUID.randomUUID().toString(),
-                            "Resume"));
+                            "Connected again"));
+            connections.rotateBearerToken(
+                    workspace, IntegrationKind.GITLAB, new BearerToken("reconnected", null), null);
             return new GitLabTokenRotationClient.RotatedToken(
-                    "resumed-stale-result", LocalDate.now(ZoneOffset.UTC).plusDays(90));
+                    "stale-rotated-secret", LocalDate.now(ZoneOffset.UTC).plusDays(90));
         });
         lifecycle.check(workspace);
         var after = current(connection);
         assertThat(after.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(after.getCredentialsGeneration()).isEqualTo(before.getCredentialsGeneration());
         assertThat(after.getLifecycleGeneration()).isGreaterThan(before.getLifecycleGeneration());
         assertThat(connections
                         .findActiveBearerToken(workspace, IntegrationKind.GITLAB)
                         .orElseThrow()
                         .token())
-                .isEqualTo("resumed-old");
-        assertThat(after.getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_EXPIRING);
+                .isEqualTo("reconnected");
+        assertThat(after.getAttentionProblem()).isNull();
         assertThat(uncertainties(connection)).isEqualTo(1L);
         verify(rotation, times(1)).rotateToken(forWorkspace(workspace), any());
     }
@@ -622,12 +624,15 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldRefuseAStaleCredentialFenceBeforeChangingTheStoredToken() {
+    void shouldRefuseAStaleGrantBeforeChangingTheStoredToken() {
         var connection = connection("stale-fence");
         var stored = current(connection);
         long workspace = stored.getWorkspace().getId();
-        var stale = new ConnectionService.CredentialFence(
-                stored.getId(), stored.getCredentialsGeneration() - 1, stored.getLifecycleGeneration());
+        var stale = new ConnectionGrant(
+                stored.getId(),
+                IntegrationKind.GITLAB,
+                stored.getLifecycleGeneration(),
+                stored.getCredentialsGeneration() - 1);
         assertThat(connections.rotateBearerToken(
                         workspace, IntegrationKind.GITLAB, new BearerToken("late-result", null), stale))
                 .isEmpty();

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
@@ -72,8 +73,6 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final OutlineSubjectKeyDeriver DERIVER = new OutlineSubjectKeyDeriver(MAPPER);
     private static final OutlineSubjectParser PARSER = new OutlineSubjectParser();
-
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, "team-1", 71L);
 
     @Mock
     private OutlineAccess access;
@@ -145,7 +144,11 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     }
 
     private void verifyHandlerRouting(byte[] rawBody, String subscriptionId, String event, String payloadId) {
-        var grant = new Grant(REF, "https://wiki.example.com", 2L, 4L);
+        var grant = new Grant(
+                WORKSPACE_ID,
+                "team-1",
+                "https://wiki.example.com",
+                new ConnectionGrant(71L, IntegrationKind.OUTLINE, 2L, 4L));
         var install = Optional.of(new OutlineAccess.Install(grant, Optional::empty));
         when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, null)))
                 .thenReturn(install);

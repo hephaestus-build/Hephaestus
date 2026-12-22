@@ -4,13 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabTokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.CredentialFence;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
@@ -122,8 +122,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
                         workspaceId,
                         tokenService.serverUrlOf(config.serverUrl()),
                         token.get().token()),
-                new CredentialFence(
-                        connection.getId(), connection.getCredentialsGeneration(), connection.getLifecycleGeneration()),
+                connection.grant(),
                 config);
     }
 
@@ -237,7 +236,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
                         "Rotation was attempted but its result could not be stored. Verify the token before rotating it again.");
             // Audit a discarded result on its original row, but never mark a replacement credential as broken.
             if (connection.getState() != IntegrationState.ACTIVE
-                    || connection.getCredentialsGeneration() != check.fence().credentialsGeneration()) return;
+                    || connection.getCredentialsGeneration() != check.fence().credentialGeneration()) return;
             if (info != null
                     && connection.getLifecycleGeneration() == check.fence().lifecycleGeneration()
                     && connection.getConfig() instanceof GitLabConfig config)
@@ -270,14 +269,14 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private Optional<Connection> current(Check check, boolean lock) {
         return (lock ? held(check) : readConnection(check))
                 .filter(connection -> connection.getState() == IntegrationState.ACTIVE
-                        && check.fence().matches(connection));
+                        && check.fence().equals(connection.grant()));
     }
 
     private static boolean isExpiring(@Nullable LocalDate expiry, LocalDate today, int threshold) {
         return expiry != null && !expiry.isAfter(today.plusDays(Math.max(0, threshold)));
     }
 
-    private record Check(Credentials credentials, CredentialFence fence, GitLabConfig config) {}
+    private record Check(Credentials credentials, ConnectionGrant fence, GitLabConfig config) {}
 
     /** The credential health a failed check reports for the token it inspected. */
     private enum Signal {

@@ -308,7 +308,7 @@ public class SyncStatusService {
     }
 
     /**
-     * Connection health derivation: PENDING/SUSPENDED/UNINSTALLED map directly;
+     * Connection health derivation: PENDING and UNINSTALLED map directly;
      * ACTIVE folds in the last finished job's outcome, errored resources, and vendor-reported degradation.
      */
     private static ConnectionHealth deriveHealth(
@@ -318,9 +318,7 @@ public class SyncStatusService {
             boolean vendorHealthDegraded) {
         return switch (state) {
             case PENDING -> ConnectionHealth.PENDING;
-            // UNINSTALLED has no further transitions and is not independently modeled in the 5-value
-            // health enum — closest semantic is SUSPENDED ("not usable right now").
-            case SUSPENDED, UNINSTALLED -> ConnectionHealth.SUSPENDED;
+            case UNINSTALLED -> ConnectionHealth.DISCONNECTED;
             case ACTIVE -> {
                 if (lastFinishedJob
                         .map(SyncJob::getStatus)

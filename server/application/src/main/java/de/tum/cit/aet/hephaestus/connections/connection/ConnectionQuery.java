@@ -98,17 +98,6 @@ public class ConnectionQuery
     }
 
     @Override
-    public Optional<ConnectionConfig> findActiveOrSuspendedConfig(long workspaceId, IntegrationKind kind) {
-        return findActive(workspaceId, kind)
-                .or(() ->
-                        connections
-                                .findViewsInState(workspaceId, kind, IntegrationState.SUSPENDED, Limit.of(1))
-                                .stream()
-                                .findFirst())
-                .map(ConnectionSnapshot::config);
-    }
-
-    @Override
     public boolean hasConnectionInState(long workspaceId, IntegrationKind kind, IntegrationState state) {
         return !connections
                 .findViewsInState(workspaceId, kind, state, Limit.of(1))

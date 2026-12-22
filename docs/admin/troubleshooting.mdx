@@ -226,7 +226,7 @@ The first `ping` returns `200` even with a wrong secret, so it does not prove th
 
 **Cause:** The connection of the delivery is not active, so the server refuses its work events.
 The server log shows `Webhook admission refused` with the provider and the reason.
-`connection-not-active` means that the connection is `PENDING`, `SUSPENDED` or `UNINSTALLED`.
+`connection-not-active` means that the connection is `PENDING` or `UNINSTALLED`.
 `work-event-without-source` means that a GitHub work event has no repository or no signed installation.
 `connection-route-mismatch` means that the server, the installation or the route no longer matches.
 

@@ -66,14 +66,14 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         assertThat(slack.retentionDays(mine.getId())).isEqualTo(12);
         assertThat(slack.findActiveTeamId(other.getId())).isEmpty();
         assertThat(slack.retentionDays(other.getId())).isEqualTo(ConnectionConfig.SlackConfig.DEFAULT_RETENTION_DAYS);
-        var paused = new Connection(
+        var former = new Connection(
                 mine,
                 IntegrationKind.OUTLINE,
                 "team-" + suffix,
                 new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
-        ConnectionFixtures.reachState(paused, IntegrationState.SUSPENDED);
-        paused.setDisplayName("Docs paused");
-        paused = connections.saveAndFlush(paused);
+        ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
+        former.setDisplayName("Former docs");
+        former = connections.saveAndFlush(former);
         var foreign = new Connection(
                 other,
                 IntegrationKind.SLACK,
@@ -88,20 +88,20 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         session.clear();
         assertThat(connections.findCatalogRows(mine.getId()))
                 .extracting(ConnectionRepository.CatalogRow::id)
-                .containsExactlyInAnyOrder(active.getId(), paused.getId());
+                .containsExactlyInAnyOrder(active.getId(), former.getId());
         assertThat(syncConnections.findForSync(mine.getId(), foreignId)).isEmpty();
         assertThat(syncConnections.holdForSync(mine.getId(), foreignId)).isEmpty();
         var source = new SyncConnections.Source(
                 mine.getId(),
-                paused.getId(),
+                former.getId(),
                 IntegrationKind.OUTLINE,
-                IntegrationState.SUSPENDED,
-                paused.getInstanceKey());
-        assertThat(syncConnections.findForSync(mine.getId(), paused.getId())).contains(source);
+                IntegrationState.UNINSTALLED,
+                former.getInstanceKey());
+        assertThat(syncConnections.findForSync(mine.getId(), former.getId())).contains(source);
         assertThat(source.toRef())
                 .isEqualTo(new IntegrationRef(
-                        IntegrationKind.OUTLINE, mine.getId(), paused.getInstanceKey(), paused.getId()));
-        assertThat(syncConnections.holdForSync(mine.getId(), paused.getId())).contains(source);
+                        IntegrationKind.OUTLINE, mine.getId(), former.getInstanceKey(), former.getId()));
+        assertThat(syncConnections.holdForSync(mine.getId(), former.getId())).contains(source);
         assertThat(queries.findByWorkspaceId(mine.getId()))
                 .contains(
                         new ConnectionQueries.ConnectionView(
@@ -112,12 +112,12 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                                 active.getInstanceKey(),
                                 active.getDisplayName()),
                         new ConnectionQueries.ConnectionView(
-                                paused.getId(),
-                                paused.getKind(),
-                                paused.getState(),
-                                paused.getConfig(),
-                                paused.getInstanceKey(),
-                                paused.getDisplayName()))
+                                former.getId(),
+                                former.getKind(),
+                                former.getState(),
+                                former.getConfig(),
+                                former.getInstanceKey(),
+                                former.getDisplayName()))
                 .noneMatch(row -> row.id() == foreignId);
         assertThat(slack.findActiveRefs(mine.getId()))
                 .containsExactly(
@@ -134,13 +134,9 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                         active.getId(), active.getInstanceKey(), Optional.of("https://slack.com")));
         assertThat(activeSources.findActiveSource(mine.getId(), IntegrationKind.OUTLINE))
                 .isEmpty();
-        assertThat(queries.findActiveOrSuspendedConfig(mine.getId(), IntegrationKind.OUTLINE))
-                .contains(paused.getConfig());
-        assertThat(queries.findActiveOrSuspendedConfig(other.getId(), IntegrationKind.OUTLINE))
-                .isEmpty();
-        assertThat(queries.hasConnectionInState(mine.getId(), IntegrationKind.OUTLINE, IntegrationState.SUSPENDED))
+        assertThat(queries.hasConnectionInState(mine.getId(), IntegrationKind.OUTLINE, IntegrationState.UNINSTALLED))
                 .isTrue();
-        assertThat(queries.hasConnectionInState(other.getId(), IntegrationKind.OUTLINE, IntegrationState.SUSPENDED))
+        assertThat(queries.hasConnectionInState(other.getId(), IntegrationKind.OUTLINE, IntegrationState.UNINSTALLED))
                 .isFalse();
         assertThat(queries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, mine.getId(), null, foreignId)))
                 .isEmpty();
@@ -148,13 +144,13 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                         new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), null, active.getId())))
                 .isEmpty();
         assertThat(queries.findReferenced(
-                                new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), "wrong-key", paused.getId()))
+                                new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), "wrong-key", former.getId()))
                         .map(ConnectionQueries.ConnectionView::id))
-                .contains(paused.getId());
+                .contains(former.getId());
         assertThat(queries.findReferenced(
-                                new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), paused.getInstanceKey()))
+                                new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), former.getInstanceKey()))
                         .map(ConnectionQueries.ConnectionView::id))
-                .contains(paused.getId());
+                .contains(former.getId());
         assertThat(queries.findReferenced(new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), null)))
                 .isEmpty();
         assertThat(queries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, mine.getId(), null))

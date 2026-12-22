@@ -418,7 +418,6 @@ export const accountHandlers = [
 					channelMessagesAllowed: false,
 					activeMonitoredChannelCount: 2,
 					personalContext: { granted: false, termsVersion: 1 },
-					paused: false,
 					slackAccountConnected: true,
 				},
 			],

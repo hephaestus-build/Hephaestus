@@ -231,14 +231,11 @@ A refused transition changes none of them.
 ```mermaid
 stateDiagram-v2
     accTitle: Provider connection lifecycle
-    accDescr: A connection starts pending, can activate, suspend, resume or disconnect, and can reconnect with verified authority.
+    accDescr: A connection starts pending, can activate or disconnect, and can reconnect with verified authority.
     [*] --> PENDING
     PENDING --> ACTIVE: CONNECT
     PENDING --> UNINSTALLED: DISCONNECT
-    ACTIVE --> SUSPENDED: SUSPEND
     ACTIVE --> UNINSTALLED: DISCONNECT
-    SUSPENDED --> ACTIVE: RESUME
-    SUSPENDED --> UNINSTALLED: DISCONNECT
     UNINSTALLED --> ACTIVE: RECONNECT (verified)
 ```
 
@@ -256,5 +253,11 @@ The audit identity includes the connection, event type and correlation ID, inclu
 The unique database index remains the last duplicate fence.
 [Provider resource removal and adoption](./provider-resource-repair.mdx) owns the resource, credential and generation fences.
 
-No new stored state is required for reconnect.
-The four stored values stay unchanged, so old and new servers read the same state set during an upgrade.
+The OAuth flow of a first connection writes no connection row before the provider confirms.
+The completion then creates the row and activates it in one transaction, so a flow that nobody finishes leaves no `PENDING` row.
+The completion refuses a first connection if a connection of that kind changed its state after the person started.
+There is one exception: the person authorized the instance that is active now, and the completion refreshes it.
+
+A connection has no pause. A pause belongs to the workspace ([Workspace status](#workspace-status)).
+Earlier releases could suspend a connection, so `connection_audit` can hold the state `SUSPENDED`.
+The checks on `connection_audit` accept this value. No code maps these rows to `IntegrationState`.

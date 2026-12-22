@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
@@ -62,6 +63,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> CONNECTION_LOCKS =
             Set.of("acquireLifecycleLock", "findAndLockLifecycleConnection");
+
+    private static final Set<String> GRANT_LOCKS = Set.of("hold", "holdActive");
 
     private static final Set<String> NAMESPACE_WAITS = Set.of("holdBeforeConnection", "ensure");
 
@@ -360,6 +363,9 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 inner -> rowLock(inner, ConnectionRepository.class)
                         || (inner.getTargetOwner().isAssignableTo(ConnectionRepository.class)
                                 && CONNECTION_LOCKS.contains(inner.getName()))
+                        // A port between the caller and the grant would put the lock out of reach.
+                        || (inner.getTargetOwner().isAssignableTo(ConnectionGrants.class)
+                                && GRANT_LOCKS.contains(inner.getName()))
                         // It locks the connection two calls deep.
                         || (inner.getTargetOwner().isEquivalentTo(ProviderResourceRegistrations.class)
                                 && inner.getName().equals("prepareCredentialCompletion")));

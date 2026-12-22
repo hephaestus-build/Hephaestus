@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -72,48 +73,84 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IntegrationKind.class,
             names = {"GITHUB", "SLACK"})
-    void shouldRequireTheNewLifecycleBindingWhenStartingAgainAfterUninstall(IntegrationKind kind) {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "oauth-generation-" + UUID.randomUUID().toString().substring(0, 8)));
-        String nonce = UUID.randomUUID().toString().replace("-", "");
-        Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        store.issue(nonce, workspace.getId(), kind, issued);
-        var verified = new OAuthStateService.StateBinding(workspace.getId(), kind, issued);
-        var original = store.boundAttempt(nonce, verified);
-        transactions.executeWithoutResult(status -> ConnectionFixtures.reachState(
-                connections
-                        .findByIdAndWorkspaceId(original.connectionId(), workspace.getId())
-                        .orElseThrow(),
-                IntegrationState.UNINSTALLED));
-        String replacementNonce = UUID.randomUUID().toString().replace("-", "");
-        store.issue(replacementNonce, workspace.getId(), kind, issued);
-        var replacement = store.boundAttempt(replacementNonce, verified);
-        assertThat(replacement.connectionId()).isEqualTo(original.connectionId());
-        assertThat(replacement.lifecycleGeneration()).isNotEqualTo(original.lifecycleGeneration());
-        assertThat(store.boundAttempt(nonce, verified)).isEqualTo(original);
-        assertThatThrownBy(() -> callbacks.findAttemptConnection(original)).isInstanceOf(IllegalStateException.class);
-        assertThat(callbacks.findAttemptConnection(replacement).getId()).isEqualTo(replacement.connectionId());
+    void shouldLeaveNoConnectionWhenNobodyFinishesTheAttempt(IntegrationKind kind) {
+        var first = attempt(kind);
+        var second = attempt(kind);
+
+        assertThat(connections.findByWorkspaceId(fixtureWorkspaceId)).isEmpty();
+        assertThat(first.connectionId()).isNull();
+        assertThat(callbacks.findAttemptConnection(first)).isNull();
+        assertThat(callbacks.findAttemptConnection(second)).isNull();
     }
 
     @ParameterizedTest
     @EnumSource(
             value = IntegrationKind.class,
             names = {"GITHUB", "SLACK"})
-    void shouldRejectTheOldNonceEvenAfterTheSameConnectionResumes(IntegrationKind kind) {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "oauth-resume-" + UUID.randomUUID().toString().substring(0, 8)));
+    void shouldRefuseTheOldAttemptWhenStartingAgainAfterUninstall(IntegrationKind kind) {
+        long connected = activeConnection(kind);
+        var original = attempt(kind);
+        assertThat(original.connectionId()).isEqualTo(connected);
+        reach(connected, IntegrationState.UNINSTALLED);
+
+        var replacement = attempt(kind);
+
+        assertThat(replacement.connectionId()).isNull();
+        assertThatThrownBy(() -> callbacks.findAttemptConnection(original)).isInstanceOf(IllegalStateException.class);
+        assertThat(callbacks.findAttemptConnection(replacement)).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "SLACK"})
+    void shouldRefuseTheOldAttemptEvenAfterTheSameConnectionIsBack(IntegrationKind kind) {
+        long connected = activeConnection(kind);
+        var original = attempt(kind);
+        reach(connected, IntegrationState.UNINSTALLED);
+        reach(connected, IntegrationState.ACTIVE);
+
+        assertThatThrownBy(() -> callbacks.findAttemptConnection(original)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "SLACK"})
+    void shouldRefuseAFirstAttemptOnceAnotherConnectionHasEnded(IntegrationKind kind) {
+        var first = attempt(kind);
+        long connected = activeConnection(kind);
+        // The person can have chosen the instance that is active now.
+        assertThat(callbacks.findAttemptConnection(first)).isNull();
+
+        reach(connected, IntegrationState.UNINSTALLED);
+
+        assertThatThrownBy(() -> callbacks.findAttemptConnection(first)).isInstanceOf(IllegalStateException.class);
+    }
+
+    private OAuthStateService.StateBinding attempt(IntegrationKind kind) {
         String nonce = UUID.randomUUID().toString().replace("-", "");
         Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        store.issue(nonce, workspace.getId(), kind, issued);
-        var original = store.boundAttempt(nonce, new OAuthStateService.StateBinding(workspace.getId(), kind, issued));
-        transactions.executeWithoutResult(status -> {
-            var owner = connections
-                    .findByIdAndWorkspaceId(original.connectionId(), workspace.getId())
-                    .orElseThrow();
-            ConnectionFixtures.reachState(owner, IntegrationState.SUSPENDED);
-            ConnectionFixtures.reachState(owner, IntegrationState.ACTIVE);
-        });
-        assertThatThrownBy(() -> callbacks.findAttemptConnection(original)).isInstanceOf(IllegalStateException.class);
+        store.issue(nonce, fixtureWorkspaceId, kind, issued);
+        return store.boundAttempt(nonce, new OAuthStateService.StateBinding(fixtureWorkspaceId, kind, issued));
+    }
+
+    private long activeConnection(IntegrationKind kind) {
+        ConnectionConfig config = kind == IntegrationKind.GITHUB
+                ? new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of())
+                : new ConnectionConfig.SlackConfig(null, null, null, Set.of());
+        var connection = new Connection(
+                workspaces.findById(fixtureWorkspaceId).orElseThrow(), kind, "instance-" + fixtureWorkspaceId, config);
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+    }
+
+    private void reach(long connectionId, IntegrationState state) {
+        transactions.executeWithoutResult(status -> ConnectionFixtures.reachState(
+                connections
+                        .findByIdAndWorkspaceId(connectionId, fixtureWorkspaceId)
+                        .orElseThrow(),
+                state));
     }
 
     @Test

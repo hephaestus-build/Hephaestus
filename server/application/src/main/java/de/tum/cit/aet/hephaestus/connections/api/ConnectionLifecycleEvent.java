@@ -20,6 +20,6 @@ public sealed interface ConnectionLifecycleEvent {
     /** The Connection just became ACTIVE (fresh connect or reactivation). */
     record Activated(long connectionId, long workspaceId, IntegrationKind kind) implements ConnectionLifecycleEvent {}
 
-    /** The Connection just left ACTIVE (suspended or uninstalled). */
+    /** The Connection just left ACTIVE: it was uninstalled. */
     record Deactivated(long connectionId, long workspaceId, IntegrationKind kind) implements ConnectionLifecycleEvent {}
 }
