@@ -161,10 +161,10 @@ export function placed(space: "java" | "test", path: string) {
 	return home ?? first;
 }
 
-const names: ReadonlyMap<string, string> = new Map(Object.entries<string>(homes.names));
+const newNames: ReadonlyMap<string, string> = new Map(Object.entries<string>(homes.names));
 
 /** The path of a production source that arrived at its place, with the new name that homes.json gives the class there. */
-export function renamed(path: string, given: ReadonlyMap<string, string> = names) {
+export function renamed(path: string, given: ReadonlyMap<string, string> = newNames) {
 	const name = given.get(path.replace(/\.java$/u, "").replaceAll("/", "."));
 	return name === undefined ? path : `${nodePath.posix.dirname(path)}/${name}.java`;
 }
@@ -189,7 +189,7 @@ function leftItsClass(outer: string, nested: string, target: string, read: ReadS
 export function withNestedNames(
 	list: string,
 	read: ReadSource,
-	given: ReadonlyMap<string, string> = names,
+	given: ReadonlyMap<string, string> = newNames,
 ) {
 	let result = list;
 	for (const [type, name] of given) {
