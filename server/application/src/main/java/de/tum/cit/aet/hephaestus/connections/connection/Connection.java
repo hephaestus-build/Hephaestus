@@ -145,10 +145,14 @@ public class Connection {
     @Column(name = "updated_at", nullable = false)
     private @Nullable Instant updatedAt;
 
+    /**
+     * A primitive, so that the repository takes a connection without an ID as new and stores this object. It would merge
+     * a boxed zero into a copy, which loses {@link #neverConnected}.
+     */
     @Version
     @Column(nullable = false)
     @ColumnDefault("0")
-    private Long version = 0L;
+    private long version;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "attention_problem", length = 32)
