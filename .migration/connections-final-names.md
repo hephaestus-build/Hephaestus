@@ -25,7 +25,13 @@ If you have your own dashboards, alert rules or scripts, change these names in t
 | `/admin/provider-resource-repairs`                                        | `/admin/provider-resource-cleanup`                                                 |
 | `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs` | `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup` |
 | `/workspaces/gitlab/preflight`                                            | `/workspaces/gitlab/token-validation`                                              |
-| `/workspaces/{workspaceSlug}/connections/outline/token`                   | `/workspaces/{workspaceSlug}/connections/outline/api-key`                          |
+| `GET /workspaces/{workspaceSlug}/connections/outline/token`               | `GET /workspaces/{workspaceSlug}/connections/outline/api-key`                      |
+| `teamId` of an identity in `POST /admin/person-data/preview`              | `providerTeamId`                                                                   |
+| `event.name` of a log record: `integration.message.*`                     | `integration.event.*`                                                              |
+
+To replace an Outline API key, send `PUT /workspaces/{workspaceSlug}/connections/{connectionId}/token`.
+The server ignores a field that it does not know. With `teamId`, a request for an Outline person runs without the team.
+The record `integration.event.captured` tells you that an event became a dead letter. Change each log alert on the old name.
 
 Fields of the API changed too. The API description of this release has the names.
 Logger names and the value of `error.type` in metrics change with the classes. A log search or a log level setting with an old name no longer matches.

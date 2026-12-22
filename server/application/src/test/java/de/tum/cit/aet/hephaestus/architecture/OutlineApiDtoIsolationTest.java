@@ -50,7 +50,6 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
         // so the architecture JVM drops it after this test.
         JavaClasses outline = new ClassFileImporter()
                 .importPackages(
-                        "de.tum.cit.aet.hephaestus.connections.outline.client",
                         "de.tum.cit.aet.hephaestus.connections.provider.outline",
                         "de.tum.cit.aet.hephaestus.work.outline");
         rule.check(outline);

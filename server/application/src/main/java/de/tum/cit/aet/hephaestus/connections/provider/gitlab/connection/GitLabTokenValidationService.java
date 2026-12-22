@@ -95,7 +95,7 @@ public class GitLabTokenValidationService implements SelectedRepositoryVerifier 
                     .block(REQUEST_TIMEOUT);
 
             if (user != null && user.id() != null) {
-                log.info("GitLab tokenValidation: token valid for userId={}, serverUrl={}", user.id(), resolvedUrl);
+                log.info("GitLab token validation: token valid for userId={}, serverUrl={}", user.id(), resolvedUrl);
                 return GitLabTokenValidationResponseDTO.success(user.username(), user.id());
             }
         } catch (WebClientResponseException e) {
@@ -137,7 +137,7 @@ public class GitLabTokenValidationService implements SelectedRepositoryVerifier 
 
             if (group != null && group.id() != null) {
                 log.info(
-                        "GitLab tokenValidation: group token valid for group={}, serverUrl={}",
+                        "GitLab token validation: group token valid for group={}, serverUrl={}",
                         group.fullPath(),
                         serverUrl);
                 return GitLabTokenValidationResponseDTO.success(group.name(), group.id());

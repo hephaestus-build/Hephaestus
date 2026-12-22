@@ -21,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ul>
  *   <li><b>SSRF guard.</b> The server URL is admin-supplied, so the connector is
- *       {@link WebClientConnectors#ssrfGuarded()} — the same DNS-rebind-closing resolver GitLab tokenValidation
+ *       {@link WebClientConnectors#ssrfGuarded()} — the same DNS-rebind-closing resolver GitLab token validation
  *       uses (ADR 0023 §4). {@link OutlineApiClient} additionally validates the URL up front with
  *       {@code ServerUrlValidator}.</li>
  *   <li><b>Tolerant reader.</b> Generated models cannot carry {@code @JsonIgnoreProperties}, and Outline
