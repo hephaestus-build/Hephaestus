@@ -79,7 +79,7 @@ public class KeywordSlackConversationInputGuard implements SlackConversationInpu
         try {
             return operator.operatorStatement().supportResources();
         } catch (RuntimeException failure) {
-            log.warn("Could not read the instance support text; the fixed support reply goes out without it", failure);
+            log.warn("Could not read the instance support text", failure);
             return null;
         }
     }
