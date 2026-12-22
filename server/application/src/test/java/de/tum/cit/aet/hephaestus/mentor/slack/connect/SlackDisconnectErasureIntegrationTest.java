@@ -1,20 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
-import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.reset;
-import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-import org.springframework.dao.TransientDataAccessException;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.api.AfterEach;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -26,14 +19,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport.BoundConversation;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -51,9 +47,13 @@ import de.tum.cit.aet.hephaestus.workspaces.handler.IntegrationDispatchScope;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -317,20 +317,29 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveBothBindingsAndTheWorkspaceIntactWhenAnotherTeamIsActive() {
         var conversation = seedConversation();
-        var suspended = new Connection(workspaceRepository.findById(workspaceId).orElseThrow(), IntegrationKind.SLACK,
-                "TOLD", new ConnectionConfig.SlackConfig("TOLD", null, null, Set.of()));
+        var suspended = new Connection(
+                workspaceRepository.findById(workspaceId).orElseThrow(),
+                IntegrationKind.SLACK,
+                "TOLD",
+                new ConnectionConfig.SlackConfig("TOLD", null, null, Set.of()));
         ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
         suspended.setCredentials(new BearerToken("xoxb-old-team", null), credentialConverter);
         long oldId = connectionRepository.saveAndFlush(suspended).getId();
 
         assertThatThrownBy(() -> uninstall("TOLD", "app_uninstalled", "EvOld"))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("multiple live Slack connections");
-        assertThat(connectionRepository.findById(oldId)).get()
-                .extracting(Connection::getState).isEqualTo(IntegrationState.SUSPENDED);
-        assertThat(connectionRepository.findById(connection.getId())).get()
-                .extracting(Connection::getState).isEqualTo(IntegrationState.ACTIVE);
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("multiple live Slack connections");
+        assertThat(connectionRepository.findById(oldId))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.SUSPENDED);
+        assertThat(connectionRepository.findById(connection.getId()))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.ACTIVE);
         assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
-        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS)).isTrue();
+        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
+                .isTrue();
     }
 
     @Test
@@ -342,11 +351,14 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
             status.setRollbackOnly();
         });
 
-        assertThat(connectionRepository.findById(connection.getId())).get()
-                .extracting(Connection::getState).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(connectionRepository.findById(connection.getId()))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.ACTIVE);
         assertThat(results.findById(conversation.resultId())).isPresent();
         assertThat(feedbacks.findById(conversation.feedbackId())).isPresent();
-        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS)).isTrue();
+        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, TS))
+                .isTrue();
     }
 
     /** The consumer runs each event in the scope of its workspace. */

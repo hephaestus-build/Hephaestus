@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -17,10 +16,10 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackWorkspaceResolver {
 
-    private final ActiveConnectionGuard activeConnections;
+    private final SlackBindings bindings;
 
-    public SlackWorkspaceResolver(ActiveConnectionGuard activeConnections) {
-        this.activeConnections = activeConnections;
+    public SlackWorkspaceResolver(SlackBindings bindings) {
+        this.bindings = bindings;
     }
 
     /**
@@ -28,16 +27,16 @@ public class SlackWorkspaceResolver {
      * means the one-active-per-team index was bypassed; picking either would route events to an arbitrary tenant.
      */
     public Optional<Long> resolveWorkspaceId(String teamId) {
-        return activeConnections.findOwner(IntegrationKind.SLACK, teamId);
+        return bindings.resolveWorkspaceId(teamId);
     }
 
     /**
      * Runs {@code work} while the workspace's Slack connection is ACTIVE for {@code teamId}, so a disconnect erases
-     * what it wrote ({@link ActiveConnectionGuard#whileActive}).
+     * what it wrote ({@link SlackBindings#whileConnected}).
      *
      * @return what {@code work} returned; empty when the connection ended
      */
     public <T> Optional<T> whileConnected(long workspaceId, String teamId, Supplier<T> work) {
-        return activeConnections.whileActive(workspaceId, IntegrationKind.SLACK, teamId, work);
+        return bindings.whileConnected(workspaceId, teamId, work);
     }
 }

@@ -86,9 +86,6 @@ de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.ci
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper$Run -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x4
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
 
-# Connections has no interface with connections.connection.ActiveConnectionGuard yet.
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver -> de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard x4
-
 # Connections has no interface with connections.connection.ActiveScmConnections yet.
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections x4
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections x3

@@ -15,8 +15,7 @@ public class SlackAppUninstalledMessageHandler extends AbstractSlackEnvelopeHand
 
     private final SlackRemoval uninstallService;
 
-    public SlackAppUninstalledMessageHandler(
-            SlackRemoval uninstallService, EventPayloadDeserializer deserializer) {
+    public SlackAppUninstalledMessageHandler(SlackRemoval uninstallService, EventPayloadDeserializer deserializer) {
         super("app_uninstalled", deserializer);
         this.uninstallService = uninstallService;
     }

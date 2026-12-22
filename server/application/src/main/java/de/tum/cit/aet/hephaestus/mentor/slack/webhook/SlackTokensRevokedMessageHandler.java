@@ -27,8 +27,7 @@ public class SlackTokensRevokedMessageHandler extends AbstractSlackEnvelopeHandl
 
     private final SlackRemoval uninstallService;
 
-    public SlackTokensRevokedMessageHandler(
-            SlackRemoval uninstallService, EventPayloadDeserializer deserializer) {
+    public SlackTokensRevokedMessageHandler(SlackRemoval uninstallService, EventPayloadDeserializer deserializer) {
         super("tokens_revoked", deserializer);
         this.uninstallService = uninstallService;
     }
