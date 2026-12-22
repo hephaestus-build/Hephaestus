@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityRa
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelMessagePublishGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
@@ -313,6 +315,8 @@ class RuntimeRoleContextIntegrationTest {
      * change before it answers Slack.
      */
     private static void assertSlackIngress(AssertableWebApplicationContext application) throws Exception {
+        assertThat(application).hasSingleBean(SlackBindings.class);
+        assertThat(application).hasSingleBean(SlackChannelMessagePublishGate.class);
         assertThat(application).hasSingleBean(SlackRemoval.class);
         assertThat(application).hasSingleBean(SlackSignatureVerifier.class);
         assertThat(application).hasSingleBean(SlackWebhookSignatureVerifier.class);

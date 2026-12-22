@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy.ConnectIniti
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderNames;
+import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -35,9 +36,12 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Application-layer facade for the Connection registry's admin operations. Owns all
@@ -56,6 +60,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConnectionAdminService {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionAdminService.class);
+
+    /** Decides which connect wins, also for two at once, so nothing checks for another connection before the write. */
+    private static final String ONE_OUTLINE_INDEX = "uq_connection_one_outline_per_workspace";
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -173,6 +180,22 @@ public class ConnectionAdminService {
      */
     @Transactional
     public Connection createInlineConnection(
+            long workspaceId, IntegrationKind kind, ConnectInitiation.Inline inline, @Nullable Long actorAccountId) {
+        try {
+            Connection connection = connectInline(workspaceId, kind, inline, actorAccountId);
+            // A reconnected row changes only at a flush, and the index has to answer inside this method.
+            connectionRepository.flush();
+            return connection;
+        } catch (DataIntegrityViolationException violation) {
+            if (!DataIntegrityViolationConstraints.hasName(violation, ONE_OUTLINE_INDEX)) throw violation;
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This workspace already has an Outline connection. Disconnect it before you connect another one.",
+                    violation);
+        }
+    }
+
+    private Connection connectInline(
             long workspaceId, IntegrationKind kind, ConnectInitiation.Inline inline, @Nullable Long actorAccountId) {
         // The activation below waits for the copy fence, which comes before the workspace and connection rows.
         sourceNamespaces.holdBeforeConnection();

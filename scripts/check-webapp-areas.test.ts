@@ -240,6 +240,14 @@ void test("the move gives each file one new place and leaves the shared base", (
 		"areas/reviews/review-coverage/coverage-mark-defs.ts",
 	);
 	assert.equal(areaPath("components/ui/button.tsx"), "components/ui/button.tsx");
+	const card = "areas/mentor/feedback/PracticeDetailLevel.stories.tsx";
+	assert.equal(areaPath("components/practice-profile/PracticeDetailLevel.stories.tsx"), card);
+	assert.equal(areaPath("areas/reviews/practice-profile/PracticeDetailLevel.stories.tsx"), card);
+	assert.equal(areaPath(card), card);
+	assert.equal(
+		areaPath("areas/reviews/practice-profile/PracticeObservations.tsx"),
+		"areas/reviews/practice-profile/PracticeObservations.tsx",
+	);
 	assert.equal(
 		inAreaPaths('"@/components/teams/Team" "components/teams/Team" "@/components/ui/button"'),
 		'"@/areas/workspaces/teams/Team" "components/teams/Team" "@/components/ui/button"',
