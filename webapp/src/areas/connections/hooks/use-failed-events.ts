@@ -4,7 +4,7 @@ import {
 	useMutation,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import {
 	listConsumerDeadLettersInfiniteOptions,
@@ -28,7 +28,7 @@ import {
 	usePausedNextPage,
 } from "@/runtime/tanstack-query/infinite-list";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
-import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
+import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const PAGE_SIZE = 50;
@@ -110,13 +110,13 @@ function useReplays() {
 			});
 		},
 		onError: (error: unknown, id: number) => {
-			if (problemStatusOf(error) === 404) {
-				toast.error(`Event ${id} is no longer a failed event`, {
-					description: "Someone else replayed it, or Hephaestus deleted it after 30 days.",
-				});
-				return;
-			}
-			toast.error(`We could not replay event ${id}`, { description: problemDetailOf(error) });
+			toast.error(`We could not replay event ${id}`, {
+				// The server gives the same answer to a reader who lost access to the workspace.
+				description:
+					problemStatusOf(error) === 404
+						? "It is no longer a failed event, or you no longer have access to it."
+						: problemDetailOf(error),
+			});
 		},
 	};
 }
@@ -127,6 +127,7 @@ function useFailedEvents(
 	replayed: readonly ConsumerDeadLetter[],
 ) {
 	useQueryReadRefusal(queryKey, query.isError, query.error);
+	useReadToReplayed(query, replayed);
 	return {
 		state: infiniteListState(
 			query,
@@ -142,6 +143,30 @@ function useFailedEvents(
 			pathNumber(variables, "id"),
 		),
 	};
+}
+
+/**
+ * A list that a replay made shorter can fit fewer pages, and a poll reads only the pages it has. So the
+ * event could fail again on a page that nothing reads.
+ */
+function useReadToReplayed(
+	query: InfiniteQueryLike<CursorPageDtoConsumerDeadLetter>,
+	replayed: readonly ConsumerDeadLetter[],
+) {
+	const lastRead = loadedPages(query.data).at(-1)?.content.at(-1)?.id ?? 0;
+	const isBehind =
+		query.hasNextPage &&
+		!query.isFetching &&
+		!query.isError &&
+		replayed.some(({ id }) => id > lastRead);
+	const readNextPage = useEffectEvent(() => {
+		void query.fetchNextPage({ cancelRefetch: false });
+	});
+	useEffect(() => {
+		if (isBehind) {
+			readNextPage();
+		}
+	}, [isBehind]);
 }
 
 /**

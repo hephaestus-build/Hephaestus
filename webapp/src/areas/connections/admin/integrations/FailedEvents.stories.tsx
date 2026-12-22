@@ -71,12 +71,13 @@ export const Default = meta.story({
 /** Only the event whose request has no answer yet waits. */
 export const Replaying = meta.story({
 	args: { replaying: new Set([4821]) },
-	play: async ({ canvas }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("button", { name: "Replaying… event 4821" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
-		await expect(canvas.getByRole("button", { name: "Replay event 4907" })).toBeEnabled();
+		await userEvent.click(canvas.getByRole("button", { name: "Replay event 4907" }));
+		await expect(args.onReplay).toHaveBeenCalledWith(failedAgain);
 	},
 });
 

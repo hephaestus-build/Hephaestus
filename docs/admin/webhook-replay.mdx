@@ -8,19 +8,20 @@ Replay a provider event after you fix the cause that made it a dead letter.
 An event becomes a dead letter in three cases:
 
 - Its parser fails.
-- An unknown failure repeats 10 times. An expired lease counts as one such failure.
-- A temporary failure, such as a provider that is down, lasts longer than 6 hours from its first temporary failure (`hephaestus.integration.consumer.poison.transient-window`).
+- An unknown failure repeats 10 times (`hephaestus.integration.consumer.poison.max-attempts`). An expired lease counts as one such failure.
+- A temporary failure, such as a provider that is down, happens again 6 hours or more after the first one (`hephaestus.integration.consumer.poison.transient-window`).
 
 After a provider outage, replay its dead letters when the provider answers again.
-A dead letter keeps its payload in the provider event inbox for 30 days ([How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event)).
+A dead letter keeps its payload in the provider event inbox for 30 days (`hephaestus.integration.consumer.dead-retention`; [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event)).
+The 10 times, the 6 hours and the 30 days are defaults.
 
 ## Before you start
 
 - For a workspace's events, you need the workspace admin role.
 - For a GitHub App installation event that has no workspace, you need the instance admin role and a recent sign-in.
 - Find the cause in the server log. The page shows the number of the event, which the log calls `integration.event.id`.
-  Read `error.root_type` and the sanitized stack frames of the event's first attempt.
-  A record with the error type `LeaseExpired` has none. Check why the servers stopped, or why they lost the database.
+  Read `error.root_type` and the sanitized stack frames of its `integration.message.captured` record.
+  An event with the error type `LeaseExpired` has none. Check why the servers stopped, or why they lost the database.
 
 ## Find the event
 
@@ -52,10 +53,10 @@ The authentication audit trail records each installation replay.
 2. Check that the event does not change to **Failed again**.
 
 An unknown failure can repeat for several minutes before the event becomes a dead letter again.
-A temporary failure repeats for up to 6 hours first.
+A temporary failure repeats for about 6 hours first.
 The page cannot show that the replay succeeded. It shows only when the event fails again.
 An event of a suspended workspace waits until the workspace is active.
-After you reload the page, only the events that failed again are in the list.
+After you reload the page, a replayed event is in the list only if it failed again.
 
 ## Use the API
 
@@ -72,5 +73,5 @@ If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to
 
 | Message | API answer | Cause |
 | --- | --- | --- |
-| **Event … is no longer a failed event** | `404` | The record is not a dead letter of that workspace. Someone replayed it already, its 30 days ended, or it belongs to another workspace. |
+| **We could not replay event …** | `404` | The record is not a dead letter of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. |
 | **The replay could not be recorded.** | `503` on an installation replay | The server could not write the audit record. It queued nothing. Try again. |

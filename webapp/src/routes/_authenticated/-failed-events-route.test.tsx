@@ -59,7 +59,12 @@ function serveEvents(path: string, pages: Record<string, Wire<CursorPageDtoConsu
 		http.post(`${path}/:id/replays`, ({ params }) => {
 			served.replays.push(String(params.id));
 			served.pages = { first: { content: served.afterReplay } };
-			return HttpResponse.json({ ...event, replayedAt: REPLAYED_AT, replayedBy: 7 });
+			return HttpResponse.json({
+				...event,
+				id: Number(params.id),
+				replayedAt: REPLAYED_AT,
+				replayedBy: 7,
+			});
 		}),
 	);
 	return served;
@@ -101,7 +106,7 @@ describe("workspace failed events route", () => {
 		expect(toast.success).toHaveBeenCalledWith("Event 4821 waits to be handled again", {
 			description: "If it fails again, this page says so.",
 		});
-		expect(document.activeElement?.textContent).toBe("GitHub event 4821");
+		expect(document.activeElement?.textContent).toMatch(/^Replayed/u);
 	});
 
 	it("says that a replayed event failed again and offers another replay", async () => {
@@ -136,6 +141,37 @@ describe("workspace failed events route", () => {
 		await replayButton(4821);
 	});
 
+	it("finds an event that fails again behind the pages that are left", async () => {
+		const failedAgain = { ...event, id: 4907, replayedAt: REPLAYED_AT };
+		const served = serveEvents(WORKSPACE_API, {
+			first: { content: [event], nextCursor: "4821" },
+			"4821": { content: [{ ...event, id: 4907 }] },
+		});
+		served.afterReplay = [event];
+		renderRouteAt(WORKSPACE_PAGE);
+		await replayButton(4821);
+		await userEvent.setup().click(screen.getByRole("button", { name: "View more failed events" }));
+		const replay = await replayButton(4907);
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+
+		await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(replay);
+		await screen.findByText("Replayed", { exact: true });
+		// The shorter list fits one page, so the button for the next page leaves.
+		await waitFor(() =>
+			expect(screen.queryByRole("button", { name: "View more failed events" })).toBeNull(),
+		);
+		served.pages = {
+			first: { content: [event], nextCursor: "4821" },
+			"4821": { content: [{ ...failedAgain, failedAt: "2026-11-03T09:00:00Z" }] },
+		};
+		await act(async () => vi.advanceTimersByTimeAsync(15_000));
+
+		await screen.findByText("Failed again");
+	});
+
 	it("reads the next page with the cursor of the page before", async () => {
 		const served = serveEvents(WORKSPACE_API, {
 			first: { content: [event], nextCursor: "4821" },
@@ -151,7 +187,7 @@ describe("workspace failed events route", () => {
 		expect(served.reads).toStrictEqual(["size=50", "size=50&cursor=4821"]);
 	});
 
-	it("says that an event is gone when someone else replayed it first", async () => {
+	it("does not claim why an event is gone when the server no longer finds it", async () => {
 		const served = serveEvents(WORKSPACE_API, { first: { content: [event] } });
 		server.use(
 			http.post(`${WORKSPACE_API}/:id/replays`, () => {
@@ -164,8 +200,8 @@ describe("workspace failed events route", () => {
 		await userEvent.setup().click(await replayButton(4821));
 
 		await screen.findByRole("heading", { name: "No failed events" });
-		expect(toast.error).toHaveBeenCalledWith("Event 4821 is no longer a failed event", {
-			description: "Someone else replayed it, or Hephaestus deleted it after 30 days.",
+		expect(toast.error).toHaveBeenCalledWith("We could not replay event 4821", {
+			description: "It is no longer a failed event, or you no longer have access to it.",
 		});
 	});
 
@@ -200,6 +236,18 @@ describe("integrations overview", () => {
 		await expect(screen.findByRole("link", { name: "Review failed events" })).rejects.toThrow(
 			/Unable to find/u,
 		);
+	});
+
+	it("says that the check failed instead of showing nothing, and checks again", async () => {
+		server.use(http.get(WORKSPACE_API, () => HttpResponse.json({ status: 503 }, { status: 503 })));
+		renderRouteAt(OVERVIEW_PAGE);
+
+		await screen.findByText("We could not check for failed events", {}, ROUTE_RENDER_WAIT);
+		serveEvents(WORKSPACE_API, { first: { content: [event] } });
+		await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+
+		await screen.findByRole("link", { name: "Review failed events" });
+		expect(screen.queryByText("We could not check for failed events")).toBeNull();
 	});
 
 	it("ends the warning on the overview after the replay", async () => {

@@ -108,8 +108,8 @@ export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) 
 				<>
 					<p className="max-w-prose text-sm text-muted-foreground">
 						A replay handles the stored event again, without the steps that already finished. It
-						does not undo later events. If the cause is still there, the event fails again.
-						Hephaestus deletes a failed event 30 days after it failed.
+						does not undo later events. If the cause is still there, the event fails again. By
+						default, Hephaestus deletes a failed event 30 days after it failed.
 					</p>
 					<Table bordered aria-label="Failed events" aria-busy={more.isLoadingMore || undefined}>
 						<FailedEventsHeader />
@@ -164,8 +164,8 @@ function FailedEventRow({
 	replaying: boolean;
 	onReplay: () => void;
 }) {
-	const nameId = useId();
-	const replayRef = useFocusOnLeave(nameId);
+	const statusId = useId();
+	const replayRef = useFocusOnLeave(statusId);
 	const provider = definitionFor(PROVIDERS, event.provider, {
 		label: event.provider,
 		icon: UNKNOWN_STATUS_DEF.icon,
@@ -174,7 +174,7 @@ function FailedEventRow({
 	return (
 		<TableRow>
 			<TableCell>
-				<span id={nameId} tabIndex={-1} className="flex items-center gap-2 whitespace-nowrap">
+				<span className="flex items-center gap-2 whitespace-nowrap">
 					<provider.icon className="size-4 shrink-0" aria-hidden />
 					<span>
 						<span className="font-medium">{provider.label}</span>{" "}
@@ -190,13 +190,15 @@ function FailedEventRow({
 				<RelativeTime value={event.failedAt} />
 			</TableCell>
 			<TableCell>
-				<StatusBadge def={definitionFor(STATUS_DEFS, status)} />
-				{status !== "failed" && (
-					<div className="mt-1 text-xs text-muted-foreground">
-						{status === "failedAgain" && "Replayed "}
-						<RelativeTime value={event.replayedAt} />
-					</div>
-				)}
+				<div id={statusId} tabIndex={-1}>
+					<StatusBadge def={definitionFor(STATUS_DEFS, status)} />
+					{status !== "failed" && (
+						<div className="mt-1 text-xs text-muted-foreground">
+							{status === "failedAgain" && "Replayed "}
+							<RelativeTime value={event.replayedAt} />
+						</div>
+					)}
+				</div>
 			</TableCell>
 			<TableCell className="text-right">
 				{status !== "replayed" && (
