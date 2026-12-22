@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunOrder.REVIEW_SOURC
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedAttempt;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -32,6 +33,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         SELECT new de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory$RetainedAttempt(
             j.id, j.reviewId, j.status, j.attempt, j.processingStatus, j.availableAt, j.startedAt, j.completedAt, j.input)
         FROM ReviewJob j WHERE j.workspaceId = :workspaceId AND j.availableAt >= :since
+          AND\s""" + TeamAudience.JPQL_JOB + """
         ORDER BY j.availableAt DESC
         """)
     List<RetainedAttempt> findRecentAttempts(long workspaceId, Instant since, Pageable page);
