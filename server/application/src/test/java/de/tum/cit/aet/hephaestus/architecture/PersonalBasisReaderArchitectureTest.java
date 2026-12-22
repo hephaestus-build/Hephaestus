@@ -50,8 +50,10 @@ class PersonalBasisReaderArchitectureTest extends HephaestusArchitectureTest {
                 .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
                 .filter(access -> access.getName().equals(unit.getName())
                         && access.getTarget().getRawParameterTypes().equals(unit.getRawParameterTypes())
-                        && (access.getTargetOwner().isAssignableTo(unit.getOwner().getName())
-                                || unit.getOwner().isAssignableTo(access.getTargetOwner().getName())))
+                        && (access.getTargetOwner()
+                                        .isAssignableTo(unit.getOwner().getName())
+                                || unit.getOwner()
+                                        .isAssignableTo(access.getTargetOwner().getName())))
                 .map(JavaCodeUnitAccess::getOrigin)
                 .toList();
     }
