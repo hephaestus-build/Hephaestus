@@ -138,6 +138,9 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationReconciler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
+                    "de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationRecheck",
+                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
                     "de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubPendingInstallationJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(

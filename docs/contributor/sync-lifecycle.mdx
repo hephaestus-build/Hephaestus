@@ -265,6 +265,11 @@ It reads each `PENDING` installation from GitHub and gives it to `GitHubInstalla
 A declined installation stays declined, and an installation of a disconnected workspace waits for its admin.
 An installation that is gone or suspended on GitHub changes nothing.
 
+GitHub can suspend or remove an installation after the callback read it and before the connection commits.
+Its event then finds no connected workspace.
+So `GitHubInstallationRecheck` reads the installation again after each activation.
+It pauses the workspace of a suspended installation and closes the workspace of a removed one.
+
 ### A redelivered or older payload changes nothing
 
 A provider can deliver a webhook again, even hours later.

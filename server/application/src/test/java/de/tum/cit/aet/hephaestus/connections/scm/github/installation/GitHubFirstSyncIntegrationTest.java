@@ -1,17 +1,21 @@
 package de.tum.cit.aet.hephaestus.connections.scm.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
@@ -36,11 +40,13 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -244,6 +250,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldSyncOnceWhenTheServerStartFindsANewInstallation() throws Exception {
         doReturn(true).when(appTokens).isAppConfigured();
         doReturn("app-jwt").when(appTokens).generateAppJWT();
+        doReturn(false).when(appTokens).isInstallationSuspended(installationId);
 
         startServer(mock(WorkspaceProvisioning.class), reconciler());
 
@@ -296,6 +303,55 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(workspace.getId());
         verify(gitLabInitialization).initializeAsync(workspace.getId());
         verify(dataSync, never()).syncAllRepositories(anyLong(), any());
+    }
+
+    /** The person's connection was checked at GitHub before the suspension, and it commits after the event. */
+    @Test
+    void shouldPauseTheWorkspaceWhenGitHubSuspendsTheInstallationWhileAPersonConnectsIt() {
+        doReturn(true).when(appTokens).isAppConfigured();
+        Workspace workspace = workspace();
+        event("suspend", true);
+
+        connectedByAPerson(workspace);
+
+        awaitStatus(workspace, WorkspaceStatus.SUSPENDED);
+    }
+
+    @Test
+    void shouldKeepTheWorkspaceActiveWhenTheSuspensionEndsBeforeItsPause() {
+        doReturn(true).when(appTokens).isAppConfigured();
+        Workspace workspace = workspace();
+        doReturn(true, false).when(appTokens).isInstallationSuspended(installationId);
+
+        connectedByAPerson(workspace);
+
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> verify(appTokens, times(2)).isInstallationSuspended(installationId));
+        awaitStatus(workspace, WorkspaceStatus.ACTIVE);
+        assertThat(appTokens.isInstallationMarkedSuspended(installationId)).isFalse();
+    }
+
+    @Test
+    void shouldCloseTheWorkspaceWhenGitHubRemovesTheInstallationBeforeTheConnectionCommits() {
+        doReturn(true).when(appTokens).isAppConfigured();
+        Workspace workspace = workspace();
+        binding.end(installationId);
+        doThrow(new InstallationNotFoundException(installationId))
+                .when(appTokens)
+                .isInstallationSuspended(installationId);
+
+        connectedByAPerson(workspace);
+
+        awaitStatus(workspace, WorkspaceStatus.SUSPENDED);
+        assertThat(workspaces.findById(workspace.getId()).orElseThrow().getClosingAt())
+                .isNotNull();
+    }
+
+    private void awaitStatus(Workspace workspace, WorkspaceStatus status) {
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(workspaces.findById(workspace.getId()))
+                        .map(Workspace::getStatus)
+                        .contains(status));
     }
 
     private void event(String action, boolean suspended) {
