@@ -209,8 +209,6 @@ public class SecurityConfig {
      * Dedicated filter chain for webhook ingress and the actuator probes. These paths carry their own auth — HMAC or a
      * token at the controller layer for webhooks, or no auth at all for health and info — and must NOT be processed by
      * the user-facing OAuth2 resource server.
-     *
-     * <p>Always present, so a context can boot without the resource-server JWT decoder configured.
      */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 4)
@@ -438,20 +436,14 @@ public class SecurityConfig {
     /**
      * Application security chain (fallback after {@link #ingressSecurityFilterChain}).
      *
-     * <p>The {@link JwtDecoder} is resolved via {@link ObjectProvider} when this bean is built, so
-     * it sees the decoder even when it comes from Spring Boot's OAuth2 autoconfig (registered after
-     * user config). {@code @ConditionalOnBean(JwtDecoder)} can't be used here: it evaluates before
-     * the autoconfig decoder is registered and would drop the server role into deny-all.
-     *
-     * <p>Decoder present (the native-auth {@link de.tum.cit.aet.hephaestus.accounts.auth.jwt.RevocationAwareJwtDecoder},
-     * ADR 0017) → wire the OAuth2 resource server with the full native-auth rules (security headers,
-     * auth rate limiting, the public auth-discovery permit list). Absent (the {@code specs} profile
-     * that boots without a decoder) → deny everything.
+     * <p>It checks a sign-in with the decoder of the server role ({@link
+     * de.tum.cit.aet.hephaestus.accounts.auth.jwt.RevocationAwareJwtDecoder}, ADR 0017). Without a decoder, the
+     * context does not start.
      */
     @Bean
     SecurityFilterChain appSecurityFilterChain(
             HttpSecurity http,
-            ObjectProvider<JwtDecoder> jwtDecoderProvider,
+            JwtDecoder jwtDecoder,
             ObjectProvider<BearerTokenResolver> bearerTokenResolverProvider,
             ObjectProvider<StaleAuthCookieFilter> staleAuthCookieFilterProvider,
             Converter<Jwt, AbstractAuthenticationToken> authenticationConverter,
@@ -459,24 +451,6 @@ public class SecurityConfig {
             throws Exception {
         http.sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()));
-
-        JwtDecoder jwtDecoder = jwtDecoderProvider.getIfAvailable();
-        if (jwtDecoder == null) {
-            // Lockdown / specs boot: no user cookie sessions exist, so CSRF is moot — disable it to
-            // keep the no-decoder pod and spec generation simple.
-            http.csrf(csrf -> csrf.disable());
-            http.authorizeHttpRequests(requests -> {
-                requests.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
-                // The specs profile needs these endpoints without a JwtDecoder.
-                requests.requestMatchers("/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui/**", "/swagger-ui.html")
-                        .permitAll();
-                requests.anyRequest().denyAll();
-            });
-            // Same security headers as the resource-server chain — a no-decoder pod still serves
-            // OpenAPI / OPTIONS / denied responses, so HSTS/CSP/COOP/etc. should apply here too.
-            securityHeaders.apply(http);
-            return http.build();
-        }
 
         // Resolve the JWT from the SPA's __Host-HEPHAESTUS_AT cookie first, falling back to the
         // Authorization: Bearer header. The framework default reads ONLY the header, so without this

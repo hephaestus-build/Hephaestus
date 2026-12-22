@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
@@ -18,8 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.actuate.autoconfigure.endpoint.EndpointAutoConfiguration;
 import org.springframework.boot.actuate.autoconfigure.endpoint.web.WebEndpointAutoConfiguration;
@@ -51,24 +51,19 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
-/** Real listeners and shipped role overlays, without unrelated database or provider infrastructure. */
+/** Real listeners and the shipped security configuration, without a database or a provider. */
 @Tag("integration")
 class PrometheusSecurityIntegrationTest {
 
-    @ParameterizedTest
-    @CsvSource({"server,true", "server,false"})
-    void shouldServeMetricsOnlyOnManagementListenerWhenRoleStarts(String role, boolean decoderEnabled)
-            throws Exception {
+    @Test
+    void shouldServeMetricsOnlyOnTheManagementListener() throws Exception {
         var application = new SpringApplication(MetricsApplication.class);
-        application.setAdditionalProfiles(role);
         try (var context = application.run(
                         "--server.port=0",
                         "--server.address=127.0.0.1",
                         "--management.server.port=0",
                         "--management.server.address=${test.management.host}",
                         "--test.management.host=::1",
-                        "--test.decoder-enabled=" + decoderEnabled,
-                        "--hephaestus.runtime.server.enabled=" + role.equals("server"),
                         "--spring.main.banner-mode=off");
                 var client = HttpClient.newBuilder()
                         .connectTimeout(Duration.ofSeconds(3))
@@ -120,11 +115,9 @@ class PrometheusSecurityIntegrationTest {
             assertThat(send(client, "::1", managementPort, "/actuator/metrics", "GET", false)
                             .statusCode())
                     .isBetween(400, 499);
-            if (decoderEnabled) {
-                assertThat(send(client, "::1", managementPort, "/actuator/metrics", "GET", true)
-                                .statusCode())
-                        .isEqualTo(200);
-            }
+            assertThat(send(client, "::1", managementPort, "/actuator/metrics", "GET", true)
+                            .statusCode())
+                    .isEqualTo(200);
             for (int port : List.of(applicationPort, managementPort)) {
                 assertThat(send(
                                         client,
@@ -166,6 +159,22 @@ class PrometheusSecurityIntegrationTest {
             assertThat(scrape.body()).contains(listenerId);
             assertNoListenerProbe(client, "::1", managementPort, listenerId);
         }
+    }
+
+    @Test
+    void shouldNotStartWithoutATokenDecoder() {
+        var application = new SpringApplication(MetricsApplication.class);
+        assertThatThrownBy(() -> application
+                        .run(
+                                "--server.port=0",
+                                "--server.address=127.0.0.1",
+                                "--management.server.port=0",
+                                "--test.decoder-enabled=false",
+                                "--spring.main.banner-mode=off")
+                        .close())
+                .rootCause()
+                .isInstanceOf(NoSuchBeanDefinitionException.class)
+                .hasMessageContaining(JwtDecoder.class.getName());
     }
 
     private static String registerListenerProbe(MeterRegistry registry) {
@@ -236,7 +245,7 @@ class PrometheusSecurityIntegrationTest {
         }
 
         @Bean
-        @ConditionalOnProperty(name = "test.decoder-enabled", havingValue = "true")
+        @ConditionalOnProperty(name = "test.decoder-enabled", havingValue = "true", matchIfMissing = true)
         JwtDecoder jwtDecoder() {
             return token -> Jwt.withTokenValue(token)
                     .header("alg", "ES256")

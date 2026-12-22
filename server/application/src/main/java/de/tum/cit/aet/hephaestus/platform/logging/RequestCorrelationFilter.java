@@ -23,8 +23,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <p>The {@link Tracer} and {@link Propagator} are resolved via {@link ObjectProvider} because they
  * come from Spring Boot's tracing autoconfig (registered after user config) —
  * {@code @ConditionalOnBean} on a component-scanned bean evaluates before the autoconfig beans exist
- * and would silently drop this filter (same reasoning as the {@code JwtDecoder} note in
- * {@code SecurityConfig}). With tracing disabled the filter degrades to a pass-through.
+ * and would silently drop this filter. With tracing disabled the filter degrades to a pass-through.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)

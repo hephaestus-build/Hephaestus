@@ -283,10 +283,10 @@ management:
 
 springdoc:
     # Off unless a profile asks for it. SecurityConfig permitAll()s /v3/api-docs/** and /swagger-ui/**
-    # on both filter chains so the `specs` profile — which boots with no JwtDecoder — can scrape the
-    # description; that carve-out is not profile-guarded, so wherever springdoc registers its endpoints
-    # they answer unauthenticated. Defaulting on therefore published the complete route list, admin
-    # routes included, from every deployment that was not `prod`. springdoc's own
+    # so the `specs` profile can scrape the description without a sign-in; that carve-out is not
+    # profile-guarded, so wherever springdoc registers its endpoints they answer unauthenticated.
+    # Defaulting on therefore published the complete route list, admin routes included, from every
+    # deployment that was not `prod`. springdoc's own
     # SpringDocConfiguration is @ConditionalOnProperty on this flag, so `false` means the endpoints are
     # never registered and the permitAll matchers match nothing.
     api-docs:
@@ -491,7 +491,7 @@ hephaestus:
     # ═══════════════════════════════════════════════════════════════════════════
     # One property key (ADR 0005): server gates ServerSchedulingConfig (@EnableScheduling), the webhook receiver,
     # the event consumer, WorkspaceStartupListener, the agent sandboxes, their gateway and the review executor.
-    # Setting it false silences all @Scheduled methods and prevents workspace bootstrap.
+    # Only the migration run turns it off (application-migrate.yml). The server does not start without it.
     runtime:
         server:
             enabled: ${HEPHAESTUS_RUNTIME_SERVER_ENABLED:true}

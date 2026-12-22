@@ -7,6 +7,7 @@ page_type: reference
 The server checks its deployment settings at startup, under the production profile.
 `GET /api/admin/configuration-readiness` returns those facts and the checks that need runtime state. The readiness card of the instance admin overview shows them.
 The endpoint requires the `app_admin` authority. It is available only after the checks that can prevent startup pass.
+If a required check fails at startup, the server stops. Its output names each setting to correct and links to the section on this page.
 Diagnostics never contain configured values.
 
 The chart sets each setting from your values and the release Secret ([Configuration reference](./configuration-reference)).

@@ -221,8 +221,23 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
                 .hasMessageContaining("security.credential-encryption")
                 .hasMessageContaining("security.value-encryption")
                 .hasMessageContaining("webhook.shared-secret")
-                .hasMessageNotContaining(SECRET_MARKER);
+                .hasMessageNotContaining(SECRET_MARKER)
+                .hasMessageNotContaining("short-secret");
         assertThat(output).doesNotContain(SECRET_MARKER).doesNotContain("short-secret");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"false", "1", ""})
+    void shouldRefuseToStartInProductionWithoutTheServerRoleAndNameTheSetting(String value) {
+        MockEnvironment environment = environment(validProperties());
+        environment.setActiveProfiles("prod");
+        environment.setProperty("hephaestus.runtime.server.enabled", value);
+
+        assertThatThrownBy(() -> new ProductionConfigurationEnvironmentPostProcessor()
+                        .postProcessEnvironment(environment, new SpringApplication(Object.class)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("[runtime.roles] The server role must be enabled."
+                        + " Set hephaestus.runtime.server.enabled.");
     }
 
     @Test
