@@ -248,6 +248,14 @@ CompletableFuture.runAsync(
 );
 ```
 
+## Values kept in memory
+
+A cache or a shared map outlives the request that filled it, and no tenancy check reads it.
+Put the workspace in its key: a record with a `workspaceId`.
+A UUID key is also right, because it names one row.
+`SharedStoreKeyArchTest` fails on a store with another key type, until its list gives the reason.
+The test reads the type of the key only. Review the value that the caller passes.
+
 ## Global Routes
 
 Routes that do not belong to a specific workspace stay in a plain `@RestController`.
