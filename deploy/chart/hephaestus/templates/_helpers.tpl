@@ -382,6 +382,9 @@ server take traffic within seconds. The startup probe keeps the budget of .start
 The kubelet waits for each check to end before the next, so a check that times out stretches the
 period to its timeout. A timeout equal to the period keeps the budget for a server that accepts
 connections but does not answer.
+A restart helps only a dead or hung server. It cannot speed up a slow disk, and it ends the work in
+flight, such as an agent run. Thus the liveness probe waits for four failures, thirty seconds apart.
+A stall of the disk that lasts a minute restarts nothing. Readiness still reacts within seconds.
 */}}
 {{- define "hephaestus.probes" -}}
 {{- $startupPeriod := 2 }}
@@ -396,9 +399,9 @@ livenessProbe:
   httpGet:
     path: /actuator/health/liveness
     port: management
-  periodSeconds: 15
-  timeoutSeconds: 5
-  failureThreshold: 3
+  periodSeconds: 30
+  timeoutSeconds: 10
+  failureThreshold: 4
 readinessProbe:
   httpGet:
     path: /actuator/health/readiness
