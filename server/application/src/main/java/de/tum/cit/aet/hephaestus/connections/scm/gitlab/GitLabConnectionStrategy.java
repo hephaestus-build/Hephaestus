@@ -1,13 +1,10 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.connect;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabGroups;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.util.Objects;
 import org.springframework.stereotype.Component;

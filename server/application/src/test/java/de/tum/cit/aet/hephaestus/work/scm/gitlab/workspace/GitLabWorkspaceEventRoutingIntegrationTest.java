@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.R
 import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabPreflightService;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient;

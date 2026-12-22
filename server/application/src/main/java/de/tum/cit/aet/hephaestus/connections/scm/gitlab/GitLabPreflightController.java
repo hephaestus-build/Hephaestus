@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;

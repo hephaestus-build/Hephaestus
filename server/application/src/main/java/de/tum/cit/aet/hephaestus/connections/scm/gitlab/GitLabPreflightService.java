@@ -1,13 +1,10 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
-
-import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.DEFAULT_PAGE_SIZE;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -58,6 +55,7 @@ public class GitLabPreflightService implements SelectedRepositoryVerifier {
     private static final Logger log = LoggerFactory.getLogger(GitLabPreflightService.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private static final int VERIFY_CONCURRENCY = 4;
+    private static final int PROJECTS_PER_PAGE = 100;
     private static final String NEXT_PAGE_HEADER = "X-Next-Page";
     /** Group verification needs no project bodies; project discovery uses its paginated endpoint below. */
     static final String GROUP_IDENTITY_PATH = "/api/v4/groups/{groupPath}?with_projects=false";
@@ -230,7 +228,7 @@ public class GitLabPreflightService implements SelectedRepositoryVerifier {
         String group = groupFullPath.trim();
         Map<String, Object> variables = new HashMap<>();
         variables.put("group", group);
-        variables.put("perPage", DEFAULT_PAGE_SIZE);
+        variables.put("perPage", PROJECTS_PER_PAGE);
         int page = pageOf(cursor);
         variables.put("page", page);
         String uri = resolvedUrl + GROUP_PROJECTS_PATH;
