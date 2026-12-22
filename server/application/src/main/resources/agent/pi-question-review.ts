@@ -253,26 +253,74 @@ export function answerFormatProblem(answer: QuestionAnswer): string | null {
 	return null;
 }
 
-const EDGE_SPACE = /^\p{White_Space}+|\p{White_Space}+$/gu;
 const WORD = /\P{White_Space}+/gu;
 // One UTF-16 unit, as Java's String.charAt gives it.
 const wordCharacter = (character: string | undefined) =>
 	character !== undefined && /^[\p{L}\p{N}]$/u.test(character);
 
+const SPACES = /\p{White_Space}+/gu;
+const EDGE_SPACE = /^ | $/gu;
+const CODE_SPAN = /(?<!`)(?<ticks>`+)(?<code>[^`]+)\k<ticks>(?!`)/gu;
+const LINK = /!?\[(?<text>[^[\]]+)\]\([^() ]+(?: "[^"]*")?\)/gu;
+// Paired markers at the edges of words. A marker inside snake_case or in a glob such as src/*.ts is part of the text.
+const EMPHASIS =
+	/(?<![\p{L}\p{N}*_/\\])(?:(?<stars>\*{1,3})(?![ ./])(?<starred>[^*]*[^* /])\k<stars>|(?<lines>_{1,3})(?![ ./])(?<lined>[^_]*[^_ /])\k<lines>)(?![\p{L}\p{N}*_/])/gu;
+// The marks of a code span are its text, so these stand in for them while the marks around it are dropped.
+const CODE_MARKS = [
+	["*", "\uE000"],
+	["_", "\uE001"],
+	["[", "\uE002"],
+] as const;
+
+function onOneLine(text: string): string {
+	return text.replaceAll(SPACES, " ").replaceAll(EDGE_SPACE, "");
+}
+
+/** The text without the marks of inline emphasis and code, and without link targets when `links` is false. */
+function withoutMarks(line: string, links: boolean): string {
+	let text = line.replaceAll(CODE_SPAN, (_span, _ticks, code: string) => {
+		let kept = code;
+		for (const [mark, standIn] of CODE_MARKS) {
+			kept = kept.replaceAll(mark, standIn);
+		}
+		return kept;
+	});
+	if (!links) {
+		text = text.replaceAll(LINK, "$<text>");
+	}
+	// The second pass drops the marks that the first one uncovers, as in *a **b***.
+	for (let pass = 0; pass < 2; pass += 1) {
+		text = text.replaceAll(EMPHASIS, "$<starred>$<lined>");
+	}
+	for (const [mark, standIn] of CODE_MARKS) {
+		text = text.replaceAll(standIn, mark);
+	}
+	return text;
+}
+
 /**
- * Whether the criteria hold a prerequisite verbatim, as whole words, with at least
- * {@link CANDIDATE_LIMITS.prerequisiteWords} words: a single word such as "the" names no subject. Admission applies the
- * same rule again (`CandidateEvidenceVerifier.prerequisiteQuoted`), because this result crosses the sandbox boundary.
- * Both read a space as Unicode White_Space and a word character as a letter or a number, so that
- * `prerequisite-quote-cases.json` holds on both sides.
+ * Whether a practice's text and a quote of it, both as they read on one line, `agree`. Either can have the
+ * marks of inline Markdown or lack them. Only the practice's text can lose a link target: one that the quote adds is
+ * not the practice's.
  */
-export function prerequisiteQuoted(quote: string, criteria: string): boolean {
-	const text = quote.replaceAll(EDGE_SPACE, "");
-	if ((text.match(WORD) ?? []).length < CANDIDATE_LIMITS.prerequisiteWords) {
+function readsAs(
+	text: string,
+	quote: string,
+	agree: (text: string, quote: string) => boolean,
+): boolean {
+	const line = onOneLine(text);
+	const quoted = onOneLine(quote);
+	return [line, withoutMarks(line, true), withoutMarks(line, false)].some((written) =>
+		[quoted, withoutMarks(quoted, true)].some((words) => agree(written, words)),
+	);
+}
+
+function holdsWholeWords(text: string, quote: string): boolean {
+	if ((quote.match(WORD) ?? []).length < CANDIDATE_LIMITS.prerequisiteWords) {
 		return false;
 	}
-	for (let at = criteria.indexOf(text); at >= 0; at = criteria.indexOf(text, at + 1)) {
-		if (!wordCharacter(criteria[at - 1]) && !wordCharacter(criteria[at + text.length])) {
+	for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+		if (!wordCharacter(text[at - 1]) && !wordCharacter(text[at + quote.length])) {
 			return true;
 		}
 	}
@@ -280,9 +328,20 @@ export function prerequisiteQuoted(quote: string, criteria: string): boolean {
 }
 
 /**
- * Whether a duty quotes the practice: the criteria hold the quote verbatim, or it is the whole text of one question.
- * Admission applies the same rule again (`CandidateEvidenceVerifier.dutyQuoteVerified`). `duty-quote-cases.json` holds
- * on both sides.
+ * Whether the criteria hold a prerequisite as whole words in their order, with at least
+ * {@link CANDIDATE_LIMITS.prerequisiteWords} words: a single word such as "the" names no subject. Inline Markdown and
+ * line breaks can differ. Admission applies the same rule again (`CandidateEvidenceVerifier.prerequisiteQuoted`),
+ * because this result crosses the sandbox boundary. Both read a space as Unicode White_Space and a word character as a
+ * letter or a number, so that `prerequisite-quote-cases.json` holds on both sides.
+ */
+export function prerequisiteQuoted(quote: string, criteria: string): boolean {
+	return readsAs(criteria, quote, holdsWholeWords);
+}
+
+/**
+ * Whether a duty quotes the practice: the criteria hold the quote, or it is the whole text of one question. Inline
+ * Markdown and line breaks can differ. Admission applies the same rule again
+ * (`CandidateEvidenceVerifier.dutyQuoteVerified`). `duty-quote-cases.json` holds on both sides.
  */
 export function dutyQuoted(
 	quote: string,
@@ -290,8 +349,8 @@ export function dutyQuoted(
 	questions: readonly PracticeQuestion[],
 ): boolean {
 	return (
-		quote.search(WORD) !== -1 &&
-		(criteria.includes(quote) || questions.some((question) => question.text === quote))
+		readsAs(criteria, quote, (text, words) => words.search(WORD) !== -1 && text.includes(words)) ||
+		questions.some(({ text }) => readsAs(text, quote, (asked, words) => asked === words))
 	);
 }
 

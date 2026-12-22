@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -554,6 +555,30 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(role(workspace, member)).isEqualTo(Membership.WorkspaceRole.ADMIN);
         assertThat(role(workspace, owner)).isEqualTo(Membership.WorkspaceRole.ADMIN);
+    }
+
+    @Test
+    void aStaleOwnerIsNotAskedToConfirmAccessForAnAccountWithoutAMembershipRecord() {
+        Workspace workspace = workspace("stale-owner-no-member");
+        Account owner = persistUser("Stale Owner Oda");
+        Account elsewhere = persistUser("Elsewhere Eli");
+        join(workspace, owner, Membership.WorkspaceRole.OWNER);
+
+        for (long account : List.of(persistedId(elsewhere.getId()), Long.MAX_VALUE)) {
+            webTestClient
+                    .post()
+                    .uri("/workspaces/stale-owner-no-member/members/assign")
+                    .headers(h -> h.setBearerAuth(tokenFor(owner, staleSignIn())))
+                    .bodyValue(Map.of("accountId", String.valueOf(account), "role", "OWNER"))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+
+        assertThat(authEventRepository.findByAccountSince(
+                        persistedId(owner.getId()), Instant.now().minusSeconds(60)))
+                .noneMatch(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_OWNER_CHANGE);
     }
 
     @Test

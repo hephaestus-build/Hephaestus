@@ -1,8 +1,9 @@
-import { expect, fn, userEvent } from "storybook/test";
+import { expect, fn, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 import { FilterToolbar } from "./FilterToolbar";
 
@@ -24,11 +25,34 @@ export const Default = meta.story({
 	},
 });
 
+/** Reset leaves once nothing is filtered, and focus stays in the toolbar, before the first filter. */
 export const Filtered = meta.story({
-	args: { hasFilter: true },
+	args: { hasFilter: true, children: <Button variant="outline">Repository</Button> },
+	render: (args) => (
+		<Stateful initial={args.hasFilter}>
+			{(hasFilter, setHasFilter) => (
+				<FilterToolbar
+					{...args}
+					hasFilter={hasFilter}
+					onReset={() => {
+						args.onReset();
+						setHasFilter(false);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		const filter = canvas.getByRole("button", { name: "Repository" });
+		filter.focus();
+		await userEvent.tab();
+		await expect(canvas.getByRole("button", { name: "Reset" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
 		await expect(args.onReset).toHaveBeenCalledOnce();
+		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		await waitFor(async () => expect(canvas.getByRole("group", { name: "Filters" })).toHaveFocus());
+		await userEvent.tab();
+		await expect(filter).toHaveFocus();
 	},
 });
 

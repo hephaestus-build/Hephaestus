@@ -1088,8 +1088,9 @@ class MentorReviewRunnerTest {
             for (long account = 11; account <= 14; account++)
                 verify(attempts, times(1)).claim(eq(account), any(), any(), anyInt(), any());
         } finally {
+            // The claims end by themselves. Stopping the runner here can interrupt one, and Awaitility then fails the
+            // wait of a later test with that thread's exception.
             stalled.countDown();
-            runner.stop();
         }
     }
 
@@ -1112,7 +1113,6 @@ class MentorReviewRunnerTest {
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
         } finally {
             stalled.countDown();
-            runner.stop();
         }
     }
 

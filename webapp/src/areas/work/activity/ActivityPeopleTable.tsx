@@ -18,6 +18,7 @@ import { InfiniteListEnd } from "@/components/common/InfiniteListEnd";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -73,6 +74,8 @@ export interface ActivityPeopleTableProps {
 	 * the person's page at the provider.
 	 */
 	personLink: (person: PeopleRow["person"]) => ReactElement;
+	/** The page's heading, which takes focus when a person's row leaves the table while its link has it. */
+	removedFocusId: string;
 	/** A sync is running, so an empty table may not stay empty. Public readers do not get this fact. */
 	syncing?: boolean;
 }
@@ -87,7 +90,15 @@ const fold = (text: string): string =>
 		.replaceAll(/\p{Mn}/gu, "")
 		.toLowerCase();
 
-const columnHelper = createColumnHelper<DataTableFeatures, PeopleRow>();
+/** A person, with all that `PersonCell` shows: that cell is one function and reads only its row. */
+interface TableRowData extends PeopleRow {
+	link: ActivityPeopleTableProps["personLink"];
+	removedFocusId: string;
+	/** Their first contribution to the workspace is in the range. */
+	first: boolean;
+}
+
+const columnHelper = createColumnHelper<DataTableFeatures, TableRowData>();
 
 /**
  * The person stays in place while the figures scroll; above `sm`, the position stays too. Above
@@ -114,6 +125,7 @@ export function ActivityPeopleTable({
 	onOrderChange,
 	repo,
 	personLink,
+	removedFocusId,
 	syncing = false,
 }: ActivityPeopleTableProps) {
 	const [search, setSearch] = useState("");
@@ -127,10 +139,17 @@ export function ActivityPeopleTable({
 
 	// The table's `data`, in name order: the sorted row model keeps the data's order on a tie, so
 	// people with the same count stay in name order in either direction.
-	const data = useMemo(
-		() => [...(people ?? [])].sort((a, b) => nameOrder.compare(a.person.name, b.person.name)),
-		[people],
-	);
+	const data = useMemo(() => {
+		const firstContributors = new Set(firstContributorIds);
+		return (people ?? [])
+			.map((row): TableRowData => ({
+				...row,
+				link: personLink,
+				removedFocusId,
+				first: firstContributors.has(row.person.id),
+			}))
+			.sort((a, b) => nameOrder.compare(a.person.name, b.person.name));
+	}, [people, firstContributorIds, personLink, removedFocusId]);
 	// Over every row, before the search: a search must not renumber what it leaves.
 	const positions = useMemo(() => competitionPositions(data, order.sort), [data, order.sort]);
 	const sorting = useMemo<SortingState>(
@@ -138,7 +157,6 @@ export function ActivityPeopleTable({
 		[order.sort, order.desc],
 	);
 	const columns = useMemo(() => {
-		const firstContributors = new Set(firstContributorIds);
 		const positioned = order.sort !== "name";
 		const countColumn = (category: CountedCategory) =>
 			columnHelper.accessor(PEOPLE_COUNTS[category], {
@@ -180,13 +198,7 @@ export function ActivityPeopleTable({
 					// The edge marks where the figures pass under the pinned columns.
 					className: cn("left-0 border-r", PINNED, positioned && "sm:left-12"),
 				},
-				cell: ({ row }) => (
-					<PersonCell
-						person={row.original.person}
-						link={personLink}
-						first={firstContributors.has(row.original.person.id)}
-					/>
-				),
+				cell: PersonCell,
 			}),
 			columnHelper.accessor(PEOPLE_COUNTS.contributions, {
 				id: "contributions" satisfies PeopleSort,
@@ -228,12 +240,15 @@ export function ActivityPeopleTable({
 					from && to && <ActivitySparkline weeks={row.original.weeks} span={{ from, to }} />,
 			}),
 		]);
-	}, [positions, providerType, from, to, firstContributorIds, order.sort, personLink]);
+	}, [positions, providerType, from, to, order.sort]);
 
 	const table = useTable({
 		features: dataTableFeatures,
 		data,
 		columns,
+		// By person, not by position: a person who leaves the list must not hand their link, and the
+		// focus on it, to the next person.
+		getRowId: ({ person }) => String(person.id),
 		enableSortingRemoval: false,
 		onSortingChange: (updater) => {
 			const [next] = functionalUpdate(updater, sorting);
@@ -246,7 +261,7 @@ export function ActivityPeopleTable({
 			const next: unknown = functionalUpdate(updater, search);
 			setSearch(typeof next === "string" ? next : "");
 		},
-		globalFilterFn: (row: Row<DataTableFeatures, PeopleRow>, _columnId, filterValue) => {
+		globalFilterFn: (row: Row<DataTableFeatures, TableRowData>, _columnId, filterValue) => {
 			const needle: unknown = filterValue;
 			const { name, login } = row.original.person;
 			return (
@@ -389,21 +404,20 @@ export function ActivityPeopleTable({
  *
  * The identity has a set width, so a long name wraps to two lines and is then cut, instead of widening
  * the pinned columns; the New marker sits on the login line, so it never takes room from the name.
+ *
+ * The column names this function as its cell, not an inline one. `FlexRender` renders the cell function
+ * as a component, so a new function mounts every name again, and a focused link leaves. An inline cell
+ * that reads the first contributors is a new function when they change, as when a new person is hidden.
  */
-function PersonCell({
-	person,
-	link,
-	first,
-}: {
-	person: PeopleRow["person"];
-	link: ActivityPeopleTableProps["personLink"];
-	first: boolean;
-}) {
+function PersonCell({ row }: { row: Row<DataTableFeatures, TableRowData> }) {
+	const { person, link, removedFocusId, first } = row.original;
+	const linkRef = useFocusOnLeave(removedFocusId);
 	return (
 		<div className="flex w-36 items-center gap-3 sm:w-56">
 			<MemberAvatar user={person} />
 			<div className="min-w-0 flex-1">
 				<InlineLink
+					ref={linkRef}
 					render={link(person)}
 					className="line-clamp-2 font-medium break-words whitespace-normal after:absolute after:inset-0"
 				>

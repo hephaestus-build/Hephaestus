@@ -2,6 +2,7 @@ import { CircleAlert } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import type { PracticeFileProblem, PracticeRepository } from "@/api/types.gen";
+import { PracticeFileProblemList } from "@/areas/practices/admin/practices/PracticeFileProblemList";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -42,17 +43,6 @@ export interface WorkspaceMoveToRepositoryDialogProps {
 	control: MoveToRepositoryControl;
 	/** Where focus goes once the dialog closes, such as the notice that the move shows. */
 	finalFocus: ComponentProps<typeof AlertDialogContent>["finalFocus"];
-}
-
-/** Where in the folder a problem is: its file and, where known, its line and column. */
-function problemPlace({ file = "", line, column }: PracticeFileProblem) {
-	// `typeof`, because a problem the server places in no line can carry `null` there on the wire.
-	if (typeof line !== "number") {
-		return file;
-	}
-	return typeof column === "number"
-		? `${file}, line ${line}, column ${column}`
-		: `${file}, line ${line}`;
 }
 
 /**
@@ -112,19 +102,11 @@ export function WorkspaceMoveToRepositoryDialog({
 						<AlertDescription>
 							<p>{request.reason}</p>
 							{request.problems.length > 0 && (
-								<ul aria-label="Problems in the folder" className="mt-2 list-disc space-y-1 pl-4">
-									{request.problems.map((problem, index) => (
-										// Replaced whole on each refusal; one place can have two problems.
-										<li key={`${index}:${problemPlace(problem)}`}>
-											{hasText(problem.file) && (
-												<>
-													<code className="break-all">{problemPlace(problem)}</code>:{" "}
-												</>
-											)}
-											{problem.message}
-										</li>
-									))}
-								</ul>
+								<PracticeFileProblemList
+									problems={request.problems}
+									label="Problems in the folder"
+									className="mt-2"
+								/>
 							)}
 						</AlertDescription>
 					</Alert>

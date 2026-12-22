@@ -1211,8 +1211,12 @@ Most of its own defects then fail before the queue.
 These are the classes in the package of each changed Java file, in main or test code.
 The selector includes classes named `*IntegrationTest`, classes that extend them and classes tagged `integration`.
 It leaves out abstract base classes, live tests and classes tagged `database`.
-The job does not run when these classes take more than 15 minutes of recorded time.
-Such a wide change is usually a move, and its merge group runs every class.
+
+When these classes take more than 15 minutes of recorded time, the job runs only those that the pull request adds or changes.
+When these alone take more than 15 minutes, the job does not run.
+In both cases, a warning in the checks of the pull request says how many classes the job leaves out.
+The log of the Changes job names them.
+The merge group runs every class.
 
 **Database migrations** runs when the pull request changes a Spring Data repository.
 The Spring Data type in the source decides, not the file name.

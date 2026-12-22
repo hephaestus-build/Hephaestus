@@ -144,6 +144,10 @@ This time includes the 10-minute wait for the schema.
 After the server starts, Kubernetes checks its readiness every 5 seconds.
 Thus a started server gets requests within a few seconds.
 
+Kubernetes checks the liveness of a started server every 30 seconds.
+It restarts the container after four failed checks in a row, which takes about two minutes.
+Thus a stall of the node's disk that lasts a minute does not restart the server.
+
 ## Next steps
 
 - [Set up monitoring](./monitoring) scrapes the metrics, loads the alert rules and collects the logs.

@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeRepositorySetting.tsx",
+			"growthBytes": 5466,
+			"acceptedBy": "branch feat/practice-repository-sync-now",
+			"reason": "The practice repository card now holds Sync now, the last sync and its report by folder"
+		}
+	]
+}
