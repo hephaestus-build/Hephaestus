@@ -108,7 +108,7 @@
 					"expr": ["max by (runtime_role) (hikaricp_connections_pending{job=\"hephaestus\"})"],
 					"alias": ["{{runtime_role}}"],
 					"showLegend": true,
-					"width": 4
+					"width": 6
 				},
 				{
 					"title": "Heap in use",
@@ -119,16 +119,32 @@
 					"alias": ["{{runtime_role}}"],
 					"unit": "bytes",
 					"showLegend": true,
-					"width": 4
-				},
+					"width": 6
+				}
+			]
+		},
+		{
+			"title": "Agent work: what waits to start",
+			"panels": [
 				{
 					"title": "Oldest due run",
-					"description": "Work that is ready to start and waits for a claim, per band.",
-					"expr": ["max by (band) (agent_run_oldest_due_age_seconds{job=\"hephaestus\"})"],
-					"alias": ["{{band}}"],
+					"description": "Work that is ready to start and that no claim has taken yet, per kind.",
+					"expr": ["max by (kind) (agent_run_oldest_due_age_seconds{job=\"hephaestus\"})"],
+					"alias": ["{{kind}}"],
 					"unit": "s",
 					"showLegend": true,
-					"width": 4
+					"width": 6
+				},
+				{
+					"title": "Claim wait p95",
+					"description": "How long the work that did start had waited, per kind. Work that never starts shows only in the oldest due run.",
+					"expr": [
+						"histogram_quantile(0.95, sum by (le, kind) (rate(agent_run_claim_wait_seconds_bucket{job=\"hephaestus\"}[1h])))"
+					],
+					"alias": ["{{kind}}"],
+					"unit": "s",
+					"showLegend": true,
+					"width": 6
 				}
 			]
 		}

@@ -1883,8 +1883,9 @@ tests:
         alertname: HephaestusStoredRecordInvalid
         exp_alerts: []
 
-  # The batch band passes the hour at minute 2 and fires after its 5 minutes; the background band stays under it.
-  - name: a run that waits more than an hour fires for its band, a shorter wait does not
+  # The batch reviews pass the hour at minute 2 and fire after their 5 minutes. The background reviews stay under it, and
+  # so does the other kind in the batch band.
+  - name: a run that waits more than an hour fires for its kind and band, a shorter wait does not
     interval: 1m
     input_series:
       - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="review",band="batch"}'
@@ -1902,9 +1903,10 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              kind: review
               band: batch
             exp_annotations:
-              summary: An agent run that can start has waited for more than one hour
+              summary: An agent run of one kind that can start has waited for more than one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   # As on November 30: the node's free share fell from 23 to 16 percent while a server's Git cache grew, and the kubelet
@@ -2009,15 +2011,17 @@ tests:
         alertname: HephaestusReviewPoolHeldWithoutSandbox
         exp_alerts: []
 
-  # A turn waits more than a minute from minute 2 on, on one of two servers. The other server and the other bands do not
-  # change the answer.
-  - name: an interactive run that waits more than a minute fires after a minute
+  # A turn waits more than a minute from minute 2 on, on one of two servers. The other server does not change the result.
+  # An answer that the server itself runs waits later, and fires on its own.
+  - name: a question that waits more than a minute fires after a minute for its kind
     interval: 1m
     input_series:
       - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="turn",band="interactive"}'
         values: "0 20 70 100 130 160 0x4"
       - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server-b:9090",kind="turn",band="interactive"}'
         values: "0x10"
+      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="answer",band="interactive"}'
+        values: "0x6 70 130 190 0"
     alert_rule_test:
       - eval_time: 2m
         alertname: HephaestusInteractiveRunWaiting
@@ -2027,10 +2031,20 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              kind: turn
             exp_annotations:
-              summary: A run that a person waits for can start, and no server has claimed it for more than one minute
+              summary: A question that a person asked can start, and no server has claimed it for more than one minute
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 8m
+        alertname: HephaestusInteractiveRunWaiting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: answer
+            exp_annotations:
+              summary: A question that a person asked can start, and no server has claimed it for more than one minute
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 10m
         alertname: HephaestusInteractiveRunWaiting
         exp_alerts: []
 

@@ -871,12 +871,12 @@ groups:
           summary: A sealed review kept no copy for its work place because its retained inputs could not be read
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusAgentQueueStalled
-        expr: max by (band) (agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
+        expr: max by (kind, band) (agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: An agent run that can start has waited for more than one hour
+          summary: An agent run of one kind that can start has waited for more than one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A starting sandbox keeps its model pool's place until it claims its run. While no review sandbox runs, nothing can
       # claim, so the pool holds its reviews for a sandbox that is gone. Each server samples its own gauges: take the max.
@@ -899,15 +899,16 @@ groups:
         annotations:
           summary: The agent run gauges failed to refresh more than 10 times in 15 minutes and can show old values
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A turn that has not started after 3 minutes ends as NOT_STARTED and leaves the queue, so the hour above never sees it.
+      # A turn that has not started after 3 minutes ends as NOT_STARTED, and an answer ends at its deadline. Both then leave
+      # the queue, so the hour above never sees them.
       # A requested review also waits in the interactive band, but its model pool paces it: the hour above covers it.
       - alert: HephaestusInteractiveRunWaiting
-        expr: max(agent_run_oldest_due_age_seconds{job="hephaestus",band="interactive",kind="turn"}) > 60
+        expr: max by (kind) (agent_run_oldest_due_age_seconds{job="hephaestus",band="interactive",kind=~"answer|turn"}) > 60
         for: 1m
         labels:
           severity: warning
         annotations:
-          summary: A run that a person waits for can start, and no server has claimed it for more than one minute
+          summary: A question that a person asked can start, and no server has claimed it for more than one minute
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusOutboxStalled
         expr: max by (kind) (action_oldest_due_seconds{job="hephaestus"}) > 900
