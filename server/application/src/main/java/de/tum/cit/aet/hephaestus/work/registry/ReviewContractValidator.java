@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.Capability;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -27,10 +27,9 @@ public class ReviewContractValidator {
     private final ItemDescriptorRegistry descriptors;
     private final Set<EventTypeKey> handledEvents;
 
-    public ReviewContractValidator(ItemDescriptorRegistry descriptors, List<IntegrationMessageHandler> handlers) {
+    public ReviewContractValidator(ItemDescriptorRegistry descriptors, List<ProviderEventHandler> handlers) {
         this.descriptors = descriptors;
-        this.handledEvents =
-                handlers.stream().map(IntegrationMessageHandler::key).collect(Collectors.toUnmodifiableSet());
+        this.handledEvents = handlers.stream().map(ProviderEventHandler::key).collect(Collectors.toUnmodifiableSet());
     }
 
     public List<String> validateDescriptors() {

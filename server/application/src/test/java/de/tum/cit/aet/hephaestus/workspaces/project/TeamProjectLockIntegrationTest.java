@@ -769,9 +769,9 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("U" + account);
-        identity.setTeamKey("");
+        identity.setProviderTeamId("");
         identities.save(identity);
-        return PersonIdentity.of(identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
+        return PersonIdentity.of(identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
     }
 
     /** Runs the change beside {@code held}; it waits, and then finds nothing that it may change. */

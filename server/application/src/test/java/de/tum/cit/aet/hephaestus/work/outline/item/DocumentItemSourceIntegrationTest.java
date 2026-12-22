@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -240,7 +240,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var erased = new IdentityRestriction();
         erased.setProviderId(fixture.providerId());
         erased.setProviderUserKey("collaborator");
-        erased.setTeamKey(fixture.teamId());
+        erased.setProviderTeamId(fixture.teamId());
         erased.setKind(IdentityRestriction.Kind.ERASED);
         var entityManager = Objects.requireNonNull(entities);
         entityManager.persist(erased);
@@ -256,7 +256,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var erased = new IdentityRestriction();
         erased.setProviderId(fixture.providerId());
         erased.setProviderUserKey("collaborator");
-        erased.setTeamKey(fixture.teamId());
+        erased.setProviderTeamId(fixture.teamId());
         erased.setKind(IdentityRestriction.Kind.ERASED);
         var entityManager = Objects.requireNonNull(entities);
         entityManager.persist(erased);
@@ -291,7 +291,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         nativeIdentity.setAccount(foreign);
         nativeIdentity.setProviderId(fixture.providerId());
         nativeIdentity.setProviderUserKey("collaborator");
-        nativeIdentity.setTeamKey("other-" + fixture.teamId());
+        nativeIdentity.setProviderTeamId("other-" + fixture.teamId());
         nativeIdentity.setLinkedVia(Identity.LinkedVia.ROSTER);
         identities.saveAndFlush(nativeIdentity);
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
@@ -317,7 +317,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         String team = UUID.randomUUID().toString();
         var connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(serverUrl, team));
 
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, serverUrl)
@@ -349,7 +349,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(account);
         identity.setProviderId(providerId);
         identity.setProviderUserKey(subject);
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);
         identities.saveAndFlush(identity);
         long accountId = Objects.requireNonNull(account.getId());
@@ -402,13 +402,13 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 .findById(Objects.requireNonNull(fixture.item().sourceId()))
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
-        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(connection);
         var approved = new Connection(
                 connection.getWorkspaceId(),
                 IntegrationKind.OUTLINE,
                 new OutlineConfig("https://wiki.example.com", "approved-" + fixture.teamId()));
-        ConnectionFixtures.reachState(approved, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(approved, ConnectionState.ACTIVE);
         connections.saveAndFlush(approved);
         if (providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, "https://wiki.example.com")

@@ -17,7 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
@@ -672,7 +672,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     }
 
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
-            new IntegrationRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", REVIEWED);
+            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", REVIEWED);
 
     private static FeedbackTarget target() {
         return TARGET;

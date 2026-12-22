@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
@@ -79,7 +79,7 @@ public final class ScmCaptureFixtures {
                 review == null ? null : source,
                 null);
         var version = new ItemVersion(fixture.path("itemVersion").asString("fixture"), null);
-        var integration = new IntegrationRef(providerKind, workspaceId, null, CONNECTION_ID);
+        var integration = new WorkspaceConnectionRef(providerKind, workspaceId, null, CONNECTION_ID);
         var snapshot = ItemFixtures.snapshot(item, Map.of())
                 .version(version)
                 .integration(integration)
@@ -110,7 +110,7 @@ public final class ScmCaptureFixtures {
         return new ScmCaptureContext(
                 ItemFixtures.snapshot(previous.item(), previous.state())
                         .version(previous.version())
-                        .integration(new IntegrationRef(
+                        .integration(new WorkspaceConnectionRef(
                                 named.kind(), named.workspaceId(), named.providerAccountId(), connectionId))
                         .roles(previous.roles())
                         .label(previous.label())

@@ -6,7 +6,7 @@ import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -323,7 +323,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         var pinned = new ItemSnapshot(
                 ref,
                 version,
-                new IntegrationRef(IntegrationKind.GITHUB, workspace, null, 1L),
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace, null, 1L),
                 Map.of(),
                 List.of(),
                 new ItemLabel(ref.itemId(), "Work", "Work", "pull request", 1, null, null, IntegrationKind.GITHUB));

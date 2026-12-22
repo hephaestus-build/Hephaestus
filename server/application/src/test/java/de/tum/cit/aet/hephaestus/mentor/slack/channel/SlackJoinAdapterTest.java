@@ -9,8 +9,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -54,7 +54,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     private SlackChannelConsentEventRepository events;
 
     @Mock
-    private SlackBindings connections;
+    private SlackConnections connections;
 
     private SlackJoinAdapter adapter;
 

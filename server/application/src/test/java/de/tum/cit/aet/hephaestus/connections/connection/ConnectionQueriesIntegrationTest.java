@@ -4,16 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -40,7 +41,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
     private ConnectionService connectionService;
 
     @Autowired
-    private SlackStoredBindings slack;
+    private SlackStoredConnections slack;
 
     @Autowired
     private ConnectionQueries queries;
@@ -58,7 +59,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("foreign-" + suffix));
         var active =
                 new Connection(mine.getId(), IntegrationKind.SLACK, new SlackConfig("T-" + suffix, "Engineering", 12));
-        ConnectionFixtures.reachState(active, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(active, ConnectionState.ACTIVE);
         active.setDisplayName("Engineering");
         active = connections.saveAndFlush(active);
         assertThat(slack.findActiveTeamId(mine.getId())).contains("T-" + suffix);
@@ -69,13 +70,13 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 mine.getId(),
                 IntegrationKind.OUTLINE,
                 new OutlineConfig("https://docs.example.test", "team-" + suffix));
-        ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(former, ConnectionState.DISCONNECTED);
         former.setDisplayName("Former docs");
         former = connections.saveAndFlush(former);
 
         var foreign = new Connection(
                 other.getId(), IntegrationKind.SLACK, new SlackConfig("foreign-" + suffix, "Other", null));
-        ConnectionFixtures.reachState(foreign, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(foreign, ConnectionState.ACTIVE);
         foreign = connections.saveAndFlush(foreign);
 
         assertThat(slack.retentionDays(other.getId())).isEqualTo(SlackConfig.DEFAULT_RETENTION_DAYS);
@@ -91,11 +92,11 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 mine.getId(),
                 former.getId(),
                 IntegrationKind.OUTLINE,
-                IntegrationState.UNINSTALLED,
+                ConnectionState.DISCONNECTED,
                 former.getProviderAccountId());
         assertThat(syncConnections.findForSync(mine.getId(), former.getId())).contains(source);
         assertThat(source.toRef())
-                .isEqualTo(new IntegrationRef(
+                .isEqualTo(new WorkspaceConnectionRef(
                         IntegrationKind.OUTLINE, mine.getId(), former.getProviderAccountId(), former.getId()));
         assertThat(syncConnections.holdForSync(mine.getId(), former.getId())).contains(source);
         assertThat(queries.findByWorkspaceId(mine.getId()))
@@ -117,25 +118,26 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .noneMatch(row -> row.id() == foreignId);
         assertThat(slack.findActiveRefs(mine.getId()))
                 .containsExactly(
-                        new IntegrationRef(IntegrationKind.SLACK, mine.getId(), "T-" + suffix, active.getId()));
+                        new WorkspaceConnectionRef(IntegrationKind.SLACK, mine.getId(), "T-" + suffix, active.getId()));
         assertThat(slack.findActiveRefs(other.getId()))
-                .containsExactly(
-                        new IntegrationRef(IntegrationKind.SLACK, other.getId(), "foreign-" + suffix, foreignId));
+                .containsExactly(new WorkspaceConnectionRef(
+                        IntegrationKind.SLACK, other.getId(), "foreign-" + suffix, foreignId));
         assertThat(queries.findActive(mine.getId(), IntegrationKind.SLACK))
                 .contains(new ConnectionQueries.ConnectionSnapshot(
                         active.getId(), active.getVersion(), active.getConfig()));
         assertThat(queries.findActive(mine.getId(), IntegrationKind.OUTLINE)).isEmpty();
-        assertThat(queries.hasConnectionInState(mine.getId(), IntegrationKind.OUTLINE, IntegrationState.UNINSTALLED))
+        assertThat(queries.hasConnectionInState(mine.getId(), IntegrationKind.OUTLINE, ConnectionState.DISCONNECTED))
                 .isTrue();
-        assertThat(queries.hasConnectionInState(other.getId(), IntegrationKind.OUTLINE, IntegrationState.UNINSTALLED))
+        assertThat(queries.hasConnectionInState(other.getId(), IntegrationKind.OUTLINE, ConnectionState.DISCONNECTED))
                 .isFalse();
-        assertThat(queries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, mine.getId(), null, foreignId)))
+        assertThat(queries.findReferenced(
+                        new WorkspaceConnectionRef(IntegrationKind.SLACK, mine.getId(), null, foreignId)))
                 .isEmpty();
         assertThat(queries.findReferenced(
-                        new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), null, active.getId())))
+                        new WorkspaceConnectionRef(IntegrationKind.OUTLINE, mine.getId(), null, active.getId())))
                 .isEmpty();
-        assertThat(queries.findReferenced(
-                                new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), "wrong-key", former.getId()))
+        assertThat(queries.findReferenced(new WorkspaceConnectionRef(
+                                IntegrationKind.OUTLINE, mine.getId(), "wrong-key", former.getId()))
                         .map(ConnectionQueries.ConnectionView::id))
                 .contains(former.getId());
         String formerKey = "team-" + suffix;
@@ -163,15 +165,15 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("replaced-" + suffix))
                 .getId();
         Connection old = slackConnection(workspaceId, "T-OLD-" + suffix);
-        IntegrationRef held = old.toRef();
-        ConnectionFixtures.reachState(old, IntegrationState.UNINSTALLED);
+        WorkspaceConnectionRef held = old.toRef();
+        ConnectionFixtures.reachState(old, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(old);
         Connection replacement = slackConnection(workspaceId, "T-NEW-" + suffix);
         Objects.requireNonNull(entityManager).clear();
 
         assertThat(queries.findReferenced(held)).hasValueSatisfying(found -> {
             assertThat(found.id()).isEqualTo(old.getId()).isNotEqualTo(replacement.getId());
-            assertThat(found.state()).isEqualTo(IntegrationState.UNINSTALLED);
+            assertThat(found.state()).isEqualTo(ConnectionState.DISCONNECTED);
         });
         assertThat(connectionService.findReferenced(held))
                 .hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(old.getId()));
@@ -187,7 +189,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
 
     private Connection slackConnection(long workspaceId, String team) {
         var connection = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(team, "Engineering", null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
 

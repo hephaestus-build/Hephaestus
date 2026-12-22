@@ -172,7 +172,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         identities
                 .activeLinksForAccounts(accounts)
                 .forEach((account, links) -> links.stream()
-                        .filter(link -> link.teamKey().isEmpty())
+                        .filter(link -> link.providerTeamId().isEmpty())
                         .forEach(link -> nativeId(link.providerUserKey())
                                 .ifPresent(nativeId -> usersByProvider
                                         .computeIfAbsent(link.providerId(), _ -> new HashMap<>())

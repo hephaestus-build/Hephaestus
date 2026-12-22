@@ -206,7 +206,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(jdbc.queryForObject(
                         "SELECT active_request_id FROM identity_restriction"
-                                + " WHERE provider_id=? AND provider_user_key='42' AND team_key='' AND kind='ERASED'",
+                                + " WHERE provider_id=? AND provider_user_key='42' AND provider_team_id='' AND kind='ERASED'",
                         UUID.class,
                         alias.getId()))
                 .as("the alias carries the restriction and the request that owns it")
@@ -256,7 +256,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM identity_restriction"
-                                + " WHERE provider_id=? AND provider_user_key='42' AND team_key='' AND kind='ERASED'",
+                                + " WHERE provider_id=? AND provider_user_key='42' AND provider_team_id='' AND kind='ERASED'",
                         Long.class,
                         alias))
                 .isEqualTo(1L);
@@ -341,7 +341,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                                     List.of(new PersonIdentity(aliasIdentity.providerId(), identity.subject(), "T2"))))
                             .isTrue());
             assertThat(jdbc.queryForList(
-                            "SELECT team_key FROM identity_restriction WHERE provider_id=? AND provider_user_key=?",
+                            "SELECT provider_team_id FROM identity_restriction WHERE provider_id=? AND provider_user_key=?",
                             String.class,
                             aliasIdentity.providerId(),
                             identity.subject()))

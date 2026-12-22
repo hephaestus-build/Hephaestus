@@ -7,7 +7,7 @@ import { beforeAll, afterEach, assert, describe, expect, it } from "vitest";
 import type {
 	IdentityProviderView,
 	IdentityView,
-	SlackUserWorkspacePreferences,
+	WorkspaceSlackPreferences,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { identityProviders, linkedIdentities } from "@/mocks/fixtures/auth";
@@ -33,7 +33,7 @@ const slackIdentity: Wire<IdentityView> = {
 	displayName: "Octo in Slack",
 };
 
-const ALPHA: SlackUserWorkspacePreferences = {
+const ALPHA: WorkspaceSlackPreferences = {
 	workspaceSlug: "alpha-lab",
 	workspaceName: "Alpha Lab",
 	slackTeamId: "T0ALPHA",
@@ -46,7 +46,7 @@ const ALPHA: SlackUserWorkspacePreferences = {
 	bindingRevision: "revision-1",
 };
 
-const BETA: SlackUserWorkspacePreferences = {
+const BETA: WorkspaceSlackPreferences = {
 	workspaceSlug: "beta-lab",
 	workspaceName: "Beta Lab",
 	slackTeamId: "T0BETA",
@@ -60,7 +60,7 @@ const BETA: SlackUserWorkspacePreferences = {
 };
 
 /** Alpha with message use off, so both of its choices can be turned on. */
-const ALPHA_QUIET: SlackUserWorkspacePreferences = { ...ALPHA, channelMessagesAllowed: false };
+const ALPHA_QUIET: WorkspaceSlackPreferences = { ...ALPHA, channelMessagesAllowed: false };
 
 const ALPHA_ON = {
 	workspaceSlug: ALPHA.workspaceSlug,
@@ -84,7 +84,7 @@ interface SlackWrite {
 }
 
 interface SlackServer {
-	workspaces: SlackUserWorkspacePreferences[];
+	workspaces: WorkspaceSlackPreferences[];
 	writes: SlackWrite[];
 	/** While set, every read of the preferences waits for the answer: the stored rows, or a 503. */
 	heldRead?: Deferred<"answer" | "fail">;
@@ -125,7 +125,7 @@ function answer(slack: SlackServer, write: SlackWrite, verdict: Verdict) {
  * preference write until the test settles it.
  */
 function serveSlack(
-	workspaces: SlackUserWorkspacePreferences[] = [ALPHA, BETA],
+	workspaces: WorkspaceSlackPreferences[] = [ALPHA, BETA],
 	identities: Wire<IdentityView>[] = [...linkedIdentities, slackIdentity],
 ): SlackServer {
 	const slack: SlackServer = {
@@ -164,7 +164,7 @@ function serveSlack(
 }
 
 /** Answers every write the server holds for `workspace`. One already answered keeps its answer. */
-function settle(slack: SlackServer, workspace: SlackUserWorkspacePreferences, verdict: Verdict) {
+function settle(slack: SlackServer, workspace: WorkspaceSlackPreferences, verdict: Verdict) {
 	for (const write of slack.writes) {
 		if (write.workspaceSlug === workspace.workspaceSlug) {
 			write.verdict.resolve(verdict);
@@ -173,7 +173,7 @@ function settle(slack: SlackServer, workspace: SlackUserWorkspacePreferences, ve
 }
 
 /** Another Slack connection takes the place of the workspace's present one. */
-function reconnect(slack: SlackServer, { workspaceSlug }: SlackUserWorkspacePreferences) {
+function reconnect(slack: SlackServer, { workspaceSlug }: WorkspaceSlackPreferences) {
 	slack.workspaces = slack.workspaces.map((workspace) =>
 		workspace.workspaceSlug === workspaceSlug
 			? { ...workspace, bindingRevision: "replacement" }
@@ -199,7 +199,7 @@ function sent(slack: SlackServer) {
 	return slack.writes.map(({ workspaceSlug, body }) => ({ workspaceSlug, body }));
 }
 
-function channelMessagesSwitch(workspace: SlackUserWorkspacePreferences) {
+function channelMessagesSwitch(workspace: WorkspaceSlackPreferences) {
 	const group = screen.getByRole("group", { name: `${workspace.workspaceName} Slack preferences` });
 	return within(group).getByRole("switch", { name: "Use your channel messages" });
 }
@@ -208,31 +208,31 @@ function channelMessagesSwitch(workspace: SlackUserWorkspacePreferences) {
  * The workspace's own write is out: its switch takes no new choice and says it is busy. It is
  * read-only, not disabled, so it keeps the focus of the reader who changed it.
  */
-function expectWriting(workspace: SlackUserWorkspacePreferences) {
+function expectWriting(workspace: WorkspaceSlackPreferences) {
 	const control = channelMessagesSwitch(workspace);
 	expect(control.getAttribute("aria-readonly")).toBe("true");
 	expect(control.getAttribute("aria-busy")).toBe("true");
 }
 
-function expectSettled(workspace: SlackUserWorkspacePreferences, allowed: boolean) {
+function expectSettled(workspace: WorkspaceSlackPreferences, allowed: boolean) {
 	const control = channelMessagesSwitch(workspace);
 	expect(control.getAttribute("aria-checked")).toBe(String(allowed));
 	expect(control.getAttribute("aria-readonly")).not.toBe("true");
 	expect(control.getAttribute("aria-busy")).not.toBe("true");
 }
 
-function personalContextSwitch(workspace: SlackUserWorkspacePreferences) {
+function personalContextSwitch(workspace: WorkspaceSlackPreferences) {
 	const group = screen.getByRole("group", { name: `${workspace.workspaceName} Slack preferences` });
 	return within(group).getByRole("switch", { name: /^Use my personal context/u });
 }
 
 /** Neither choice of the workspace can be turned on. */
-function expectNoneCanTurnOn(workspace: SlackUserWorkspacePreferences) {
+function expectNoneCanTurnOn(workspace: WorkspaceSlackPreferences) {
 	expect(channelMessagesSwitch(workspace).getAttribute("aria-readonly")).toBe("true");
 	expect(personalContextSwitch(workspace).getAttribute("aria-disabled")).toBe("true");
 }
 
-function expectBothCanTurnOn(workspace: SlackUserWorkspacePreferences) {
+function expectBothCanTurnOn(workspace: WorkspaceSlackPreferences) {
 	expectSettled(workspace, false);
 	expect(personalContextSwitch(workspace).getAttribute("aria-disabled")).not.toBe("true");
 }

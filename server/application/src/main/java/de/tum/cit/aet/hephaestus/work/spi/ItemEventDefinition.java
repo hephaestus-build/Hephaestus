@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
 import java.util.Set;
 
 public record ItemEventDefinition(

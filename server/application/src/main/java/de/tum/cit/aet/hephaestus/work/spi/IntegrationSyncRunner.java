@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 
 /**
@@ -23,7 +23,7 @@ public interface IntegrationSyncRunner {
      * @param type the job type being executed; never {@code BACKFILL} (that dispatches to
      *             {@link #backfill})
      */
-    void reconcile(IntegrationRef ref, SyncExecutionHandle handle, SyncJobType type);
+    void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type);
 
     /** Whether this integration supports an explicit, separately-triggerable backfill pass. */
     default boolean supportsBackfill() {
@@ -35,7 +35,7 @@ public interface IntegrationSyncRunner {
      * returns {@code true}; the default throws so a misconfigured manifest fails loudly instead of
      * silently no-op'ing.
      */
-    default void backfill(IntegrationRef ref, SyncExecutionHandle handle) {
+    default void backfill(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         throw new UnsupportedOperationException("kind=" + kind() + " does not support backfill");
     }
 }

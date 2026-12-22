@@ -1,5 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.notification;
 
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemChangedEvent;
 
-record WorkspaceAlertEmailRequested(IntegrationAttentionChangedEvent change, long accountId) {}
+record WorkspaceAlertEmailRequested(ConnectionProblemChangedEvent change, long accountId) {}

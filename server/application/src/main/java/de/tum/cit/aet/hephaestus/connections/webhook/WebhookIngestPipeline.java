@@ -3,13 +3,14 @@ package de.tum.cit.aet.hephaestus.connections.webhook;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookPublishGate;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.connections.spi.WebhookEventFilter;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
@@ -37,7 +38,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
 import tools.jackson.databind.JsonNode;
@@ -60,7 +60,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnServerRole
-@NamedInterface(name = "api", propagate = false)
 public class WebhookIngestPipeline {
 
     private static final Logger log = LoggerFactory.getLogger(WebhookIngestPipeline.class);
@@ -73,10 +72,10 @@ public class WebhookIngestPipeline {
 
     private final Map<IntegrationKind, WebhookSignatureVerifier> verifiersByKind;
     private final Map<IntegrationKind, SubjectKeyDeriver> deriversByKind;
-    private final Map<IntegrationKind, WebhookPublishGate> publishGatesByKind;
+    private final Map<IntegrationKind, WebhookEventFilter> publishGatesByKind;
 
     private final ProviderEventReceiver receiver;
-    private final IntegrationMessageDispatcher dispatcher;
+    private final ProviderEventHandlerResolver resolver;
 
     private final ObjectMapper objectMapper;
     private final WebhookInFlightBudget budget;
@@ -86,9 +85,9 @@ public class WebhookIngestPipeline {
             List<WebhookSignatureVerifier> verifiers,
             List<SubjectKeyDeriver> derivers,
             ProviderEventReceiver receiver,
-            IntegrationMessageDispatcher dispatcher,
+            ProviderEventHandlerResolver resolver,
             ObjectMapper objectMapper,
-            List<WebhookPublishGate> publishGates,
+            List<WebhookEventFilter> eventFilters,
             WebhookInFlightBudget budget,
             MeterRegistry meterRegistry) {
         this.budget = budget;
@@ -101,12 +100,12 @@ public class WebhookIngestPipeline {
                 .collect(Collectors.toUnmodifiableMap(SubjectKeyDeriver::kind, Function.identity(), (a, b) -> {
                     throw new IllegalStateException("Duplicate SubjectKeyDeriver for kind=" + a.kind());
                 }));
-        this.publishGatesByKind = publishGates.stream()
-                .collect(Collectors.toUnmodifiableMap(WebhookPublishGate::kind, Function.identity(), (a, b) -> {
-                    throw new IllegalStateException("Duplicate WebhookPublishGate for kind=" + a.kind());
+        this.publishGatesByKind = eventFilters.stream()
+                .collect(Collectors.toUnmodifiableMap(WebhookEventFilter::kind, Function.identity(), (a, b) -> {
+                    throw new IllegalStateException("Duplicate WebhookEventFilter for kind=" + a.kind());
                 }));
         this.receiver = receiver;
-        this.dispatcher = dispatcher;
+        this.resolver = resolver;
         this.objectMapper = objectMapper;
         // Exists from the start, so that the alert on it also counts the first refusal.
         verifiersByKind.keySet().forEach(this::unverified);
@@ -114,7 +113,7 @@ public class WebhookIngestPipeline {
 
     private Counter unverified(IntegrationKind kind) {
         return meterRegistry.counter(
-                ConnectionMetrics.WEBHOOK_REJECTED, "provider", kind.path(), "reason", UNVERIFIED_REASON);
+                ConnectionMetricNames.WEBHOOK_REJECTED, "provider", kind.path(), "reason", UNVERIFIED_REASON);
     }
 
     /**
@@ -204,7 +203,7 @@ public class WebhookIngestPipeline {
             if (!holding.add(body.length * WebhookInFlightBudget.PUBLISH_HEAP_PER_BODY_BYTE)) {
                 String provider = kind.path();
                 meterRegistry
-                        .counter(ConnectionMetrics.WEBHOOK_REJECTED, "provider", provider, "reason", BUSY_REASON)
+                        .counter(ConnectionMetricNames.WEBHOOK_REJECTED, "provider", provider, "reason", BUSY_REASON)
                         .increment();
                 return busy();
             }
@@ -250,7 +249,7 @@ public class WebhookIngestPipeline {
         } catch (IllegalArgumentException invalid) {
             meterRegistry
                     .counter(
-                            ConnectionMetrics.WEBHOOK_REJECTED,
+                            ConnectionMetricNames.WEBHOOK_REJECTED,
                             "provider",
                             kind.path(),
                             "reason",
@@ -261,23 +260,23 @@ public class WebhookIngestPipeline {
         }
 
         String provider = kind.path();
-        if (dispatcher.dispatch(subject).isEmpty()) {
+        if (resolver.dispatch(subject).isEmpty()) {
             meterRegistry
                     .counter(
-                            ConnectionMetrics.WEBHOOK_UNHANDLED,
+                            ConnectionMetricNames.WEBHOOK_UNHANDLED,
                             "provider",
                             provider,
                             "event_type",
-                            dispatcher.unhandledEventLabel(kind, subject))
+                            resolver.unhandledEventLabel(kind, subject))
                     .increment();
             return ResponseEntity.accepted().body(Map.of("status", "dropped"));
         }
 
-        WebhookPublishGate gate = publishGatesByKind.get(kind);
-        if (gate != null) {
-            WebhookPublishGate.Decision decision;
+        WebhookEventFilter filter = publishGatesByKind.get(kind);
+        if (filter != null) {
+            WebhookEventFilter.Decision decision;
             try {
-                decision = gate.evaluate(payload, headers);
+                decision = filter.evaluate(payload, headers);
             } catch (DataAccessException e) {
                 // The gate cannot read what it decides on: nothing is stored, and the provider retries.
                 log.warn(
@@ -301,7 +300,7 @@ public class WebhookIngestPipeline {
             stored = receiver.receive(kind, subject, dedupId, storedHeaders, body);
         } catch (DataAccessException | TransactionException e) {
             meterRegistry
-                    .counter(ConnectionMetrics.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
+                    .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
                     .increment();
             log.atError()
                     .addKeyValue("event.name", "webhook.publish.failed")
@@ -313,7 +312,7 @@ public class WebhookIngestPipeline {
             return problem(HttpStatus.SERVICE_UNAVAILABLE, "store-failed");
         }
         meterRegistry
-                .counter(ConnectionMetrics.WEBHOOK_PUBLISH, "stream", provider, "outcome", "success")
+                .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "success")
                 .increment();
         log.info(
                 "Stored {} webhook: subject={} dedupId={} events={}",
@@ -327,7 +326,7 @@ public class WebhookIngestPipeline {
     private ResponseEntity<?> invalidJson(IntegrationKind kind) {
         meterRegistry
                 .counter(
-                        ConnectionMetrics.WEBHOOK_REJECTED,
+                        ConnectionMetricNames.WEBHOOK_REJECTED,
                         "provider",
                         kind.name().toLowerCase(Locale.ROOT),
                         "reason",

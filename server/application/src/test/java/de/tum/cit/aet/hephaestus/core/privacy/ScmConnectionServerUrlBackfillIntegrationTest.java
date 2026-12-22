@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import liquibase.database.core.PostgresDatabase;

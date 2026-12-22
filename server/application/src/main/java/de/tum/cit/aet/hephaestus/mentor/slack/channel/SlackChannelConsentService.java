@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -41,7 +41,7 @@ public class SlackChannelConsentService {
     private final SlackChannelConsentEventRepository consentEventRepository;
     private final SlackIngestService ingestService;
     private final SlackMessageService slackMessageService;
-    private final SlackBindings bindings;
+    private final SlackConnections slackConnections;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher eventPublisher;
     private final SlackChannelJoinActions joins;
@@ -59,7 +59,7 @@ public class SlackChannelConsentService {
             SlackChannelConsentEventRepository consentEventRepository,
             SlackIngestService ingestService,
             SlackMessageService slackMessageService,
-            SlackBindings bindings,
+            SlackConnections slackConnections,
             TransactionTemplate transactionTemplate,
             ApplicationEventPublisher eventPublisher,
             SlackChannelJoinActions joins,
@@ -68,7 +68,7 @@ public class SlackChannelConsentService {
         this.consentEventRepository = consentEventRepository;
         this.ingestService = ingestService;
         this.slackMessageService = slackMessageService;
-        this.bindings = bindings;
+        this.slackConnections = slackConnections;
         this.transactionTemplate = transactionTemplate;
         this.eventPublisher = eventPublisher;
         this.joins = joins;
@@ -119,7 +119,8 @@ public class SlackChannelConsentService {
                     () -> applyExistingRegistrationInTx(workspaceId, slackChannelId, resolvedName));
         }
 
-        String teamId = bindings.findActiveTeamId(workspaceId)
+        String teamId = slackConnections
+                .findActiveTeamId(workspaceId)
                 .filter(t -> t != null && !t.isBlank())
                 // Registration needs an ACTIVE Slack connection to know which Slack team this channel belongs to.
                 .orElseThrow(() -> new EntityNotFoundException("Slack connection", Long.toString(workspaceId)));
@@ -255,7 +256,8 @@ public class SlackChannelConsentService {
     }
 
     private <T> T connected(long workspaceId, String teamId, Supplier<T> work) {
-        return bindings.whileConnected(workspaceId, teamId, work)
+        return slackConnections
+                .whileConnected(workspaceId, teamId, work)
                 .orElseThrow(() -> new EntityNotFoundException("Slack connection", Long.toString(workspaceId)));
     }
 

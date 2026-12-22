@@ -60,7 +60,7 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
         WHERE NOT EXISTS (
             SELECT 1 FROM identity_restriction s JOIN "user" u
               ON u.provider_id=s.provider_id AND s.kind='ERASED' AND u.native_id::text=s.provider_user_key
-            WHERE u.id=:actorId AND s.team_key=''
+            WHERE u.id=:actorId AND s.provider_team_id=''
         )
         ON CONFLICT (workspace_id, event_key) DO NOTHING
         """, nativeQuery = true)
@@ -94,7 +94,7 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
           AND gc.repository_id = :repositoryId
           AND NOT EXISTS (SELECT 1 FROM identity_restriction s JOIN "user" u
             ON u.provider_id=s.provider_id AND s.kind='ERASED' AND u.native_id::text=s.provider_user_key
-            WHERE u.id=gc.author_id AND s.team_key='')
+            WHERE u.id=gc.author_id AND s.provider_team_id='')
         """, nativeQuery = true)
     int backfillCommitActors(@Param("repositoryId") Long repositoryId, @Param("authorIds") List<Long> authorIds);
 

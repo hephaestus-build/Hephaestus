@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
@@ -149,7 +149,7 @@ public class SyncJobService implements SmartLifecycle {
                 var connection = syncConnections
                         .holdForSync(workspaceId, connectionId)
                         .orElseThrow(() -> new EntityNotFoundException("Connection", connectionId));
-                if (connection.state() != IntegrationState.ACTIVE) {
+                if (connection.state() != ConnectionState.ACTIVE) {
                     throw new SyncStateConflictException(
                             "Cannot start sync for connection " + connectionId + " in state " + connection.state());
                 }

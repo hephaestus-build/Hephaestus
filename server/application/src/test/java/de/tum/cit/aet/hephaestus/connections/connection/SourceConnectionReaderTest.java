@@ -6,17 +6,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
@@ -95,7 +95,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                         PAT,
                         source(
                                 IntegrationKind.GITHUB,
-                                AuthMode.PERSONAL_ACCESS_TOKEN,
+                                AuthMode.ACCESS_TOKEN,
                                 gitHub,
                                 null,
                                 null,
@@ -123,12 +123,11 @@ class SourceConnectionReaderTest extends BaseUnitTest {
             IntegrationKind kind, ConnectionConfig config, @Nullable ConnectionProblemType problem) {
         Map<ConnectionProblemType, ReportedProblem> reported =
                 problem == null ? Map.of() : Map.of(problem, new ReportedProblem(null, 1));
-        return new SourceConnectionRow(7L, kind, IntegrationState.ACTIVE, 2L, 3L, 5L, config, "instance", reported);
+        return new SourceConnectionRow(7L, kind, ConnectionState.ACTIVE, 2L, 3L, 5L, config, "instance", reported);
     }
 
     private static SourceConnection gitLab() {
-        return source(
-                IntegrationKind.GITLAB, AuthMode.PERSONAL_ACCESS_TOKEN, GITLAB, null, 41L, new Health(false, false));
+        return source(IntegrationKind.GITLAB, AuthMode.ACCESS_TOKEN, GITLAB, null, 41L, new Health(false, false));
     }
 
     private static SourceConnection source(
@@ -139,8 +138,8 @@ class SourceConnectionReaderTest extends BaseUnitTest {
             @Nullable Long groupId,
             Health health) {
         return new SourceConnection(
-                new ConnectionGrant(7L, kind, 2L, 3L),
-                IntegrationState.ACTIVE,
+                new ConnectionFencingToken(7L, kind, 2L, 3L),
+                ConnectionState.ACTIVE,
                 5L,
                 authMode,
                 serverUrl,

@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.work.scm.github.check;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationSuspendedException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -58,7 +58,7 @@ public class GitHubCommitCheckRuns {
 
     private final GitHubGraphQlClientProvider clients;
     private final GitHubSyncProperties syncProperties;
-    private final InstallationTokenProvider tokenProvider;
+    private final GitHubInstallationTokens installationTokens;
     private final SourceWrites sourceWrites;
 
     /**
@@ -103,7 +103,7 @@ public class GitHubCommitCheckRuns {
                     response.field("repository.object.statusCheckRollup").toEntity(GHStatusCheckRollup.class);
             GHCheckSuiteConnection suites =
                     response.field("repository.object.checkSuites").toEntity(GHCheckSuiteConnection.class);
-            var runs = toRuns(sha, rollup, suites, tokenProvider.appId(), observedAt);
+            var runs = toRuns(sha, rollup, suites, installationTokens.appId(), observedAt);
             if (runs.isEmpty())
                 log.info(
                         "Check runs not stored: repoName={}, sha={}, reason=noRollup",

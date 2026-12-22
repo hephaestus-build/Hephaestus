@@ -15,8 +15,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -102,7 +102,7 @@ class FeedbackSendServiceTest {
         target = mock(FeedbackTarget.class);
         when(item.kind()).thenReturn(new ItemKind("scm.issue"));
         when(target.item()).thenReturn(item);
-        var integration = mock(IntegrationRef.class);
+        var integration = mock(WorkspaceConnectionRef.class);
         when(integration.kind()).thenReturn(IntegrationKind.GITHUB);
         when(target.integration()).thenReturn(integration);
         when(targets.resolve(feedback)).thenReturn(target);

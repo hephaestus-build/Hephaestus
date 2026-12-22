@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;

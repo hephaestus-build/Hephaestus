@@ -27,7 +27,7 @@ Keep the originals until a recovery is verified.
 
 ## Back up the database
 
-With `postgresql.backup.enabled=true`, the bundled PostgreSQL of the live installation archives its WAL to one S3-compatible bucket with pgBackRest.
+With `postgresql.backup.enabled=true`, the bundled PostgreSQL of the live instance archives its WAL to one S3-compatible bucket with pgBackRest.
 `BACKUP_CIPHER_PASS` encrypts the repository.
 The CronJob `<release>-postgresql-backup-full` takes a full backup each Sunday at 02:15 UTC.
 The CronJob `<release>-postgresql-backup-diff` takes a differential backup on the other days at the same time.
@@ -194,7 +194,7 @@ Keep them as [Secret custody](./secret-custody#keep-the-required-keys-outside-th
 Choose the procedure for the destination:
 
 - [Isolated restore drill](#isolated-restore-drill): a disposable, isolated clone. It locks down the clone before any migration or server starts.
-- [Recover the live installation](#recover-the-live-installation): the production instance. Do not lock down the live database.
+- [Recover the live instance](#recover-the-live-installation): the production instance. Do not lock down the live database.
 
 Use the signed release lock and chart that match the backup.
 In the [migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md), find **Choose who can write to the backup repository before a restore**.
@@ -257,7 +257,7 @@ Set it to the addresses of your bucket endpoint, and set `postgresql.backup.s3.p
 The narrow range also stops the Alertmanager of the bundled monitoring stack from reaching receivers on the internet.
 It has an effect only where the network plugin enforces NetworkPolicies.
 
-Keep these values for each isolated clone, because a clone with the public address of the live installation does not show as another server.
+Keep these values for each isolated clone, because a clone with the public address of the live instance does not show as another server.
 
 To open egress again, upgrade with your site values without these values.
 
@@ -361,12 +361,12 @@ Then a mistake in the values cannot change the source's backups.
    The migration can add the hold of changes to webhooks and tokens, which an older backup does not have.
    Without a hold, a server can store its own public address in a database that has none.
    If the SQL prints a message that starts with `restore clone lockdown did not`, stop.
-   Then turn off Hephaestus in numbers, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.
+   Then turn off Hephaestus in numbers, as step 6 of [Recover the live instance](#recover-the-live-installation) describes.
    The page answers without sign-in, and the backup can be older than a withdrawal.
 9. Upgrade with `server.stopped=false`.
    Directly after the start, open **Instance settings** and read **Public address of this server**.
    If the card does not show **Changes are held**, select **Hold changes again…** and then **Hold changes**.
-   Do not allow changes on the clone. It would replace webhooks and tokens of the live installation.
+   Do not allow changes on the clone. It would replace webhooks and tokens of the live instance.
    During the hold, the clone can connect no Slack workspace and create no webhook.
    Then verify the migration, readiness and authenticated reads.
 10. To run test reviews on the clone, use only controlled providers.
@@ -374,11 +374,11 @@ Then a mistake in the values cannot change the source's backups.
 
    If the clone runs a release without the card of step 9, replace the token of each GitLab workspace before you turn off silent mode.
    Use a token for a GitLab group that you control.
-   Otherwise the clone rotates the tokens of the live installation, and GitLab revokes them.
+   Otherwise the clone rotates the tokens of the live instance, and GitLab revokes them.
 
 Rehearse a restore on a copy of the instance before you need one.
 
-### Recover the live installation
+### Recover the live instance
 
 If you took a final logical archive during a stopped upgrade, follow [Restore the final logical archive](./upgrade#restore-the-final-logical-archive).
 
@@ -538,7 +538,7 @@ Restore with the signed release lock of the backup, then upgrade. Do not restore
 From `v1.0.0-rc.9` on, their erasure recovery cannot start in production.
 Thus, the recovery must run on a later release.
 
-1. Do steps 1 to 5 of [Recover the live installation](#recover-the-live-installation) with the release that made the backup.
+1. Do steps 1 to 5 of [Recover the live instance](#recover-the-live-installation) with the release that made the backup.
 2. In step 6, upgrade to a release that is later than `v1.0.0-rc.31`.
    If an upgrade to that release failed before, correct the cause first, or use a later release that corrects it.
    Keep every server stopped until the migration Job is `Complete`.
@@ -550,7 +550,7 @@ You can omit the recovery and return to the earlier release only if both of thes
 - [Check for erasures before recovery](./upgrade#check-for-erasures-before-recovery) found no erasure.
 
 Then nothing was sent or erased after the backup, and there is nothing to check or to reapply.
-Do steps 1 to 6 of [Recover the live installation](#recover-the-live-installation) with the earlier release.
+Do steps 1 to 6 of [Recover the live instance](#recover-the-live-installation) with the earlier release.
 Skip steps 7 and 11.
 In steps 9 and 12, skip the checks of **Sends held after a restore** and the follow-up of withheld sends.
 Do the other steps.

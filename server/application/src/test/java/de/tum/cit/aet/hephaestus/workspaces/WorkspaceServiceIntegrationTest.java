@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -54,17 +54,17 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @ParameterizedTest
-    @EnumSource(ProvisioningListener.AccountType.class)
+    @EnumSource(InstallationListener.AccountType.class)
     void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(
-            ProvisioningListener.AccountType kind) {
+            InstallationListener.AccountType kind) {
         User formerAccount = persistUser("reused-personal-account");
         Workspace existing = createWorkspace(
                 "reused-personal-account",
                 "Existing",
                 "reused-personal-account",
-                kind == ProvisioningListener.AccountType.USER ? AccountType.USER : AccountType.ORG,
+                kind == InstallationListener.AccountType.USER ? AccountType.USER : AccountType.ORG,
                 formerAccount);
-        if (kind == ProvisioningListener.AccountType.ORGANIZATION) {
+        if (kind == InstallationListener.AccountType.ORGANIZATION) {
             existing.setOrganizationId(organizationService
                     .upsertIdentity(
                             998880L,
@@ -94,7 +94,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long installedAccountId = 998877L;
 
         Workspace workspace = installationReported(
-                998878L, installedAccountId, "reassigned-installation", ProvisioningListener.AccountType.USER, null);
+                998878L, installedAccountId, "reassigned-installation", InstallationListener.AccountType.USER, null);
 
         var installedActor = userRepository
                 .findByNativeIdAndProviderId(
@@ -126,7 +126,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 998893L,
                 erasedOwner.getNativeId(),
                 installedLogin,
-                ProvisioningListener.AccountType.USER,
+                InstallationListener.AccountType.USER,
                 "https://avatars.example.com/erased");
 
         assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
@@ -209,7 +209,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // should promote it cleanly to a GitHub App Connection.
 
         Workspace promoted = installationReported(
-                95711017L, 95711018L, "ls1intum", ProvisioningListener.AccountType.ORGANIZATION, null);
+                95711017L, 95711018L, "ls1intum", InstallationListener.AccountType.ORGANIZATION, null);
 
         // provider mode + installation id live on the Connection
         // registry now, not on Workspace.
@@ -231,7 +231,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long organization = 998895L;
         String login = "installed-practices";
         Supplier<Workspace> event = () -> installationReported(
-                installation, organization, login, ProvisioningListener.AccountType.ORGANIZATION, null);
+                installation, organization, login, InstallationListener.AccountType.ORGANIZATION, null);
 
         databaseTestUtils.withFailingCatalogCopy(
                 () -> assertThatThrownBy(event::get).isInstanceOf(InvalidInputException.class));

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;

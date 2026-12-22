@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Tag;
@@ -37,7 +37,7 @@ class ConnectionDetailDTOTest {
                 7L,
                 IntegrationKind.GITLAB,
                 new GitLabConfig("https://gitlab.com", 42L, new ConnectionConfig.TokenMetadata(expiry, checked)));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         ConnectionFixtures.report(connection, ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, checked);
         stampPersistenceFields(connection);
         ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection);
@@ -51,7 +51,7 @@ class ConnectionDetailDTOTest {
 
     private Connection outlineConnection(ConnectionConfig config) {
         Connection connection = new Connection(7L, IntegrationKind.OUTLINE, config);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         stampPersistenceFields(connection);
         return connection;
     }

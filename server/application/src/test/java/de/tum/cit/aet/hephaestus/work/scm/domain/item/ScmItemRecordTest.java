@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
@@ -432,7 +432,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         };
         return ItemFixtures.snapshot(item, Map.of())
                 .version(version)
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L))
                 .label(ItemFixtures.label()
                         .itemId(2)
                         .title("Work")

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.common;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -27,11 +27,11 @@ public class SourceWrites {
     private final SourceConnections sources;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceLocks workspaceLocks;
-    private final ConnectionGrants grants;
+    private final ConnectionLocks locks;
     private final TransactionTemplate transactions;
 
     /** The connection of one workspace that authorizes one read. */
-    public record SourceGrant(long workspaceId, ConnectionGrant connection) {}
+    public record SourceGrant(long workspaceId, ConnectionFencingToken connection) {}
 
     /**
      * As {@link #find}, for a read that needs the connection.
@@ -53,7 +53,7 @@ public class SourceWrites {
                         .findState(workspaceId)
                         .filter(WorkspaceState::active)
                         .isPresent())
-                .map(SourceConnection::grant)
+                .map(SourceConnection::fencingToken)
                 .map(grant -> new SourceGrant(workspaceId, grant));
     }
 
@@ -67,7 +67,7 @@ public class SourceWrites {
     public <T extends @Nullable Object> T write(SourceGrant grant, Supplier<T> write) {
         return transactions.execute(status -> {
             if (!workspaceLocks.holdActive(grant.workspaceId())
-                    || !grants.share(grant.workspaceId(), grant.connection())) {
+                    || !locks.share(grant.workspaceId(), grant.connection())) {
                 throw new ConnectionEndedException(grant.workspaceId());
             }
             return write.get();

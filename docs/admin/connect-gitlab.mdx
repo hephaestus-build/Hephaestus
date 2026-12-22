@@ -106,7 +106,7 @@ It discards a late answer after a token replacement or a disconnect, also if the
 The connection audit records each rotation as `PAT_ROTATED`, and an uncertain attempt as `GITLAB_TOKEN_ROTATION_UNCERTAIN`.
 
 While silent mode is on, the server does not rotate a token. The workspace shows the token as expiring instead.
-Thus, while silent mode is on, a restore clone cannot rotate a token that the live installation still uses.
+Thus, while silent mode is on, a restore clone cannot rotate a token that the live instance still uses.
 Before you turn off silent mode on a clone, make sure that it holds changes to webhooks and tokens, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes.
 
 If the check fails, the server log names the HTTP status of the GitLab response, for example `status=401` for a refused token.
@@ -188,7 +188,7 @@ To check a webhook, open its **Recent events** in GitLab after the update. The l
 
 Hephaestus leaves a stored webhook alone if that webhook posts to another public address and no instance admin confirmed a move.
 Another scheme, host or port is another address.
-Thus, a restored copy at its own address does not replace or remove the webhook that the live installation uses.
+Thus, a restored copy at its own address does not replace or remove the webhook that the live instance uses.
 One such project webhook stops the changes to every project webhook of its workspace.
 The GitLab page of the workspace says when a webhook sends its events to another address.
 
@@ -198,7 +198,7 @@ A check runs about two minutes after the server starts, and then every 6 hours.
 Until the replacement, new work shows only after a sync.
 
 If the instance did not move, someone changed the URL of the webhook in GitLab, or this server runs on a copy of the data.
-Do not delete the webhook on a copy, because the live installation uses it.
+Do not delete the webhook on a copy, because the live instance uses it.
 Otherwise:
 
 1. In GitLab, open the group, or each project that the workspace monitors, then **Settings → Webhooks**.

@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation.ReconnectSource;
@@ -24,7 +26,7 @@ public final class ConnectionFixtures {
 
     /** A connection that its provider removed and whose data stays until {@code eraseAfter}. */
     public static void removeAndKeepData(Connection connection, Instant eraseAfter) {
-        reachState(connection, IntegrationState.UNINSTALLED);
+        reachState(connection, ConnectionState.DISCONNECTED);
         connection.keepDataUntil(eraseAfter);
     }
 
@@ -39,12 +41,12 @@ public final class ConnectionFixtures {
         erasures.eraseDue(connection.getWorkspaceId(), connection.getId());
     }
 
-    public static void reachState(Connection connection, IntegrationState target) {
-        boolean active = connection.getState() == IntegrationState.ACTIVE;
-        if (!active && (target == IntegrationState.ACTIVE || connection.getLifecycleGeneration() == 0)) {
+    public static void reachState(Connection connection, ConnectionState target) {
+        boolean active = connection.getState() == ConnectionState.ACTIVE;
+        if (!active && (target == ConnectionState.ACTIVE || connection.getLifecycleGeneration() == 0)) {
             connection.connect(ConnectAuthority.CHECKED_AT_PROVIDER, Instant.EPOCH);
         }
-        if (target == IntegrationState.UNINSTALLED && connection.getState() == IntegrationState.ACTIVE) {
+        if (target == ConnectionState.DISCONNECTED && connection.getState() == ConnectionState.ACTIVE) {
             connection.end();
         }
     }
@@ -80,7 +82,7 @@ public final class ConnectionFixtures {
             long workspaceId,
             IntegrationKind kind,
             String token) {
-        var current = connections.findActive(workspaceId, kind).orElseThrow().grant();
+        var current = connections.findActive(workspaceId, kind).orElseThrow().fencingToken();
         assertThat(tokens.replace(
                         workspaceId,
                         kind,

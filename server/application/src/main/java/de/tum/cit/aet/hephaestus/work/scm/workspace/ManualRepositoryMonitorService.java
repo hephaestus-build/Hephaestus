@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -99,7 +99,6 @@ public class ManualRepositoryMonitorService {
 
     /** Only a workspace on a personal access token adds repositories itself. */
     private static void requireToken(SourceConnection source, String slug) {
-        if (source.authMode() != AuthMode.PERSONAL_ACCESS_TOKEN)
-            throw new RepositoryManagementNotAllowedException(slug);
+        if (source.authMode() != AuthMode.ACCESS_TOKEN) throw new RepositoryManagementNotAllowedException(slug);
     }
 }

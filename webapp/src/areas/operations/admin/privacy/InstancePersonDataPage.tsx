@@ -47,7 +47,7 @@ export interface PersonIdentityInput {
 	inputId: string;
 	providerId: string;
 	subject: string;
-	teamId: string;
+	providerTeamId: string;
 }
 export interface PersonSelectionInput {
 	accountId: string;
@@ -198,7 +198,7 @@ export function InstancePersonDataPage({
 												required
 												disabled={busy}
 												onValueChange={(value) =>
-													updateIdentity(index, { providerId: value, teamId: "" })
+													updateIdentity(index, { providerId: value, providerTeamId: "" })
 												}
 											>
 												<SelectTrigger className="w-full">
@@ -227,12 +227,12 @@ export function InstancePersonDataPage({
 											<Field>
 												<FieldLabel>Slack workspace ID</FieldLabel>
 												<Input
-													value={identity.teamId}
+													value={identity.providerTeamId}
 													required
 													autoComplete="off"
 													maxLength={255}
 													onChange={(event) =>
-														updateIdentity(index, { teamId: event.target.value })
+														updateIdentity(index, { providerTeamId: event.target.value })
 													}
 												/>
 											</Field>
@@ -265,7 +265,12 @@ export function InstancePersonDataPage({
 											...selection,
 											identities: [
 												...selection.identities,
-												{ inputId: crypto.randomUUID(), providerId: "", subject: "", teamId: "" },
+												{
+													inputId: crypto.randomUUID(),
+													providerId: "",
+													subject: "",
+													providerTeamId: "",
+												},
 											],
 										})
 									}
@@ -396,13 +401,15 @@ function RequestCard({
 							{request.scope.identities.map((identity) => {
 								const provider = providerById.get(identity.providerId);
 								return (
-									<li key={`${identity.providerId}:${identity.subject}:${identity.teamId ?? ""}`}>
+									<li
+										key={`${identity.providerId}:${identity.subject}:${identity.providerTeamId ?? ""}`}
+									>
 										{provider ? providerLabel(provider) : `Provider ${identity.providerId}`}: user{" "}
 										<code>{identity.subject}</code>
-										{identity.teamId !== undefined && (
+										{identity.providerTeamId !== undefined && (
 											<>
 												{" "}
-												in Slack workspace <code>{identity.teamId}</code>
+												in Slack workspace <code>{identity.providerTeamId}</code>
 											</>
 										)}
 									</li>

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.interactivity;
 
-import de.tum.cit.aet.hephaestus.connections.slack.SlackRequestSignatures;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackRequestSignatures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;

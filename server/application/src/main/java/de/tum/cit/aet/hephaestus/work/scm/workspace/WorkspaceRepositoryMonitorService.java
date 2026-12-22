@@ -5,14 +5,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.access.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
-import de.tum.cit.aet.hephaestus.connections.scm.github.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -88,7 +88,7 @@ public class WorkspaceRepositoryMonitorService {
     private final ApplicationEventPublisher eventPublisher;
 
     private final SourceConnections sources;
-    private final ConnectionGrants grants;
+    private final ConnectionLocks locks;
     private final ActiveGitLabStops stops;
     private final InstallationConnections installations;
     private final TransactionTemplate transactionTemplate;
@@ -105,7 +105,7 @@ public class WorkspaceRepositoryMonitorService {
             IdentityProviderLookup identityProviders,
             WorkspaceScopeFilter workspaceScopeFilter,
             SourceConnections sources,
-            ConnectionGrants grants,
+            ConnectionLocks locks,
             ActiveGitLabStops stops,
             InstallationConnections installations,
             List<InstallationSuspensionTracker> suspensionTrackerList,
@@ -128,7 +128,7 @@ public class WorkspaceRepositoryMonitorService {
         this.identityProviders = identityProviders;
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.sources = sources;
-        this.grants = grants;
+        this.locks = locks;
         this.stops = stops;
         this.installations = installations;
         this.eventPublisher = eventPublisher;
@@ -214,7 +214,7 @@ public class WorkspaceRepositoryMonitorService {
                     .isPresent();
             if (gitLab) {
                 // Takes the GitLab lock, so a discovery that runs at the same time finishes first.
-                if (grants.holdActive(workspace.getId(), IntegrationKind.GITLAB).isEmpty()) {
+                if (locks.holdActive(workspace.getId(), IntegrationKind.GITLAB).isEmpty()) {
                     throw new RepositoryProviderNotConnectedException(slug);
                 }
             }
@@ -380,7 +380,7 @@ public class WorkspaceRepositoryMonitorService {
 
     @Transactional
     public void ensureRepositoryAndMonitorFromSnapshot(
-            long installationId, ProvisioningListener.RepositorySnapshot snapshot) {
+            long installationId, InstallationListener.RepositorySnapshot snapshot) {
         if (snapshot == null || StringUtils.isBlank(snapshot.nameWithOwner())) {
             return;
         }
@@ -459,9 +459,9 @@ public class WorkspaceRepositoryMonitorService {
                 discardedEnumeration(installationId, authority, "workspaceChanged");
                 return false;
             }
-            boolean unchanged = grants.holdActive(authority.workspaceId(), IntegrationKind.GITHUB)
-                    .filter(held -> held.grant().connectionId() == authority.connectionId())
-                    .filter(held -> held.grant().lifecycleGeneration() == authority.lifecycleGeneration())
+            boolean unchanged = locks.holdActive(authority.workspaceId(), IntegrationKind.GITHUB)
+                    .filter(held -> held.fencingToken().connectionId() == authority.connectionId())
+                    .filter(held -> held.fencingToken().lifecycleGeneration() == authority.lifecycleGeneration())
                     .filter(held -> held.version() == authority.version())
                     .flatMap(held -> sources.findActive(authority.workspaceId(), IntegrationKind.GITHUB))
                     .filter(source -> Objects.equals(source.installationId(), installationId))

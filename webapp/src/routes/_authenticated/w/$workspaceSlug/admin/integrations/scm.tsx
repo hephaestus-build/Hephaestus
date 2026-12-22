@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { WebhookIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { WorkspaceProviderRepairs } from "@/routes/_authenticated/-provider-repairs";
+import { WorkspaceProviderRemovals } from "@/routes/_authenticated/-provider-removals";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
@@ -85,7 +85,7 @@ function followSyncJob(
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
 	validateSearch: z.object({
-		repairConnection: z.number().int().positive().optional().catch(undefined),
+		removalConnection: z.number().int().positive().optional().catch(undefined),
 		repository: z.string().min(1).optional().catch(undefined),
 	}),
 	// The tab names the provider, as the sidebar link and the heading do. The workspace gate usually
@@ -107,7 +107,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function ScmIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
-	const { repository, repairConnection } = Route.useSearch();
+	const { repository, removalConnection } = Route.useSearch();
 	const setSearch = useSearchState();
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
 	const scm = useScmIntegration(slug, (job, path) => {
@@ -140,7 +140,7 @@ function ScmIntegrationPage() {
 			runDetails = "This run is outside this page.";
 		}
 	}
-	const repairId = repairConnection ?? scm.repairConnectionId;
+	const removalId = removalConnection ?? scm.removalConnectionId;
 	const { kind, label, hasConnection, isConnectionActive, isAppInstallationWorkspace } = scm;
 	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
 
@@ -201,7 +201,7 @@ function ScmIntegrationPage() {
 
 			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isAppInstallationWorkspace && (
 				<WorkspaceScmTokenSettings
-					key={`${slug}/${kind}/${scm.repairConnectionId ?? "new"}/${scm.canReconnectGitLab}`}
+					key={`${slug}/${kind}/${scm.removalConnectionId ?? "new"}/${scm.canReconnectGitLab}`}
 					{...scm.tokenSettingsProps}
 				/>
 			)}
@@ -245,11 +245,11 @@ function ScmIntegrationPage() {
 				</section>
 			)}
 			{scm.gitLabDisconnectProps && <WorkspaceGitLabDisconnect {...scm.gitLabDisconnectProps} />}
-			{typeof repairId === "number" && (
-				<WorkspaceProviderRepairs
-					key={`${slug}/${repairId}`}
+			{typeof removalId === "number" && (
+				<WorkspaceProviderRemovals
+					key={`${slug}/${removalId}`}
 					workspaceSlug={slug}
-					connectionId={repairId}
+					connectionId={removalId}
 				/>
 			)}
 		</PageLayout>

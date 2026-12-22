@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -98,7 +98,7 @@ public class SlackPersonalContextService {
         long providerId = providers.resolveProviderId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL);
         var users = identities.activeLinksForAccount(accountId).stream()
                 .filter(found -> Objects.equals(found.providerId(), providerId))
-                .filter(found -> Objects.equals(found.teamKey(), teamId))
+                .filter(found -> Objects.equals(found.providerTeamId(), teamId))
                 .map(AccountIdentityQuery.IdentityView::providerUserKey)
                 .filter(key -> !key.isBlank())
                 .distinct()

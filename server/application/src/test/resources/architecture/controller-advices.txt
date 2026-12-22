@@ -35,7 +35,6 @@ SlackChannelAdminController <- SlackChannelControllerAdvice -2147483648
 SlackInteractivityController <- SlackChannelControllerAdvice -2147483648
 SlackPersonalContextController <- SlackChannelControllerAdvice -2147483648
 SlackUserPreferencesUserController <- SlackChannelControllerAdvice -2147483648
-SlackWorkspaceUserPreferencesController <- SlackChannelControllerAdvice -2147483648
 SyncController <- SyncControllerAdvice -2147483648
 SyncProgressController <- SyncControllerAdvice -2147483648
 TurnContextController <- AgentConcurrentWriteAdvice -2147483648, AgentGatewayErrors -2147483648, ConversationControllerAdvice -2147483648, ReviewControllerAdvice -2147483648
@@ -43,3 +42,4 @@ WorkspaceLlmBudgetController <- ModelControllerAdvice -2147483648
 WorkspaceLlmConnectionController <- ModelControllerAdvice -2147483648
 WorkspaceLlmModelController <- ModelControllerAdvice -2147483648
 WorkspaceLlmSettingsController <- ModelControllerAdvice -2147483648
+WorkspaceSlackPreferencesController <- SlackChannelControllerAdvice -2147483648

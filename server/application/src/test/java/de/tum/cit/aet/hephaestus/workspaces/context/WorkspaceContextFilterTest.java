@@ -80,7 +80,8 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/workspaces/providers", "/workspaces/gitlab/groups", "/workspaces/gitlab/preflight"})
+    @ValueSource(
+            strings = {"/workspaces/providers", "/workspaces/gitlab/groups", "/workspaces/gitlab/token-validation"})
     void shouldPassARegistryRouteWithoutAWorkspace(String path) throws Exception {
         var request = get(path);
         var response = new MockHttpServletResponse();

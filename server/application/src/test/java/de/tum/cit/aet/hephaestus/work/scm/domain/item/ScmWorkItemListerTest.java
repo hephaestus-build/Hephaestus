@@ -8,7 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -44,7 +44,7 @@ class ScmWorkItemListerTest extends BaseUnitTest {
                     : new ItemVersion(revision.get() + ":" + item.sourceId(), null);
             return ItemFixtures.snapshot(item, Map.of())
                     .version(version)
-                    .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L))
+                    .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L))
                     .label(ItemFixtures.label()
                             .itemId(item.itemId())
                             .title("Work")
@@ -108,7 +108,7 @@ class ScmWorkItemListerTest extends BaseUnitTest {
             ItemRef item = call.getArgument(0);
             return ItemFixtures.snapshot(item, Map.of())
                     .version(item.kind().equals(ScmItemEvents.REPOSITORY) ? commit : new ItemVersion("v", null))
-                    .integration(new IntegrationRef(IntegrationKind.GITLAB, 1, null, 1L))
+                    .integration(new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1, null, 1L))
                     .label(ItemFixtures.label()
                             .itemId(item.itemId())
                             .title("Review")

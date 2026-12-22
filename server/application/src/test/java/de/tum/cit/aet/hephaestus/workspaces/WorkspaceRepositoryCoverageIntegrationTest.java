@@ -12,21 +12,21 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
-import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
@@ -37,7 +37,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceDataSyncTrigger;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryManagementNotAllowedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
@@ -92,7 +92,7 @@ import reactor.core.publisher.Mono;
 
 class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private GitHubWorkspaceDataSyncTrigger githubTrigger;
+    private GitHubDataSyncTrigger githubTrigger;
 
     @Autowired
     private SyncJobRepository syncJobs;
@@ -282,7 +282,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repositoryEnumerator.answers(id -> {
             workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                     INSTALLATION_ID,
-                    new ProvisioningListener.RepositorySnapshot(
+                    new InstallationListener.RepositorySnapshot(
                             100L, "HephaestusTest/added-during-read", "added-during-read", true, databaseTime()));
             return List.of(snapshot(99L, retained.getNameWithOwner(), retained.getName(), true));
         });
@@ -427,7 +427,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> answerInstallationRepositoryPages(String firstPage, @Nullable String secondPage) {
-        var tokens = mock(InstallationTokenProvider.class);
+        var tokens = mock(GitHubInstallationTokens.class);
         when(tokens.isAppConfigured()).thenReturn(true);
         when(tokens.installationToken(INSTALLATION_ID)).thenReturn("synthetic-installation-token");
         var requests = new ArrayList<String>();
@@ -531,7 +531,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
                 Connection reconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
-                assertThat(reconnected.getState()).isEqualTo(IntegrationState.ACTIVE);
+                assertThat(reconnected.getState()).isEqualTo(ConnectionState.ACTIVE);
                 assertThat(reconnected.getLifecycleGeneration()).isGreaterThan(generation);
             } finally {
                 release.countDown();
@@ -621,7 +621,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         var captured = workspaceSyncTargetProvider
                 .beginRepositoryReads(workspace.getId(), mirror.getProviderId())
                 .forRepository(mirror.getNativeId());
-        var queued = new ProvisioningListener.RepositorySnapshot(
+        var queued = new InstallationListener.RepositorySnapshot(
                 mirror.getNativeId(), "HephaestusTest/old-path", "old-path", true, captured.requestedAt());
 
         workspaceSyncTargetProvider.recordRepositoryLoss(captured);
@@ -717,7 +717,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
         Connection next = new Connection(
                 workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(nextInstallationId, null));
-        ConnectionFixtures.reachState(next, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(next, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(next);
         repositoryEnumerator.answers(id -> List.of(snapshot(86L, "HephaestusTest/covered", "covered", true)));
 
@@ -803,10 +803,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                 INSTALLATION_ID,
-                new ProvisioningListener.RepositorySnapshot(9001L, SHARED_NAME, "shared", true, databaseTime()));
+                new InstallationListener.RepositorySnapshot(9001L, SHARED_NAME, "shared", true, databaseTime()));
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                 INSTALLATION_ID,
-                new ProvisioningListener.RepositorySnapshot(9002L, "shared-org/other", "other", true, databaseTime()));
+                new InstallationListener.RepositorySnapshot(9002L, "shared-org/other", "other", true, databaseTime()));
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNativeId)
@@ -825,7 +825,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                 INSTALLATION_ID,
-                new ProvisioningListener.RepositorySnapshot(
+                new InstallationListener.RepositorySnapshot(
                         4L, "HephaestusTest/replayed", "replayed", true, databaseTime()));
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
@@ -907,7 +907,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                         .findById(connection.getId())
                         .orElseThrow()
                         .getState())
-                .isEqualTo(IntegrationState.UNINSTALLED);
+                .isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
         assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNameWithOwner(other.getId(), SHARED_NAME))
@@ -939,7 +939,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                         .findById(connection.getId())
                         .orElseThrow()
                         .getState())
-                .isEqualTo(IntegrationState.UNINSTALLED);
+                .isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_NAME)).isEmpty();
@@ -1072,7 +1072,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Connection connection = new Connection(saved.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         connection.setCredentials(new BearerToken(PAT, null), credentialConverter);
         connection.setDisplayName(saved.getAccountLogin());
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connectionRepository.save(connection);
         return saved;
     }

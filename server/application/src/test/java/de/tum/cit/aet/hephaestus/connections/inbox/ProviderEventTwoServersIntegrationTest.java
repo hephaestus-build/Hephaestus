@@ -4,14 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubDeliveryRoute;
-import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -98,7 +97,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     }
 
     /** For each step: ask the provider, then write once in the transaction that claims the step. */
-    private class StepHandler implements IntegrationMessageHandler {
+    private class StepHandler implements ProviderEventHandler {
         private final EventTypeKey key;
         private final Provider provider;
 
@@ -163,7 +162,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private InboxServer server(ProviderEventConsumerProperties properties, IntegrationMessageHandler... handlers) {
+    private InboxServer server(ProviderEventConsumerProperties properties, ProviderEventHandler... handlers) {
         return new InboxServer(context, properties, List.of(), handlers);
     }
 
@@ -270,7 +269,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Holds its slot for a fixed time. Both servers count in one order which event starts when. */
-    private static final class SlowHandler implements IntegrationMessageHandler {
+    private static final class SlowHandler implements ProviderEventHandler {
         private static final Duration WORK = Duration.ofMillis(50);
 
         private record Start(int order, long nanos) {}

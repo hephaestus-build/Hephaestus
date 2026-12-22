@@ -16,7 +16,7 @@ public final class EventTraceContexts {
         return new EventTraceContext(beans.getBeanProvider(Tracer.class), beans.getBeanProvider(Propagator.class));
     }
 
-    public static IntegrationMessageMeters messageMeters() {
-        return new IntegrationMessageMeters(new SimpleMeterRegistry(), Clock.systemUTC());
+    public static ProviderEventMetrics messageMeters() {
+        return new ProviderEventMetrics(new SimpleMeterRegistry(), Clock.systemUTC());
     }
 }

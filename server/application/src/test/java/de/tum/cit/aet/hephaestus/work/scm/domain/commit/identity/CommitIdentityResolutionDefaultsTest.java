@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;

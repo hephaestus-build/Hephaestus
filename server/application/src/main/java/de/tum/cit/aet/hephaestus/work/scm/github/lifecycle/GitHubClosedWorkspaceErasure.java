@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AppInstallations;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -33,14 +33,14 @@ public class GitHubClosedWorkspaceErasure {
 
     private final ClosedWorkspaceErasure erasure;
     private final ConnectionQueries connections;
-    private final InstallationTokenProvider tokens;
+    private final GitHubInstallationTokens tokens;
     private final AppInstallations installations;
     private final OrganizationService organizations;
 
     public GitHubClosedWorkspaceErasure(
             ClosedWorkspaceErasure erasure,
             ConnectionQueries connections,
-            InstallationTokenProvider tokens,
+            GitHubInstallationTokens tokens,
             AppInstallations installations,
             OrganizationService organizations) {
         this.erasure = erasure;

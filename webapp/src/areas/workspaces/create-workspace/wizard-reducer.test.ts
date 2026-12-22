@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { GitLabGroup, GitLabPreflightResponse } from "@/api/types.gen";
+import type { GitLabGroup, GitLabTokenValidationResponse } from "@/api/types.gen";
 import {
 	createInitialWizardState,
 	hasProjectChoice,
@@ -11,10 +11,10 @@ import {
 } from "@/areas/workspaces/create-workspace/wizard-context";
 
 const initialWizardState = createInitialWizardState("https://gitlab.lrz.de");
-const validPreflight: GitLabPreflightResponse = { valid: true, username: "admin" };
+const validTokenValidation: GitLabTokenValidationResponse = { valid: true, username: "admin" };
 const request = {
 	serverUrl: initialWizardState.serverUrl,
-	personalAccessToken: initialWizardState.personalAccessToken,
+	accessToken: initialWizardState.accessToken,
 };
 const sampleGroup: GitLabGroup = {
 	id: 1,
@@ -30,10 +30,10 @@ const sampleGroups: GitLabGroup[] = [
 function stateAt(step: 1 | 2 | 3, overrides: Partial<WizardState> = {}): WizardState {
 	const base: Record<1 | 2 | 3, Partial<WizardState>> = {
 		1: {},
-		2: { step: 2, preflightResult: validPreflight, groups: sampleGroups },
+		2: { step: 2, tokenValidationResult: validTokenValidation, groups: sampleGroups },
 		3: {
 			step: 3,
-			preflightResult: validPreflight,
+			tokenValidationResult: validTokenValidation,
 			groups: sampleGroups,
 			selectedGroup: sampleGroup,
 		},
@@ -52,30 +52,30 @@ function choosing(...ids: number[]): WizardState {
 
 describe("wizardReducer", () => {
 	describe("SET_PAT", () => {
-		it("sets the PAT and clears preflight result", () => {
-			const state = stateAt(1, { preflightResult: validPreflight });
+		it("sets the PAT and clears tokenValidation result", () => {
+			const state = stateAt(1, { tokenValidationResult: validTokenValidation });
 			const result = wizardReducer(state, { type: "SET_PAT", value: "glpat-new" });
-			expect(result.personalAccessToken).toBe("glpat-new");
-			expect(result.preflightResult).toBeNull();
+			expect(result.accessToken).toBe("glpat-new");
+			expect(result.tokenValidationResult).toBeNull();
 		});
 	});
 
-	describe("SET_PREFLIGHT_RESULT", () => {
-		it("stores the preflight result", () => {
+	describe("SET_TOKEN_VALIDATION_RESULT", () => {
+		it("stores the tokenValidation result", () => {
 			const result = wizardReducer(initialWizardState, {
-				type: "SET_PREFLIGHT_RESULT",
-				result: validPreflight,
+				type: "SET_TOKEN_VALIDATION_RESULT",
+				result: validTokenValidation,
 				request,
 			});
-			expect(result.preflightResult).toStrictEqual(validPreflight);
+			expect(result.tokenValidationResult).toStrictEqual(validTokenValidation);
 		});
 
 		it("drops a result for a token edited since the request", () => {
-			const state = stateAt(1, { personalAccessToken: "glpat-edited" });
+			const state = stateAt(1, { accessToken: "glpat-edited" });
 			const result = wizardReducer(state, {
-				type: "SET_PREFLIGHT_RESULT",
-				result: validPreflight,
-				request: { ...request, personalAccessToken: "glpat-sent" },
+				type: "SET_TOKEN_VALIDATION_RESULT",
+				result: validTokenValidation,
+				request: { ...request, accessToken: "glpat-sent" },
 			});
 			expect(result).toBe(state);
 		});
@@ -93,7 +93,7 @@ describe("wizardReducer", () => {
 		});
 
 		it("drops groups listed for a token edited since the request", () => {
-			const state = stateAt(1, { personalAccessToken: "glpat-edited" });
+			const state = stateAt(1, { accessToken: "glpat-edited" });
 			const result = wizardReducer(state, { type: "ADVANCE_TO_GROUPS", groups: [], request });
 			expect(result).toBe(state);
 		});
@@ -332,15 +332,13 @@ describe("wizardReducer", () => {
 		});
 
 		it("takes a project list only for the current token and group", () => {
-			const state = stateAt(3, { personalAccessToken: "glpat-now" });
+			const state = stateAt(3, { accessToken: "glpat-now" });
 			const current = {
-				personalAccessToken: "glpat-now",
+				accessToken: "glpat-now",
 				groupFullPath: sampleGroup.fullPath,
 			};
 			expect(isForCurrentGroup(state, current)).toBe(true);
-			expect(isForCurrentGroup(state, { ...current, personalAccessToken: "glpat-then" })).toBe(
-				false,
-			);
+			expect(isForCurrentGroup(state, { ...current, accessToken: "glpat-then" })).toBe(false);
 			expect(isForCurrentGroup(state, { ...current, groupFullPath: "ls1intum/artemis" })).toBe(
 				false,
 			);
@@ -351,10 +349,10 @@ describe("wizardReducer", () => {
 		it("full forward flow: step 1 → 2 → 3", () => {
 			let state = initialWizardState;
 			state = wizardReducer(state, { type: "SET_PAT", value: "glpat-test" });
-			const sent = { serverUrl: state.serverUrl, personalAccessToken: "glpat-test" };
+			const sent = { serverUrl: state.serverUrl, accessToken: "glpat-test" };
 			state = wizardReducer(state, {
-				type: "SET_PREFLIGHT_RESULT",
-				result: validPreflight,
+				type: "SET_TOKEN_VALIDATION_RESULT",
+				result: validTokenValidation,
 				request: sent,
 			});
 			state = wizardReducer(state, {

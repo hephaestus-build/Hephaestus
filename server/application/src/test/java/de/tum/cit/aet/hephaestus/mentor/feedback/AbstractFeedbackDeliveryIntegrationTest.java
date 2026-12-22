@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.Capability;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -171,7 +171,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         target = new FeedbackTarget(
                 new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
-                new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
                 new ItemVersion("v1", null));
         provider = new Provider();
         sender = newSender();

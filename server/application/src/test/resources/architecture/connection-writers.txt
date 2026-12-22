@@ -1,0 +1,19 @@
+# debt: shrink-only
+# Classes outside connections.connection that use the repository or change a connection.
+# Remove a line when it no longer holds.
+de.tum.cit.aet.hephaestus.connections.connection.oauth.ConnectedElsewhere uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService calls setConfig | the write moves behind a service of connections.connection
+de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService calls setDisplayName | the write moves behind a service of connections.connection
+de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector calls setDisplayName | the write moves behind a service of connections.connection
+de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenLifecycleService calls setConfig | the write moves behind a service of connections.connection
+de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionResolver uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackBotReader uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.removal.ConnectionResources uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovals uses the repository | it asks a service of connections.connection for the rows instead

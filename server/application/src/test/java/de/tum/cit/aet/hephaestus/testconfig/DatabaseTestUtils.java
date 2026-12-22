@@ -81,18 +81,18 @@ public class DatabaseTestUtils {
      * Records an erasure restriction as an admitted erasure does: on the named provider row and on every equivalent
      * one, because the erasure checks match a provider row exactly (#6185). Returns the named row's restriction.
      */
-    public UUID erase(long providerId, String userKey, @Nullable String teamKey) {
-        UUID named = restrict(providerId, userKey, teamKey);
+    public UUID erase(long providerId, String userKey, @Nullable String providerTeamId) {
+        UUID named = restrict(providerId, userKey, providerTeamId);
         for (long alias : IdentityRestrictionService.equivalentProviders(jdbc, providerId))
-            restrict(alias, userKey, teamKey);
+            restrict(alias, userKey, providerTeamId);
         return named;
     }
 
-    private UUID restrict(long providerId, String userKey, @Nullable String teamKey) {
+    private UUID restrict(long providerId, String userKey, @Nullable String providerTeamId) {
         var restriction = new IdentityRestriction();
         restriction.setProviderId(providerId);
         restriction.setProviderUserKey(userKey);
-        restriction.setTeamKey(teamKey == null ? "" : teamKey);
+        restriction.setProviderTeamId(providerTeamId == null ? "" : providerTeamId);
         restriction.setKind(IdentityRestriction.Kind.ERASED);
         return restrictions.saveAndFlush(restriction).getId();
     }

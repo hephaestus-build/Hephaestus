@@ -9,7 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCorrectionTestFixture;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
@@ -47,7 +47,8 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
                 .thenAnswer(call -> ((String) call.getArgument(0)).startsWith("query") ? read : write);
         when(read.variable(anyString(), any())).thenReturn(read);
         when(write.variable(anyString(), any())).thenReturn(write);
-        var target = ScmFeedbackFixtures.target(new IntegrationRef(kind, 1, null, 1L), "owner/repo#42", "a".repeat(40));
+        var target = ScmFeedbackFixtures.target(
+                new WorkspaceConnectionRef(kind, 1, null, 1L), "owner/repo#42", "a".repeat(40));
         String marker = "<!-- hephaestus-feedback-copy:" + UUID.randomUUID() + " -->";
         var lookedUp = mock(ClientGraphQlResponse.class);
         when(lookedUp.getErrors()).thenReturn(List.of());
@@ -105,7 +106,7 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
         when(read.variable(anyString(), any())).thenReturn(read);
         when(write.variable(anyString(), any())).thenReturn(write);
         var target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L), "owner/repo#42", "a".repeat(40));
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "owner/repo#42", "a".repeat(40));
         var note = ScmFeedbackFixtures.workNote(
                 new FeedbackAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "restored-copy");
         UUID copyId = note.copyId();
@@ -156,7 +157,8 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
         when(read.execute()).thenReturn(Mono.empty());
         var receipt =
                 new CopyReceipt(UUID.randomUUID(), CopyDisposition.POSTED, "copy-1", null, true, CopyForm.LINE_NOTE);
-        var target = ScmFeedbackFixtures.target(new IntegrationRef(kind, 1, null, 1L), "owner/repo#42", "a".repeat(40));
+        var target = ScmFeedbackFixtures.target(
+                new WorkspaceConnectionRef(kind, 1, null, 1L), "owner/repo#42", "a".repeat(40));
         assertThat(writer.retract(target, List.of(receipt)))
                 .singleElement()
                 .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.TRANSIENT));

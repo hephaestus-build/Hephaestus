@@ -10,7 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -36,7 +36,7 @@ import org.springframework.http.HttpMethod;
 /** The GitLab side of the thread resolution contract: read the discussion, change it only when needed, confirm it. */
 class GitLabThreadResolutionTest extends BaseUnitTest {
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
-            new IntegrationRef(IntegrationKind.GITLAB, 1L, null, 1L),
+            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L),
             "group/project!42",
             "3f2b9c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c");
     private static final String DISCUSSION = "6a9c1750b37d513a43987b574953fceb50b03ce7";

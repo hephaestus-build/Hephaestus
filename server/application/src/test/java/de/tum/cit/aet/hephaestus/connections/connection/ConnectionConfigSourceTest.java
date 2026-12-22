@@ -3,16 +3,16 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.AccountLink;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -66,10 +66,9 @@ class ConnectionConfigSourceTest {
                 .containsOnly(CredentialUse.PASTED);
 
         assertThat(app.sourceAccess()).contains(new SourceAccess(AuthMode.INSTALLATION_APP, "https://github.com", 7L));
-        assertThat(pat.sourceAccess())
-                .contains(new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, "https://github.com", null));
+        assertThat(pat.sourceAccess()).contains(new SourceAccess(AuthMode.ACCESS_TOKEN, "https://github.com", null));
         assertThat(gitlab.sourceAccess())
-                .contains(new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, "https://gitlab.example.test", null));
+                .contains(new SourceAccess(AuthMode.ACCESS_TOKEN, "https://gitlab.example.test", null));
         assertThat(List.of(slack, outline, figma))
                 .allMatch(config -> config.sourceAccess().isEmpty());
 

@@ -166,7 +166,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                         ownerId, List.of(viewOf(remaining), viewOf(removed)), otherId, List.of(viewOf(sameSubject))));
         assertThat(links.resolveActiveAccountId(removed.getProviderId(), "42", null))
                 .isEmpty();
-        assertThat(links.resolveHolderAccountId(removed.getProviderId(), "42", removed.getTeamKey()))
+        assertThat(links.resolveHolderAccountId(removed.getProviderId(), "42", removed.getProviderTeamId()))
                 .contains(ownerId);
         assertThat(links.resolveActiveAccountId(sameSubject.getProviderId(), "42", null))
                 .contains(otherId);
@@ -174,7 +174,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
 
     private static AccountIdentityQuery.IdentityView viewOf(Identity link) {
         return new AccountIdentityQuery.IdentityView(
-                link.getId(), link.getProviderId(), link.getProviderUserKey(), link.getTeamKey());
+                link.getId(), link.getProviderId(), link.getProviderUserKey(), link.getProviderTeamId());
     }
 
     @Test

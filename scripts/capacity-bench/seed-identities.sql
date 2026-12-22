@@ -29,7 +29,7 @@ SELECT now(), now(), a.id, p.id, a.display_name, a.display_name, 'USER', '', 'ht
 FROM account a CROSS JOIN identity_provider p
 WHERE a.display_name ~ '^capacity-bench-[0-9]{3}$' AND p.type = 'GITLAB' AND p.server_url = 'http://127.0.0.1:18080'
 ON CONFLICT DO NOTHING;
-INSERT INTO identity (account_id, provider_id, provider_user_key, team_key, linked_via, linked_at, last_login_at)
+INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via, linked_at, last_login_at)
 SELECT a.id, p.id, a.id::text, '', 'SIGN_IN', now(), now()
 FROM account a CROSS JOIN identity_provider p
 WHERE a.display_name ~ '^capacity-bench-[0-9]{3}$' AND p.type = 'GITLAB' AND p.server_url = 'http://127.0.0.1:18080'

@@ -8,9 +8,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.RouteAdmission;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventInterceptor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -42,19 +42,19 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
     }
 
-    private static IntegrationMessageHandler handler(String event) {
-        var handler = mock(IntegrationMessageHandler.class);
+    private static ProviderEventHandler handler(String event) {
+        var handler = mock(ProviderEventHandler.class);
         when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "installation." + event));
         when(handler.isEnabled()).thenReturn(true);
         return handler;
     }
 
-    private InboxServer server(IntegrationMessageHandler... handlers) {
+    private InboxServer server(ProviderEventHandler... handlers) {
         return server(List.of(), handlers);
     }
 
-    private InboxServer server(List<RouteAdmission> admissions, IntegrationMessageHandler... handlers) {
-        return new InboxServer(context, ProviderEventConsumerPropertiesFixture.defaults(), admissions, handlers);
+    private InboxServer server(List<ProviderEventInterceptor> interceptors, ProviderEventHandler... handlers) {
+        return new InboxServer(context, ProviderEventConsumerPropertiesFixture.defaults(), interceptors, handlers);
     }
 
     private long accept(InboxServer server, String subject) {
@@ -62,7 +62,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     private long accept(InboxServer server, @Nullable Long workspace, String subject) {
-        assertThat(server.dispatcher.dispatch(subject)).isPresent();
+        assertThat(server.resolver.dispatch(subject)).isPresent();
         return StoredEventHandling.stored(server.store, jdbc, workspace, subject);
     }
 
@@ -115,7 +115,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo("DONE");
             new ProviderEventBacklogSampler(events, older.meters).sample();
             assertThat(older.meters
-                            .get("integration.consumer.oldest.due.seconds")
+                            .get("integration.inbox.oldest.due.seconds")
                             .tag("provider", "github")
                             .gauge()
                             .value())
@@ -178,7 +178,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                             "SELECT error_class FROM provider_event WHERE id = ? AND state = 'DEAD'", String.class, id))
                     .endsWith("UnparseableEventSubjectException");
             assertThat(server.meters
-                            .get("integration.consumer.poison")
+                            .get("integration.inbox.dead.letters")
                             .tag("kind", "github")
                             .counter()
                             .count())
@@ -205,7 +205,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Test
     void recordsRefusedAdmissionAsASkip() {
         var existing = handler("installation");
-        var admission = mock(RouteAdmission.class);
+        var admission = mock(ProviderEventInterceptor.class);
         when(admission.owns("github.?.?.installation")).thenReturn(true);
         try (var server = server(List.of(admission), existing)) {
             long id = accept(server, "github.?.?.installation");
@@ -214,13 +214,13 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo("DONE");
             assertThat(server.consumer.lastHandledAt()).isNull();
             assertThat(server.meters
-                            .get("integration.message.process.duration")
+                            .get("integration.event.process.duration")
                             .tag("outcome", "skipped")
                             .timer()
                             .count())
                     .isOne();
             assertThat(server.meters
-                            .find("integration.message.process.duration")
+                            .find("integration.event.process.duration")
                             .tag("outcome", "completed")
                             .timer())
                     .isNull();

@@ -1,7 +1,7 @@
 import { CircleCheckIcon, CircleXIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
 
-import type { ConsumerDeadLetter } from "@/api/types.gen";
+import type { DeadLetter } from "@/api/types.gen";
 import { EmptyState } from "@/components/common/EmptyState";
 import { InfiniteListEnd, LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import type { PanelState } from "@/components/common/panel-state";
@@ -48,7 +48,7 @@ const STATUS_DEFS = {
 } satisfies StatusDefs<string>;
 
 /** A replay answers with the old failure and its own time, so the later of the two is the current fact. */
-function statusOf({ failedAt, replayedAt }: ConsumerDeadLetter): keyof typeof STATUS_DEFS {
+function statusOf({ failedAt, replayedAt }: DeadLetter): keyof typeof STATUS_DEFS {
 	if (replayedAt === undefined) {
 		return "failed";
 	}
@@ -59,10 +59,10 @@ const SKELETON_COLUMNS = ["w-28", "w-40", "w-24", "w-24", "w-28", "w-20"];
 
 export interface FailedEventsProps {
 	/** The failed events, and the events replayed on this page. */
-	state: PanelState<{ events: ConsumerDeadLetter[] } & MorePages>;
+	state: PanelState<{ events: DeadLetter[] } & MorePages>;
 	/** The events whose replay request has no answer yet. */
 	replaying: ReadonlySet<number>;
-	onReplay: (event: ConsumerDeadLetter) => void;
+	onReplay: (event: DeadLetter) => void;
 }
 
 /** The events from connected tools that Hephaestus stopped trying to handle, each with its replay. */
@@ -154,7 +154,7 @@ function FailedEventRow({
 	replaying,
 	onReplay,
 }: {
-	event: ConsumerDeadLetter;
+	event: DeadLetter;
 	replaying: boolean;
 	onReplay: () => void;
 }) {

@@ -13,24 +13,24 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SignedState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
-import de.tum.cit.aet.hephaestus.connections.outline.ConnectOutlineRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthBrowserBinding;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.ConnectGitHubRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.ReconnectGitLabRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.ConnectSlackRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.ConnectGitHubRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ReconnectGitLabRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.ConnectOutlineRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.ConnectSlackRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -137,7 +137,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         long workspaceId = 17L;
         var reconnect = new ConnectInitiation.ReconnectSource(new BearerToken("glpat-fake", null), 99L);
         gitlabStrategy.nextInitiation = reconnect;
-        Connection saved = newConnection(99L, workspaceId, IntegrationKind.GITLAB, IntegrationState.ACTIVE);
+        Connection saved = newConnection(99L, workspaceId, IntegrationKind.GITLAB, ConnectionState.ACTIVE);
         when(admin.createInlineConnection(workspaceId, IntegrationKind.GITLAB, reconnect, 42L))
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, false));
 
@@ -162,7 +162,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         var install = new ConnectInitiation.Install(
                 new BearerToken("ol-fake", null), new OutlineConfig("https://wiki.example.com", "team-1"));
         outline.nextInitiation = install;
-        Connection saved = newConnection(99L, 17L, IntegrationKind.OUTLINE, IntegrationState.ACTIVE);
+        Connection saved = newConnection(99L, 17L, IntegrationKind.OUTLINE, ConnectionState.ACTIVE);
         when(admin.createInlineConnection(17L, IntegrationKind.OUTLINE, install, 42L))
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, true));
         var withOutline = new ConnectionController(admin, strategies(outline), BROWSER_BINDING, PUBLIC_URLS);
@@ -193,7 +193,7 @@ class ConnectionControllerTest extends BaseUnitTest {
 
     @Test
     void shouldDisconnectThroughTheStrategyOfTheConnection() {
-        Connection c = newConnection(7L, 42L, IntegrationKind.GITHUB, IntegrationState.ACTIVE);
+        Connection c = newConnection(7L, 42L, IntegrationKind.GITHUB, ConnectionState.ACTIVE);
         when(admin.findInWorkspaceOrThrow(42L, 7L)).thenReturn(c);
 
         var response = controller.disconnectConnection(
@@ -208,7 +208,7 @@ class ConnectionControllerTest extends BaseUnitTest {
 
     @Test
     void shouldDisconnectAStoredFigmaConnectionThatHasNoStrategy() {
-        var c = newConnection(7L, 42L, IntegrationKind.FIGMA, IntegrationState.ACTIVE);
+        var c = newConnection(7L, 42L, IntegrationKind.FIGMA, ConnectionState.ACTIVE);
         when(admin.findInWorkspaceOrThrow(42L, 7L)).thenReturn(c);
 
         controller.disconnectConnection(
@@ -235,7 +235,7 @@ class ConnectionControllerTest extends BaseUnitTest {
                 Set.of(WorkspaceRole.ADMIN));
     }
 
-    private Connection newConnection(long id, long workspaceId, IntegrationKind kind, IntegrationState state) {
+    private Connection newConnection(long id, long workspaceId, IntegrationKind kind, ConnectionState state) {
         ConnectionConfig cfg = switch (kind) {
             case GITHUB -> new GitHubAppConfig(100L, null);
             case GITLAB -> new GitLabConfig("https://gitlab.com", 200L, null);

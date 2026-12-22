@@ -6,10 +6,10 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBots;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBots.BoundBot;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots.SlackBotCredential;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.Absent;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.Complete;
@@ -38,7 +38,7 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
     private static final String POST = "1700000000.000002";
     private static final String NEWER = "1700000000.000003";
     private static final SlackConversation TARGET = new SlackConversation("T1", "D1", SOURCE, SOURCE, NEWER);
-    private static final BoundBot BOT = new BoundBot("U1", new BearerToken("test-token", null));
+    private static final SlackBotCredential BOT = new SlackBotCredential("U1", new BearerToken("test-token", null));
 
     @Mock
     private SlackBots bots;

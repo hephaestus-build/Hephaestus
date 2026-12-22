@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import com.slack.api.model.block.LayoutBlock;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -29,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 class SlackNoticeAdapter implements ActionAdapter {
     private final SlackPostAdapter posts;
     private final ObjectProvider<SlackOnboardingService> onboarding;
-    private final SlackBindings connections;
+    private final SlackConnections connections;
     private final ObjectMapper mapper;
 
     @Override

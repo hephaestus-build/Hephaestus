@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,13 +20,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * <p><b>Activation</b> drives the connect-time initial sync off the {@code Activated} AFTER_COMMIT event
  * rather than off {@code WorkspaceCreatedEvent}. Keying on the committed ACTIVE transition guarantees the
  * Connection is resolvable and ACTIVE by the time the sync body runs, so the sync is always recorded as an
- * {@code INITIAL}/{@code LIFECYCLE} {@code SyncJob} (via {@code GitLabWorkspaceDataSyncTrigger} inside
- * {@link GitLabWorkspaceInitializationService#initializeAsync}) instead of racing the activation and
+ * {@code INITIAL}/{@code LIFECYCLE} {@code SyncJob} (via {@code GitLabDataSyncTrigger} inside
+ * {@link GitLabInitializationService#initializeAsync}) instead of racing the activation and
  * falling to an unrecorded body. {@code initializeAsync} confirms the provider inbox scope consumer for the discovered
  * repositories before it registers the webhook, and runs the full sync after both.
  *
- * <p>A disconnect needs no listener: the disconnect captures the hooks, and
- * {@code ProviderTeardown} removes them.
+ * <p>A disconnect needs no listener: the disconnect captures the webhooks, and
+ * {@code ConnectionProviderRemoval} removes them.
  */
 @Component
 @ConditionalOnServerRole
@@ -35,9 +35,9 @@ public class GitLabConnectionStateListener {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabConnectionStateListener.class);
 
-    private final GitLabWorkspaceInitializationService initService;
+    private final GitLabInitializationService initService;
 
-    public GitLabConnectionStateListener(GitLabWorkspaceInitializationService initService) {
+    public GitLabConnectionStateListener(GitLabInitializationService initService) {
         this.initService = initService;
     }
 

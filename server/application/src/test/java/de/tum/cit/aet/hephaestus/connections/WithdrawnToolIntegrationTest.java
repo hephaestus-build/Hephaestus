@@ -6,14 +6,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -72,7 +71,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                 Cause.byAccount("DISCONNECT", "ADMIN", null, "withdrawn-disconnect", null),
                 strategies.find(TOOL).orElse(null));
 
-        assertThat(state(stored)).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(state(stored)).isEqualTo(ConnectionState.DISCONNECTED);
     }
 
     @Test
@@ -86,17 +85,17 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                 .as("a second recovery finds nothing to end")
                 .isFalse();
 
-        assertThat(state(stored)).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(state(stored)).isEqualTo(ConnectionState.DISCONNECTED);
     }
 
     private Connection store() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("withdrawn"));
         var connection = new Connection(Objects.requireNonNull(workspace.getId()), TOOL, new FigmaConfig(null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
 
-    private IntegrationState state(Connection connection) {
+    private ConnectionState state(Connection connection) {
         return connections
                 .findById(Objects.requireNonNull(connection.getId()))
                 .orElseThrow()

@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
@@ -136,19 +136,19 @@ public class SlackUserPreferencesService {
                         .filter(binding -> slackLinksByTeam.containsKey(binding.teamId()))
                         .limit(1))
                 .toList();
-        List<SlackUserWorkspacePreferencesDTO> workspaces = Stream.concat(active.stream(), removed.stream())
+        List<WorkspaceSlackPreferencesDTO> workspaces = Stream.concat(active.stream(), removed.stream())
                 .flatMap(binding -> {
                     var link = Objects.requireNonNull(slackLinksByTeam.get(binding.teamId()));
                     return toDto(accountId, binding, link, null, readRevision(accountId, account, binding, link))
                             .stream();
                 })
-                .sorted(Comparator.comparing(SlackUserWorkspacePreferencesDTO::workspaceName))
+                .sorted(Comparator.comparing(WorkspaceSlackPreferencesDTO::workspaceName))
                 .toList();
         return new SlackUserPreferencesDTO(workspaces);
     }
 
     @Transactional
-    public SlackUserWorkspacePreferencesDTO updateChannelMessagesAllowed(
+    public WorkspaceSlackPreferencesDTO updateChannelMessagesAllowed(
             long workspaceId, long accountId, boolean channelMessagesAllowed, @Nullable String bindingRevision) {
         // The data of a removed connection is stored until its erasure date, and an opt-out does not wait for it.
         List<SlackBinding> stored = Stream.concat(
@@ -234,7 +234,7 @@ public class SlackUserPreferencesService {
 
     /** The caller's preferences for one workspace of theirs. */
     @Transactional
-    public SlackUserWorkspacePreferencesDTO forWorkspace(long accountId, String workspaceSlug) {
+    public WorkspaceSlackPreferencesDTO forWorkspace(long accountId, String workspaceSlug) {
         return preferencesOf(accountId).workspaces().stream()
                 .filter(workspace -> workspace.workspaceSlug().equals(workspaceSlug))
                 .findFirst()
@@ -253,15 +253,15 @@ public class SlackUserPreferencesService {
         accountIdentityQuery.linksForAccounts(List.of(accountId)).getOrDefault(accountId, List.of()).reversed().stream()
                 .filter(link -> isSlackLink(link, slackProviderId))
                 .filter(link -> accountIdentityQuery
-                        .resolveHolderAccountId(slackProviderId, link.providerUserKey(), link.teamKey())
+                        .resolveHolderAccountId(slackProviderId, link.providerUserKey(), link.providerTeamId())
                         .filter(holder -> holder == accountId)
                         .isPresent())
-                .forEach(link -> held.computeIfAbsent(link.teamKey(), team -> new ArrayList<>())
+                .forEach(link -> held.computeIfAbsent(link.providerTeamId(), team -> new ArrayList<>())
                         .add(link));
         Map<String, List<AccountIdentityQuery.IdentityView>> enabled = new LinkedHashMap<>();
         accountIdentityQuery.activeLinksForAccount(accountId).stream()
                 .filter(link -> isSlackLink(link, slackProviderId))
-                .forEach(link -> enabled.computeIfAbsent(link.teamKey(), team -> new ArrayList<>())
+                .forEach(link -> enabled.computeIfAbsent(link.providerTeamId(), team -> new ArrayList<>())
                         .add(link));
         Map<String, SlackLink> byTeam = new LinkedHashMap<>();
         enabled.forEach((team, links) -> byTeam.put(
@@ -283,7 +283,7 @@ public class SlackUserPreferencesService {
 
     private static boolean isSlackLink(AccountIdentityQuery.IdentityView link, long slackProviderId) {
         return Objects.equals(link.providerId(), slackProviderId)
-                && hasText(link.teamKey())
+                && hasText(link.providerTeamId())
                 && hasText(link.providerUserKey());
     }
 
@@ -291,8 +291,8 @@ public class SlackUserPreferencesService {
         return connectionQueries
                 .findActive(workspaceId, IntegrationKind.SLACK)
                 .flatMap(active -> connectionQueries.findReferenced(
-                        new IntegrationRef(IntegrationKind.SLACK, workspaceId, null, active.id())))
-                .filter(view -> view.state() == IntegrationState.ACTIVE && hasText(view.providerAccountId()))
+                        new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, null, active.id())))
+                .filter(view -> view.state() == ConnectionState.ACTIVE && hasText(view.providerAccountId()))
                 .map(view -> new SlackBinding(
                         workspaceId,
                         view.id(),
@@ -320,7 +320,7 @@ public class SlackUserPreferencesService {
                 .collect(Collectors.toSet());
     }
 
-    private Optional<SlackUserWorkspacePreferencesDTO> toDto(
+    private Optional<WorkspaceSlackPreferencesDTO> toDto(
             long accountId,
             SlackBinding binding,
             SlackLink slackLink,
@@ -331,7 +331,7 @@ public class SlackUserPreferencesService {
                 .map(workspace -> toDto(accountId, binding, slackLink, channelMessagesAllowed, revision, workspace));
     }
 
-    private SlackUserWorkspacePreferencesDTO toDto(
+    private WorkspaceSlackPreferencesDTO toDto(
             long accountId,
             SlackBinding binding,
             SlackLink slackLink,
@@ -349,7 +349,7 @@ public class SlackUserPreferencesService {
                                 !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
                                         workspaceId, user));
         String teamId = binding.teamId();
-        return new SlackUserWorkspacePreferencesDTO(
+        return new WorkspaceSlackPreferencesDTO(
                 workspace.slug(),
                 workspace.displayName(),
                 teamId,

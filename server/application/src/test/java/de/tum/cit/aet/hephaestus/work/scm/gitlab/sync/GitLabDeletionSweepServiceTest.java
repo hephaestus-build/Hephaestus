@@ -36,8 +36,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHan
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -120,7 +120,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private WorkspaceActorSelector actorSelector;
 
     @Mock
-    private GitLabWorkspaceLinkService workspaceLinkService;
+    private GitLabOrganizationLinkService organizationLinkService;
 
     private GitLabDeletionSweepService service;
 
@@ -142,7 +142,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         // Default: the scope is connected to the repository's instance and may still write it.
         lenient().when(actorSelector.connectedProviderId(SCOPE_ID)).thenReturn(Optional.of(PROVIDER_ID));
         lenient()
-                .when(workspaceLinkService.mayWriteRepository(eq(SCOPE_ID), any()))
+                .when(organizationLinkService.mayWriteRepository(eq(SCOPE_ID), any()))
                 .thenReturn(true);
 
         lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
@@ -170,7 +170,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 responseHandler,
                 properties,
                 actorSelector,
-                workspaceLinkService,
+                organizationLinkService,
                 new TransactionTemplate(transactionManager),
                 noteReconciliation,
                 mock(SyncTargetProvider.class),
@@ -872,15 +872,16 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             scriptedResponses.add(Mono.just(issuePage(List.of(1, 3), false, 2)));
             scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
-            when(workspaceLinkService.mayWriteRepository(eq(SCOPE_ID), any())).thenReturn(false);
+            when(organizationLinkService.mayWriteRepository(eq(SCOPE_ID), any()))
+                    .thenReturn(false);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
             verifyNothingTombstoned();
             assertThat(outcome.skipped()).isTrue();
-            InOrder listingThenCheck = inOrder(requestSpec, workspaceLinkService);
+            InOrder listingThenCheck = inOrder(requestSpec, organizationLinkService);
             listingThenCheck.verify(requestSpec).execute();
-            listingThenCheck.verify(workspaceLinkService).mayWriteRepository(eq(SCOPE_ID), any());
+            listingThenCheck.verify(organizationLinkService).mayWriteRepository(eq(SCOPE_ID), any());
         }
 
         @Test

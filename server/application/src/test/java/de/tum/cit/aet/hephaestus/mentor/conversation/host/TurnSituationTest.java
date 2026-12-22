@@ -172,7 +172,7 @@ class TurnSituationTest extends BaseUnitTest {
     }
 
     private static GitProviderRegistry.IdentityKey key(AccountIdentityQuery.IdentityView link) {
-        return new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.teamKey());
+        return new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.providerTeamId());
     }
 
     private static GitProviderRegistry.IdentityProfile profile(String login) {

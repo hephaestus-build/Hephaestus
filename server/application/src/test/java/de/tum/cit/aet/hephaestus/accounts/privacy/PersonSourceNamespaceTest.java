@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 
@@ -48,7 +48,7 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     void shouldAllowEquivalentSourceSpellingButRejectRebindingABoundConnection() {
         var connection =
                 new Connection(1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example", "bound"));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setConfig(new OutlineConfig("HTTPS://DOCS.EXAMPLE:443/", "bound"));
         assertThatThrownBy(() -> connection.setConfig(new OutlineConfig("https://another.example", "bound")))
                 .isInstanceOf(IllegalStateException.class)
@@ -59,13 +59,13 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     void shouldLetOnlyADisconnectedOutlineConnectionTakeAnotherAddress() {
         var moved = new OutlineConfig("https://another.example", "team");
         var outline = new Connection(1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example", "team"));
-        ConnectionFixtures.reachState(outline, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(outline, ConnectionState.DISCONNECTED);
         outline.setConfig(moved);
         assertThat(outline.getConfig()).isEqualTo(moved);
 
         String url = "https://gitlab.example";
         var gitlab = new Connection(1L, IntegrationKind.GITLAB, new GitLabConfig(url, 42L, null));
-        ConnectionFixtures.reachState(gitlab, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(gitlab, ConnectionState.DISCONNECTED);
         assertThatThrownBy(() -> gitlab.setConfig(new GitLabConfig("https://another.example", 42L, null)))
                 .isInstanceOf(IllegalStateException.class);
     }

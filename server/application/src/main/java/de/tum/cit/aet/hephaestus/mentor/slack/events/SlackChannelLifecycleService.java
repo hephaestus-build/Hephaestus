@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -29,11 +29,11 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackChannelLifecycleService {
 
-    private final SlackStoredBindings workspaceResolver;
+    private final SlackStoredConnections workspaceResolver;
     private final SlackChannelConsentService consentService;
 
     public SlackChannelLifecycleService(
-            SlackStoredBindings workspaceResolver, SlackChannelConsentService consentService) {
+            SlackStoredConnections workspaceResolver, SlackChannelConsentService consentService) {
         this.workspaceResolver = workspaceResolver;
         this.consentService = consentService;
     }

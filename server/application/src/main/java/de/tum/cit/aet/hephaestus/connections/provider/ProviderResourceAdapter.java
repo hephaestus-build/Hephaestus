@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.HookSet;
+import de.tum.cit.aet.hephaestus.connections.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -23,15 +23,15 @@ public interface ProviderResourceAdapter {
     IntegrationKind kind();
 
     /**
-     * Reads ownership before removal. A successful DELETE alone is not terminal proof. A hook that posts to another
-     * public address stays, and a person decides: this can be a restored copy that holds the hook of a live installation.
-     * After an instance admin confirmed a move to this address, such a hook with a matching ownership hash is removed.
+     * Reads ownership before removal. A successful DELETE alone is not terminal proof. A webhook that posts to another
+     * public address stays, and a person decides: this can be a restored copy that holds the webhook of a live instance.
+     * After an instance admin confirmed a move to this address, such a webhook with a matching ownership hash is removed.
      */
     Removal remove(Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch);
 
     /** A complete listing discovers only the immutable ownership marker of this creation attempt. */
     default Discovery discoverRegistration(Resource registration, @Nullable CredentialBundle credential) {
-        throw new IllegalArgumentException("This provider registers no hooks");
+        throw new IllegalArgumentException("This provider registers no webhooks");
     }
 
     /** What a look for the resources of a registration found. */
@@ -61,19 +61,19 @@ public interface ProviderResourceAdapter {
     enum ResourceType {
         INSTALLATION,
         GROUP_HOOK,
-        /** A hook on one project. Its parent names that project. */
+        /** A webhook on one project. Its parent names that project. */
         PROJECT_HOOK,
         BOT_TOKEN,
         BOT_USER,
         SUBSCRIPTION,
         REGISTRATION;
 
-        /** What a hook of this type is attached to, or empty for a resource that is no hook. */
-        public Optional<HookSet.Target> hookTarget() {
+        /** What a webhook of this type is attached to, or empty for a resource that is no webhook. */
+        public Optional<WebhookSet.Target> hookTarget() {
             return switch (this) {
-                case GROUP_HOOK -> Optional.of(HookSet.Target.GROUP);
-                case PROJECT_HOOK -> Optional.of(HookSet.Target.PROJECT);
-                case SUBSCRIPTION -> Optional.of(HookSet.Target.SUBSCRIPTION);
+                case GROUP_HOOK -> Optional.of(WebhookSet.Target.GROUP);
+                case PROJECT_HOOK -> Optional.of(WebhookSet.Target.PROJECT);
+                case SUBSCRIPTION -> Optional.of(WebhookSet.Target.SUBSCRIPTION);
                 case INSTALLATION, BOT_TOKEN, BOT_USER, REGISTRATION -> Optional.empty();
             };
         }

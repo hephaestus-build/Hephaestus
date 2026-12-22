@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -30,13 +30,13 @@ public class GitHubConnectionStateListener {
 
     private final SourceConnections sources;
     private final WorkspaceSummaryQuery workspaces;
-    private final GitHubWorkspaceDataSyncTrigger dataSyncTrigger;
+    private final GitHubDataSyncTrigger dataSyncTrigger;
     private final AsyncTaskExecutor monitoringExecutor;
 
     public GitHubConnectionStateListener(
             SourceConnections sources,
             WorkspaceSummaryQuery workspaces,
-            GitHubWorkspaceDataSyncTrigger dataSyncTrigger,
+            GitHubDataSyncTrigger dataSyncTrigger,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
         this.sources = sources;
         this.workspaces = workspaces;

@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CopyingSourceRetention;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
  * Bounded-retention sweep for ingested Slack messages.
  *
  * <p>Enumerates every workspace that currently holds at least one {@code slack_message} row, resolves
- * that workspace's retention window (its {@link SlackStoredBindings#retentionDays(long)},
+ * that workspace's retention window (its {@link SlackStoredConnections#retentionDays(long)},
  * hard-capped at {@value #MAX_RETENTION_DAYS} days no matter how it is configured), and delegates the
  * actual delete to {@link SlackRetentionPurger} — a separate bean whose {@code REQUIRES_NEW}
  * boundary keeps each workspace's prune isolated. A failure in one workspace is logged and the sweep
@@ -52,17 +52,17 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
 
     private final SlackMessageRepository slackMessageRepository;
     private final ConnectionQueries connectionQueries;
-    private final SlackStoredBindings bindings;
+    private final SlackStoredConnections slackStoredConnections;
     private final SlackRetentionPurger retentionPurger;
 
     public SlackRetentionSweeper(
             SlackMessageRepository slackMessageRepository,
             ConnectionQueries connectionQueries,
-            SlackStoredBindings bindings,
+            SlackStoredConnections slackStoredConnections,
             SlackRetentionPurger retentionPurger) {
         this.slackMessageRepository = slackMessageRepository;
         this.connectionQueries = connectionQueries;
-        this.bindings = bindings;
+        this.slackStoredConnections = slackStoredConnections;
         this.retentionPurger = retentionPurger;
     }
 
@@ -106,8 +106,8 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
     public Map<Long, Duration> retentionByWorkspace() {
         Set<Long> workspaceIds = new TreeSet<>(slackMessageRepository.findDistinctWorkspaceIds());
         workspaceIds.addAll(
-                connectionQueries.findWorkspaceIdsByKindAndState(IntegrationKind.SLACK, IntegrationState.ACTIVE));
-        workspaceIds.addAll(bindings.findRemovedWorkspaceIds());
+                connectionQueries.findWorkspaceIdsByKindAndState(IntegrationKind.SLACK, ConnectionState.ACTIVE));
+        workspaceIds.addAll(slackStoredConnections.findRemovedWorkspaceIds());
         Map<Long, Duration> retention = new TreeMap<>();
         workspaceIds.forEach(workspaceId -> retention.put(workspaceId, retentionWindow(workspaceId)));
         return retention;
@@ -115,7 +115,7 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
 
     /** How long this workspace keeps its channel messages. */
     public Duration retentionWindow(long workspaceId) {
-        int configured = bindings.retentionDays(workspaceId);
+        int configured = slackStoredConnections.retentionDays(workspaceId);
         return Duration.ofDays(Math.min(configured, MAX_RETENTION_DAYS));
     }
 }

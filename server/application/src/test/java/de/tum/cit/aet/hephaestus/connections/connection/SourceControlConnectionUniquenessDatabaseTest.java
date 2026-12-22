@@ -27,12 +27,12 @@ class SourceControlConnectionUniquenessDatabaseTest {
     @Test
     void shouldRefuseASecondActiveSourceControlTool() {
         assertThatThrownBy(() -> inRolledBackTransaction(gitHub("ACTIVE") + gitLab("ACTIVE")))
-                .hasMessageContaining("uq_connection_one_active_scm_per_workspace");
+                .hasMessageContaining("uq_connection_one_active_github_or_gitlab_per_workspace");
     }
 
     @Test
     void shouldAcceptTheOtherToolAfterTheFirstOneEnded() {
-        assertThatCode(() -> inRolledBackTransaction(gitHub("UNINSTALLED") + gitLab("ACTIVE")))
+        assertThatCode(() -> inRolledBackTransaction(gitHub("DISCONNECTED") + gitLab("ACTIVE")))
                 .doesNotThrowAnyException();
     }
 

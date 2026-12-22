@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
@@ -66,7 +66,7 @@ class PostedCopyCorrectorTest {
         var writer = mock(SummaryWriter.class);
         var transactions = mock(CopyCorrectionTransactions.class);
         var target = mock(FeedbackTarget.class);
-        var integration = mock(IntegrationRef.class);
+        var integration = mock(WorkspaceConnectionRef.class);
         when(target.integration()).thenReturn(integration);
         when(integration.kind()).thenReturn(IntegrationKind.GITLAB);
         when(writer.kind()).thenReturn(IntegrationKind.GITLAB);
@@ -118,7 +118,7 @@ class PostedCopyCorrectorTest {
         var writer = mock(SummaryWriter.class);
         var tx = mock(CopyCorrectionTransactions.class);
         var target = mock(FeedbackTarget.class);
-        var integration = mock(IntegrationRef.class);
+        var integration = mock(WorkspaceConnectionRef.class);
         when(target.integration()).thenReturn(integration);
         when(integration.kind()).thenReturn(IntegrationKind.GITLAB);
         when(writer.kind()).thenReturn(IntegrationKind.GITLAB);

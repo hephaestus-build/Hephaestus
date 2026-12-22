@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import java.time.Duration;
 import java.util.ArrayList;

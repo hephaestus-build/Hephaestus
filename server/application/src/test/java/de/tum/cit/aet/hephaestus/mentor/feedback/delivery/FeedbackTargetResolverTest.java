@@ -8,7 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -121,7 +121,7 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
 
     private void pinned(IntegrationKind kind) {
         var snapshot = mock(ItemSnapshot.class);
-        when(snapshot.integration()).thenReturn(new IntegrationRef(kind, 1L, null, 1L));
+        when(snapshot.integration()).thenReturn(new WorkspaceConnectionRef(kind, 1L, null, 1L));
         // The stub can replace one that throws, which a when() call would run.
         doReturn(snapshot).when(source).pin(any(), any());
     }

@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
@@ -78,7 +78,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                 return new Batch(answers, new CredentialLost());
             }
             var credential = current.get();
-            var generation = CredentialGeneration.of(credential.source().grant());
+            var generation = CredentialGeneration.of(credential.source().fencingToken());
             var paused = pauses.pausedUntil(scopeId, generation.connectionId(), generation.generation());
             if (paused.isPresent()) {
                 return new Batch(answers, Pause.alreadyStored(paused.get(), generation));
@@ -147,7 +147,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                     }
                     if (reply instanceof ProviderReply.AuthLost
                             && !connections.isCurrent(
-                                    scopeId, credential.source().grant())) {
+                                    scopeId, credential.source().fencingToken())) {
                         return new Batch(answers, new CredentialLost());
                     }
                 }

@@ -4,14 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
-import de.tum.cit.aet.hephaestus.connections.api.HookSet;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.ConnectionWebhookQueries;
+import de.tum.cit.aet.hephaestus.connections.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.access.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -35,8 +35,8 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private static final long WORKSPACE = 7L;
     private static final long CONNECTION_ID = 42L;
-    private static final IntegrationRef REF =
-            new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", CONNECTION_ID);
+    private static final WorkspaceConnectionRef REF =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", CONNECTION_ID);
     private static final Clock NOON = Clock.fixed(Instant.parse("2026-07-01T12:00:00Z"), ZoneOffset.UTC);
 
     /** {@code localTime} in the zone the server schedules in. */
@@ -48,7 +48,7 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     private OutlineSources connectionRepository;
 
     @Mock
-    private ConnectionHookQueries hooks;
+    private ConnectionWebhookQueries hooks;
 
     @Mock
     private OutlineCollectionRepository collectionRepository;
@@ -84,7 +84,7 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     @Test
     void describe_webhookSubscriptionIdPresent_isRegistered() {
         when(hooks.find(WORKSPACE, CONNECTION_ID))
-                .thenReturn(ConnectionHookFixtures.subscription("subscription", "key/route"));
+                .thenReturn(ConnectionWebhookFixtures.subscription("subscription", "key/route"));
         var connection =
                 new OutlineSource(CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null);
         when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
@@ -99,7 +99,7 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
     @Test
     void describe_surfacesTheTrackedRateLimitForTheConnectionHost() {
-        when(hooks.find(WORKSPACE, CONNECTION_ID)).thenReturn(HookSet.NONE);
+        when(hooks.find(WORKSPACE, CONNECTION_ID)).thenReturn(WebhookSet.NONE);
         String serverUrl = "https://outline.example.test";
         var connection = new OutlineSource(CONNECTION_ID, REF.workspaceId(), true, serverUrl, null, null);
         when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
@@ -116,7 +116,7 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
     @Test
     void describe_noStoredSubscription_isNotRegistered() {
-        when(hooks.find(WORKSPACE, CONNECTION_ID)).thenReturn(HookSet.NONE);
+        when(hooks.find(WORKSPACE, CONNECTION_ID)).thenReturn(WebhookSet.NONE);
         var connection =
                 new OutlineSource(CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null);
         when(connectionRepository.find(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));

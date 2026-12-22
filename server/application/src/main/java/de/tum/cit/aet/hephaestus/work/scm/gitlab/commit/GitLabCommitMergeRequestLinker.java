@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
@@ -122,7 +122,7 @@ public class GitLabCommitMergeRequestLinker {
      */
     private int whileActive(GitLabProjectAdmission.ProjectRead read, IntSupplier write) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            var route = GitLabRouteAdmission.current();
+            var route = GitLabEventInterceptor.current();
             if (route.isPresent() && !routeWrites.holdActive(route.get())) return 0;
             if (!admission.hold(read)) return 0;
             return write.getAsInt();

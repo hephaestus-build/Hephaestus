@@ -20,7 +20,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -845,7 +845,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 Clock.systemUTC());
         // The application's builder carries the credential health filter through its customizer.
         var health = new GitLabCredentialHealthFilter(
-                new StaticListableBeanFactory().getBeanProvider(IntegrationAttention.class));
+                new StaticListableBeanFactory().getBeanProvider(ConnectionProblemRecorder.class));
         var webClient =
                 config.gitLabGraphQlWebClient(omittingNulls, WebClient.builder().filter(health.filter()));
         return config.gitLabGraphQlClient(webClient, new ProviderGraphQlClientFactory())

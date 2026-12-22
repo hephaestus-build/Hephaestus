@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.withState;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.withState;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -9,15 +9,15 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
-import de.tum.cit.aet.hephaestus.connections.api.HookSet;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionWebhookQueries;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.access.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -68,7 +68,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
     private SourceConnections sources;
 
     @Mock
-    private ConnectionHookQueries hooks;
+    private ConnectionWebhookQueries hooks;
 
     @Mock
     private ObjectProvider<GitLabRateLimitTracker> rateLimitTrackerProvider;
@@ -87,7 +87,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private GitLabConnectionSyncStateProvider provider;
     private SyncSchedulerProperties syncProps;
-    private IntegrationRef ref;
+    private WorkspaceConnectionRef ref;
 
     @BeforeEach
     void setUp() {
@@ -99,7 +99,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
                 new SyncSchedulerProperties.BackfillProperties(false, 50, 100, 60),
                 new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
         provider = provider(syncProps, NOON);
-        ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", CONNECTION_ID);
+        ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", CONNECTION_ID);
         lenient().when(rateLimitTrackerProvider.getIfAvailable()).thenReturn(rateLimitTracker);
     }
 
@@ -120,7 +120,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportWebhookRegisteredWhenIdPresent() {
-            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(ConnectionHookFixtures.groupHook(99L, null));
+            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(ConnectionWebhookFixtures.groupHook(99L, null));
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
@@ -130,7 +130,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportWebhookNotRegisteredWhenIdAbsent() {
-            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(HookSet.NONE);
+            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(WebhookSet.NONE);
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
@@ -294,7 +294,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldNotReportTheWebhookThatADisconnectedConnectionStillNames() {
-            var ended = withState(source(), IntegrationState.UNINSTALLED);
+            var ended = withState(source(), ConnectionState.DISCONNECTED);
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(ended));
 
             assertThat(provider.describe(ref, CONNECTION_ID).webhookRegistered())

@@ -185,15 +185,15 @@ if [ -n "$ROTATE" ]; then
 		esac
 		has "$ROTATE" || die "the Secret has no $ROTATE to rotate: run this without --rotate first"
 		# The receiver accepts the current and one previous value. A second rotation would drop the
-		# previous one, and every hook that it signs would stop.
+		# previous one, and every webhook that it signs would stop.
 		! has "$previous" ||
-			die "$previous is set, so a rotation would drop it and stop the hooks that it signed: retire it first, as the $section section of Secret custody describes"
+			die "$previous is set, so a rotation would drop it and stop the webhooks that it signed: retire it first, as the $section section of Secret custody describes"
 		add "$previous" "$(value_of "$ROTATE")"
 		# The server refuses a previous webhook secret without an end time, or with one more than 14 days ahead.
 		[ "$ROTATE" != WEBHOOK_SECRET ] ||
 			add WEBHOOK_PREVIOUS_SECRET_UNTIL "$(jq -nr 'now + 7 * 86400 | floor | todate' | tr -d '\r')"
 		add "$ROTATE" "$(random -hex 32)"
-		# The server both signs hooks and verifies their deliveries, so it reads both values at its start.
+		# The server both signs webhooks and verifies their deliveries, so it reads both values at its start.
 		roles=server
 		;;
 	*) die "--rotate takes HEPHAESTUS_AUTH_STATE_COOKIE_KEY, WEBHOOK_ROUTING_SECRET or WEBHOOK_SECRET: the Rotate a value section of Secret custody gives the procedure for $ROTATE" ;;

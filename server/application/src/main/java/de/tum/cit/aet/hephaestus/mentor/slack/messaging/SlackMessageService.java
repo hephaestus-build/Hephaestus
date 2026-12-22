@@ -19,14 +19,14 @@ import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackApiAddress;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBots.BoundBot;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswers;
+import de.tum.cit.aet.hephaestus.connections.Capability;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackApiAddress;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots.SlackBotCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswers;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -218,18 +218,18 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
         }
         return credentialProvider
                 .resolveActiveBinding(target.workspaceId(), target.connectionId(), target.teamId())
-                .map(bot -> new BoundRoute(target, bot));
+                .map(slackBotCredential -> new BoundRoute(target, slackBotCredential));
     }
 
     /** Provider operations on the exact route with the same bound credential for observation, readback and write. */
     @OutboundEgressGateway
     public final class BoundRoute {
         private final Route target;
-        private final BoundBot bot;
+        private final SlackBotCredential slackBotCredential;
 
-        private BoundRoute(Route target, BoundBot bot) {
+        private BoundRoute(Route target, SlackBotCredential slackBotCredential) {
             this.target = target;
-            this.bot = bot;
+            this.slackBotCredential = slackBotCredential;
         }
 
         public boolean observesAskerInDm() {
@@ -237,14 +237,16 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
                     target.workspaceId(),
                     target.teamId(),
                     target.nativeAskerId(),
-                    () -> Optional.of(bot.credential().token()))) {
+                    () -> Optional.of(slackBotCredential.credential().token()))) {
                 return false;
             }
             String channelId = target.channelId();
             try {
                 var response = callHonoringRateLimit(
                         SlackBackoff.interactive(time, rateLimitTracker, target.workspaceId()),
-                        () -> methods(target.workspaceId(), bot.credential().token())
+                        () -> methods(
+                                        target.workspaceId(),
+                                        slackBotCredential.credential().token())
                                 .conversationsInfo(req -> req.channel(channelId)));
                 Conversation dm = response.getChannel();
                 if (!response.isOk()
@@ -299,7 +301,7 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
             var response = callWriteWithCredential(
                     workspace,
                     channel,
-                    () -> Optional.of(bot.credential().token()),
+                    () -> Optional.of(slackBotCredential.credential().token()),
                     new SlackSendFence.Admission(SlackSendFence.Write.POST, admit),
                     methods -> methods.chatPostMessage(request));
             String ts = response.getTs();
@@ -326,7 +328,7 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
             var response = callWriteWithCredential(
                     workspace,
                     channel,
-                    () -> Optional.of(bot.credential().token()),
+                    () -> Optional.of(slackBotCredential.credential().token()),
                     new SlackSendFence.Admission(SlackSendFence.Write.DELETE, admit),
                     methods -> methods.chatDelete(request));
             if (!channel.equals(response.getChannel()) || !ts.equals(response.getTs())) {
@@ -348,7 +350,7 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
                             String ts = message.getTs();
                             boolean possibleAuthor = author == null
                                     || author.isBlank()
-                                    || bot.userId().equals(author);
+                                    || slackBotCredential.userId().equals(author);
                             return possibleAuthor
                                             && (SlackTs.toEpochMicros(ts) == null
                                                     || SlackTs.compare(ts, target.sourceTs()) > 0)
@@ -359,7 +361,7 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
                         var payload = DeliveryKeys.SlackPayload.fromMetadata(metadata.getEventPayload());
                         if (payload.isEmpty()) return Candidate.INCOMPLETE;
                         if (!deliveryKey.equals(payload.get().key())) return Candidate.IGNORE;
-                        return bot.userId().equals(message.getUser())
+                        return slackBotCredential.userId().equals(message.getUser())
                                         && exactParent(message)
                                         && SlackTs.compare(message.getTs(), target.sourceTs()) > 0
                                 ? Candidate.MATCH
@@ -371,7 +373,9 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
         private Matches readMatches(Function<Message, Candidate> matcher, int maxPages) {
             return readMessages(
                     target.workspaceId(),
-                    methods(target.workspaceId(), bot.credential().token()),
+                    methods(
+                            target.workspaceId(),
+                            slackBotCredential.credential().token()),
                     target.channelId(),
                     target.outboundParent(),
                     target.sourceTs(),
@@ -601,12 +605,12 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
             @Nullable String threadTs,
             String oldest,
             Predicate<Message> match) {
-        var bot = credentialProvider
+        var slackBotCredential = credentialProvider
                 .resolveRestoreTeam(workspaceId, team)
                 .orElseThrow(() -> new SlackSendException(workspaceId, channel, "no_active_slack_connection"));
         return readMessages(
                 workspaceId,
-                slack.methods(bot.credential().token()),
+                slack.methods(slackBotCredential.credential().token()),
                 channel,
                 threadTs,
                 oldest,
@@ -614,7 +618,7 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
                     if (!match.test(message)) return Candidate.IGNORE;
                     String author = message.getUser();
                     if (author == null) return Candidate.INCOMPLETE;
-                    return bot.userId().equals(author) ? Candidate.MATCH : Candidate.IGNORE;
+                    return slackBotCredential.userId().equals(author) ? Candidate.MATCH : Candidate.IGNORE;
                 },
                 RESTORE_HISTORY_MAX_PAGES);
     }
@@ -1053,10 +1057,14 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
     public record MemberPage(List<String> members, @Nullable String nextCursor) {}
 
     /** One inclusive page for restore. A rate limit ends the read so it can be attempted again from the start. */
-    public HistoryPage deliveryPage(long workspaceId, SlackConversation target, BoundBot bot, @Nullable String cursor) {
+    public HistoryPage deliveryPage(
+            long workspaceId,
+            SlackConversation target,
+            SlackBotCredential slackBotCredential,
+            @Nullable String cursor) {
         String channel = target.channel();
         try {
-            var methods = slack.methods(bot.credential().token());
+            var methods = slack.methods(slackBotCredential.credential().token());
             String thread = target.threadTs();
             if (thread == null) {
                 var response = methods.conversationsHistory(req -> req.channel(channel)
@@ -1099,13 +1107,14 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
     }
 
     /** Finds the bot's existing DM with this user without opening one. */
-    public Optional<String> findDeliveryDm(long workspaceId, String team, String user, BoundBot bot) {
+    public Optional<String> findDeliveryDm(
+            long workspaceId, String team, String user, SlackBotCredential slackBotCredential) {
         var cursors = new HashSet<String>();
         String cursor = null;
         try {
             do {
                 String pageCursor = cursor;
-                var response = slack.methods(bot.credential().token())
+                var response = slack.methods(slackBotCredential.credential().token())
                         .usersConversations(req -> req.teamId(team)
                                 .user(user)
                                 .types(List.of(ConversationType.IM))
@@ -1136,9 +1145,11 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
     }
 
     /** Reads the creation time with the same installation that read the history. */
-    public Optional<Instant> deliveryConversationCreatedAt(long workspaceId, String channel, BoundBot bot) {
+    public Optional<Instant> deliveryConversationCreatedAt(
+            long workspaceId, String channel, SlackBotCredential slackBotCredential) {
         try {
-            var response = slack.methods(bot.credential().token()).conversationsInfo(req -> req.channel(channel));
+            var response = slack.methods(slackBotCredential.credential().token())
+                    .conversationsInfo(req -> req.channel(channel));
             if (!response.isOk())
                 throw new SlackSendException(
                         workspaceId, channel, Objects.requireNonNullElse(response.getError(), "unknown"));

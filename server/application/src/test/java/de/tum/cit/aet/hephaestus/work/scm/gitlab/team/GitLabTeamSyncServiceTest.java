@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
 import java.util.List;
@@ -66,7 +66,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     private GitLabGraphQlResponseHandler responseHandler;
 
     @Mock
-    private GitLabWorkspaceLinkService workspaceLinkService;
+    private GitLabOrganizationLinkService organizationLinkService;
 
     @Mock
     private RepositoryCollaboratorRepository collaboratorRepository;
@@ -86,7 +86,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
         when(responseHandler.isWholePage(any(), anyString())).thenReturn(true);
         lenient()
-                .when(workspaceLinkService.groupWriteProviderId(anyLong(), anyString()))
+                .when(organizationLinkService.groupWriteProviderId(anyLong(), anyString()))
                 .thenReturn(Optional.of(PROVIDER_ID));
         team = new Team();
         team.setId(73L);
@@ -173,7 +173,8 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldChangeNothingOnceThisScopeNoLongerOwnsTheGroup() {
         team.addMembership(new TeamMembership(team, user(1L), TeamMembership.Role.MEMBER));
-        when(workspaceLinkService.groupWriteProviderId(anyLong(), anyString())).thenReturn(Optional.empty());
+        when(organizationLinkService.groupWriteProviderId(anyLong(), anyString()))
+                .thenReturn(Optional.empty());
 
         var result = service.syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
@@ -240,7 +241,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 responseHandler,
                 mock(GitLabTeamProcessor.class),
                 users,
-                workspaceLinkService,
+                organizationLinkService,
                 new GitLabProperties(
                         "https://gitlab.com", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)),
                 collaboratorRepository,

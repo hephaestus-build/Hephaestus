@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener.TeamsSyncedEvent;
@@ -83,7 +83,7 @@ public class GitLabTeamSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabTeamProcessor teamProcessor;
     private final GitLabUserService gitLabUserService;
-    private final GitLabWorkspaceLinkService workspaceLinkService;
+    private final GitLabOrganizationLinkService organizationLinkService;
     private final GitLabProperties gitLabProperties;
     private final RepositoryCollaboratorRepository collaboratorRepository;
     private final SourceWrites sourceWrites;
@@ -97,7 +97,7 @@ public class GitLabTeamSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabTeamProcessor teamProcessor,
             GitLabUserService gitLabUserService,
-            GitLabWorkspaceLinkService workspaceLinkService,
+            GitLabOrganizationLinkService organizationLinkService,
             GitLabProperties gitLabProperties,
             RepositoryCollaboratorRepository collaboratorRepository,
             SourceWrites sourceWrites,
@@ -109,7 +109,7 @@ public class GitLabTeamSyncService {
         this.responseHandler = responseHandler;
         this.teamProcessor = teamProcessor;
         this.gitLabUserService = gitLabUserService;
-        this.workspaceLinkService = workspaceLinkService;
+        this.organizationLinkService = organizationLinkService;
         this.gitLabProperties = gitLabProperties;
         this.collaboratorRepository = collaboratorRepository;
         this.sourceWrites = sourceWrites;
@@ -133,7 +133,7 @@ public class GitLabTeamSyncService {
             return Result.INCOMPLETE;
         }
 
-        Long providerId = workspaceLinkService
+        Long providerId = organizationLinkService
                 .groupWriteProviderId(scopeId, groupFullPath)
                 .orElse(null);
         if (providerId == null) {
@@ -559,7 +559,7 @@ public class GitLabTeamSyncService {
         // Phase C.3: Apply the membership diff in a short transaction, only while this scope still
         // owns the group on the instance it was read from.
         return sourceWrites.write(grant, () -> {
-            if (workspaceLinkService
+            if (organizationLinkService
                     .groupWriteProviderId(scopeId, rootGroupFullPath)
                     .filter(providerId::equals)
                     .isEmpty()) {

@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -43,9 +43,9 @@ class SourceCredentialReader implements SourceCredentials {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean isCurrent(long workspaceId, ConnectionGrant grant) {
+    public boolean isCurrent(long workspaceId, ConnectionFencingToken fencingToken) {
         return activeForRequests(workspaceId)
-                .filter(connection -> connection.grant().equals(grant))
+                .filter(connection -> connection.fencingToken().equals(fencingToken))
                 .isPresent();
     }
 
@@ -55,7 +55,7 @@ class SourceCredentialReader implements SourceCredentials {
                 .flatMap(connection -> SourceConnectionReader.toSource(connection)
                         .map(source -> new SourceAccess(
                                 source,
-                                source.authMode() == AuthMode.PERSONAL_ACCESS_TOKEN
+                                source.authMode() == AuthMode.ACCESS_TOKEN
                                         ? readCredential
                                                 .apply(connection)
                                                 .flatMap(stored -> stored instanceof BearerToken bearer
@@ -68,7 +68,7 @@ class SourceCredentialReader implements SourceCredentials {
     /** Reads the connection, then the workspace, so a workspace that stops between the two reads is refused. */
     private Optional<Connection> activeForRequests(long workspaceId) {
         return SourceConnectionReader.onlyActive(repository.findByWorkspaceIdAndStateAndKindIn(
-                        workspaceId, IntegrationState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
+                        workspaceId, ConnectionState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
                 .filter(connection -> workspaces
                         .findState(workspaceId)
                         .filter(WorkspaceState::active)
@@ -90,7 +90,7 @@ class SourceCredentialReader implements SourceCredentials {
             String server = connection
                     .getConfig()
                     .sourceAccess()
-                    .filter(access -> access.mode() == AuthMode.PERSONAL_ACCESS_TOKEN)
+                    .filter(access -> access.mode() == AuthMode.ACCESS_TOKEN)
                     .map(ConnectionConfig.SourceAccess::serverUrl)
                     .orElse(null);
             if (server == null) return Optional.empty();

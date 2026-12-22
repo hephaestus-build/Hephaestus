@@ -27,5 +27,5 @@ public interface AccountGenerations {
      * unlink raises the generation under the same row, so it commits after the caller. Missing without the link.
      * MANDATORY.
      */
-    Hold<Long> holdLinked(long accountId, long providerId, String subject, String teamKey);
+    Hold<Long> holdLinked(long accountId, long providerId, String subject, String providerTeamId);
 }

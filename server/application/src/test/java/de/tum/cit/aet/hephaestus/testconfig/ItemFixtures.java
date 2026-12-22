@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -24,10 +24,11 @@ public final class ItemFixtures {
             ItemRef item,
             Map<String, String> state,
             @Nullable ItemVersion version,
-            @Nullable IntegrationRef integration,
+            @Nullable WorkspaceConnectionRef integration,
             @Nullable List<RoleHolder> roles,
             @Nullable ItemLabel label) {
-        var provider = integration == null ? new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L) : integration;
+        var provider =
+                integration == null ? new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L) : integration;
         return new ItemSnapshot(
                 item,
                 version == null ? new ItemVersion("v1", null) : version,

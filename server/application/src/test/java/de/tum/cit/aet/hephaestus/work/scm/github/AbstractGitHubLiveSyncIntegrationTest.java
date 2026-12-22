@@ -6,11 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -49,7 +49,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
     private static final Logger logger = LoggerFactory.getLogger(AbstractGitHubLiveSyncIntegrationTest.class);
 
     @Autowired
-    protected InstallationTokenProvider tokenProvider;
+    protected GitHubInstallationTokens installationTokens;
 
     @Autowired
     protected WorkspaceRepository workspaceRepository;
@@ -86,7 +86,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
     @BeforeAll
     void setUpFixtureService() {
         assumeGitHubCredentialsConfigured();
-        String token = tokenProvider.installationToken(githubInstallationId());
+        String token = installationTokens.installationToken(githubInstallationId());
         fixtureService = new GitHubTestFixtureService(
                 graphQlClients.withWriteGuard(
                         graphQlClients.withBearerToken(gitHubGraphQlClient, token), operation -> {}),
@@ -165,7 +165,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         GitHubAppConfig cfg = new GitHubAppConfig(githubInstallationId(), /* serverUrl */ null);
         Connection connection = new Connection(saved.getId(), IntegrationKind.GITHUB, cfg);
         connection.setDisplayName(saved.getAccountLogin());
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connectionRepository.save(connection);
 
         return saved;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLoginErasure;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLoginErasure;
 import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

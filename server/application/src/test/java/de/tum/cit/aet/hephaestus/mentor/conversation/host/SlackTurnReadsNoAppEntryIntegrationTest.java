@@ -10,11 +10,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.DeliveredFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
@@ -331,7 +331,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
     private void connectSlack(Workspace workspace, long account, String team) {
         var slack = new Connection(
                 workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connections.saveAndFlush(slack);
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
@@ -340,7 +340,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         var identity = new Identity();
         identity.setAccount(accountRepository.findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setProviderUserKey("UDEVELOPER");
         identities.saveAndFlush(identity);
     }

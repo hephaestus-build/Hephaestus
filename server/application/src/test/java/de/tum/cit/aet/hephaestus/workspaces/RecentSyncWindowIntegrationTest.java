@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
@@ -58,8 +58,8 @@ class RecentSyncWindowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long installationId = System.nanoTime();
         var github =
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
-        github.setCredentials(new InstallationCredential(installationId, "app"), credentials);
-        ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
+        github.setCredentials(new AppInstallationCredential(installationId, "app"), credentials);
+        ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
         connections.save(github);
         var monitor = new RepositoryToMonitor();
         monitor.setNativeId(1L);

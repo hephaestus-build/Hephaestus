@@ -18,11 +18,11 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -99,7 +99,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
     private static final long SCOPE_ID = 1L;
     private static final SourceGrant GRANT =
-            new SourceGrant(SCOPE_ID, new ConnectionGrant(1L, IntegrationKind.GITHUB, 0L, 0L));
+            new SourceGrant(SCOPE_ID, new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, 0L));
     private static final long SYNC_TARGET_ID = 42L;
     private static final long REPOSITORY_ID = 100L;
     private static final long PROVIDER_ID = 7L;

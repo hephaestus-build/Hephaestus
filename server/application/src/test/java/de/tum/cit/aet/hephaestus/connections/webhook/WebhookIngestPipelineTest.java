@@ -15,22 +15,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookPublishGate;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.spi.WebhookEventFilter;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
@@ -106,7 +107,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
             assertThat(refused.getHeaders().getFirst("Retry-After")).isEqualTo("30");
         }
         verify(publisher, never()).receive(any(), any(), any(), any(), any());
-        assertThat(meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
                         .tag("reason", "busy")
                         .counter()
                         .count())
@@ -236,7 +237,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     }
 
     private static double unverified(MeterRegistry meters) {
-        return meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
+        return meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
                 .tags("provider", "github", "reason", "unverified")
                 .counter()
                 .count();
@@ -321,7 +322,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         var response = pipeline.handle(IntegrationKind.GITHUB, body, headers());
 
         assertProblem(response, HttpStatus.BAD_REQUEST, "invalid-json");
-        assertThat(meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
                         .tags("provider", "github", "reason", "invalid-json")
                         .counter()
                         .count())
@@ -361,7 +362,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
 
     @Test
     void shouldAnswer503AndPublishNothingWhenAPublishGateCannotRead() {
-        WebhookPublishGate gate = new WebhookPublishGate() {
+        WebhookEventFilter filter = new WebhookEventFilter() {
             @Override
             public IntegrationKind kind() {
                 return IntegrationKind.SLACK;
@@ -375,7 +376,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         WebhookIngestPipeline pipeline = pipeline(
                 List.of(stubVerifier(IntegrationKind.SLACK, new VerificationResult.Verified())),
                 List.of(stubDeriver(IntegrationKind.SLACK, "slack.T.C.message", "slack-Ev1")),
-                List.of(gate));
+                List.of(filter));
 
         ResponseEntity<?> resp = pipeline.handle(
                 IntegrationKind.SLACK,
@@ -388,7 +389,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
 
     @Test
     void publishGateCanDropVerifiedWebhookBeforeDurablePublish() {
-        WebhookPublishGate gate = new WebhookPublishGate() {
+        WebhookEventFilter filter = new WebhookEventFilter() {
             @Override
             public IntegrationKind kind() {
                 return IntegrationKind.SLACK;
@@ -402,7 +403,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         WebhookIngestPipeline pipeline = pipeline(
                 List.of(stubVerifier(IntegrationKind.SLACK, new VerificationResult.Verified())),
                 List.of(stubDeriver(IntegrationKind.SLACK, "slack.T.C.message", "slack-Ev1")),
-                List.of(gate));
+                List.of(filter));
 
         ResponseEntity<?> resp = pipeline.handle(
                 IntegrationKind.SLACK,
@@ -487,7 +488,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                 .contains("Signature check failed for kind=SLACK: "
                         + fault.apply("").getClass().getName())
                 .doesNotContain("canary");
-        assertThat(meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(ConnectionMetricNames.WEBHOOK_REJECTED)
                         .tags("provider", "slack", "reason", "unverified")
                         .counter()
                         .count())
@@ -558,11 +559,11 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     private WebhookIngestPipeline pipeline(
             List<WebhookSignatureVerifier> verifiers,
             List<SubjectKeyDeriver> derivers,
-            List<WebhookPublishGate> gates) {
+            List<WebhookEventFilter> filters) {
         return pipeline(
                 verifiers,
                 derivers,
-                gates,
+                filters,
                 WebhookInFlightBudget.forHeap(Runtime.getRuntime().maxMemory()),
                 new SimpleMeterRegistry());
     }
@@ -570,10 +571,10 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     private WebhookIngestPipeline pipeline(
             List<WebhookSignatureVerifier> verifiers,
             List<SubjectKeyDeriver> derivers,
-            List<WebhookPublishGate> gates,
+            List<WebhookEventFilter> filters,
             WebhookInFlightBudget budget,
             MeterRegistry meters) {
-        var registry = new IntegrationMessageHandlerRegistry(List.of(
+        var registry = new ProviderEventHandlerRegistry(List.of(
                 handler(IntegrationKind.GITHUB, "repository.push"),
                 handler(IntegrationKind.GITLAB, "push"),
                 handler(IntegrationKind.SLACK, "message"),
@@ -586,11 +587,11 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                         new SlackSubjectParser(),
                         new OutlineSubjectParser()));
         return new WebhookIngestPipeline(
-                verifiers, derivers, publisher, dispatcher, objectMapper, gates, budget, meters);
+                verifiers, derivers, publisher, dispatcher, objectMapper, filters, budget, meters);
     }
 
-    private static IntegrationMessageHandler handler(IntegrationKind kind, String eventType) {
-        return new IntegrationMessageHandler() {
+    private static ProviderEventHandler handler(IntegrationKind kind, String eventType) {
+        return new ProviderEventHandler() {
             @Override
             public EventTypeKey key() {
                 return new EventTypeKey(kind, eventType);

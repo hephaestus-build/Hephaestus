@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import java.util.EnumMap;
 import java.util.List;

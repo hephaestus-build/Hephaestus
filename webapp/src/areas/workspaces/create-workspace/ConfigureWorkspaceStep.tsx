@@ -143,7 +143,7 @@ export function ConfigureWorkspaceStep({
 						label="Projects"
 						value={projectSummary(state.projectScope, state.selectedProjectIds.length)}
 					/>
-					<SummaryRow label="Token owner" value={state.preflightResult?.username ?? "—"} />
+					<SummaryRow label="Token owner" value={state.tokenValidationResult?.username ?? "—"} />
 				</dl>
 			</div>
 		</div>

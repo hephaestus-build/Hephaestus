@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -9,10 +9,10 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.access.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -77,13 +77,14 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     private ScmResourceCountReader countReader;
 
     private Workspace workspace;
-    private IntegrationRef ref;
+    private WorkspaceConnectionRef ref;
 
     @BeforeEach
     void setUp() {
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
-        ref = new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, String.valueOf(INSTALLATION_ID), CONNECTION_ID);
+        ref = new WorkspaceConnectionRef(
+                IntegrationKind.GITHUB, WORKSPACE_ID, String.valueOf(INSTALLATION_ID), CONNECTION_ID);
     }
 
     private GitHubConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {

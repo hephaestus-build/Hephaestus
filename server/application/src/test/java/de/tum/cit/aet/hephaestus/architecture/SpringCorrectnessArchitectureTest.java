@@ -17,8 +17,8 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
 import jakarta.annotation.PostConstruct;
@@ -43,7 +43,7 @@ class SpringCorrectnessArchitectureTest extends HephaestusArchitectureTest {
     void shouldKeepProviderHandlersAwayFromAutocommitDatabaseAccess() {
         noClasses()
                 .that()
-                .areAssignableTo(IntegrationMessageHandler.class)
+                .areAssignableTo(ProviderEventHandler.class)
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("org.springframework.jdbc..", "java.sql..", "javax.sql..", "jakarta.persistence..")

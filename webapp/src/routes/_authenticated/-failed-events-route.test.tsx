@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { ConsumerDeadLetter, CursorPageDtoConsumerDeadLetter } from "@/api/types.gen";
+import type { DeadLetter, CursorPageDtoDeadLetter } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -35,7 +35,7 @@ vi.mock(import("@/lib/toast"), async (importOriginal) => {
 	return { ...actual, toast: { ...actual.toast, success: vi.fn(), error: vi.fn() } };
 });
 
-const event: Wire<ConsumerDeadLetter> = {
+const event: Wire<DeadLetter> = {
 	id: 4821,
 	provider: "GITHUB",
 	errorClass: "java.lang.IllegalStateException",
@@ -45,12 +45,12 @@ const event: Wire<ConsumerDeadLetter> = {
 const REPLAYED_AT = "2026-11-02T09:00:00Z";
 
 /** Serves one console's dead letters by cursor, and records what the page sends to it. */
-function serveEvents(path: string, pages: Record<string, Wire<CursorPageDtoConsumerDeadLetter>>) {
+function serveEvents(path: string, pages: Record<string, Wire<CursorPageDtoDeadLetter>>) {
 	const served = {
 		pages,
 		reads: [] as string[],
 		replays: [] as string[],
-		afterReplay: [] as Wire<ConsumerDeadLetter>[],
+		afterReplay: [] as Wire<DeadLetter>[],
 	};
 	server.use(
 		http.get(path, ({ request }) => {
@@ -72,8 +72,8 @@ function serveEvents(path: string, pages: Record<string, Wire<CursorPageDtoConsu
 	return served;
 }
 
-const WORKSPACE_API = "*/workspaces/acme/integrations/dead-letters";
-const INSTANCE_API = "*/admin/integration/dead-letters";
+const WORKSPACE_API = "*/workspaces/acme/dead-letters";
+const INSTANCE_API = "*/admin/dead-letters";
 
 const replayButton = async (id: number) =>
 	screen.findByRole("button", { name: `Replay event ${id}` }, ROUTE_RENDER_WAIT);

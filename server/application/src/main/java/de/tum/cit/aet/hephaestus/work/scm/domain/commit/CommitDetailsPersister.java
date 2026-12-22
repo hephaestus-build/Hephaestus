@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;

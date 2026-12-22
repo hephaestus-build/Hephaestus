@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -92,7 +92,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 owner);
         connection = connectionRepository.save(
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null)));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.save(connection);
     }
 
@@ -184,15 +184,15 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldReadTheCurrentStateUnderLockEvenWhenTheActiveEntityIsAlreadyManaged() {
         connectionRepository.flush();
         var managed = connectionRepository.findById(connection.getId()).orElseThrow();
-        assertThat(managed.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(managed.getState()).isEqualTo(ConnectionState.ACTIVE);
         jdbcTemplate.update(
-                "UPDATE connection SET state = 'UNINSTALLED' WHERE workspace_id = ? AND id = ?",
+                "UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
                 connection.getId());
 
         assertThatThrownBy(() -> syncJobService.beginJob(reconciliation()))
                 .isInstanceOf(SyncStateConflictException.class)
-                .hasMessageContaining("UNINSTALLED");
+                .hasMessageContaining("DISCONNECTED");
     }
 
     @Test
@@ -201,10 +201,10 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 transactions,
                 jdbcTemplate,
                 () -> jdbcTemplate.update(
-                        "UPDATE connection SET state = 'UNINSTALLED' WHERE workspace_id = ? AND id = ?",
+                        "UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ? AND id = ?",
                         workspace.getId(),
                         connection.getId()));
-        assertAdmissionWaitsAndFails(disconnect, "UNINSTALLED");
+        assertAdmissionWaitsAndFails(disconnect, "DISCONNECTED");
     }
 
     @Test
@@ -466,7 +466,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .findById(connection.getId())
                         .orElseThrow()
                         .getState())
-                .isEqualTo(IntegrationState.UNINSTALLED);
+                .isEqualTo(ConnectionState.DISCONNECTED);
         SyncJob closed = syncJobRepository.findById(active.getId()).orElseThrow();
         assertThat(closed.getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
         assertThat(closed.getFinishedAt()).isNotNull();

@@ -7,10 +7,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -204,7 +204,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         return new GitHubCommitCheckRuns(
                 clients,
                 SYNC,
-                mock(InstallationTokenProvider.class),
+                mock(GitHubInstallationTokens.class),
                 SourceWritesFixture.over(new PassThroughTransactionTemplate()));
     }
 

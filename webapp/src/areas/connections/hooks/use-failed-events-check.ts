@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { listConsumerDeadLettersOptions } from "@/api/@tanstack/react-query.gen";
+import { listDeadLettersOptions } from "@/api/@tanstack/react-query.gen";
 import { readRetry } from "@/components/common/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -10,7 +10,7 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
  * last one. A refused read says nothing: the page already reports that the reader has no access.
  */
 export function useFailedEventsCheck(workspaceSlug: string) {
-	const options = listConsumerDeadLettersOptions({
+	const options = listDeadLettersOptions({
 		path: { workspaceSlug },
 		query: { size: 1 },
 	});

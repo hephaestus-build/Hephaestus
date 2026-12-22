@@ -24,7 +24,7 @@ const removed: Wire<IntegrationCatalogEntry> = {
 	appInstallation: false,
 	credentialsStored: false,
 	connectionId: 7,
-	connectionState: "UNINSTALLED",
+	connectionState: "DISCONNECTED",
 	connectionEtag: '"4"',
 	disconnectEffects: { ...DISCONNECT_EFFECTS.SLACK, atProvider: [] },
 	eraseAfter: "2026-12-29T12:00:00Z",
@@ -49,7 +49,7 @@ function mockSlackPage(readEntry: () => Wire<IntegrationCatalogEntry>) {
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 			HttpResponse.json([readEntry()]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/7/provider-repairs", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/7/provider-removals", () =>
 			HttpResponse.json([]),
 		),
 	);

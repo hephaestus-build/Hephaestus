@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings.Order;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -32,7 +32,7 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
     private SlackChannelErasure erasure;
 
     @Autowired
-    private SlackWorkspaceContentEraser workspaceErasure;
+    private SlackDataEraser workspaceErasure;
 
     @Autowired
     private WorkspaceRepository workspaces;

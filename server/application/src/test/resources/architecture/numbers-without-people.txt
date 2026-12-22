@@ -67,8 +67,8 @@ ConfigAuditEntryViewDTO.workspaceId  # identifier
 ConnectionDetailDTO.id  # identifier
 ConnectionSummaryDTO.id  # identifier
 ConnectionSyncStatusDTO.connectionId  # identifier
-ConsumerDeadLetterDTO.id  # identifier
-ConsumerDeadLetterDTO.replayedBy  # the account that replayed it, an identifier
+DeadLetterDTO.id  # identifier
+DeadLetterDTO.replayedBy  # the account that replayed it, an identifier
 ContributorDTO.contributions  # contributions of one named project contributor
 ContributorDTO.id  # identifier
 ConversationDTO.latestSeq
@@ -123,10 +123,10 @@ FeedbackSourceCountDTO.count
 FeedbackWorkspaceRefDTO.id  # identifier
 FrozenModelDTO.options  # opaque: model options
 FxRateInfoDTO.ratePerUsd
-GitHubInstallationRequestDTO.installationId  # identifier
+GitHubInstallationDTO.installationId  # identifier
 GitLabConnectionWebhookController.ingest()  # opaque: a webhook acknowledgement
 GitLabGroupDTO.id  # identifier
-GitLabPreflightResponseDTO.userId  # identifier
+GitLabTokenValidationResponseDTO.userId  # identifier
 GitLabProjectDTO.id  # identifier
 HostCoverage.failedReads
 HostCoverage.reads
@@ -441,7 +441,7 @@ ScopeEvidenceDTO.selectedRepositories
 Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
-SlackUserWorkspacePreferencesDTO.activeMonitoredChannelCount  # channels
+WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
 SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
 SupportShareDTO.readCount  # reads of the caller's own share by its one recipient

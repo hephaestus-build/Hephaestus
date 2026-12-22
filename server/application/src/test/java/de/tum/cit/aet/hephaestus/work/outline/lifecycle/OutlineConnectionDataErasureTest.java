@@ -10,7 +10,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
@@ -21,7 +21,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
 class OutlineConnectionDataErasureTest extends BaseUnitTest {
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 5L, "team-9", 7L);
+    private static final WorkspaceConnectionRef REF =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, 5L, "team-9", 7L);
 
     @Mock
     private OutlineDocumentErasure documents;

@@ -83,7 +83,7 @@ function StoppedProjectRow({
 		<Item variant="outline" size="sm" role="listitem">
 			<ItemContent className="min-w-0 basis-48">
 				<ItemTitle className="line-clamp-none font-mono wrap-anywhere">
-					{project.nameWithOwner}
+					{project.pathWithNamespace}
 				</ItemTitle>
 			</ItemContent>
 			<ItemActions>
@@ -103,7 +103,7 @@ function StoppedProjectRow({
 							<Button
 								variant="outline"
 								size="sm"
-								aria-label={`Remove synced work from ${project.nameWithOwner}`}
+								aria-label={`Remove synced work from ${project.pathWithNamespace}`}
 							>
 								Remove synced work
 							</Button>
@@ -112,7 +112,7 @@ function StoppedProjectRow({
 					<AlertDialogContent>
 						<AlertDialogHeader>
 							<AlertDialogTitle className="wrap-anywhere">
-								Remove the synced work of {project.nameWithOwner}?
+								Remove the synced work of {project.pathWithNamespace}?
 							</AlertDialogTitle>
 							<AlertDialogDescription>
 								Hephaestus removes the work it synced from this project from this workspace. The

@@ -23,13 +23,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.scm.github.installation.InstallationConnector;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector;
+import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
@@ -322,7 +322,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 || owner.isAssignableTo(IdentityProviderLookup.Registration.class)
                 || (owner.isEquivalentTo(SourceProviderNamespaces.class) && NAMESPACE_WAITS.contains(name))
                 || (owner.isEquivalentTo(ConnectionLifecycle.class) && LIFECYCLE_ACTIVATIONS.contains(name))
-                || ((owner.isAssignableTo(ConnectWorkspace.class) || owner.isEquivalentTo(InstallationConnector.class))
+                || ((owner.isAssignableTo(ConnectionProvisioning.class)
+                                || owner.isEquivalentTo(InstallationConnector.class))
                         && ACTIVATIONS.contains(name));
     }
 
@@ -344,7 +345,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         return rowLock(access, WorkspaceRepository.class)
                 || rowLock(access, WorkspaceSummaryQuery.class)
                 // It shares the workspace before the connection.
-                || (access.getTargetOwner().isAssignableTo(ConnectionGrants.class)
+                || (access.getTargetOwner().isAssignableTo(ConnectionLocks.class)
                         && GRANT_LOCKS.contains(access.getName()))
                 || (access.getTargetOwner().isEquivalentTo(ProviderSyncLocks.class)
                         && access.getName().startsWith("lock"));
@@ -371,7 +372,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         || (inner.getTargetOwner().isAssignableTo(ConnectionRepository.class)
                                 && CONNECTION_LOCKS.contains(inner.getName()))
                         // A port between the caller and the grant would put the lock out of reach.
-                        || (inner.getTargetOwner().isAssignableTo(ConnectionGrants.class)
+                        || (inner.getTargetOwner().isAssignableTo(ConnectionLocks.class)
                                 && GRANT_LOCKS.contains(inner.getName()))
                         // It locks the connection two calls deep.
                         || (inner.getTargetOwner().isEquivalentTo(ProviderResourceRegistrations.class)

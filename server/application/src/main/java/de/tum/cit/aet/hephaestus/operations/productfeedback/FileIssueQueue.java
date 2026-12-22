@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import java.time.Duration;
 import java.time.Instant;

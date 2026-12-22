@@ -195,7 +195,7 @@ export const CredentialUnreadableForOperator = meta.story({
 	},
 });
 
-/** Slack is turned off, so the page has no Reconnect: the notice says when a repair is possible. */
+/** Slack is turned off, so the page has no Reconnect: the notice says when a removal is possible. */
 export const CredentialRefusedWhileNotEnabled = meta.story({
 	args: {
 		notEnabled: true,

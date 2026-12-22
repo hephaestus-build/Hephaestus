@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
@@ -512,7 +512,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private void disconnect(long ws, IntegrationKind kind) {
-        underTheFence(ws, () -> results.erase(new IntegrationRef(kind, ws, "instance", 1L)));
+        underTheFence(ws, () -> results.erase(new WorkspaceConnectionRef(kind, ws, "instance", 1L)));
     }
 
     private void underTheFence(long ws, Runnable erasure) {

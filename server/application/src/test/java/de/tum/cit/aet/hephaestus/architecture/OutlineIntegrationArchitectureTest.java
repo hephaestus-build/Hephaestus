@@ -61,12 +61,12 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The one consumer allowed to implement {@code IntegrationMessageHandler} directly: Outline events collapse
+     * The one consumer allowed to implement {@code ProviderEventHandler} directly: Outline events collapse
      * onto a single logical key while the subject still carries the specific event, so the base's one-handler-
      * one-subject validation cannot hold, and the payload is routing-only. A new handler must extend the base or
      * earn its own entry here.
      */
-    private static final Set<String> HANDLER_BASE_ALLOWLIST = Set.of("OutlineWebhookMessageHandler");
+    private static final Set<String> HANDLER_BASE_ALLOWLIST = Set.of("OutlineWebhookEventHandler");
 
     @Test
     void shouldNameOnlyExistingClassesInHandlerBaseAllowlist() {
@@ -80,7 +80,7 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .resideInAPackage(OUTLINE)
                 .and()
-                .haveSimpleNameEndingWith("MessageHandler")
+                .haveNameMatching(".*(?:Event|Message)Handler")
                 .and()
                 .doNotHaveModifier(JavaModifier.ABSTRACT)
                 .should(
@@ -89,18 +89,17 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                             @Override
                             public void check(JavaClass javaClass, ConditionEvents events) {
                                 boolean coreBase = javaClass.isAssignableTo(
-                                        "de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler");
+                                        "de.tum.cit.aet.hephaestus.connections.spi.AbstractProviderEventHandler");
                                 // Allowlisted handlers still must honour the shared consumer contract.
                                 boolean allowlistedContract = HANDLER_BASE_ALLOWLIST.contains(javaClass.getSimpleName())
                                         && javaClass.isAssignableTo(
-                                                "de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler");
+                                                "de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler");
                                 if (!coreBase && !allowlistedContract) {
-                                    events.add(
-                                            SimpleConditionEvent.violated(
-                                                    javaClass,
-                                                    javaClass.getName()
-                                                            + " is an Outline *MessageHandler outside AbstractIntegrationMessageHandler"
-                                                            + " and not an allowlisted IntegrationMessageHandler implementation"));
+                                    events.add(SimpleConditionEvent.violated(
+                                            javaClass,
+                                            javaClass.getName()
+                                                    + " is an Outline handler outside AbstractProviderEventHandler"
+                                                    + " and not an allowlisted ProviderEventHandler implementation"));
                                 }
                             }
                         })

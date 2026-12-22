@@ -76,7 +76,7 @@ public class OutlinePersonSourceIdentityContributor implements PersonSourceIdent
                         .filter(provider -> provider.type() == IdentityProviderType.OUTLINE)
                         // The same canonical origin that a connection stores.
                         .flatMap(provider -> ScmOrigin.of(provider.serverUrl()))
-                        .map(origin -> new Source(origin, identity.teamKey()))
+                        .map(origin -> new Source(origin, identity.providerTeamId()))
                         .stream())
                 .distinct()
                 .sorted(Comparator.comparing(Source::origin).thenComparing(Source::team))
@@ -85,9 +85,10 @@ public class OutlinePersonSourceIdentityContributor implements PersonSourceIdent
 
     private List<OutlineDocumentRepository.PersonSourceDocument> matchingDocuments(PersonScope person) {
         return person.identities().stream()
-                .flatMap(identity ->
-                        repository
-                                .findPersonSourceIds(identity.providerId(), identity.subject(), identity.teamKey())
+                .flatMap(
+                        identity -> repository
+                                .findPersonSourceIds(
+                                        identity.providerId(), identity.subject(), identity.providerTeamId())
                                 .stream())
                 .toList();
     }

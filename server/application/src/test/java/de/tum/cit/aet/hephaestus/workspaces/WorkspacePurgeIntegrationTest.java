@@ -11,15 +11,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabPreflightService;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -100,7 +100,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "item");
 
     @MockitoSpyBean
-    private GitLabPreflightService fixtureGitLabGroups;
+    private GitLabTokenValidationService fixtureGitLabGroups;
 
     @BeforeEach
     void confirmFixtureGroup() {
@@ -272,7 +272,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long ws = removed.getId();
         // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.
         Connection slack = new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T-PURGED", null, null));
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(slack);
         seedRemovalRecords(ws, connectionId);
         String nonce = UUID.randomUUID().toString().replace("-", "");
@@ -356,7 +356,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(remaining)
                 .containsExactlyInAnyOrder(
                         "connection", // The connection links a pending provider removal to its workspace.
-                        "connection_provider_repair", // A provider resource still needs confirmation.
+                        "provider_resource_operation_owner", // A provider resource still needs confirmation.
                         "provider_credential_pause", // A deadline for an inactive credential generation has no effect.
                         "auth_event", // Security history has its own retention period.
                         "config_audit_event", // The audit keeps the change without the grant.
@@ -368,7 +368,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "support_share"); // The recipient record stays until the share expires.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT bool_and(state = 'UNINSTALLED') FROM connection WHERE workspace_id = ?",
+                        "SELECT bool_and(state = 'DISCONNECTED') FROM connection WHERE workspace_id = ?",
                         Boolean.class,
                         ws))
                 .as("no former binding can be used")
@@ -486,13 +486,13 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void seedRemovalRecords(long workspaceId, long connectionId) {
         UUID repair = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO provider_resource_repair(id, identity_hash, kind, origin, resource_type, parent_id,
+                INSERT INTO provider_resource_operation(id, identity_hash, kind, origin, resource_type, parent_id,
                     resource_id, state, created_at, updated_at, next_attempt_at, version, attempt_epoch, removal_attempts)
                 VALUES (?, ?, 'GITLAB', 'https://gitlab.example', 'GROUP_HOOK', '77', '42',
                     'CONFIRMATION_REQUIRED', now(), now(), now(), 0, 0, 1)
                 """, repair, repair.toString().replace("-", "").repeat(2));
         jdbcTemplate.update("""
-                INSERT INTO connection_provider_repair(workspace_id, connection_id, repair_id,
+                INSERT INTO provider_resource_operation_owner(workspace_id, connection_id, operation_id,
                     credentials_generation, lifecycle_generation, connection_version)
                 VALUES (?, ?, ?, 0, 0, 0)
                 """, workspaceId, connectionId, repair);
@@ -619,7 +619,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(connectionRepository.findByWorkspaceId(workspaceId))
                 .singleElement()
                 .satisfies(connection -> {
-                    assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
+                    assertThat(connection.getState()).isEqualTo(ConnectionState.ACTIVE);
                     assertThat(connection.getCredentialsEncrypted()).isNotNull();
                 });
     }
@@ -821,14 +821,14 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(connections).isNotEmpty();
             assertThat(connections)
                     .anyMatch(c -> c.getKind() == IntegrationKind.GITLAB
-                            && c.getState() == IntegrationState.ACTIVE
+                            && c.getState() == ConnectionState.ACTIVE
                             && c.getCredentialsEncrypted() != null);
 
             workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
 
-            // Post-purge: every Connection is UNINSTALLED and its credential blob is null.
+            // Post-purge: every Connection is DISCONNECTED and its credential blob is null.
             var postPurge = connectionRepository.findByWorkspaceId(workspaceId);
-            assertThat(postPurge).allMatch(c -> c.getState() == IntegrationState.UNINSTALLED);
+            assertThat(postPurge).allMatch(c -> c.getState() == ConnectionState.DISCONNECTED);
             assertThat(postPurge).allMatch(c -> c.getCredentialsEncrypted() == null);
             assertThat(postPurge).allMatch(c -> c.getCredentialsAlg() == null);
         }

@@ -26,7 +26,7 @@ function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 		appInstallation: false,
 		credentialsStored: false,
 		connectionId: 7,
-		connectionState: "UNINSTALLED",
+		connectionState: "DISCONNECTED",
 	};
 }
 
@@ -52,7 +52,7 @@ function serve(readEntry: () => IntegrationCatalogEntry) {
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 			HttpResponse.json([readEntry()]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/7/provider-repairs", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/7/provider-removals", () =>
 			HttpResponse.json([]),
 		),
 	);

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 /**
  * Derived connection health — never stored, computed on read by {@link SyncStatusService} from the
- * connection's {@code IntegrationState} plus its most recent job outcome and resource error count.
+ * connection's {@code ConnectionState} plus its most recent job outcome and resource error count.
  */
 public enum ConnectionHealth {
     /** ACTIVE with no known problems. */

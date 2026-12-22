@@ -2,17 +2,18 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
-import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationCatalog;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -60,10 +61,10 @@ public class ConnectionAdminService {
 
     private final ConnectionRepository connectionRepository;
     private final ConnectionLifecycle connectionLifecycle;
-    private final ProviderResourceRepairs repairs;
+    private final ProviderResourceOperations operations;
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceSummaryQuery workspaces;
-    private final ProviderNames.Registered providerNames;
+    private final IntegrationCatalog.Registered providerNames;
     private final StoreCredential storedCredentials;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ConnectableKinds connectable;
@@ -75,9 +76,9 @@ public class ConnectionAdminService {
             ConnectionRepository connectionRepository,
             ConnectionLifecycle connectionLifecycle,
             WorkspaceSummaryQuery workspaces,
-            ProviderNames.Registered providerNames,
+            IntegrationCatalog.Registered providerNames,
             StoreCredential storedCredentials,
-            ProviderResourceRepairs repairs,
+            ProviderResourceOperations operations,
             ProviderResourceRegistrations registrations,
             SourceProviderNamespaces sourceNamespaces,
             ConnectableKinds connectable,
@@ -89,7 +90,7 @@ public class ConnectionAdminService {
         this.dataSweeper = dataSweeper;
         this.providerChanges = providerChanges;
         this.sourceNamespaces = sourceNamespaces;
-        this.repairs = repairs;
+        this.operations = operations;
         this.registrations = registrations;
         this.connectionRepository = connectionRepository;
         this.connectionLifecycle = connectionLifecycle;
@@ -108,7 +109,7 @@ public class ConnectionAdminService {
         // Only a live SCM binding rules out setting up another SCM.
         var scm = selected.values().stream()
                 .filter(row ->
-                        row.kind().family() == IntegrationFamily.SCM && row.state() != IntegrationState.UNINSTALLED)
+                        row.kind().family() == IntegrationFamily.SCM && row.state() != ConnectionState.DISCONNECTED)
                 .map(SummaryRow::kind)
                 .findFirst()
                 .orElse(null);
@@ -126,13 +127,13 @@ public class ConnectionAdminService {
     private boolean isErasing(IntegrationFamily family, List<SummaryRow> rows) {
         var ofFamily =
                 rows.stream().filter(row -> row.kind().family() == family).toList();
-        return ofFamily.stream().noneMatch(row -> row.state() == IntegrationState.ACTIVE)
+        return ofFamily.stream().noneMatch(row -> row.state() == ConnectionState.ACTIVE)
                 && ofFamily.stream().anyMatch(row -> erasures.isDue(row.eraseAfter()));
     }
 
     private static SummaryRow preferred(SummaryRow current, SummaryRow candidate) {
-        boolean currentLive = current.state() != IntegrationState.UNINSTALLED;
-        boolean candidateLive = candidate.state() != IntegrationState.UNINSTALLED;
+        boolean currentLive = current.state() != ConnectionState.DISCONNECTED;
+        boolean candidateLive = candidate.state() != ConnectionState.DISCONNECTED;
         if (currentLive != candidateLive) return currentLive ? current : candidate;
         return candidate.createdAt().isAfter(current.createdAt()) ? candidate : current;
     }
@@ -157,7 +158,7 @@ public class ConnectionAdminService {
 
     /** Also for a connection that its provider ended: an admin can erase its data before the date. */
     private @Nullable DisconnectEffectsDTO disconnectEffects(SummaryRow row) {
-        boolean ended = row.state() == IntegrationState.UNINSTALLED;
+        boolean ended = row.state() == ConnectionState.DISCONNECTED;
         if (ended && row.eraseAfter() == null) return null;
         return erasures.effects(row.kind(), ended, row.appInstallation())
                 .map(DisconnectEffectsDTO::from)
@@ -166,7 +167,7 @@ public class ConnectionAdminService {
 
     private @Nullable IntegrationNoActionReason noActionReason(IntegrationKind kind, @Nullable SummaryRow row) {
         boolean offered = connectable.all().contains(kind);
-        if (row != null && row.state() == IntegrationState.ACTIVE) {
+        if (row != null && row.state() == ConnectionState.ACTIVE) {
             // Source control still syncs its connection when an admin cannot connect it here any more.
             if (!offered && kind.family() != IntegrationFamily.SCM) return IntegrationNoActionReason.NOT_ENABLED;
             boolean stopped =
@@ -181,7 +182,7 @@ public class ConnectionAdminService {
     }
 
     private static IntegrationNextAction nextAction(IntegrationKind kind, @Nullable SummaryRow row) {
-        if (row != null && row.state() == IntegrationState.ACTIVE) return IntegrationNextAction.SYNC;
+        if (row != null && row.state() == ConnectionState.ACTIVE) return IntegrationNextAction.SYNC;
         return kind.family() == IntegrationFamily.SCM ? IntegrationNextAction.RECONNECT : IntegrationNextAction.CONNECT;
     }
 
@@ -265,7 +266,7 @@ public class ConnectionAdminService {
             case ConnectInitiation.ReconnectSource reconnect ->
                 reconnectSource(workspaceId, workspace.active(), kind, reconnect);
         };
-        repairs.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, credentials);
+        operations.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, credentials);
         // A workspace has one row for each account, so a disconnected one is connected again with the fresh config and
         // credentials. The check that made `inline` allows the lifecycle to do so.
         var previous = switch (inline) {
@@ -279,7 +280,7 @@ public class ConnectionAdminService {
                     Connection locked = registrations.prepareCredentialCompletion(existing, config, credentials);
                     // The same account at another address is the same row, so no index can refuse it.
                     if (!locked.admitsServerOf(config)) throw alreadyConnected(kind, null);
-                    if (repairs.firstAttemptPendingElsewhere(locked, config)) {
+                    if (operations.firstAttemptPendingElsewhere(locked, config)) {
                         // Time does not end this wait: no removal is sent until an instance admin acts.
                         if (!providerChanges.providerChangesAllowed()) throw new PublicAddressNotConfirmedException();
                         throw new ResponseStatusException(
@@ -321,7 +322,7 @@ public class ConnectionAdminService {
         }
         if (connectionRepository.findByWorkspaceId(workspaceId).stream()
                 .anyMatch(connection -> connection.getKind().family() == kind.family()
-                        && connection.getState() != IntegrationState.UNINSTALLED)) {
+                        && connection.getState() != ConnectionState.DISCONNECTED)) {
             throw new InvalidInputException(
                     "Disconnect the current source-control integration before reconnecting " + provider + ".");
         }
@@ -334,14 +335,14 @@ public class ConnectionAdminService {
         long previousId = previous.getId();
         ConnectionConfig planned = previous.getConfig().reconnected();
         Long expectedVersion = previous.getVersion();
-        repairs.requireAdoptableChange(previous, planned, reconnect.credentials());
+        operations.requireAdoptableChange(previous, planned, reconnect.credentials());
         connectionRepository.acquireLifecycleLock(previousId, workspaceId);
         Objects.requireNonNull(entityManager).refresh(previous);
         if (!Objects.equals(expectedVersion, previous.getVersion())) {
             throw new TransientDataAccessResourceException(
                     "The " + provider + " connection changed before reconnecting");
         }
-        if (previous.getState() != IntegrationState.UNINSTALLED) {
+        if (previous.getState() != ConnectionState.DISCONNECTED) {
             throw new InvalidInputException("This " + provider + " connection changed. Reload before reconnecting.");
         }
         return previous.getConfig().reconnected();

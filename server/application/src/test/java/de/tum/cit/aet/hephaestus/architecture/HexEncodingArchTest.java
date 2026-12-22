@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
  */
 class HexEncodingArchTest extends HephaestusArchitectureTest {
 
-    private static final String WEBHOOK_PACKAGE = "..connections.webhook..";
+    /** The endpoint for every provider, the folder {@code webhook} of each provider, and what stores the delivery. */
+    private static final String WEBHOOK_PACKAGE = "..connections..[webhook|inbox]..";
 
     @Test
     void noIntegerToHexStringCall() {

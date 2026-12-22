@@ -135,7 +135,7 @@ public class AccountProvisioningService {
         }
         if (provider.getType().linksDirectly()) {
             identityRepository.lockOwnership(
-                    new Long[] {providerId}, new String[] {subject}, new String[] {verifiedIdentity.teamKey()});
+                    new Long[] {providerId}, new String[] {subject}, new String[] {verifiedIdentity.providerTeamId()});
             if (mode != AuthIntentCookie.Intent.Mode.LINK)
                 return signInDirectly(provider, verifiedIdentity, allowCreation);
             if (intent == null || intent.linkingAccountId() == null)
@@ -167,7 +167,7 @@ public class AccountProvisioningService {
 
     /** A disconnected identity can only be restored by an explicit link from its account. */
     private ProvisionResult signInDirectly(LoginProvider provider, PersonIdentity key, boolean allowCreation) {
-        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.teamKey()).stream()
+        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.providerTeamId()).stream()
                 .findFirst()
                 .orElse(null);
         Account account;
@@ -185,7 +185,7 @@ public class AccountProvisioningService {
             account = existing.getAccount();
             long id = Objects.requireNonNull(account.getId());
             requireActiveAccountForWrite(id);
-            if (!identityRepository.isActiveLink(id, key.providerId(), key.subject(), key.teamKey()))
+            if (!identityRepository.isActiveLink(id, key.providerId(), key.subject(), key.providerTeamId()))
                 throw new OAuth2AuthenticationException("no_account");
             identityRepository.touchLastLogin(existing.getId(), clock.instant());
         }
@@ -197,7 +197,7 @@ public class AccountProvisioningService {
     private ProvisionResult linkDirectly(LoginProvider provider, PersonIdentity key, long accountId) {
         people.releaseDisconnectedLinks(key, accountId);
         requireActiveAccountForWrite(accountId);
-        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.teamKey()).stream()
+        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.providerTeamId()).stream()
                 .findFirst()
                 .orElse(null);
         if (existing != null && Objects.requireNonNull(existing.getAccount().getId()) != accountId) {
@@ -246,7 +246,9 @@ public class AccountProvisioningService {
         Identity link = identityRepository
                 .findActiveByProviderSubject(providerId, subject, teamId)
                 .orElseGet(() ->
-                        identityRepository.findByExactKey(providerId, subject, PersonIdentity.teamKey(teamId)).stream()
+                        identityRepository
+                                .findByExactKey(providerId, subject, PersonIdentity.providerTeamId(teamId))
+                                .stream()
                                 .findFirst()
                                 .orElse(null));
 
@@ -410,7 +412,7 @@ public class AccountProvisioningService {
         link.setAccount(account);
         link.setProviderId(providerId);
         link.setProviderUserKey(subject);
-        link.setTeamKey(PersonIdentity.teamKey(teamId));
+        link.setProviderTeamId(PersonIdentity.providerTeamId(teamId));
         return link;
     }
 

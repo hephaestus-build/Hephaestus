@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionChangeLog;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionChangeLog;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -40,7 +40,7 @@ public class GitLabRepositorySelectionService {
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceProviderAccounts providerAccounts;
     private final SourceConnections sources;
-    private final ConnectionGrants grants;
+    private final ConnectionLocks locks;
     private final ConnectionChangeLog changes;
     private final TransactionTemplate transactionTemplate;
 
@@ -50,7 +50,7 @@ public class GitLabRepositorySelectionService {
             WorkspaceLookup workspaceLookup,
             WorkspaceProviderAccounts providerAccounts,
             SourceConnections sources,
-            ConnectionGrants grants,
+            ConnectionLocks locks,
             ConnectionChangeLog changes,
             TransactionTemplate transactionTemplate) {
         this.workspaces = workspaces;
@@ -58,7 +58,7 @@ public class GitLabRepositorySelectionService {
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
         this.sources = sources;
-        this.grants = grants;
+        this.locks = locks;
         this.changes = changes;
         this.transactionTemplate = transactionTemplate;
     }
@@ -83,7 +83,7 @@ public class GitLabRepositorySelectionService {
             var _ = workspaceLocks
                     .lock(workspaceId)
                     .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-            SourceConnection current = grants.holdActive(workspaceId, IntegrationKind.GITLAB)
+            SourceConnection current = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
                     .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITLAB))
                     .orElseThrow(() -> gitLabNotActive(slug));
             RepositorySelection stored = storedSelection(workspaceId);

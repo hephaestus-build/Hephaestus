@@ -1,0 +1,91 @@
+package de.tum.cit.aet.hephaestus.connections.connection.audit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.util.Objects;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionAuditRepository audits;
+
+    @Autowired
+    private ConnectionAuditRetentionJob retention;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void shouldRemoveTheActorOfEveryWorkspacesConnectionAuditAfterItsRetention() {
+        var owner = persistUser("retention-owner");
+        Workspace first = createWorkspace("retention-first", "First", "retention-first", AccountType.ORG, owner);
+        Workspace second = createWorkspace("retention-second", "Second", "retention-second", AccountType.ORG, owner);
+        Connection firstConnection = connection(first, "TRETAIN1");
+        Connection secondConnection = connection(second, "TRETAIN2");
+        long expired = recordedDaysAgo(
+                event(firstConnection, "INSTALL_BIND", "install-bind-1", "Bound by an admin"),
+                ConnectionAuditRetentionJob.RETENTION_DAYS + 1);
+        long otherExpired = recordedDaysAgo(
+                event(secondConnection, "DISCONNECT", "disconnect-2", "Left by an admin"),
+                ConnectionAuditRetentionJob.RETENTION_DAYS + 1);
+        long inside = recordedDaysAgo(
+                event(firstConnection, "PAT_ROTATED", "rotated-1", "Rotated by an admin"),
+                ConnectionAuditRetentionJob.RETENTION_DAYS - 1);
+        // An admin's own action names the admin's account.
+        jdbc.update(
+                "UPDATE connection_audit SET actor_account_id=? WHERE id IN (?,?)", accountId(owner), expired, inside);
+
+        ScheduledLocks.free(jdbc, ConnectionAuditRetentionJob.class, "sweep");
+        retention.sweep();
+
+        assertThat(jdbc.queryForList(
+                        "SELECT id||':'||coalesce(actor_ref,'-')||':'||coalesce(detail,'-')||':'||actor_kind"
+                                + " FROM connection_audit WHERE id IN (?,?,?)",
+                        String.class,
+                        expired,
+                        otherExpired,
+                        inside))
+                .containsExactlyInAnyOrder(
+                        expired + ":-:-:ADMIN",
+                        otherExpired + ":-:-:ADMIN",
+                        inside + ":retention-owner:Rotated by an admin:ADMIN");
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM connection_audit WHERE actor_account_id=? AND id IN (?,?)",
+                        Long.class,
+                        accountId(owner),
+                        expired,
+                        inside))
+                .containsExactly(inside);
+    }
+
+    private ConnectionAudit event(Connection connection, String type, String correlationId, String detail) {
+        return audits.save(new ConnectionAudit(
+                connection, type, null, ConnectionState.ACTIVE, "ADMIN", "retention-owner", correlationId, detail));
+    }
+
+    private long recordedDaysAgo(ConnectionAudit audit, int days) {
+        long id = Objects.requireNonNull(audit.getId());
+        jdbc.update(
+                "UPDATE connection_audit SET occurred_at = now() - make_interval(days => ?) WHERE id = ?", days, id);
+        return id;
+    }
+
+    private Connection connection(Workspace workspace, String teamId) {
+        return connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, teamId, null)));
+    }
+}

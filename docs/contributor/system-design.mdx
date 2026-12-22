@@ -83,14 +83,14 @@ A socket on a ball, or a dashed arrow from a socket to a ball, is one connection
 An event is an interface too: the part that listens to it provides it, and the part that publishes it requires it.
 A small square on the frame is a port. It passes a request from outside to the part that handles it.
 
-Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi` and `delivery.spi`, and in `connections.provider`. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
+Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi`, `delivery.spi` and `connections.spi`, and in `connections.provider`. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
 
 <SystemDiagram name="system-components" title="Component view: the server of Hephaestus" alt="Component diagram of the server: eight parts wired by their interfaces, with the ports /api, /webhooks, /internal/agent and /internal/llm.">
 
 | Part | Requires | From |
 | --- | --- | --- |
 | Web API, through the port `/api` | `ConversationService`, `ReviewService` | Conversation, review pipeline |
-| Provider events, through the port `/webhooks` | `IntegrationMessageHandler` | Integration adapters |
+| Provider events, through the port `/webhooks` | `ProviderEventHandler` | Integration adapters |
 | Integration adapters | `ConversationService`, `ItemEventRecorded` (an event that sync publishes). Provider APIs, through a port. | Conversation, review pipeline |
 | Review pipeline | The provider SPI (`ItemSource`, `SummaryWriter`, `LineNoteWriter`), `AgentActions`, `AgentRuns` | Integration adapters, action outbox, agent control |
 | Conversation | `AgentActions`, `AgentRuns` | Action outbox, agent control |
@@ -168,7 +168,7 @@ The provider adapters own provider identity, source sync, and provider-side oper
 GitLab, Slack, and Outline each have their own adapter. A deployment syncs one configured GitLab
 instance.
 Additional login providers do not create additional GitLab sync instances.
-[Provider resource repair](./provider-resource-repair.mdx) owns removal dispatch and adoption fencing across these adapters.
+[Provider resource removal](./provider-resource-removal.mdx) owns removal dispatch and adoption fencing across these adapters.
 
 Agent Runs owns the run queue, the sandboxes and the gateway. AI Models owns the LLM proxy.
 Practices owns the definitions. Reviews owns durable reviews, assignments, results and problems. The Mentor owns the feedback.

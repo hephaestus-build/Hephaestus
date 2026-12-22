@@ -6,7 +6,7 @@ describe("audit events", () => {
 	it.each([
 		["RESEARCH_DATASET_RELEASED", "Research dataset released"],
 		["RESEARCH_REMOVAL_RECORDED", "Research removal recorded"],
-		["INSTALLATION_EVENT_REPLAYED", "Installation event replayed"],
+		["INSTANCE_EVENT_REPLAYED", "Instance event replayed"],
 		["GITHUB_INSTALLATION_ADOPTED", "GitHub installation adopted"],
 		["GITHUB_INSTALLATION_DECLINED", "GitHub installation declined"],
 		["ACCOUNT_STATUS_CHANGED", "Account blocked or unblocked"],

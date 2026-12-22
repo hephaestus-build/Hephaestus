@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
@@ -14,10 +14,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -109,7 +109,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         workspaceId = pullRequest.workspace().getId();
         var outline = new Connection(
                 workspaceId, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", "team-9"));
-        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         outline.setCredentials(new BearerToken("outline-token", null), credentials);
         connection = connections.saveAndFlush(outline);
         var collection = new OutlineCollection();
@@ -139,7 +139,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(rows("outline_collection")).isZero();
         assertThat(exists(onDocument)).isFalse();
         assertThat(exists(onPullRequest)).isTrue();
-        assertThat(reloaded().getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
     }
 
     /** The result names the kind of its item, so it goes also when the document that it came from is gone. */
@@ -162,7 +162,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThatThrownBy(this::disconnect).isInstanceOf(DataAccessException.class);
 
-        assertThat(reloaded().getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(reloaded().getEraseAfter()).isBeforeOrEqualTo(Instant.now());
         assertThat(exists(onDocument)).isTrue();
         assertThat(rows("outline_document")).isOne();
@@ -180,7 +180,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(reloaded().getEraseAfter()).isNull();
         assertThat(facts()).containsExactly("CONNECTION_REMOVED", "CONNECTION_ERASED");
         ConnectionFixtures.connect(connectionLifecycle, reloaded());
-        assertThat(reloaded().getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.ACTIVE);
     }
 
     private List<String> facts() {
@@ -218,7 +218,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 }))
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
-        assertThat(reloaded().getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(rows("outline_document")).isZero();
         assertThat(jdbc.queryForObject(
                         "SELECT status FROM sync_job WHERE workspace_id = ? AND id = ?",

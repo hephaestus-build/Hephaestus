@@ -40,8 +40,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers", RuntimeRole.SERVER_PROPERTY),
@@ -132,37 +131,35 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter",
+                    "de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationReconciler",
+                    "de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationReconciler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationRecheck",
+                    "de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRecheck",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubPendingInstallationJob",
+                    "de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubPendingInstallationJob",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser",
-                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspacePurgeAdapter",
+                    "de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackPurgeContributor",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetMessageHandler",
+                    "de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetEventHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesMessageHandler",
+                    "de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesEventHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationMessageHandler",
+                    "de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryMessageHandler",
+                    "de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryEventHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService",
@@ -187,7 +184,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // not, because every role writes to the trail.
             Map.entry("de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRetentionJob", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRetentionJob",
+                    "de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRetentionJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.accounts.audit.web.AdminConfigAuditController",
@@ -200,13 +197,18 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter", RuntimeRole.SERVER_PROPERTY),
             // Connection-management OAuth surface — server-only.
-            Map.entry("de.tum.cit.aet.hephaestus.connections.oauth.HmacOAuthStateService", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceCleanupJob",
+                    "de.tum.cit.aet.hephaestus.connections.connection.oauth.HmacOAuthStateService",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore",
+                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceCleanupJob",
+                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackController",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.connections.connection.ConnectionController",
                     RuntimeRole.SERVER_PROPERTY),
@@ -214,23 +216,26 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubConnectionStrategy",
+                    "de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionStrategy",
+                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.slack.SlackConnectionStrategy", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionStrategy",
+                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelAdminController",
                     RuntimeRole.SERVER_PROPERTY),
             // Outline admin/connect surface — server-only, mirroring the Slack entries above.
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionStrategy",
+                    "de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionAdminController",
+                    "de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionAdminController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAdminController",

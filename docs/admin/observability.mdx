@@ -19,7 +19,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Question | Signal | Alert or objective |
 | --- | --- | --- |
 | Can provider activity be recorded? | `activity_events_failed_total` and `activity_events_recorded_total` | Investigate sustained failure increases. A write failure stays queued and retries within minutes. Inspect its exception in server logs. A vanished or unmonitored source ends its pending fact without a write and also increments the failure counter. No workspace or person labels are emitted |
-| Does a provider refuse the credential of a workspace? | `integration_connection_attention`, by `kind` and `problem` | `HephaestusConnectionCredentialRefused` |
+| Does a provider refuse the credential of a workspace? | `integration_connection_problems`, by `kind` and `problem` | `HephaestusConnectionCredentialRefused` |
 | Which producer took each sealed review, and why? | `agent_job_feedback_producer_total`, by `producer` and `reason` | None. Read it in [Find stalled or failed mentor review work](./production-operations-runbook#find-stalled-or-failed-mentor-review-work) |
 | Does a review by a person's own mentor wait or end with no decision? | `mentor_review_waiting_seconds`, by `stage`, and `mentor_review_request_ended_total`, by `state`, `end_reason` and `work` | `HephaestusMentorReviewStalled` |
 | Did the AI provider keep the mentor from answering a request? | `mentor_request_provider_unavailable_total`, by `owner` | `HephaestusMentorProviderUnavailable` |
@@ -37,7 +37,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Which statements take the most database time, and do tables collect dead rows? | `pg_stat_statements_seconds_total` by `queryid`, `pg_stat_user_tables_n_dead_tup`, `pg_long_running_transactions_oldest_timestamp_seconds`, with the [database metrics](./monitoring#turn-on-database-metrics) on | `HephaestusDatabaseDeadlocks`, `HephaestusDatabaseTransactionOpenLong`, `HephaestusDatabaseDeadRowsHigh`, `HephaestusDatabaseTransactionIdAgeHigh` |
 | Does PostgreSQL answer? | `pg_up` and the exporter target's `up`, with the [database metrics](./monitoring#turn-on-database-metrics) on | `HephaestusPostgresDown`, `HephaestusPostgresExporterMissing` |
 | Do the clients use up the connections of PostgreSQL? | `pg_stat_database_numbackends`, `pg_settings_max_connections`, `pg_settings_superuser_reserved_connections`, `pg_settings_reserved_connections`, with the [database metrics](./monitoring#turn-on-database-metrics) on | `HephaestusPostgresConnectionsHigh` |
-| How long does a provider event wait for its handling, and how long does the handling take? | `integration_message_lag_seconds`, `integration_message_process_duration_seconds`, by `kind`, with retries in `integration_consumer_retry_total` and dead letters in `integration_consumer_poison_total` | `HephaestusEventsDelayed` |
+| How long does a provider event wait for its handling, and how long does the handling take? | `integration_event_lag_seconds`, `integration_event_process_duration_seconds`, by `kind`, with retries in `integration_inbox_retry_total` and dead letters in `integration_inbox_dead_letters_total` | `HephaestusEventsDelayed` |
 | Does feedback earn trust? | `practice_result_recorded_total`, `practice_result_marked_total`, `practice_feedback_response_total`, and the [query by practice](./metrics#feedback-trust) | `HephaestusResultsMarkedIncorrect` |
 | Does work wait for a server? | `agent_run_oldest_due_age_seconds`, `agent_run_due`, `agent_run_runs`, `agent_run_claim_wait_seconds`, by `kind` and `band` | `HephaestusAgentQueueStalled`, `HephaestusInteractiveRunWaiting` |
 | Why does a review wait for its model pool? | `agent_review_pool_held` by `reason`, `agent_review_pool_starting_age_seconds`, `agent_sandbox_sandboxes` by `state` and `claim` | `HephaestusReviewPoolHeldWithoutSandbox` |
@@ -61,7 +61,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Do pages show their content fast enough? | `web_vital_duration_seconds` | `HephaestusPageExperiencePoor`, `HephaestusPageExperiencePoorWeekly` |
 | Does a conversation answer, and how fast does it start? | `conversation_turn_completed_total`, `agent_run_first_token_seconds` | `HephaestusConversationTurnsFailing` and the conversation objective |
 | Can the server read and prepare live conversation updates? | `conversation_live_read_failures_total` | `HephaestusConversationLiveReadsFailing` |
-| Do provider events arrive and get processed? | `webhook_publish_total`, `integration_consumer_*` | The webhook and provider event alerts |
+| Do provider events arrive and get processed? | `webhook_publish_total`, `integration_inbox_*` | The webhook and provider event alerts |
 | Does a workspace sync wait for a new credential? | `workspace_sync_paused_total`, by `kind` and `reason` | None. Workspace admins receive the connection alert |
 | Does the GitLab sweep verify each note deletion? | `gitlab_note_reconciliation_unverified_total` counts issues and merge requests whose notes a sweep could not check | None, unless `scm_item_identity_refusals_total` also increases: then use its row in the [runbook](./production-operations-runbook). The next reconciliation checks the items again, and the sync job of that workspace ends with a warning |
 | Does a GitLab item keep its stored row? | `scm_item_identity_refusals_total`, by `path`, counts GitLab items that Hephaestus did not store because another item holds their number. The `issue_note_sweep` and `merge_request_note_sweep` paths count stored items whose notes it kept for the same reason | None. Only an admin action causes it. The [runbook](production-operations-runbook.mdx) gives the action |
@@ -133,7 +133,7 @@ A slow or missing dependency therefore never restarts a Pod, and never takes eve
 | Liveness (`/actuator/health/liveness`, `/livez`) | `livenessState` | Does the process run? |
 | Readiness (`/actuator/health/readiness`, `/readyz`) | `readinessState` | Can this Pod serve now? |
 
-`integrationConsumer`, `practiceReview` and `llmModelLimits` are in neither group.
+`inbox`, `practiceReview` and `llmModelLimits` are in neither group.
 A server serves its API whether or not it may start sandboxes, and its readiness does not qualify sandbox isolation. Run the platform isolation gate before enabling work.
 They stay in `/actuator/health` and the metrics, which the alerts read.
 

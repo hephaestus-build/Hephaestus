@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookPublishGate;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.spi.WebhookEventFilter;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -21,16 +21,16 @@ import tools.jackson.databind.JsonNode;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackChannelMessagePublishGate implements WebhookPublishGate {
+public class SlackChannelMessagePublishGate implements WebhookEventFilter {
 
     private static final Pattern SLACK_ID = Pattern.compile("[A-Z0-9]{1,32}");
 
-    private final SlackBindings connections;
+    private final SlackConnections connections;
     private final SlackMonitoredChannelRepository channels;
     private final boolean conversationIngestEnabled;
 
     public SlackChannelMessagePublishGate(
-            SlackBindings connections,
+            SlackConnections connections,
             SlackMonitoredChannelRepository channels,
             @Value("${hephaestus.integration.slack.conversation-ingest.enabled:true}")
                     boolean conversationIngestEnabled) {

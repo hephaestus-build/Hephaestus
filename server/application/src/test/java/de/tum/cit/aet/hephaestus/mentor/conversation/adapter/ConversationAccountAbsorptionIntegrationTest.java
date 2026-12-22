@@ -137,14 +137,14 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(account);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("U" + UUID.randomUUID().toString().substring(0, 8));
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identities.save(identity);
         return Objects.requireNonNull(account.getId());
     }
 
     private PersonIdentity identityOf(long accountId) {
         var identity = identities.findActiveByAccountId(accountId).getFirst();
-        return PersonIdentity.of(identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
+        return PersonIdentity.of(identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
     }
 
     @Autowired

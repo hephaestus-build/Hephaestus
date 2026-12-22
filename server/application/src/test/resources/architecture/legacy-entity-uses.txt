@@ -13,13 +13,13 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status.GitLabConnectionSyncStateP
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x5
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x9
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.workspaces.Workspace x4
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
+de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteHold -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3 | Moved from GitLabRouteWrites, whose check of the held connection reads the state and the group of the workspace.
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x2
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceDataSyncTrigger -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x21
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x21
+de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabDataSyncTrigger -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
+de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x21
+de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x21
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x2
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x1

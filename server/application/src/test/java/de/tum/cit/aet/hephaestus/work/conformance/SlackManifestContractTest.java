@@ -7,12 +7,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -57,9 +57,9 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     Read readableItem(Connection connection) {
-        var connections = mock(SlackBindings.class);
+        var connections = mock(SlackConnections.class);
         when(connections.findActiveRefs(WORKSPACE))
-                .thenReturn(List.of(new IntegrationRef(
+                .thenReturn(List.of(new WorkspaceConnectionRef(
                         connection.getKind(), WORKSPACE, connection.getProviderAccountId(), connection.getId())));
         var threads = mock(SlackThreadRepository.class);
         var thread = mock(SlackThreadRepository.SettledCandidateRow.class);

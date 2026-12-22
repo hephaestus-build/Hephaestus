@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import java.time.Clock;
 import java.util.List;
@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 public class GitLabNoteReconciliationService {
-    private final GitLabWorkspaceLinkService workspaceLinks;
+    private final GitLabOrganizationLinkService organizationLinks;
     private final GitLabProjectAdmission admission;
     private final IssueRepository issues;
     private final IssueCommentRepository comments;
@@ -58,13 +58,13 @@ public class GitLabNoteReconciliationService {
             PullRequestReviewThreadRepository threads,
             GitLabNoteClient notes,
             TransactionTemplate transactions,
-            GitLabWorkspaceLinkService workspaceLinks,
+            GitLabOrganizationLinkService organizationLinks,
             ApplicationEventPublisher events,
             Clock clock,
             GitLabProjectAdmission admission) {
         this.clock = clock;
         this.admission = admission;
-        this.workspaceLinks = workspaceLinks;
+        this.organizationLinks = organizationLinks;
         this.events = events;
         this.issues = issues;
         this.comments = comments;
@@ -91,7 +91,7 @@ public class GitLabNoteReconciliationService {
             GitLabSyncReports.Cancellation cancellation,
             GitLabProjectAdmission.ProjectRead read) {
         if (!admission.current(read)) return new Outcome(0, false, 0);
-        if (!workspaceLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
+        if (!organizationLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
         int removed = 0;
         boolean skipped = false;
         int unverified = 0;
@@ -153,7 +153,7 @@ public class GitLabNoteReconciliationService {
             GitLabProjectAdmission.ProjectRead read) {
         if (parent.getRepository() == null
                 || !parent.getRepository().getId().equals(repository.getId())
-                || !workspaceLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
+                || !organizationLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
         // Snapshot candidates before network reads so concurrent inserts cannot be deleted.
         var localComments = comments.findNoteIdsByParentId(parent.getId());
         var localDiff = parent instanceof PullRequest
@@ -208,7 +208,7 @@ public class GitLabNoteReconciliationService {
             Integer removed = transactions.execute(status -> {
                 if (cancellation.stopsHere()
                         || !admission.hold(read)
-                        || !workspaceLinks.mayWriteRepository(workspaceId, repository)) return 0;
+                        || !organizationLinks.mayWriteRepository(workspaceId, repository)) return 0;
                 int count = 0;
                 if (!staleComments.isEmpty()) count += comments.deleteReconciled(parent.getId(), staleComments);
                 if (!staleDiff.isEmpty()) {

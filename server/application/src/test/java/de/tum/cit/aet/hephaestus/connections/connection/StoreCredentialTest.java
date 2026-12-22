@@ -9,12 +9,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -44,7 +47,7 @@ class StoreCredentialTest extends BaseUnitTest {
 
     @Test
     void shouldNameThePersonAndTellTheOthersWhenAnActiveConnectionGetsANewCredential() {
-        var connection = connection(IntegrationState.ACTIVE);
+        var connection = connection(ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken("glpat-old", null), converter);
 
         credentials.store(connection, TOKEN, BY_AN_ADMIN);
@@ -53,21 +56,21 @@ class StoreCredentialTest extends BaseUnitTest {
         verify(history).save(entry.capture());
         assertThat(entry.getValue())
                 .extracting("eventType", "fromState", "toState", "actorAccountId")
-                .containsExactly("CREDENTIAL_REPLACED", IntegrationState.ACTIVE, IntegrationState.ACTIVE, 42L);
+                .containsExactly("CREDENTIAL_REPLACED", ConnectionState.ACTIVE, ConnectionState.ACTIVE, 42L);
         verify(events).publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB));
     }
 
     @Test
     void shouldAddNoEntryForTheFirstCredential() {
-        credentials.store(connection(IntegrationState.ACTIVE), TOKEN, BY_AN_ADMIN);
-        credentials.store(connection(IntegrationState.UNINSTALLED), TOKEN, BY_AN_ADMIN);
+        credentials.store(connection(ConnectionState.ACTIVE), TOKEN, BY_AN_ADMIN);
+        credentials.store(connection(ConnectionState.DISCONNECTED), TOKEN, BY_AN_ADMIN);
 
         verifyNoInteractions(history);
     }
 
     @Test
     void shouldForgetWhenTheOldTokenExpires() {
-        var connection = connection(IntegrationState.ACTIVE);
+        var connection = connection(ConnectionState.ACTIVE);
         connection.setConfig(((GitLabConfig) connection.getConfig())
                 .withTokenMetadata(new TokenMetadata(LocalDate.EPOCH, Instant.EPOCH)));
 
@@ -78,14 +81,14 @@ class StoreCredentialTest extends BaseUnitTest {
 
     @Test
     void shouldTellNobodyWhenTheProviderGivesNoCredential() {
-        credentials.store(connection(IntegrationState.ACTIVE), null, BY_AN_ADMIN);
+        credentials.store(connection(ConnectionState.ACTIVE), null, BY_AN_ADMIN);
 
         verifyNoInteractions(history, events);
     }
 
     @Test
     void shouldAddNoEntryAndTellNobodyWhenTheConnectionChangedAfterItWasRead() {
-        var connection = connection(IntegrationState.ACTIVE);
+        var connection = connection(ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken("glpat-old", null), converter);
         when(connections.saveAndFlush(connection))
                 .thenThrow(new ObjectOptimisticLockingFailureException(Connection.class, 11L));
@@ -96,7 +99,7 @@ class StoreCredentialTest extends BaseUnitTest {
         verifyNoInteractions(history, events);
     }
 
-    private static Connection connection(IntegrationState state) {
+    private static Connection connection(ConnectionState state) {
         var connection = new Connection(7L, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(connection, state);
         ReflectionTestUtils.setField(connection, "id", 11L);

@@ -122,7 +122,7 @@ val generateGitlab =
 tasks.withType<GenerateTask>().configureEach {
     generatorName.set("java")
     library.set("webclient")
-    modelPackage.set("de.tum.cit.aet.hephaestus.connections.outline.client.model")
+    modelPackage.set("de.tum.cit.aet.hephaestus.connections.provider.outline.client.model")
     modelNamePrefix.set("Outline")
     modelNameMappings.set(
         mapOf("Collection" to "OutlineCollectionModel", "Document" to "OutlineDocumentModel")

@@ -669,7 +669,7 @@ One instance-wide lock orders every removal of team message and team guidance te
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `integration_connection_attention` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin. Each server reads the stored state at most every ten seconds |
+| `integration_connection_problems` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin. Each server reads the stored state at most every ten seconds |
 
 `kind` is `github`, `gitlab`, `slack`, `outline` or `figma`.
 `problem` is `credential_unreadable`, `credential_refused`, `credential_expiring`, `provider_suspended`, `webhook_unavailable`, `webhook_at_other_address`, `webhook_connection_error` or `webhook_http_error`.
@@ -706,20 +706,20 @@ For GitLab, Slack and Outline, it also goes down when the provider accepts the o
 `HephaestusConnectionCredentialRefused` reads `credential_refused`.
 The [alert response](./production-operations-runbook#alert-response) states the action.
 
-## Provider removal repair metrics
+## Provider removal metrics
 
 Removal records and credential expiry are independent.
 [Provider removals](/admin/instance-admin#provider-removals) gives the repair procedure.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `integration_provider_repair_attempts_total` | Counter | `kind`, `outcome` | Ownership checks and removal attempts by their recorded outcome |
-| `integration_provider_repair_open` | Gauge | `kind`, `state` | Unresolved provider identities. Aggregate reads are cached for at most ten seconds |
+| `integration_provider_removal_attempts_total` | Counter | `kind`, `outcome` | Ownership checks and removal attempts by their recorded outcome |
+| `integration_provider_removal_open` | Gauge | `kind`, `state` | Unresolved provider identities. Aggregate reads are cached for at most ten seconds |
 
 `kind` is `github`, `gitlab`, `slack`, or `outline`.
 `state` is `registering`, `pending`, `checking`, `dispatching`, `awaiting_confirmation`, `needs_authorization`, or `confirmation_required`.
 `outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `needs_authorization`, `terminal_success`, `admin_confirmation`, `cancelled`, `discovery_unconfirmed`, or `internal_error`.
-`needs_authorization` also counts a search for the hooks of a registration that had no usable credential.
+`needs_authorization` also counts a search for the webhooks of a registration that had no usable credential.
 `internal_error` is a fault of Hephaestus, not an answer of the provider. Hephaestus tries the removal again.
 
 An earlier uncertain attempt keeps its block even when a later read shows absence.

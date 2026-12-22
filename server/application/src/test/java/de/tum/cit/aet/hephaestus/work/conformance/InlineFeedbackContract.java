@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.token;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.withProviderAccountId;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.token;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.withProviderAccountId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
@@ -11,8 +11,8 @@ import static org.mockito.Mockito.withSettings;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
@@ -111,7 +111,7 @@ public interface InlineFeedbackContract {
         long workspace = item.workspaceId();
         var target = new FeedbackTarget(
                 item,
-                new IntegrationRef(kind(), workspace, "T1", 11L),
+                new WorkspaceConnectionRef(kind(), workspace, "T1", 11L),
                 scenario.target().version());
         var repo = TestEntities.repository(23L, scenario.repository());
         repo.setProviderId(1L);

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -28,8 +28,8 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPushEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPushEventDTO.CommitInfo;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.time.Instant;
@@ -50,7 +50,7 @@ import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Writes the commits of a push that {@link GitLabPushMessageHandler} admitted: from a walk of the local clone, with
+ * Writes the commits of a push that {@link GitLabPushEventHandler} admitted: from a walk of the local clone, with
  * line-level diff statistics, or from the payload, which is also the fallback when the walk fails. It also fetches the
  * clone for a push that is not walked, so practice reviews see fresh refs. Each commit is written in its own
  * transaction that first holds the project admission stored and the connection's lifecycle lock.
@@ -348,7 +348,7 @@ class GitLabPushCommits {
      * still active, held so until the transaction ends.
      */
     private boolean mayWrite(GitLabProjectAdmission.ProjectRead read) {
-        return GitLabRouteAdmission.current().map(routeWrites::holdActive).orElse(false) && admission.hold(read);
+        return GitLabEventInterceptor.current().map(routeWrites::holdActive).orElse(false) && admission.hold(read);
     }
 
     // Utility methods

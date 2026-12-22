@@ -20,7 +20,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.util.Locale;
 import java.util.Set;
@@ -53,7 +53,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .resideInAPackage("..scm.domain..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..scm.github..", "..scm.gitlab..")
+                .resideInAnyPackage("..hephaestus..github..", "..hephaestus..gitlab..")
                 .because("SCM shared kernel must remain vendor-neutral.");
         rule.check(classes);
     }
@@ -65,8 +65,8 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .that()
                 .areNotAssignableTo(FirstSource.class)
                 .should()
-                .callMethodWhere(
-                        target(owner(assignableTo(ConnectWorkspace.class))).and(target(name("withToken"))))
+                .callMethodWhere(target(owner(assignableTo(ConnectionProvisioning.class)))
+                        .and(target(name("withToken"))))
                 .because("every way in confirms the token before the connection becomes active.");
         rule.check(classes);
     }

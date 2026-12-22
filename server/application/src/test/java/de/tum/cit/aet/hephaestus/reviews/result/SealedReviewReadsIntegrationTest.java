@@ -705,7 +705,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(provider);
         identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
-        identity.setTeamKey("");
+        identity.setProviderTeamId("");
         identities.save(identity);
         return databaseTestUtils.erase(provider, identity.getProviderUserKey(), "");
     }

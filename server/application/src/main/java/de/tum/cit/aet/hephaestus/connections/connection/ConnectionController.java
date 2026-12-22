@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -208,14 +208,14 @@ public class ConnectionController {
         };
     }
 
-    /** The row stays, as UNINSTALLED: the provider cleanup and a later reconnect need it. */
+    /** The row stays, as DISCONNECTED: the provider cleanup and a later reconnect need it. */
     @DeleteMapping("/{id}")
     @Operation(
             operationId = "disconnectConnection",
             summary = "Disconnect an integration",
             description = "Ends the access of the integration first. Hephaestus then erases what it copied from the "
                     + "integration and asks the provider to remove what it installed there. It tries each of the two "
-                    + "again later if it fails. A later read shows the connection in the state `UNINSTALLED`, with "
+                    + "again later if it fails. A later read shows the connection in the state `DISCONNECTED`, with "
                     + "`eraseAfter` for as long as its data is stored. If the app was removed at the "
                     + "provider, this erases the data now.")
     @ApiResponse(responseCode = "204", description = "The integration is disconnected")

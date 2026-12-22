@@ -6,10 +6,10 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -47,12 +47,12 @@ public final class SourceWritesFixture {
                 .thenReturn(Optional.of(new WorkspaceState(1L, "workspace", "ACTIVE", true)));
         var locks = mock(WorkspaceLocks.class);
         lenient().when(locks.holdActive(anyLong())).thenReturn(true);
-        var grants = mock(ConnectionGrants.class);
+        var grants = mock(ConnectionLocks.class);
         lenient().when(grants.share(anyLong(), any())).thenReturn(holds);
         return new SourceWrites(sources, workspaces, locks, grants, transactions);
     }
 
     public static SourceGrant grant(long workspaceId, IntegrationKind kind) {
-        return new SourceGrant(workspaceId, new ConnectionGrant(1L, kind, 0L, 0L));
+        return new SourceGrant(workspaceId, new ConnectionFencingToken(1L, kind, 0L, 0L));
     }
 }

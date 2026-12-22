@@ -28,9 +28,8 @@ on:
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/accounts/access/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/platform/security/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/connection/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/repair/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/oauth/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/scm/gitlab/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/removal/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/provider/gitlab/**"
 
 permissions:
   contents: read

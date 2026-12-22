@@ -6,18 +6,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.Capability;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.provider.ApiCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
@@ -116,7 +117,7 @@ class ToolAdapterCheckTest extends BaseUnitTest {
             List<DeliveryRoute> deliveryRoutes,
             List<WebhookSignatureVerifier> signatureVerifiers,
             List<SubjectKeyDeriver> subjectKeyDerivers) {
-        var tools = mock(ProviderNames.Registered.class);
+        var tools = mock(IntegrationCatalog.Registered.class);
         when(tools.enabledKinds()).thenReturn(enabled);
         return new ToolAdapterCheck(
                 tools,
@@ -136,7 +137,7 @@ class ToolAdapterCheckTest extends BaseUnitTest {
             }
 
             @Override
-            public Optional<CredentialBundle> resolve(IntegrationRef ref) {
+            public Optional<CredentialBundle> resolve(WorkspaceConnectionRef ref) {
                 return Optional.empty();
             }
         };
@@ -174,7 +175,8 @@ class ToolAdapterCheckTest extends BaseUnitTest {
             }
 
             @Override
-            public boolean matches(ConnectionConfig config, IntegrationRef connection, Map<String, String> headers) {
+            public boolean matches(
+                    ConnectionConfig config, WorkspaceConnectionRef connection, Map<String, String> headers) {
                 return false;
             }
         };

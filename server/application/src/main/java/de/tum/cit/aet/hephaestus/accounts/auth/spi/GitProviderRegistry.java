@@ -38,7 +38,7 @@ public interface GitProviderRegistry {
 
     Map<IdentityKey, IdentityProfile> profiles(Collection<IdentityKey> identities);
 
-    record IdentityKey(long providerId, String providerUserKey, String teamKey) {}
+    record IdentityKey(long providerId, String providerUserKey, String providerTeamId) {}
 
     record IdentityProfile(
             @Nullable String login,

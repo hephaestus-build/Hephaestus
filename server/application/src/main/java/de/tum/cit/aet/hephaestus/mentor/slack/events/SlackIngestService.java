@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -34,7 +34,7 @@ public class SlackIngestService {
 
     private static final Logger log = LoggerFactory.getLogger(SlackIngestService.class);
 
-    private final SlackStoredBindings workspaceResolver;
+    private final SlackStoredConnections workspaceResolver;
     private final WorkspaceLocks workspaceLocks;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackChannelConsentGate consentGate;
@@ -57,7 +57,7 @@ public class SlackIngestService {
     private final PrivacyJournal journal;
 
     public SlackIngestService(
-            SlackStoredBindings workspaceResolver,
+            SlackStoredConnections workspaceResolver,
             WorkspaceLocks workspaceLocks,
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelConsentGate consentGate,

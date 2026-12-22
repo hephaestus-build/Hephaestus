@@ -125,22 +125,22 @@ void test("practice definitions, team decisions and item capabilities stay with 
 });
 
 void test("Connections publishes contracts and keeps its beans inside", () => {
-	assert.equal(home("connections/spi/IntegrationRef"), "connections/api");
-	assert.equal(home("connections/events/ConnectionLifecycleEvent"), "connections/api");
+	assert.equal(home("connections/spi/IntegrationRef"), "connections");
+	assert.equal(home("connections/events/ConnectionLifecycleEvent"), "connections");
 	assert.equal(home("connections/spi/ConnectionStrategy"), "connections/provider");
-	assert.equal(home("connections/handler/IntegrationMessageHandler"), "connections/provider");
-	assert.equal(home("connections/handler/EventPayloadDeserializer"), "connections/inbox");
-	assert.equal(home("connections/consumer/DeliveryInbox"), "connections/inbox");
+	assert.equal(home("connections/handler/IntegrationMessageHandler"), "connections/spi");
+	assert.equal(home("connections/handler/EventPayloadDeserializer"), "connections/event");
+	assert.equal(home("connections/consumer/DeliveryInbox"), "connections/event");
 	assert.equal(home("connections/connection/api/ConnectionController"), "connections/connection");
 	assert.equal(
 		home("connections/connection/api/ProviderResourceRepairController"),
-		"connections/repair",
+		"connections/removal",
 	);
 	assert.equal(
 		home("connections/scm/gitlab/webhook/GitLabRouteCredential"),
-		"connections/scm/gitlab",
+		"connections/provider/gitlab/webhook",
 	);
-	assert.equal(home("connections/outline/client/OutlineAccess"), "connections/outline");
+	assert.equal(home("connections/outline/client/OutlineAccess"), "connections/provider/outline");
 });
 
 void test("each class of the former frameworks has the owner that uses it", () => {
@@ -155,7 +155,7 @@ void test("a class that moved twice follows each step to its last place", () => 
 	// mapping.json, then the home of the first move, then the home of this one.
 	assert.equal(home("integration/core/framework/IntegrationFrameworkBootstrap"), "work/registry");
 	assert.equal(home("integration/core/spi/ConnectionStrategy"), "connections/provider");
-	assert.equal(home("integration/core/consumer/DeliveryInbox"), "connections/inbox");
+	assert.equal(home("integration/core/consumer/DeliveryInbox"), "connections/event");
 });
 
 void test("a debt list follows a class, and a type inside it, to the new name that homes.json gives", () => {
@@ -285,7 +285,7 @@ void test("the most specific home places a class, with test overrides and no des
 	assert.equal(home("integration/core/spi/IdentityProviderLookup"), "accounts/identity/spi");
 	assert.equal(
 		home("integration/core/spi/IdentityProviderLookup/Other"),
-		"connections/api/IdentityProviderLookup",
+		"connections/spi/IdentityProviderLookup",
 	);
 	assert.equal(home("integration/core/connection/IdentityProviderType"), "accounts/identity/spi");
 	assert.equal(home("integration/core/connection/Neighbor"), "connections/connection");
@@ -296,7 +296,7 @@ void test("the most specific home places a class, with test overrides and no des
 	}
 	assert.equal(home("core/auth/export/AccountExportRequested"), "accounts/auth/export");
 	assert.equal(home("core/auth/export/AccountExport"), "accounts/auth/export");
-	assert.equal(home("integration/core/spi/ProviderPersonLookup"), "connections/api");
+	assert.equal(home("integration/core/spi/ProviderPersonLookup"), "connections/spi");
 	assert.throws(() => plan(new Map([[`${java}unknown/Thing.java`, ""]])), /unmapped path/u);
 	assert.throws(
 		() => plan(new Map([["server/application/src/other/java/Thing.java", ""]])),
@@ -902,7 +902,7 @@ void test("the name of a nested class in test data follows its class", () => {
 			],
 		]),
 	);
-	assert.match(after.get(guard) ?? "", /connections\.api\.ConnectionLifecycleEvent\$Activated\)/u);
+	assert.match(after.get(guard) ?? "", /connections\.ConnectionLifecycleEvent\$Activated\)/u);
 });
 
 void test("proof refuses an unchanged qualified use when its target moved", () => {

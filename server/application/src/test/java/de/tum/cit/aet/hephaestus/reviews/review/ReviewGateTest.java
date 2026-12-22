@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
@@ -393,7 +393,7 @@ class ReviewGateTest {
 
     private static ItemSnapshot snapshot(ItemKind kind, Map<String, String> state) {
         return ItemFixtures.snapshot(new ItemRef(1, 1, kind, 1L, null, null), state)
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, "test", 1L))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "test", 1L))
                 .label(ItemFixtures.label()
                         .itemId(1)
                         .title("Review")

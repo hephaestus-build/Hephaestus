@@ -1,0 +1,104 @@
+package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
+
+import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.WORDS;
+import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.insert;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
+
+/** What the admin reads before an Outline disconnect is what the disconnect does. */
+@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    private static final String TEAM = "team-effects";
+
+    @Autowired
+    private DisconnectErasureCheck check;
+
+    @Autowired
+    private OutlineConnectionStrategy strategy;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
+
+    @Test
+    void shouldEraseExactlyWhatItDeclaresWhenAnAdminDisconnectsOutline() {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("outline-effects"));
+        long workspaceId = workspace.getId();
+        long person = Objects.requireNonNull(persistAccount("Outline admin").getId());
+        var outline = new Connection(
+                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", TEAM));
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
+        outline.setCredentials(new BearerToken("ol-effects", null), credentials);
+        Connection connection = connections.saveAndFlush(outline);
+        long connectionId = Objects.requireNonNull(connection.getId());
+
+        String collection = UUID.randomUUID().toString();
+        insert(
+                "outline_collection",
+                Map.of(
+                        "id",
+                        880_201L,
+                        "workspace_id",
+                        workspaceId,
+                        "connection_id",
+                        connectionId,
+                        "collection_id",
+                        collection,
+                        "state",
+                        "ENABLED",
+                        "sync_status",
+                        "COMPLETE"));
+        var document = new OutlineDocument();
+        document.setWorkspaceId(workspaceId);
+        document.setConnectionId(connectionId);
+        document.setDocumentId(UUID.randomUUID().toString());
+        document.setCollectionId(collection);
+        document.setTitle("Handbook");
+        document.setBodyMarkdown(WORDS);
+        long documentId =
+                Objects.requireNonNull(documents.saveAndFlush(document).getId());
+        check.seedReview(workspace, person, DocumentEvents.DOCUMENT.value(), documentId);
+        check.seedSync(workspaceId, connectionId, IntegrationKind.OUTLINE);
+
+        var tables = DisconnectErasureCheck.derivedTables();
+        tables.put(Erased.DOCUMENTS, Set.of("outline_document"));
+        tables.put(Erased.COLLECTIONS, Set.of("outline_collection"));
+
+        var kept = DisconnectErasureCheck.keptEverywhere();
+        kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "scm.pull_request"));
+
+        check.verify(connection, strategy, false, person, tables, kept);
+    }
+}

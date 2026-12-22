@@ -18,14 +18,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.event.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
-import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelDeletedMessageHandler;
+import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelDeletedEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -148,7 +150,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var preparationStarted = new CountDownLatch(1);
         var finishPreparation = new CountDownLatch(1);
         String derivedCopy = "private/" + unique;
-        var handler = mock(IntegrationMessageHandler.class);
+        var handler = mock(ProviderEventHandler.class);
         when(handler.key()).thenReturn(new EventTypeKey(kind, "message"));
         doAnswer(invocation -> {
                     preparationStarted.countDown();
@@ -206,13 +208,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                                 origin,
                                 "%private-" + unique + "%"))
                         .isZero();
-                assertThat(registry.get(ConnectionMetrics.INTEGRATION_MESSAGE_DROPPED)
+                assertThat(registry.get(ConnectionMetricNames.INTEGRATION_EVENT_DROPPED)
                                 .tag("kind", prefix)
                                 .tag("reason", "erased-during-processing")
                                 .counter()
                                 .count())
                         .isEqualTo(1);
-                assertThat(registry.find(ConnectionMetrics.INTEGRATION_CONSUMER_RETRY)
+                assertThat(registry.find(ConnectionMetricNames.INTEGRATION_INBOX_RETRY)
                                 .counter())
                         .isNull();
                 assertThat(exists(held.id())).isFalse();
@@ -421,7 +423,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(lifecycle)
                 .onDeleted(eq("T1"), any(), eq(Instant.ofEpochSecond(1_700_000_000L, 123_456_000L)));
-        var handler = new SlackChannelDeletedMessageHandler(lifecycle, deserializer);
+        var handler = new SlackChannelDeletedEventHandler(lifecycle, deserializer);
         var registry = new SimpleMeterRegistry();
         var activity = mock(ConnectionActivityRecorder.class);
         var consumer = consumer(handler, subject, registry, activity);
@@ -429,13 +431,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
             consumer.handle(event);
             assertThat(exists(event.id())).isFalse();
             assertThat(store.hasStep(event.id(), "slack.channel.erase")).isFalse();
-            assertThat(registry.get(ConnectionMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
+            assertThat(registry.get(ConnectionMetricNames.INTEGRATION_EVENT_PROCESS_DURATION)
                             .tag("kind", "slack")
                             .tag("outcome", "completed")
                             .timer()
                             .count())
                     .isEqualTo(1);
-            assertThat(registry.find(ConnectionMetrics.INTEGRATION_MESSAGE_DROPPED)
+            assertThat(registry.find(ConnectionMetricNames.INTEGRATION_EVENT_DROPPED)
                             .counter())
                     .isNull();
             verify(activity).recordEventProcessed(workspace.getId(), IntegrationKind.SLACK, "channel_deleted");
@@ -548,20 +550,20 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProviderEventConsumer consumer(
-            IntegrationMessageHandler handler,
+            ProviderEventHandler handler,
             String subject,
             SimpleMeterRegistry registry,
             ConnectionActivityRecorder activity) {
-        var dispatcher = mock(IntegrationMessageDispatcher.class);
+        var dispatcher = mock(ProviderEventHandlerResolver.class);
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         return new ProviderEventConsumer(
                 store,
                 dispatcher,
                 List.of(),
                 inbox,
-                new IntegrationPoisonHandler(properties, registry, store, clock),
+                new ProviderEventErrorHandler(properties, registry, store, clock),
                 traceContext,
-                new IntegrationMessageMeters(registry, clock),
+                new ProviderEventMetrics(registry, clock),
                 activity,
                 new ProviderEventNotifications(null),
                 properties,

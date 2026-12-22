@@ -57,7 +57,7 @@ void test("E2E setup writes complete final definitions and preserves the optimis
 void test("E2E setup replaces the token of the active connection to its own provider", async () => {
 	const writes: unknown[] = [];
 	const connections = [
-		{ id: 3, kind: "GITLAB", state: "UNINSTALLED" },
+		{ id: 3, kind: "GITLAB", state: "DISCONNECTED" },
 		{ id: 5, kind: "OUTLINE", state: "ACTIVE" },
 		{ id: 7, kind: "GITLAB", state: "ACTIVE" },
 	];

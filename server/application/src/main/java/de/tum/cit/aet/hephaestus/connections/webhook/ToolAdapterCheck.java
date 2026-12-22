@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
+import de.tum.cit.aet.hephaestus.connections.Capability;
+import de.tum.cit.aet.hephaestus.connections.provider.ApiCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ToolAdapterCheck {
-    private final ProviderNames.Registered tools;
+    private final IntegrationCatalog.Registered tools;
     private final List<CapabilityImplementation> implementations;
     private final List<ApiCredentialProvider> credentialProviders;
     private final List<SubjectParser> subjectParsers;

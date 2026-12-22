@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -33,7 +33,7 @@ public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
      * the mirror without ever tombstoning against a mirror it is still building.
      */
     @Override
-    public void reconcile(IntegrationRef ref, SyncExecutionHandle handle, SyncJobType type) {
+    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
         syncScheduler.syncWorkspaceNow(ref, handle, type);
         if (handle.isCancellationRequested()) {
             handle.reportCancelled();

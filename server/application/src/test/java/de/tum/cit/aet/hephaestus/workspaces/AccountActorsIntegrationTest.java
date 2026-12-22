@@ -92,12 +92,12 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return userRepository.save(user);
     }
 
-    private void link(Account account, User user, String teamKey, @Nullable Instant disabledAt) {
+    private void link(Account account, User user, String providerTeamId, @Nullable Instant disabledAt) {
         Identity identity = new Identity();
         identity.setAccount(account);
         identity.setProviderId(user.getProviderId());
         identity.setProviderUserKey(user.getNativeId().toString());
-        identity.setTeamKey(teamKey);
+        identity.setProviderTeamId(providerTeamId);
         identity.setDisabledAt(disabledAt);
         identities.saveAndFlush(identity);
     }

@@ -8,7 +8,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -174,7 +174,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     private static ItemSnapshot snapshot(ItemRef item, Map<String, String> state, String version) {
         return ItemFixtures.snapshot(item, state)
                 .version(new ItemVersion(version, null))
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L))
                 .label(ItemFixtures.label()
                         .itemId(item.itemId())
                         .title("Change")

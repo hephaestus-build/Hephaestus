@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabProjectEventDTO.EVENT_PROJECT_DESTROY;
-import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.number;
-import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.text;
+import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor.number;
+import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor.text;
 
-import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority;
-import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.WebhookDeliveryAuthority;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.AdmittedRoute;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor.AdmittedRoute;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -37,7 +37,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import tools.jackson.databind.JsonNode;
 
 /**
- * The write side of a route {@link GitLabRouteAdmission} admitted: it holds the admitted connection for a handler's
+ * The write side of a route {@link GitLabEventInterceptor} admitted: it holds the admitted connection for a handler's
  * write transaction ({@link #holdActive}), decides whether the admitted workspace may handle work on a stored
  * repository ({@link #admitRepository}), and stores and monitors the project a delivery names once GitLab reports it
  * inside the connected group ({@link #admitProject}).
@@ -52,7 +52,7 @@ public class GitLabRouteWrites {
     private static final Logger log = LoggerFactory.getLogger(GitLabRouteWrites.class);
 
     private final GitLabRouteHold routeHold;
-    private final HookDeliveryAuthority hookAuthority;
+    private final WebhookDeliveryAuthority hookAuthority;
 
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceRepositoryMonitors monitors;
@@ -67,7 +67,7 @@ public class GitLabRouteWrites {
 
     public GitLabRouteWrites(
             GitLabRouteHold routeHold,
-            HookDeliveryAuthority hookAuthority,
+            WebhookDeliveryAuthority hookAuthority,
             RepositoryRepository repositoryRepository,
             WorkspaceRepositoryMonitors monitors,
             GitLabRepositoryMonitors repositoryMonitors,
@@ -95,13 +95,13 @@ public class GitLabRouteWrites {
 
     /**
      * Locks the admitted connection for the rest of the caller's write transaction, the way every connection lifecycle
-     * change does, and confirms everything the route was admitted for still holds, the hook's authority included. A handler calls this before its
+     * change does, and confirms everything the route was admitted for still holds, the webhook's authority included. A handler calls this before its
      * first write, so a disconnect either finishes first and the handler writes nothing, or waits until it is done.
      *
      * @throws ConnectionEndedException when the token that read GitLab for this delivery was replaced
      */
     public boolean holdActive(AdmittedRoute route) {
-        return holdActive(route, GitLabRouteAdmission.currentRead());
+        return holdActive(route, GitLabEventInterceptor.currentRead());
     }
 
     /**
@@ -143,7 +143,7 @@ public class GitLabRouteWrites {
                     repository.getId());
             return false;
         }
-        GitLabProjectAdmission.ProjectRead project = GitLabRouteAdmission.currentProject();
+        GitLabProjectAdmission.ProjectRead project = GitLabEventInterceptor.currentProject();
         return project != null
                 && project.repositoryId() == repository.getId()
                 && projectAdmission.hold(project)

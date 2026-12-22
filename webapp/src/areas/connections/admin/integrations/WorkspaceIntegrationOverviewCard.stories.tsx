@@ -269,7 +269,7 @@ export const CredentialExpiring = meta.story({
 	},
 });
 
-/** The repair is at GitHub, so the card keeps its plain link to the page. */
+/** The removal is at GitHub, so the card keeps its plain link to the page. */
 export const ProviderSuspended = meta.story({
 	args: {
 		entry: {
@@ -349,7 +349,7 @@ export const SlackTokenRefused = meta.story({
 	},
 });
 
-export const ConnectionUninstalled = meta.story({
+export const ConnectionDisconnected = meta.story({
 	args: {
 		entry: {
 			kind: "SLACK",
@@ -358,14 +358,14 @@ export const ConnectionUninstalled = meta.story({
 			appInstallation: false,
 			credentialsStored: false,
 			connectionId: 9,
-			connectionState: "UNINSTALLED",
+			connectionState: "DISCONNECTED",
 		},
 		status: undefined,
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/not connected/iu);
 		canvas.getByRole("link", { name: /connect slack/iu });
-		await expect(canvas.queryByText(/slack is uninstalled/iu)).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/slack is disconnected/iu)).not.toBeInTheDocument();
 	},
 });
 
@@ -379,7 +379,7 @@ export const DisconnectedGitLab = meta.story({
 			appInstallation: false,
 			credentialsStored: false,
 			connectionId: 9,
-			connectionState: "UNINSTALLED",
+			connectionState: "DISCONNECTED",
 		},
 		status: undefined,
 	},
@@ -500,7 +500,7 @@ export const StillErasing = meta.story({
 			appInstallation: false,
 			credentialsStored: false,
 			connectionId: 9,
-			connectionState: "UNINSTALLED",
+			connectionState: "DISCONNECTED",
 		},
 		status: undefined,
 	},

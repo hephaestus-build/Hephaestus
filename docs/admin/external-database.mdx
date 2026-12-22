@@ -132,7 +132,7 @@ These limits apply:
   A cancel ends a commit's wait for the standby. The commit then stays on the primary, and the standby may not have it.
 - While the standby is down, commits wait, so no new outbox write starts.
   A write whose record committed earlier can still reach the provider.
-- An asynchronous replica can lose commits in a failover. If you promote one, follow [Recover the live installation](./backup-restore#recover-the-live-installation) from step 1.
+- An asynchronous replica can lose commits in a failover. If you promote one, follow [Recover the live instance](./backup-restore#recover-the-live-installation) from step 1.
   Skip step 4, which restores the volume and replays the WAL.
   That procedure and the pages it links run SQL in the bundled PostgreSQL Pod.
   Run that SQL with your own database client, against the promoted primary.

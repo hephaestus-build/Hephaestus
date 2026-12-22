@@ -8,16 +8,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -56,7 +56,7 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ActiveGitLabStops stops;
 
     @Autowired
-    private ConnectWorkspace connect;
+    private ConnectionProvisioning connect;
 
     @Autowired
     private ConnectionLifecycle lifecycle;
@@ -137,7 +137,8 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID receipt = UUID.randomUUID();
         assertThat(stops.stop(workspace.getId(), PROJECT, receipt)).isTrue();
         assertThat(stopped(workspace))
-                .isEqualTo(new StoppedProjects(active(workspace).grant(), server, List.of(new Stop(PROJECT, receipt))));
+                .isEqualTo(new StoppedProjects(
+                        active(workspace).fencingToken(), server, List.of(new Stop(PROJECT, receipt))));
     }
 
     @Test

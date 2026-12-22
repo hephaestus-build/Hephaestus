@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.net.URI;
 import java.time.Instant;
@@ -14,14 +14,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * The settings of one connection. Each tool has its own record in its folder, and a {@link ConnectionSettingsType} that
  * names it in the stored row. {@link ConnectionConfigType} stores the address and the provider IDs in columns, and the
  * rest as JSON. A row stays readable only while its record exists, also after the tool is withdrawn.
  */
-@NamedInterface(name = "api", propagate = false)
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 public interface ConnectionConfig {
     /** The one kind of connection that can store these settings. */
@@ -41,7 +39,7 @@ public interface ConnectionConfig {
     }
 
     /** The provider's own ID of the one group that the connection follows, or null for a kind without one. */
-    default @Nullable Long followedGroupId() {
+    default @Nullable Long connectedGroupId() {
         return null;
     }
 
@@ -134,7 +132,7 @@ public interface ConnectionConfig {
         return next;
     }
 
-    /** Whether Hephaestus registers hooks at this provider for each connection. */
+    /** Whether Hephaestus registers webhooks at this provider for each connection. */
     default boolean holdsHooks() {
         return false;
     }

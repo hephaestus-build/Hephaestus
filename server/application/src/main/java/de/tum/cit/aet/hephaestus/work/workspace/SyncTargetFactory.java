@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -36,7 +36,7 @@ public final class SyncTargetFactory {
         var source = sources.findActive(workspaceId).orElse(null);
         if (source == null) return Optional.empty();
 
-        String personalAccessToken = source.authMode() == AuthMode.PERSONAL_ACCESS_TOKEN
+        String accessToken = source.authMode() == AuthMode.ACCESS_TOKEN
                 ? credentials
                         .findActiveBearerToken(workspaceId, source.kind())
                         .map(BearerToken::token)
@@ -47,7 +47,7 @@ public final class SyncTargetFactory {
                 rtm.getId(),
                 workspaceId,
                 source.installationId(),
-                personalAccessToken,
+                accessToken,
                 source.authMode(),
                 rtm.getNameWithOwner(),
                 rtm.getLabelsSyncedAt(),

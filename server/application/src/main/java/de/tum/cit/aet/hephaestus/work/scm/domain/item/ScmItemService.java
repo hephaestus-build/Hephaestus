@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -199,7 +199,7 @@ public class ScmItemService implements ItemSource {
                     .find(item.kind(), Objects.requireNonNull(item.sourceId()))
                     .orElseThrow(ScmItemService::gone);
         }
-        IntegrationRef integration = authorize(workItem, work);
+        WorkspaceConnectionRef integration = authorize(workItem, work);
         Repository repository = Objects.requireNonNull(work.getRepository());
         List<RoleHolder> roles = new ArrayList<>();
         // The descriptor declares these review-state dimensions; practices match reviewOn.state against them.
@@ -262,7 +262,7 @@ public class ScmItemService implements ItemSource {
             @Nullable PullRequestReview review,
             @Nullable ItemVersion version,
             @Nullable String linkedContext,
-            IntegrationRef integration,
+            WorkspaceConnectionRef integration,
             Map<String, String> state,
             List<RoleHolder> roles,
             ItemLabel label) {}
@@ -387,7 +387,7 @@ public class ScmItemService implements ItemSource {
     private ItemSnapshot repository(ItemRef item, @Nullable ItemVersion requested) {
         Repository repository =
                 repositoryRows.findById(Objects.requireNonNull(item.sourceId())).orElseThrow(ScmItemService::gone);
-        IntegrationRef integration = repositories.authorize(item.workspaceId(), repository);
+        WorkspaceConnectionRef integration = repositories.authorize(item.workspaceId(), repository);
         var key = repositories.remote(item.workspaceId(), repository).key();
         if (requested == null && repository.getDefaultBranch() == null) throw versionUnavailable();
         String sha = requested == null
@@ -698,14 +698,14 @@ public class ScmItemService implements ItemSource {
                 LinkedWorkItemContentSource.currentClosingMaterialVersion(pull).orElse(null)));
     }
 
-    private IntegrationRef authorize(ItemRef workItem, Issue work) {
+    private WorkspaceConnectionRef authorize(ItemRef workItem, Issue work) {
         if (work.getDeletedAt() != null) throw gone();
         Repository repository = work.getRepository();
         if (repository == null) throw gone();
         return authorize(workItem, repository);
     }
 
-    private IntegrationRef authorize(ItemRef workItem, Repository repository) {
+    private WorkspaceConnectionRef authorize(ItemRef workItem, Repository repository) {
         ItemRef holder = items.parent(workItem, ScmItemEvents.REPOSITORY);
         if (!Objects.equals(holder.sourceId(), repository.getId())) throw invisible();
         return repositories.authorize(workItem.workspaceId(), repository);

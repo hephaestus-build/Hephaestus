@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
 
 /**
  * Per-kind event subject → {@link EventTypeKey} on the consumer side.

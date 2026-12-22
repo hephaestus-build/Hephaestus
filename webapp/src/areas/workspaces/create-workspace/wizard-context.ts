@@ -3,8 +3,8 @@ import { createContext, useContext } from "react";
 import type {
 	CreateWorkspaceRequest,
 	GitLabGroup,
-	GitLabPreflightRequest,
-	GitLabPreflightResponse,
+	GitLabTokenValidationRequest,
+	GitLabTokenValidationResponse,
 } from "@/api/types.gen";
 
 import { generateSlug } from "./slug-utils";
@@ -18,8 +18,8 @@ export interface WizardState {
 	step: WizardStep;
 	// Step 1
 	serverUrl: string;
-	personalAccessToken: string;
-	preflightResult: GitLabPreflightResponse | null;
+	accessToken: string;
+	tokenValidationResult: GitLabTokenValidationResponse | null;
 	// Step 2
 	groups: GitLabGroup[];
 	selectedGroup: GitLabGroup | null;
@@ -45,11 +45,11 @@ const NO_PROJECT_CHOICE = { projectScope: "ALL", selectedProjectIds: [] } satisf
 export type WizardAction =
 	| { type: "SET_PAT"; value: string }
 	| {
-			type: "SET_PREFLIGHT_RESULT";
-			result: GitLabPreflightResponse;
-			request: GitLabPreflightRequest;
+			type: "SET_TOKEN_VALIDATION_RESULT";
+			result: GitLabTokenValidationResponse;
+			request: GitLabTokenValidationRequest;
 	  }
-	| { type: "ADVANCE_TO_GROUPS"; groups: GitLabGroup[]; request: GitLabPreflightRequest }
+	| { type: "ADVANCE_TO_GROUPS"; groups: GitLabGroup[]; request: GitLabTokenValidationRequest }
 	| { type: "SELECT_GROUP"; group: GitLabGroup }
 	| { type: "ADVANCE_TO_CONFIGURE" }
 	| { type: "SET_DISPLAY_NAME"; value: string }
@@ -62,8 +62,8 @@ export function createInitialWizardState(serverUrl: string): WizardState {
 	return {
 		step: 1,
 		serverUrl,
-		personalAccessToken: "",
-		preflightResult: null,
+		accessToken: "",
+		tokenValidationResult: null,
 		groups: [],
 		selectedGroup: null,
 		displayName: "",
@@ -74,15 +74,21 @@ export function createInitialWizardState(serverUrl: string): WizardState {
 }
 
 /** A response settles the token it was requested with; one that arrives after an edit is dropped. */
-export function isForCurrentToken(state: WizardState, request: GitLabPreflightRequest): boolean {
-	return request.personalAccessToken === state.personalAccessToken;
+export function isForCurrentToken(
+	state: WizardState,
+	request: GitLabTokenValidationRequest,
+): boolean {
+	return request.accessToken === state.accessToken;
 }
 
 /**
  * A project list answers the token and group it was requested for; one for an earlier token or
  * group lends no projects to the current choice.
  */
-export function isForCurrentGroup(state: WizardState, request: GitLabPreflightRequest): boolean {
+export function isForCurrentGroup(
+	state: WizardState,
+	request: GitLabTokenValidationRequest,
+): boolean {
 	return (
 		isForCurrentToken(state, request) && request.groupFullPath === state.selectedGroup?.fullPath
 	);
@@ -105,19 +111,19 @@ export function projectSelectionOf(
 export function wizardReducer(state: WizardState, action: WizardAction): WizardState {
 	switch (action.type) {
 		case "SET_PAT": {
-			// Changing PAT invalidates preflight result, and every project the old token could read
+			// Changing PAT invalidates tokenValidation result, and every project the old token could read
 			return {
 				...state,
-				personalAccessToken: action.value,
-				preflightResult: null,
+				accessToken: action.value,
+				tokenValidationResult: null,
 				...NO_PROJECT_CHOICE,
 			};
 		}
-		case "SET_PREFLIGHT_RESULT": {
+		case "SET_TOKEN_VALIDATION_RESULT": {
 			if (!isForCurrentToken(state, action.request)) {
 				return state;
 			}
-			return { ...state, preflightResult: action.result };
+			return { ...state, tokenValidationResult: action.result };
 		}
 		case "ADVANCE_TO_GROUPS": {
 			if (state.step !== 1 || !isForCurrentToken(state, action.request)) {

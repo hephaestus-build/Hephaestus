@@ -85,7 +85,7 @@ public final class EventSubject {
     }
 
     /**
-     * Filter for every delivery a connection's own hook authenticated, published by the receiver as
+     * Filter for every delivery a connection's own webhook authenticated, published by the receiver as
      * {@code <stream>.?connection.<connectionId>.<event>}. The token can never be derived from a payload path.
      */
     public static String connectionFilter(String streamName, long connectionId) {

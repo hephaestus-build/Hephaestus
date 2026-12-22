@@ -23,7 +23,7 @@ import type {
 	TeamVersion,
 	TeamVersionContent,
 	FeedbackModeRollup,
-	GitHubInstallationRequest,
+	GitHubInstallation,
 	IntegrationCatalogEntry,
 	ModelAssignment,
 	PublicActivityWorkspaceSettings,
@@ -224,11 +224,11 @@ const destinations = {
 
 const installation = {
 	installationId: 11,
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	accountLogin: "acme",
 	receivedAt: CREATED,
 	status: "PENDING",
-} satisfies Wire<GitHubInstallationRequest>;
+} satisfies Wire<GitHubInstallation>;
 
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
@@ -863,7 +863,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/outline/collections/candidates", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/outline/token", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
 			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>

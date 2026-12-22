@@ -9,20 +9,20 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice.Prepared;
@@ -53,7 +53,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private static final String WORKSPACE = "https://hephaestus.example/w/owned";
     private static final Instant NOW = Instant.parse("2026-09-13T12:00:00Z");
-    private final IntegrationAttention attention = mock(IntegrationAttention.class);
+    private final ConnectionProblemRecorder recorder = mock(ConnectionProblemRecorder.class);
     private final ConnectionQueries connections = mock(ConnectionQueries.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final AccountContactQuery contacts = mock(AccountContactQuery.class);
@@ -62,7 +62,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private final Emails emails = mock(Emails.class);
     private final EmailUnsubscribeLinks links = mock(EmailUnsubscribeLinks.class);
     private final WorkspaceAlertEmailListener listener = new WorkspaceAlertEmailListener(
-            attention,
+            recorder,
             connections,
             memberships,
             contacts,
@@ -71,7 +71,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
             emails,
             links,
             Clock.fixed(NOW, ZoneOffset.UTC));
-    private final IntegrationAttentionChangedEvent change = new IntegrationAttentionChangedEvent(
+    private final ConnectionProblemChangedEvent change = new ConnectionProblemChangedEvent(
             3L, 7L, IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false, 1L, NOW);
 
     @Test
@@ -92,14 +92,14 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     @Test
     void shouldHonorOptOutBeforeDelivery() {
-        when(attention.isCurrent(change)).thenReturn(true);
+        when(recorder.isCurrent(change)).thenReturn(true);
         assertThat(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)))
                 .isEqualTo(Prepared.withhold(Outcome.UNSUBSCRIBED));
     }
 
     @Test
     void shouldNotSendToAnAdministratorOfOnlyADifferentWorkspace() {
-        when(attention.isCurrent(change)).thenReturn(true);
+        when(recorder.isCurrent(change)).thenReturn(true);
         when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
                 .thenReturn(Optional.of("token"));
         when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));
@@ -111,7 +111,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     @Test
     void shouldSendToTheCurrentSubscribedWorkspaceOwnerWithUnsubscribeHeaders() {
-        when(attention.isCurrent(change)).thenReturn(true);
+        when(recorder.isCurrent(change)).thenReturn(true);
         when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
                 .thenReturn(Optional.of("token"));
         when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));
@@ -120,7 +120,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         when(links.url("token")).thenReturn("https://example.org/unsubscribe/token");
         when(links.confirmationUrl("token")).thenReturn("https://example.org/unsubscribe/token/confirm");
         when(emails.configured()).thenReturn(true);
-        when(attention.findAction(change)).thenReturn(Optional.of(ConnectionProblemAction.RECONNECT));
+        when(recorder.findAction(change)).thenReturn(Optional.of(ConnectionProblemAction.RECONNECT));
         EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)));
         assertThat(message.to()).isEqualTo("admin@example.org");
         assertThat(message.unsubscribeUrl()).isEqualTo("https://example.org/unsubscribe/token");
@@ -200,7 +200,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     @Test
     void shouldSayWhichSlackDataWaitsForItsErasure() {
-        slackConnection(IntegrationState.UNINSTALLED);
+        slackConnection(ConnectionState.DISCONNECTED);
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false)
                         .text())
@@ -211,7 +211,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldSayWhenSlackChannelsNeedToBeAddedAndActivatedAgain(boolean recovered) {
-        slackConnection(recovered ? IntegrationState.ACTIVE : IntegrationState.UNINSTALLED);
+        slackConnection(recovered ? ConnectionState.ACTIVE : ConnectionState.DISCONNECTED);
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, recovered)
                         .text())
@@ -221,7 +221,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     @Test
     void shouldNotSayThatDataWasErasedBeforeTheSlackConnectionEnds() {
-        slackConnection(IntegrationState.ACTIVE);
+        slackConnection(ConnectionState.ACTIVE);
 
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false)
                         .text())
@@ -237,16 +237,16 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
                 .doesNotContain("connect it again");
     }
 
-    private void slackConnection(IntegrationState state) {
+    private void slackConnection(ConnectionState state) {
         when(connections.findByWorkspaceId(7L))
                 .thenReturn(List.of(new ConnectionQueries.ConnectionView(
                         3L, IntegrationKind.SLACK, state, new SlackConfig("T1", "Acme", null), "T1", "Acme")));
     }
 
     private EmailMessage alert(IntegrationKind kind, ConnectionProblemType problem, boolean recovered) {
-        var event = new IntegrationAttentionChangedEvent(3L, 7L, kind, problem, recovered, 1L, NOW);
-        when(attention.isCurrent(event)).thenReturn(true);
-        when(attention.findAction(event)).thenReturn(Optional.of(actionOf(kind, problem)));
+        var event = new ConnectionProblemChangedEvent(3L, 7L, kind, problem, recovered, 1L, NOW);
+        when(recorder.isCurrent(event)).thenReturn(true);
+        when(recorder.findAction(event)).thenReturn(Optional.of(actionOf(kind, problem)));
         when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
                 .thenReturn(Optional.of("token"));
         when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,12 +16,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -42,7 +42,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubGitAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
@@ -80,7 +80,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     private GitRepositoryManager gitRepositoryManager;
 
     @Mock
-    private InstallationTokenProvider tokenProvider;
+    private GitHubInstallationTokens installationTokens;
 
     @Mock
     private CommitRepository commitRepository;
@@ -111,7 +111,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         return new GitHubCommitBackfillService(
                 syncTargetProvider,
                 git,
-                new GitHubWorkspaceAccess(credentials, tokenProvider),
+                new GitHubGitAccess(credentials, installationTokens),
                 commitRepository,
                 persister,
                 authorResolver,
@@ -211,8 +211,8 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(1L)
                 .scopeId(100L)
-                .authMode(AuthMode.PERSONAL_ACCESS_TOKEN)
-                .personalAccessToken("ghp_earlier_token")
+                .authMode(AuthMode.ACCESS_TOKEN)
+                .accessToken("ghp_earlier_token")
                 .repositoryNameWithOwner("owner/repo")
                 .build();
     }
@@ -346,7 +346,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     @Test
     void shouldHandAGraphqlSyncOriginToThePersisterWhenWalking() {
         stubWalkableRepository();
-        var grant = new SourceGrant(100L, new ConnectionGrant(5L, IntegrationKind.GITHUB, 2L, 3L));
+        var grant = new SourceGrant(100L, new ConnectionFencingToken(5L, IntegrationKind.GITHUB, 2L, 3L));
         when(sourceWrites.begin(100L, IntegrationKind.GITHUB)).thenReturn(grant);
         when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
         when(authorResolver.resolveByEmail("author@test.com", 1L, IdentityProviderType.GITHUB))
@@ -390,8 +390,8 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldUseInstallationTokenForGitHubApp() {
             stubWalkableRepository(appConnection(42L));
-            when(tokenProvider.isAppConfigured()).thenReturn(true);
-            when(tokenProvider.installationToken(42L)).thenReturn("ghs_install_token");
+            when(installationTokens.isAppConfigured()).thenReturn(true);
+            when(installationTokens.installationToken(42L)).thenReturn("ghs_install_token");
             stubCommits(List.of());
 
             backfill();
@@ -441,7 +441,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldFailWithoutAFetchWhenTheConnectionHasNoInstallation() {
             stubWalkableRepository(appConnection(null));
-            when(tokenProvider.isAppConfigured()).thenReturn(true);
+            when(installationTokens.isAppConfigured()).thenReturn(true);
 
             assertFailsWithoutAFetch();
         }
@@ -449,8 +449,8 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldFailWithoutAFetchWhenGitHubGivesNoInstallationToken() {
             stubWalkableRepository(appConnection(42L));
-            when(tokenProvider.isAppConfigured()).thenReturn(true);
-            when(tokenProvider.installationToken(42L)).thenThrow(new RuntimeException("Token error"));
+            when(installationTokens.isAppConfigured()).thenReturn(true);
+            when(installationTokens.installationToken(42L)).thenThrow(new RuntimeException("Token error"));
 
             assertFailsWithoutAFetch();
         }

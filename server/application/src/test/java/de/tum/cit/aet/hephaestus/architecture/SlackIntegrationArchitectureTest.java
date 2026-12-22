@@ -83,13 +83,13 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
     @DisplayName("every Slack inbox consumer extends one of the two envelope-handler bases")
     void slackMessageHandlersExtendTheSharedBases() {
         // Two bases by design: AbstractSlackEnvelopeHandler for plain envelope routing, and the core
-        // AbstractIntegrationMessageHandler for the channel-message path, which additionally needs the shared
+        // AbstractProviderEventHandler for the channel-message path, which additionally needs the shared
         // TransactionTemplate boundary around its DB-writing ingest.
         classes()
                 .that()
                 .resideInAPackage("de.tum.cit.aet.hephaestus.mentor.slack.webhook..")
                 .and()
-                .haveSimpleNameEndingWith("MessageHandler")
+                .haveNameMatching(".*(?:Event|Message)Handler")
                 .and()
                 .doNotHaveModifier(JavaModifier.ABSTRACT)
                 .should(new ArchCondition<>("be assignable to a Slack/integration envelope-handler base") {
@@ -98,11 +98,10 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                         boolean slackBase = javaClass.isAssignableTo(
                                 "de.tum.cit.aet.hephaestus.mentor.slack.webhook.AbstractSlackEnvelopeHandler");
                         boolean coreBase = javaClass.isAssignableTo(
-                                "de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler");
+                                "de.tum.cit.aet.hephaestus.connections.spi.AbstractProviderEventHandler");
                         if (!slackBase && !coreBase) {
                             events.add(SimpleConditionEvent.violated(
-                                    javaClass,
-                                    javaClass.getName() + " is a Slack *MessageHandler outside both handler bases"));
+                                    javaClass, javaClass.getName() + " is a Slack handler outside both handler bases"));
                         }
                     }
                 })

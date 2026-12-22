@@ -643,7 +643,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                     githubProvider.getId(),
                     "erased-assignee"));
             jdbc.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
                     githubProvider.getId(),

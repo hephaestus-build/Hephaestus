@@ -42,7 +42,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
           AND (source.author_id IS NULL OR source.author_id IN (:admitted))
           AND NOT EXISTS (SELECT 1 FROM identity_restriction s JOIN "user" u
               ON u.provider_id = s.provider_id AND s.kind = 'ERASED'
-                AND u.native_id::text = s.provider_user_key AND s.team_key = ''
+                AND u.native_id::text = s.provider_user_key AND s.provider_team_id = ''
               WHERE u.id = source.author_id)
         """,
             nativeQuery = true)
@@ -216,7 +216,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
             WHERE occurred_at IS NOT NULL AND actor_id IN (:actors)
               AND NOT EXISTS (SELECT 1 FROM identity_restriction s JOIN "user" u
                   ON u.provider_id=s.provider_id AND s.kind='ERASED' AND u.native_id::text=s.provider_user_key
-                  WHERE u.id=c.actor_id AND s.team_key='')
+                  WHERE u.id=c.actor_id AND s.provider_team_id='')
               AND NOT EXISTS (SELECT 1 FROM activity_event e
                   WHERE e.workspace_id=:workspaceId AND e.target_type=c.target_type
                     AND e.target_id=c.target_id AND (c.target_type='review' OR e.event_type=c.event_type))

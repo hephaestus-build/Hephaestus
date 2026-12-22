@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 class GitHubMemberHold {
     private final SourceWrites sourceWrites;
     private final ProviderSyncLocks syncLocks;
-    private final ConnectionGrants grants;
+    private final ConnectionLocks locks;
 
     /** The connection to read the membership with. Empty when the workspace cannot read GitHub. */
     Optional<SourceGrant> find(long workspaceId) {
@@ -36,6 +36,6 @@ class GitHubMemberHold {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean hold(SourceGrant grant, PersonIdentity person) {
         return syncLocks.lock(grant.workspaceId(), List.of(person)).isPresent()
-                && grants.hold(grant.workspaceId(), grant.connection()).isPresent();
+                && locks.hold(grant.workspaceId(), grant.connection()).isPresent();
     }
 }

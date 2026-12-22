@@ -78,7 +78,7 @@ class MaintenanceBarrierDatabaseTest {
                         "agent_run",
                         "product_feedback_filing",
                         "provider_event",
-                        "provider_resource_repair",
+                        "provider_resource_operation",
                         "sync_job");
     }
 

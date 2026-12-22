@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.slack.manifest;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.Capabilities;
+import de.tum.cit.aet.hephaestus.connections.Capability;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.Map;

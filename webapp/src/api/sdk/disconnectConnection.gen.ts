@@ -12,7 +12,7 @@ import type {
 /**
  * Disconnect an integration
  *
- * Ends the access of the integration first. Hephaestus then erases what it copied from the integration and asks the provider to remove what it installed there. It tries each of the two again later if it fails. A later read shows the connection in the state `UNINSTALLED`, with `eraseAfter` for as long as its data is stored. If the app was removed at the provider, this erases the data now.
+ * Ends the access of the integration first. Hephaestus then erases what it copied from the integration and asks the provider to remove what it installed there. It tries each of the two again later if it fails. A later read shows the connection in the state `DISCONNECTED`, with `eraseAfter` for as long as its data is stored. If the app was removed at the provider, this erases the data now.
  */
 export const disconnectConnection = <ThrowOnError extends boolean = false>(
 	options: Options<DisconnectConnectionData, ThrowOnError>,

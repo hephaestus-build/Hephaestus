@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Owns the uninstall, suspension, repository-selection and account-rename mutations of a GitHub App installation's
- * workspace for {@code GitHubWorkspaceProvisioningAdapter}. {@link GitHubInstallationProvisioning} creates and shapes
+ * workspace for {@code GitHubProvisioningAdapter}. {@link GitHubInstallationProvisioning} creates and shapes
  * the workspace.
  */
 @Component
@@ -52,7 +52,7 @@ public class GitHubInstallationLifecycle {
     private final IdentityProviderLookup identityProviders;
 
     private final ProviderUninstalls uninstalls;
-    private final IntegrationAttention attention;
+    private final ConnectionProblemRecorder recorder;
     private final GitHubInstallationUsage usage;
 
     public GitHubInstallationLifecycle(
@@ -64,7 +64,7 @@ public class GitHubInstallationLifecycle {
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
             ProviderUninstalls uninstalls,
-            IntegrationAttention attention,
+            ConnectionProblemRecorder recorder,
             GitHubInstallationUsage usage,
             WorkspaceClosing closing) {
         this.workspaces = workspaces;
@@ -75,7 +75,7 @@ public class GitHubInstallationLifecycle {
         this.observations = observations;
         this.identityProviders = identityProviders;
         this.uninstalls = uninstalls;
-        this.attention = attention;
+        this.recorder = recorder;
         this.usage = usage;
         this.closing = closing;
     }
@@ -183,7 +183,7 @@ public class GitHubInstallationLifecycle {
         if (!active && usage.appliesTo(workspaceId, installationId)) workspaces.suspend(workspaceId);
         // An installation that waits for a person starts no synchronization.
         return usage.activeConnection(workspaceId, installationId).map(connectionId -> {
-            attention.report(connectionId, workspaceId, ConnectionProblemType.PROVIDER_SUSPENDED, active);
+            recorder.report(connectionId, workspaceId, ConnectionProblemType.PROVIDER_SUSPENDED, active);
             return workspace;
         });
     }

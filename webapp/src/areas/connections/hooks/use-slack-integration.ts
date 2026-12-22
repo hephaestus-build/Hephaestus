@@ -315,7 +315,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 	}
 
 	return {
-		repairConnectionId: entry?.connectionId,
+		removalConnectionId: entry?.connectionId,
 		connectionId,
 		hasConnection,
 		problem: entry?.problem,

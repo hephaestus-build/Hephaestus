@@ -6,8 +6,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -40,7 +40,7 @@ class WorkspaceAlertEmailPreparationTest extends BaseUnitTest {
         when(subscriptions.isEnabled(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS))
                 .thenReturn(true);
 
-        preparation.on(new IntegrationAttentionChangedEvent(
+        preparation.on(new ConnectionProblemChangedEvent(
                 3L, 7L, IntegrationKind.GITLAB, problem, false, 1L, Instant.parse("2026-11-10T14:05:00Z")));
 
         assertThat(published).hasSize(emails);

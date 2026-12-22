@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 public record ItemSnapshot(
         ItemRef item,
         ItemVersion version,
-        @Nullable IntegrationRef integration,
+        @Nullable WorkspaceConnectionRef integration,
         Map<String, String> state,
         List<RoleHolder> roles,
         ItemLabel label) {

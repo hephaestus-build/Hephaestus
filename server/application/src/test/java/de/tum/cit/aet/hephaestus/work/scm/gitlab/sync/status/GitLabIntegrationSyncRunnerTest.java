@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
@@ -49,7 +49,8 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
     /** A cancel that arrived after the scope sync's last checkpoint stopped nothing, so the runner does not report it. */
     @Test
     void reconcile_leavesTheCancelToTheScopeSyncsCheckpoints() {
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
+        WorkspaceConnectionRef ref =
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
         lenient().when(handle.isCancellationRequested()).thenReturn(true);
 
         runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
@@ -61,7 +62,8 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
     @Nested
     class Backfill {
 
-        private final IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
+        private final WorkspaceConnectionRef ref =
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
 
         @Test
         void supportsBackfill_isAlwaysOfferedIndependentlyOfTheScheduledCycleFlag() {

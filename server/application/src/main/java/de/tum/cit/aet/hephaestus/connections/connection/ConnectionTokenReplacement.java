@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.ReplacementTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.provider.ReplacementCredentialCheck;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
@@ -37,7 +37,7 @@ public class ConnectionTokenReplacement {
 
     private final ConnectionRepository connections;
     private final ReplaceToken replaceToken;
-    private final List<ReplacementTokenCheck> checks;
+    private final List<ReplacementCredentialCheck> checks;
     private final WorkspaceLocks workspaces;
     private final ConfigAuditPort configAudit;
     private final Clock clock;
@@ -46,7 +46,7 @@ public class ConnectionTokenReplacement {
     public ConnectionTokenReplacement(
             ConnectionRepository connections,
             ReplaceToken replaceToken,
-            List<ReplacementTokenCheck> checks,
+            List<ReplacementCredentialCheck> checks,
             WorkspaceLocks workspaces,
             ConfigAuditPort configAudit,
             Clock clock,
@@ -85,7 +85,7 @@ public class ConnectionTokenReplacement {
                             workspaceId,
                             kind,
                             new BearerToken(token, null),
-                            target.grant(),
+                            target.fencingToken(),
                             Cause.credentialReplaced(connectionId, accountId))
                     .orElseThrow(ConnectionTokenReplacement::changedMeanwhile);
             // rotatedAt is what makes this row exist at all: a new token leaves every other component identical, and
@@ -118,23 +118,24 @@ public class ConnectionTokenReplacement {
             throw new ConnectionModeConflictException(
                     "This connection gets its access from the provider. It has no token that you can replace.");
         }
-        if (connection.getState() != IntegrationState.ACTIVE) {
+        if (connection.getState() != ConnectionState.ACTIVE) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "This connection is not active. Connect the integration again.");
         }
         return new Target(
-                new IntegrationRef(connection.getKind(), workspaceId, connection.getProviderAccountId(), connectionId),
+                new WorkspaceConnectionRef(
+                        connection.getKind(), workspaceId, connection.getProviderAccountId(), connectionId),
                 connection.getConfig().configuredUrl(),
-                connection.getConfig().followedGroupId(),
-                connection.grant());
+                connection.getConfig().connectedGroupId(),
+                connection.fencingToken());
     }
 
     /** The connection that the provider checks the new token for, and the credential that the write may replace. */
     private record Target(
-            IntegrationRef connection,
+            WorkspaceConnectionRef connection,
             @Nullable String serverUrl,
             @Nullable Long groupId,
-            ConnectionGrant grant) {}
+            ConnectionFencingToken fencingToken) {}
 
     /** Presence of a stored token, never the token itself. */
     public record TokenSnapshot(

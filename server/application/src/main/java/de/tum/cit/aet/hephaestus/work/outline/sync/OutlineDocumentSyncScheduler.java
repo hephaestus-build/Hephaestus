@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
@@ -106,7 +106,7 @@ public class OutlineDocumentSyncScheduler {
     @WorkspaceAgnostic("Fleet fan-out: enumerates every workspace with an ACTIVE Outline connection")
     public int syncAllNow() {
         List<Long> workspaceIds =
-                queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, IntegrationState.ACTIVE);
+                queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE);
         for (Long workspaceId : workspaceIds) {
             try {
                 runReconcileJob(workspaceId, SyncJobTrigger.SCHEDULED, (grant, handle) -> {
@@ -175,7 +175,7 @@ public class OutlineDocumentSyncScheduler {
      * a clean enumeration ends by tombstoning that collection's vanished documents. An {@code INITIAL} pass
      * (connect-time) still populates the mirror in full but infers no deletions.
      */
-    public void syncWorkspaceNow(IntegrationRef ref, SyncExecutionHandle handle, SyncJobType type) {
+    public void syncWorkspaceNow(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
         // A job names the row it was requested for. Admit it against that exact row when it reaches Outline.
         access.find(ref)
                 .ifPresentOrElse(

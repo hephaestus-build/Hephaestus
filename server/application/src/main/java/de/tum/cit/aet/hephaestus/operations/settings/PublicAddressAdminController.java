@@ -79,7 +79,7 @@ public class PublicAddressAdminController {
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PUBLIC_ADDRESS_CONFIRMED")
     @Operation(
             operationId = "adminConfirmPublicAddress",
-            summary = "Confirm that this installation moved to its configured address",
+            summary = "Confirm that this instance moved to its configured address",
             description = "Needs an instance admin with a recent sign-in. Hephaestus then changes webhooks and tokens"
                     + " at the providers again, and a hold ends.")
     @ApiResponse(

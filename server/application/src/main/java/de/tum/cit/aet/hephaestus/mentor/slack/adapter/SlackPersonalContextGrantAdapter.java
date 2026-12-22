@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
@@ -72,7 +72,7 @@ class SlackPersonalContextGrantAdapter implements PersonalContextGrants {
         long slack = found.get();
         Set<String> linked = identities.activeLinksForAccount(event.accountId()).stream()
                 .filter(link -> link.providerId() == slack)
-                .map(link -> link.teamKey() + "/" + link.providerUserKey())
+                .map(link -> link.providerTeamId() + "/" + link.providerUserKey())
                 .collect(Collectors.toSet());
         grants.findByAccountIdAndRevokedAtIsNull(event.accountId()).stream()
                 .filter(grant -> !linked.contains(grant.getTeamId() + "/" + grant.getSlackUserId()))

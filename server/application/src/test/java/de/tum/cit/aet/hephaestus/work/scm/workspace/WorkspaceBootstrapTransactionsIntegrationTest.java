@@ -19,11 +19,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -73,7 +73,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     private ConnectionService connections;
 
     @Autowired
-    private ConnectWorkspace connect;
+    private ConnectionProvisioning connect;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -127,7 +127,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     void shouldRollBackPreparedUserAndWorkspaceWhenTheConnectionWriteFails() {
         String group = "rollback-" + UUID.randomUUID();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        var refused = mock(ConnectWorkspace.class);
+        var refused = mock(ConnectionProvisioning.class);
         doThrow(new IllegalStateException("write refused"))
                 .when(refused)
                 .withToken(anyLong(), any(), any(), any(), any());
@@ -375,7 +375,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     }
 
     private WorkspaceProvisioningService service(
-            String group, long nativeId, ConnectWorkspace connector, AtomicInteger calls) {
+            String group, long nativeId, ConnectionProvisioning connector, AtomicInteger calls) {
         String origin = "https://gitlab.com";
         var endpoints = mock(ScmServerEndpointPolicy.class);
         var client = WebClient.builder()
@@ -423,7 +423,8 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     }
 
     /** Confirms every token without a provider, and connects as the real one does. */
-    private record UnaskedSource(IntegrationKind kind, String serverUrl, ConnectWorkspace connect, Runnable onConfirm)
+    private record UnaskedSource(
+            IntegrationKind kind, String serverUrl, ConnectionProvisioning connect, Runnable onConfirm)
             implements FirstSource {
         @Override
         public void requireLinkedPerson(@Nullable String serverUrl) {

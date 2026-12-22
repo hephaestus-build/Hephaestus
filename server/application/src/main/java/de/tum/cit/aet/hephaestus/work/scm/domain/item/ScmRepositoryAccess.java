@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -34,7 +34,7 @@ public class ScmRepositoryAccess {
     private final GitRepositoryManager git;
     private final IdentityProviderLookup providers;
 
-    public IntegrationRef authorize(long workspaceId, Repository repository) {
+    public WorkspaceConnectionRef authorize(long workspaceId, Repository repository) {
         return authorize(workspaceId, repository, provider(repository));
     }
 
@@ -49,7 +49,8 @@ public class ScmRepositoryAccess {
                 .orElseThrow(() -> unavailable("Repository provider is unavailable"));
     }
 
-    IntegrationRef authorize(long workspaceId, Repository repository, IdentityProviderLookup.Provider provider) {
+    WorkspaceConnectionRef authorize(
+            long workspaceId, Repository repository, IdentityProviderLookup.Provider provider) {
         if (provider.id() != repository.getProviderId()) throw unavailable("Repository provider changed");
         var kind = provider.kind();
         if (kind != IntegrationKind.GITHUB && kind != IntegrationKind.GITLAB)
@@ -61,7 +62,7 @@ public class ScmRepositoryAccess {
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
         if (!connection.isAt(provider.serverUrl()))
             throw unavailable("Repository belongs to another provider instance");
-        return new IntegrationRef(kind, workspaceId, connection.providerAccountId(), connection.connectionId());
+        return new WorkspaceConnectionRef(kind, workspaceId, connection.providerAccountId(), connection.connectionId());
     }
 
     /** A mirror that an authorized workspace reads: its key, its clone URL and the credentials that fetch it. */

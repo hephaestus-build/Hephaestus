@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -43,7 +43,7 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
         }
 
         if (denial == Denial.DISCONNECTED) {
-            ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+            ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         }
         read.restrict().accept(denial);
         long workspace = denial == Denial.OTHER_WORKSPACE ? WORKSPACE + 1 : WORKSPACE;

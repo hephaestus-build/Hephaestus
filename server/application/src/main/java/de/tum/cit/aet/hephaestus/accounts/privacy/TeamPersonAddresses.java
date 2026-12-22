@@ -35,13 +35,13 @@ final class TeamPersonAddresses {
             SELECT 1 FROM identity i JOIN account a ON a.id = i.account_id
             JOIN identity_provider same ON same.id = there.id
                 OR (same.type = there.type AND same.outline_origin = there.outline_origin)
-            WHERE i.provider_id = same.id AND i.provider_user_key = ? AND i.team_key = ? AND\s""";
+            WHERE i.provider_id = same.id AND i.provider_user_key = ? AND i.provider_team_id = ? AND\s""";
 
     private TeamPersonAddresses() {}
 
-    private static boolean carriesTeam(String providerType, String teamKey) {
-        return !teamKey.isEmpty()
-                && IdentityProviderType.teamKeyFor(providerType) == IdentityProviderType.TeamKey.OPTIONAL;
+    private static boolean carriesTeam(String providerType, String providerTeamId) {
+        return !providerTeamId.isEmpty()
+                && IdentityProviderType.providerTeamIdFor(providerType) == IdentityProviderType.ProviderTeamId.OPTIONAL;
     }
 
     private record Address(String type, PersonIdentity identity) {}
@@ -63,10 +63,10 @@ final class TeamPersonAddresses {
                                 new PersonIdentity(rs.getLong(1), identity.subject(), identity.teamId())),
                         identity.providerId(),
                         identity.subject(),
-                        identity.teamKey(),
+                        identity.providerTeamId(),
                         Objects.requireNonNullElse(accountId, -1L))
                 .stream()
-                .filter(address -> carriesTeam(address.type(), identity.teamKey()))
+                .filter(address -> carriesTeam(address.type(), identity.providerTeamId()))
                 .map(Address::identity)
                 .toList();
     }
@@ -76,16 +76,16 @@ final class TeamPersonAddresses {
      * an account of theirs, or where {@code accountId} links them: the erasure of that account covers it.
      */
     static List<PersonIdentity> known(
-            JdbcOperations jdbc, String providerType, String subject, String teamKey, @Nullable Long accountId) {
-        if (!carriesTeam(providerType, teamKey)) return List.of();
+            JdbcOperations jdbc, String providerType, String subject, String providerTeamId, @Nullable Long accountId) {
+        if (!carriesTeam(providerType, providerTeamId)) return List.of();
         return jdbc.query(
                 """
                 SELECT there.id FROM identity_provider there
                 WHERE there.type = ? AND NOT EXISTS (""" + LINK_THERE + "(i.account_id = ? OR " + SIGNED_IN + ")) ORDER BY there.id",
-                (rs, row) -> new PersonIdentity(rs.getLong(1), subject, teamKey),
+                (rs, row) -> new PersonIdentity(rs.getLong(1), subject, providerTeamId),
                 providerType,
                 subject,
-                teamKey,
+                providerTeamId,
                 Objects.requireNonNullElse(accountId, -1L));
     }
 
@@ -98,14 +98,14 @@ final class TeamPersonAddresses {
                 SELECT DISTINCT p.type, i.account_id
                 FROM identity i JOIN identity_provider p ON i.provider_id = p.id
                 JOIN identity_provider own ON own.type = p.type AND own.id <> p.id
-                WHERE own.id = ? AND i.provider_user_key = ? AND i.team_key = ? ORDER BY i.account_id
+                WHERE own.id = ? AND i.provider_user_key = ? AND i.provider_team_id = ? ORDER BY i.account_id
                 """,
                         (rs, row) -> Map.entry(Objects.requireNonNull(rs.getString(1)), rs.getLong(2)),
                         identity.providerId(),
                         identity.subject(),
-                        identity.teamKey())
+                        identity.providerTeamId())
                 .stream()
-                .filter(link -> carriesTeam(link.getKey(), identity.teamKey()))
+                .filter(link -> carriesTeam(link.getKey(), identity.providerTeamId()))
                 .map(Map.Entry::getValue)
                 .toList();
     }
@@ -120,12 +120,13 @@ final class TeamPersonAddresses {
     static List<Long> unclaimedAccounts(JdbcOperations jdbc, PersonScope person) {
         return person.identities().stream()
                 .flatMap(identity -> others(jdbc, identity, person.accountId()).stream())
-                .flatMap(other ->
-                        jdbc
-                                .queryForList("""
+                .flatMap(
+                        other -> jdbc
+                                .queryForList(
+                                        """
                         SELECT a.id FROM identity i JOIN account a ON a.id = i.account_id
-                        WHERE i.provider_id = ? AND i.provider_user_key = ? AND i.team_key = ? AND a.status = 'UNCLAIMED'
-                        """, Long.class, other.providerId(), other.subject(), other.teamKey())
+                        WHERE i.provider_id = ? AND i.provider_user_key = ? AND i.provider_team_id = ? AND a.status = 'UNCLAIMED'
+                        """, Long.class, other.providerId(), other.subject(), other.providerTeamId())
                                 .stream())
                 .map(Objects::requireNonNull)
                 .filter(account -> !account.equals(person.accountId()))
@@ -144,7 +145,7 @@ final class TeamPersonAddresses {
     private static List<PersonIdentity> identitiesOf(JdbcOperations jdbc, List<Long> accountIds) {
         if (accountIds.isEmpty()) return List.of();
         return jdbc.query(
-                "SELECT provider_id, provider_user_key, team_key FROM identity WHERE account_id = ANY(?)",
+                "SELECT provider_id, provider_user_key, provider_team_id FROM identity WHERE account_id = ANY(?)",
                 (rs, row) -> PersonIdentity.of(
                         rs.getLong(1),
                         Objects.requireNonNull(rs.getString(2)),
@@ -157,12 +158,13 @@ final class TeamPersonAddresses {
      * active request: only the identity that the request names belongs to it.
      */
     static void inheritRestrictions(JdbcOperations jdbc, long providerId, String providerType) {
-        if (IdentityProviderType.teamKeyFor(providerType) != IdentityProviderType.TeamKey.OPTIONAL) return;
+        if (IdentityProviderType.providerTeamIdFor(providerType) != IdentityProviderType.ProviderTeamId.OPTIONAL)
+            return;
         var erased = jdbc.query(
                 """
-                SELECT DISTINCT r.provider_user_key, r.team_key FROM identity_restriction r
+                SELECT DISTINCT r.provider_user_key, r.provider_team_id FROM identity_restriction r
                 JOIN identity_provider p ON r.provider_id = p.id
-                WHERE p.type = ? AND p.id <> ? AND r.kind = 'ERASED' AND r.team_key <> ''
+                WHERE p.type = ? AND p.id <> ? AND r.kind = 'ERASED' AND r.provider_team_id <> ''
                 """,
                 (rs, row) -> PersonIdentity.of(
                         providerId, Objects.requireNonNull(rs.getString(1)), Objects.requireNonNull(rs.getString(2))),
@@ -171,15 +173,15 @@ final class TeamPersonAddresses {
         for (var identity : erased)
             jdbc.update(
                     """
-                INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)
+                INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)
                 SELECT gen_random_uuid(),there.id,?,?,'ERASED' FROM identity_provider there
                 WHERE there.id = ? AND NOT EXISTS (""" + LINK_THERE + SIGNED_IN
-                            + ") ON CONFLICT(provider_id,provider_user_key,team_key,kind) DO NOTHING",
+                            + ") ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO NOTHING",
                     identity.subject(),
-                    identity.teamKey(),
+                    identity.providerTeamId(),
                     providerId,
                     identity.subject(),
-                    identity.teamKey());
+                    identity.providerTeamId());
     }
 
     /** Writes the restriction of {@code identity} to the person's other addresses, for an erasure of {@code accountId}. */
@@ -189,11 +191,11 @@ final class TeamPersonAddresses {
 
     static void restrict(JdbcOperations jdbc, PersonIdentity identity) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (gen_random_uuid(),?,?,?,'ERASED')"
-                        + " ON CONFLICT(provider_id,provider_user_key,team_key,kind) DO NOTHING",
+                        + " ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO NOTHING",
                 identity.providerId(),
                 identity.subject(),
-                identity.teamKey());
+                identity.providerTeamId());
     }
 }

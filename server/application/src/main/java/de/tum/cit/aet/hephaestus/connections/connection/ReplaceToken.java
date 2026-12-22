@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Objects;
@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReplaceToken {
     private final ConnectionRepository connectionRepository;
-    private final ProviderResourceRepairs resourceRepairs;
+    private final ProviderResourceOperations resourceOperations;
     private final StoreCredential credentials;
 
     @PersistenceContext
@@ -34,7 +34,7 @@ public class ReplaceToken {
      */
     @Transactional
     public Optional<BearerTokenReplacement> replace(
-            long workspaceId, IntegrationKind kind, BearerToken bundle, ConnectionGrant expected, Cause cause) {
+            long workspaceId, IntegrationKind kind, BearerToken bundle, ConnectionFencingToken expected, Cause cause) {
         return connectionRepository
                 .findByIdAndWorkspaceId(expected.connectionId(), workspaceId)
                 .flatMap(c -> {
@@ -45,12 +45,12 @@ public class ReplaceToken {
                                 + workspaceId
                                 + " uses no stored token, so there is nothing to replace.");
                     }
-                    resourceRepairs.requireAdoptableChange(c, c.getConfig(), bundle);
+                    resourceOperations.requireAdoptableChange(c, c.getConfig(), bundle);
                     connectionRepository.acquireLifecycleLock(c.getId(), workspaceId);
                     Objects.requireNonNull(entityManager).refresh(c);
-                    if (c.getState() != IntegrationState.ACTIVE
+                    if (c.getState() != ConnectionState.ACTIVE
                             || !c.getConfig().credentialUse().carriesRequests()
-                            || !expected.equals(c.grant())) {
+                            || !expected.equals(c.fencingToken())) {
                         return Optional.empty();
                     }
                     boolean replacedExisting = c.hasCredentials();

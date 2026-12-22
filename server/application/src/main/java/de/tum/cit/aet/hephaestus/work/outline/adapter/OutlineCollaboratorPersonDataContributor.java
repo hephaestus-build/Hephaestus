@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlinePersonTeam;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTeamPredicate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +43,7 @@ final class OutlineCollaboratorPersonDataContributor implements PersonDataContri
                 JOIN identity_provider p ON p.type='OUTLINE' AND p.outline_origin=c.origin
                 JOIN jsonb_to_recordset(CAST(:identities AS jsonb)) AS i("providerId" bigint,subject text,"teamId" text)
                   ON i."providerId"=p.id AND jsonb_exists(t.collaborator_subjects,i.subject)
-                WHERE c.kind='OUTLINE' AND COALESCE(i."teamId",'')""" + OutlinePersonTeam.SQL_MATCH + """
+                WHERE c.kind='OUTLINE' AND COALESCE(i."teamId",'')""" + OutlineTeamPredicate.SQL_MATCH + """
 
                 GROUP BY t.id ORDER BY t.id
                 """,

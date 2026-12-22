@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -30,14 +33,14 @@ public class StoreCredential {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Connection store(Connection connection, @Nullable CredentialBundle credential, Cause cause) {
-        boolean replaces = connection.getState() == IntegrationState.ACTIVE && connection.hasCredentials();
+        boolean replaces = connection.getState() == ConnectionState.ACTIVE && connection.hasCredentials();
         connection.setCredentials(credential, converter);
         connection.setConfig(connection.getConfig().withNewToken());
         // The flush compares the version, so a stale row ends here and not after its history and its event.
         Connection stored = connections.saveAndFlush(connection);
         if (credential == null) return stored;
         if (replaces) {
-            history.save(ConnectionAudit.of(stored, IntegrationState.ACTIVE, IntegrationState.ACTIVE, cause));
+            history.save(ConnectionAudit.of(stored, ConnectionState.ACTIVE, ConnectionState.ACTIVE, cause));
         }
         events.publishEvent(
                 new ConnectionCredentialsReplacedEvent(stored.getId(), stored.getWorkspaceId(), stored.getKind()));

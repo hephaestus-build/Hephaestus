@@ -101,7 +101,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     /**
      * A credential its provider refused pauses every sync of the scope until it is replaced or accepted
-     * again: each call would only repeat the refusal. {@code IntegrationAttentionService} logs the change.
+     * again: each call would only repeat the refusal. {@code ConnectionProblemService} logs the change.
      */
     private boolean credentialRefused(long workspaceId) {
         return sourceConnection.credentialRefused(workspaceId);

@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -87,7 +87,7 @@ import reactor.util.retry.Retry;
  * issue entity on-the-fly using the GraphQL response data. This ensures parent-child
  * relationships are preserved even during incremental sync, before backfill completes.
  *
- * @see GitHubSubIssuesMessageHandler
+ * @see GitHubSubIssuesEventHandler
  */
 @Service
 public class GitHubSubIssueSyncService {

@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRequiredException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
@@ -195,7 +195,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
     ItemSnapshot snapshot(long ws, AboutRole role, boolean human) {
         var person = new PersonIdentity(1, "native-user", null);
         return ItemFixtures.snapshot(new ItemRef(ws, 3, new ItemKind("scm.pull_request"), 3L, null, null), Map.of())
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, "Test", 1L))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "Test", 1L))
                 .roles(List.of(new RoleHolder(role, person, human, false)))
                 .label(ItemFixtures.label()
                         .itemId(3)

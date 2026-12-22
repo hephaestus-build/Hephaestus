@@ -59,7 +59,7 @@ function workspaceScmProvider(
 	}
 	// A disconnect takes the provider off the workspace. The page still belongs to the group that it had.
 	return scmProviderOf(
-		catalog?.find((entry) => entry.kind === "GITLAB" && entry.connectionState === "UNINSTALLED")
+		catalog?.find((entry) => entry.kind === "GITLAB" && entry.connectionState === "DISCONNECTED")
 			?.kind,
 	);
 }
@@ -129,7 +129,7 @@ export function useScmIntegration(
 	const hasConnection = connectionId !== undefined;
 	const isConnectionActive = entry?.connectionState === "ACTIVE";
 	const canReconnectGitLab = entry?.kind === "GITLAB" && entry.nextAction === "RECONNECT";
-	const repairConnectionId = entry?.connectionId;
+	const removalConnectionId = entry?.connectionId;
 
 	const metadata = useScmCredentialMetadata(workspaceSlug, entry);
 
@@ -294,12 +294,12 @@ export function useScmIntegration(
 		invalidateRepositorySet();
 	});
 
-	const handleReplaceToken = async (personalAccessToken: string) => {
+	const handleReplaceToken = async (accessToken: string) => {
 		try {
 			if (canReconnectGitLab) {
 				await reconnectGitLab.mutateAsync({
 					path: { workspaceSlug },
-					body: { kind: "GITLAB", personalAccessToken },
+					body: { kind: "GITLAB", accessToken },
 				});
 				reconnectGitLab.reset();
 			} else {
@@ -308,7 +308,7 @@ export function useScmIntegration(
 				}
 				await replaceToken.mutateAsync({
 					path: { workspaceSlug, connectionId },
-					body: { token: personalAccessToken },
+					body: { token: accessToken },
 				});
 				replaceToken.reset();
 			}
@@ -319,7 +319,7 @@ export function useScmIntegration(
 	};
 
 	return {
-		repairConnectionId,
+		removalConnectionId,
 		connectionId,
 		kind,
 		label,

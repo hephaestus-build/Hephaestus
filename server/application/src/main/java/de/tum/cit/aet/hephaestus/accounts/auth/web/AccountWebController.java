@@ -212,7 +212,7 @@ public class AccountWebController {
 
     private static GitProviderRegistry.IdentityKey key(Identity identity) {
         return new GitProviderRegistry.IdentityKey(
-                identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
+                identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
     }
 
     private IdentityViewDTO toView(

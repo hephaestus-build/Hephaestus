@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -21,7 +21,7 @@ class WorkspaceLinkableConnectionsAdapter implements WorkspaceLinkableConnection
                         .map(link -> new LinkableConnection(
                                 connection.id(),
                                 connection.kind(),
-                                connection.state() == IntegrationState.ACTIVE,
+                                connection.state() == ConnectionState.ACTIVE,
                                 link.serverUrl(),
                                 link.teamId(),
                                 link.teamName(),

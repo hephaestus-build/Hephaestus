@@ -32,7 +32,7 @@ groups:
           summary: The monitoring of Hephaestus scrapes, evaluates and notifies
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProviderRemovalNeedsConfirmation
-        expr: sum by (kind) (max by (kind, state) (integration_provider_repair_open{job="hephaestus"})) > 0
+        expr: sum by (kind) (max by (kind, state) (integration_provider_removal_open{job="hephaestus"})) > 0
         for: 1h
         labels:
           severity: warning
@@ -41,14 +41,14 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A removal that fails in Hephaestus is tried again each hour, so three hours hold more than one failure.
       - alert: HephaestusProviderRemovalFailing
-        expr: sum by (kind) (increase(integration_provider_repair_attempts_total{job="hephaestus",outcome="internal_error"}[3h])) >= 2
+        expr: sum by (kind) (increase(integration_provider_removal_attempts_total{job="hephaestus",outcome="internal_error"}[3h])) >= 2
         labels:
           severity: warning
         annotations:
           summary: Hephaestus failed more than once in 3 hours to process a provider removal
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusConnectionCredentialRefused
-        expr: max by (namespace, kind) (integration_connection_attention{job="hephaestus",problem="credential_refused"}) > 0
+        expr: max by (namespace, kind) (integration_connection_problems{job="hephaestus",problem="credential_refused"}) > 0
         for: 1h
         labels:
           severity: warning
@@ -153,9 +153,9 @@ groups:
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
       # range covers a new process, whose gauge is 0 until its first pass. The 6 hours keep a dead letter from just before
       # an outage visible after it.
-      - alert: HephaestusConsumerPoison
+      - alert: HephaestusInboxDeadLetter
         expr: >-
-          (max by (provider) (max_over_time(integration_consumer_newest_dead_timestamp_seconds{job="hephaestus"}[5m])) > 0)
+          (max by (provider) (max_over_time(integration_inbox_newest_dead_timestamp_seconds{job="hephaestus"}[5m])) > 0)
           > time() - 21600
         labels:
           severity: warning
@@ -163,8 +163,8 @@ groups:
           summary: An integration event became a dead letter for administrator replay
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A handler that outlived the handler timeout gave its event back to the inbox; it retries like a failure.
-      - alert: HephaestusConsumerHandlerTimedOut
-        expr: sum by (kind) (increase(integration_message_process_duration_seconds_count{job="hephaestus",outcome="timed_out"}[10m])) > 0
+      - alert: HephaestusInboxHandlerTimedOut
+        expr: sum by (kind) (increase(integration_event_process_duration_seconds_count{job="hephaestus",outcome="timed_out"}[10m])) > 0
         labels:
           severity: warning
         annotations:
@@ -208,7 +208,7 @@ groups:
           summary: Commit link correction lost more emails than it answered in 6 hours
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusInboxRetentionFailing
-        expr: sum(increase(integration_consumer_inbox_retention_failures_total{job="hephaestus"}[24h])) >= 2
+        expr: sum(increase(integration_inbox_retention_failures_total{job="hephaestus"}[24h])) >= 2
         labels:
           severity: warning
         annotations:
@@ -229,8 +229,8 @@ groups:
         annotations:
           summary: A database statement on {{ $labels.table }} did not stay in one workspace ({{ $labels.mode }} mode)
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusConsumerRetryStalled
-        expr: sum by (kind) (increase(integration_consumer_retry_total{job="hephaestus"}[10m])) > 0
+      - alert: HephaestusInboxRetryStalled
+        expr: sum by (kind) (increase(integration_inbox_retry_total{job="hephaestus"}[10m])) > 0
         for: 15m
         labels:
           severity: warning
@@ -239,7 +239,7 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The gauge includes the delay between attempts. A different failure ends the lock wait.
       - alert: HephaestusProviderEventLockWait
-        expr: max by (provider) (integration_consumer_oldest_lock_wait_seconds{job="hephaestus"}) > 900
+        expr: max by (provider) (integration_inbox_oldest_lock_wait_seconds{job="hephaestus"}) > 900
         labels:
           severity: warning
         annotations:
@@ -247,7 +247,7 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The age starts at receipt. Lock waits have their own gauge. A long suspension also fires.
       - alert: HephaestusProviderEventsWaiting
-        expr: max by (provider) (integration_consumer_oldest_due_seconds{job="hephaestus"}) > 300
+        expr: max by (provider) (integration_inbox_oldest_due_seconds{job="hephaestus"}) > 300
         for: 15m
         labels:
           severity: warning
@@ -255,7 +255,7 @@ groups:
           summary: A provider's oldest due event waited more than 5 minutes for 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProviderEventBacklogUnsampled
-        expr: sum(increase(integration_consumer_backlog_sampler_failures_total{job="hephaestus"}[15m])) > 10
+        expr: sum(increase(integration_inbox_backlog_sampler_failures_total{job="hephaestus"}[15m])) > 10
         labels:
           severity: warning
         annotations:
@@ -265,10 +265,10 @@ groups:
       # the hold, so only a consumer that stays behind fires.
       - alert: HephaestusEventsDelayed
         expr: >-
-          1 - sum by (kind) (increase(integration_message_lag_seconds_bucket{job="hephaestus",le="300.0"}[10m]))
-          / sum by (kind) (increase(integration_message_lag_seconds_count{job="hephaestus"}[10m]))
+          1 - sum by (kind) (increase(integration_event_lag_seconds_bucket{job="hephaestus",le="300.0"}[10m]))
+          / sum by (kind) (increase(integration_event_lag_seconds_count{job="hephaestus"}[10m]))
           > 0.1
-          and sum by (kind) (increase(integration_message_lag_seconds_count{job="hephaestus"}[10m])) >= 20
+          and sum by (kind) (increase(integration_event_lag_seconds_count{job="hephaestus"}[10m])) >= 20
         for: 15m
         labels:
           severity: warning

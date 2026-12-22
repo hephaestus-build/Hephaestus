@@ -7,9 +7,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -25,7 +25,7 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final OutlineAccess access = mock(OutlineAccess.class);
     private final Grant grant = new Grant(
-            5L, "team", "https://wiki.example.com", new ConnectionGrant(71L, IntegrationKind.OUTLINE, 2L, 3L));
+            5L, "team", "https://wiki.example.com", new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
     private final OutlineDocumentEventRecorder recorder = new OutlineDocumentEventRecorder(items, access);
     private static final Instant AT = Instant.parse("2026-08-07T09:00:00Z");
 

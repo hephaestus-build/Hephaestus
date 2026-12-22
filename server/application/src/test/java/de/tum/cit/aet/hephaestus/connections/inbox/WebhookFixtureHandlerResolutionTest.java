@@ -4,17 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackSubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.spi.AbstractProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
@@ -56,10 +57,10 @@ import tools.jackson.databind.ObjectMapper;
  * events keyed to a tier with no handler) or GitLab group events.
  *
  * <p><b>Ground truth without a Spring context.</b> The set of registered keys is read straight from the
- * production handler classes: every concrete {@link IntegrationMessageHandler} under the kind's package
+ * production handler classes: every concrete {@link ProviderEventHandler} under the kind's package
  * is reflectively constructed with null collaborators (their constructors only assign fields; the
  * {@code EventTypeKey} is built from compile-time literals in the {@code super(...)} call) and its
- * {@link IntegrationMessageHandler#key()} recorded. No database, no beans — but zero drift from reality.
+ * {@link ProviderEventHandler#key()} recorded. No database, no beans — but zero drift from reality.
  *
  * <p><b>"Claims to handle".</b> A fixture is only required to resolve when its event token is the suffix
  * of some registered key — i.e. the system genuinely handles that event type on <em>some</em> tier.
@@ -82,23 +83,23 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     // A provider's handlers live in the owners of what they write, so each name covers its package in every owner.
-    private static final String GITHUB_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.*.scm.github";
+    private static final String GITHUB_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.**.github";
     private static final Path GITHUB_FIXTURE_DIR = Paths.get("src/test/resources/github");
 
     private static final GitHubSubjectKeyDeriver GITHUB_DERIVER = new GitHubSubjectKeyDeriver();
     private static final GitHubSubjectParser GITHUB_PARSER = new GitHubSubjectParser();
 
-    private static final String GITLAB_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.*.scm.gitlab";
+    private static final String GITLAB_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.**.gitlab";
     private static final Path GITLAB_FIXTURE_DIR = Paths.get("src/test/resources/gitlab");
     private static final GitLabSubjectKeyDeriver GITLAB_DERIVER = new GitLabSubjectKeyDeriver();
     private static final GitLabSubjectParser GITLAB_PARSER = new GitLabSubjectParser();
 
-    private static final String SLACK_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.*.slack";
+    private static final String SLACK_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.**.slack";
     private static final Path SLACK_FIXTURE_DIR = Paths.get("src/test/resources/slack");
     private static final SlackSubjectKeyDeriver SLACK_DERIVER = new SlackSubjectKeyDeriver();
     private static final SlackSubjectParser SLACK_PARSER = new SlackSubjectParser();
 
-    private static final String OUTLINE_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.*.outline";
+    private static final String OUTLINE_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.**.outline";
     private static final Path OUTLINE_FIXTURE_DIR = Paths.get("src/test/resources/outline");
     private static final OutlineSubjectKeyDeriver OUTLINE_DERIVER = new OutlineSubjectKeyDeriver(MAPPER);
     private static final OutlineSubjectParser OUTLINE_PARSER = new OutlineSubjectParser();
@@ -117,7 +118,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
             "release",
             "GitLab releases are not mirrored yet (GitLabEventType javadoc: add a handler when needed).",
             "tag_push",
-            "tag pushes change no reviewed source; new hooks no longer subscribe, but hooks registered earlier still deliver them.",
+            "tag pushes change no reviewed source; new webhooks no longer subscribe, but webhooks registered earlier still deliver them.",
             "wiki_page",
             "wiki pages are not part of the mirrored SCM domain.");
 
@@ -387,7 +388,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
         // gated, and the default ClassPathScanningCandidateComponentProvider evaluates @Conditional and would
         // silently drop every gated handler (empty registry → the guard passes vacuously). Bypass condition
         // evaluation entirely by matching on assignability alone; abstract bases are still filtered below.
-        var typeFilter = new AssignableTypeFilter(IntegrationMessageHandler.class);
+        var typeFilter = new AssignableTypeFilter(ProviderEventHandler.class);
         var provider = new ClassPathScanningCandidateComponentProvider(false) {
             @Override
             protected boolean isCandidateComponent(MetadataReader mr) throws IOException {
@@ -405,11 +406,10 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
             }
             try {
                 Class<?> clazz = Class.forName(className);
-                if (Modifier.isAbstract(clazz.getModifiers())
-                        || clazz.equals(AbstractIntegrationMessageHandler.class)) {
+                if (Modifier.isAbstract(clazz.getModifiers()) || clazz.equals(AbstractProviderEventHandler.class)) {
                     continue;
                 }
-                IntegrationMessageHandler handler = instantiateForKey(clazz);
+                ProviderEventHandler handler = instantiateForKey(clazz);
                 EventTypeKey key = handler.key();
                 if (key == null) {
                     introspectionFailures.add(className + " returned null key()");
@@ -429,16 +429,16 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
     }
 
     /**
-     * Construct a handler purely to read {@link IntegrationMessageHandler#key()}. Handler constructors
+     * Construct a handler purely to read {@link ProviderEventHandler#key()}. Handler constructors
      * only assign their collaborators to fields and pass compile-time literals to {@code super(...)}, so
      * null collaborators are safe here — {@code key()} depends solely on those literals.
      *
      * <p>One exception: a handler may derive a second {@code REQUIRES_NEW} template in its body via
-     * {@code transactionTemplate.getTransactionManager()} (e.g. {@code GitLabMemberMessageHandler}), which
+     * {@code transactionTemplate.getTransactionManager()} (e.g. {@code GitLabMemberEventHandler}), which
      * NPEs on a null template. Hand any {@link TransactionTemplate} parameter a real (empty) instance —
      * harmless for the handlers that merely stash it, and enough to survive the constructor.
      */
-    private static IntegrationMessageHandler instantiateForKey(Class<?> clazz) throws ReflectiveOperationException {
+    private static ProviderEventHandler instantiateForKey(Class<?> clazz) throws ReflectiveOperationException {
         Constructor<?> ctor = Arrays.stream(clazz.getDeclaredConstructors())
                 .max(Comparator.comparingInt(Constructor::getParameterCount))
                 .orElseThrow(() -> new NoSuchMethodException("no constructor on " + clazz.getName()));
@@ -450,7 +450,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                 args[i] = new TransactionTemplate(mock(PlatformTransactionManager.class));
             }
         }
-        return (IntegrationMessageHandler) ctor.newInstance(args);
+        return (ProviderEventHandler) ctor.newInstance(args);
     }
 
     private static String lastSegment(String eventType) {

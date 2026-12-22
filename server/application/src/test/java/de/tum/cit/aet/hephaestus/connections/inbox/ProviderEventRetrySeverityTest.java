@@ -13,8 +13,9 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInboxes;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -39,7 +40,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
     private static final String SUBJECT = "github.acme.api.push";
 
     private final ProviderEventStore store = mock(ProviderEventStore.class);
-    private final IntegrationMessageHandler handler = mock(IntegrationMessageHandler.class);
+    private final ProviderEventHandler handler = mock(ProviderEventHandler.class);
     private final ProviderEventConsumerProperties properties = ProviderEventConsumerPropertiesFixture.defaults();
 
     @Test
@@ -51,9 +52,9 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
         assertThat(records)
                 .filteredOn(record -> record.getLevel() == Level.ERROR)
                 .singleElement()
-                .satisfies(record -> assertThat(field(record, "event.name")).isEqualTo("integration.message.captured"));
+                .satisfies(record -> assertThat(field(record, "event.name")).isEqualTo("integration.event.captured"));
         assertThat(records)
-                .filteredOn(record -> "integration.message.failed".equals(field(record, "event.name")))
+                .filteredOn(record -> "integration.event.failed".equals(field(record, "event.name")))
                 .allSatisfy(record -> assertThat(record.getLevel()).isEqualTo(Level.WARN))
                 .extracting(record -> field(record, "integration.delivery"))
                 .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
@@ -78,14 +79,14 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
         when(store.dead(anyLong(), anyInt(), anyString(), any(Duration.class))).thenReturn(true);
         when(store.retry(anyLong(), anyInt(), any(), any(ProviderEventStore.RetryKind.class)))
                 .thenReturn(true);
-        var dispatcher = mock(IntegrationMessageDispatcher.class);
+        var dispatcher = mock(ProviderEventHandlerResolver.class);
         when(dispatcher.dispatch(SUBJECT)).thenReturn(Optional.of(handler));
         var consumer = new ProviderEventConsumer(
                 store,
                 dispatcher,
                 List.of(),
                 DeliveryInboxes.passthrough(),
-                new IntegrationPoisonHandler(properties, new SimpleMeterRegistry(), store, Clock.systemUTC()),
+                new ProviderEventErrorHandler(properties, new SimpleMeterRegistry(), store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 mock(ConnectionActivityRecorder.class),

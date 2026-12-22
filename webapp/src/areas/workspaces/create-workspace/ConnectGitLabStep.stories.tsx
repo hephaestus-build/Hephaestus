@@ -19,7 +19,7 @@ const meta = preview.meta({
 		docs: {
 			description: {
 				component:
-					"First step of the GitLab wizard. Checks the access token through the route's preflight request.",
+					"First step of the GitLab wizard. Checks the access token through the route's tokenValidation request.",
 			},
 		},
 	},
@@ -43,7 +43,7 @@ export const FilledNotValidated = meta.story({
 		withWizardState({
 			step: 1,
 			serverUrl,
-			personalAccessToken: "glpat-abc123def456",
+			accessToken: "glpat-abc123def456",
 		}),
 	],
 });
@@ -64,7 +64,7 @@ export const EnterChecksAndHides = meta.story({
 
 		await expect(args.onValidate).toHaveBeenCalledOnce();
 		await expect(args.onValidate).toHaveBeenCalledWith({
-			personalAccessToken: "glpat-abc123def456",
+			accessToken: "glpat-abc123def456",
 			serverUrl,
 		});
 		await expect(token).toHaveAttribute("type", "password");
@@ -98,8 +98,8 @@ export const TokenValid = meta.story({
 		withWizardState({
 			step: 1,
 			serverUrl,
-			personalAccessToken: "glpat-abc123def456",
-			preflightResult: { valid: true, username: "admin" },
+			accessToken: "glpat-abc123def456",
+			tokenValidationResult: { valid: true, username: "admin" },
 		}),
 	],
 });
@@ -110,8 +110,8 @@ export const TokenInvalid = meta.story({
 		withWizardState({
 			step: 1,
 			serverUrl,
-			personalAccessToken: "glpat-bad-token",
-			preflightResult: {
+			accessToken: "glpat-bad-token",
+			tokenValidationResult: {
 				valid: false,
 				error: "Token lacks required “api” scope.",
 			},
@@ -125,8 +125,8 @@ export const TokenInvalidGenericError = meta.story({
 		withWizardState({
 			step: 1,
 			serverUrl,
-			personalAccessToken: "glpat-expired",
-			preflightResult: { valid: false },
+			accessToken: "glpat-expired",
+			tokenValidationResult: { valid: false },
 		}),
 	],
 });
@@ -138,7 +138,7 @@ export const Validating = meta.story({
 		withWizardState({
 			step: 1,
 			serverUrl,
-			personalAccessToken: "glpat-abc123def456",
+			accessToken: "glpat-abc123def456",
 		}),
 	],
 	play: async ({ args, canvas, userEvent }) => {
@@ -155,7 +155,7 @@ export const Unreachable = meta.story({
 		withWizardState({
 			step: 1,
 			serverUrl,
-			personalAccessToken: "glpat-abc123def456",
+			accessToken: "glpat-abc123def456",
 		}),
 	],
 });
@@ -167,7 +167,7 @@ export const RateLimited = meta.story({
 		withWizardState({
 			step: 1,
 			serverUrl,
-			personalAccessToken: "glpat-abc123def456",
+			accessToken: "glpat-abc123def456",
 		}),
 	],
 });

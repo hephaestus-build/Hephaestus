@@ -731,12 +731,10 @@ tasks.jacocoTestReport {
     }
 }
 
-// The move to the owners split one handler package between the Mentor and Reviews. Its one floor
-// still covers
-// the same classes, so it counts both parts together. When the Mentor's part reaches 0.73, give
-// each part this floor below and delete the task.
-val splitHandlerCoverage =
-    tasks.register<JacocoCoverageVerification>("splitHandlerCoverage") {
+// One floor for the classes of a package that a move split. It counts all parts together, so the
+// split hides no class and adds no floor of its own.
+fun joinedCoverage(taskName: String, floor: String, classes: List<String>) =
+    tasks.register<JacocoCoverageVerification>(taskName) {
         dependsOn(tasks.test)
         executionData(tasks.test.get())
         // The source set output brings compileJava with it. A packaged run must not compile, so it
@@ -744,10 +742,9 @@ val splitHandlerCoverage =
         val root = layout.buildDirectory.dir("classes/java/main").get()
         val mainClasses =
             if (packagedServer.get()) files(root) else sourceSets.main.get().output.classesDirs
-        val packages = listOf("mentor", "reviews").map { "de/tum/cit/aet/hephaestus/$it/handler" }
-        classDirectories.setFrom(
-            mainClasses.asFileTree.matching { include(packages.map { "$it/*.class" }) }
-        )
+        val patterns = classes.map { "de/tum/cit/aet/hephaestus/$it.class" }
+        val packages = patterns.map { it.substringBeforeLast('/') }.toSet()
+        classDirectories.setFrom(mainClasses.asFileTree.matching { include(patterns) })
         // Local variables: the action may not capture the script, which the configuration cache
         // cannot store.
         val rootDirectory = root.asFile
@@ -757,7 +754,7 @@ val splitHandlerCoverage =
                 counted.asFileTree.files
                     .map { it.parentFile.relativeTo(rootDirectory).invariantSeparatorsPath }
                     .toSet()
-            require(found == packages.toSet()) {
+            require(found == packages) {
                 "The floor must count exactly $packages, but it counts ${found.size} packages: ${found.sorted().take(5)}"
             }
         }
@@ -766,22 +763,56 @@ val splitHandlerCoverage =
                 limit {
                     counter = "BRANCH"
                     value = "COVEREDRATIO"
-                    minimum = "0.73".toBigDecimal()
+                    minimum = floor.toBigDecimal()
                 }
             }
         }
     }
 
+val joinedFloors =
+    listOf(
+        // When the Mentor's part reaches 0.73, give each part this floor below and delete this one.
+        joinedCoverage(
+            "splitHandlerCoverage",
+            "0.73",
+            listOf("mentor/handler/*", "reviews/handler/*"),
+        ),
+        joinedCoverage(
+            "outlineConnectionCoverage",
+            "0.70",
+            listOf(
+                "connections/provider/outline/*",
+                "connections/provider/outline/client/*",
+                "connections/provider/outline/connection/*",
+                "connections/provider/outline/credential/*",
+                "connections/provider/outline/webhook/*",
+            ),
+        ),
+        joinedCoverage(
+            "gitLabConnectionCoverage",
+            "0.70",
+            listOf(
+                "connections/provider/gitlab/*",
+                "connections/provider/gitlab/client/*",
+                "connections/provider/gitlab/connection/*",
+                "connections/provider/gitlab/credential/*",
+                "connections/provider/gitlab/webhook/*",
+            ),
+        ),
+        joinedCoverage(
+            "webhookReceiverCoverage",
+            "0.70",
+            listOf("connections/webhook/*", "connections/inbox/ProviderEventReceiver*"),
+        ),
+    )
+
 tasks.jacocoTestCoverageVerification {
-    dependsOn(tasks.test, splitHandlerCoverage)
+    dependsOn(tasks.test, joinedFloors)
     violationRules {
         rule {
             element = "PACKAGE"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.connections.outline",
-                    "de.tum.cit.aet.hephaestus.connections.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab",
                     "de.tum.cit.aet.hephaestus.work.outline.webhook",
                     "de.tum.cit.aet.hephaestus.agentruns.context",
                     "de.tum.cit.aet.hephaestus.mentor.context",
@@ -802,11 +833,11 @@ tasks.jacocoTestCoverageVerification {
             element = "CLASS"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubject*",
-                    "de.tum.cit.aet.hephaestus.connections.scm.github.GitHubWebhook*",
-                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController",
-                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential*",
-                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubject*",
+                    "de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubject*",
+                    "de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhook*",
+                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabConnectionWebhookController",
+                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken*",
+                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubject*",
                 )
             limit {
                 counter = "BRANCH"
@@ -876,13 +907,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidator",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuard",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy",
-            "de.tum.cit.aet.hephaestus.connections.oauth.HmacOAuthStateService",
+            "de.tum.cit.aet.hephaestus.connections.connection.oauth.HmacOAuthStateService",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicy",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidator",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
-            "de.tum.cit.aet.hephaestus.connections.connection.EncryptionContext",
-            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential",
+            "de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext",
+            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken",
         )
     )
     targetTests.set(
@@ -890,13 +921,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidatorTest",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuardTest",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicyTest",
-            "de.tum.cit.aet.hephaestus.connections.oauth.HmacOAuthStateServiceTest",
+            "de.tum.cit.aet.hephaestus.connections.connection.oauth.HmacOAuthStateServiceTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicyTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidatorTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookieTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
-            "de.tum.cit.aet.hephaestus.connections.connection.EncryptionContextTest",
-            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredentialTest",
+            "de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContextTest",
+            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretTokenTest",
         )
     )
 }
@@ -999,9 +1030,9 @@ if (packagedServer.get()) {
     }
     // The coverage floors read the restored main classes; the default source set output would
     // schedule compileJava.
-    // splitHandlerCoverage already reads them, and only its own packages.
+    // The joined floors already read them, and only their own packages.
     tasks.withType<JacocoReportBase>().configureEach {
-        if (name != splitHandlerCoverage.name) {
+        if (joinedFloors.none { it.name == name }) {
             classDirectories.setFrom(layout.buildDirectory.dir("classes/java/main"))
         }
     }

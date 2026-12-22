@@ -58,7 +58,7 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
 
     @Test
     void kindModulesDoNotImportEachOther() {
-        List<String> adapters = List.of("..scm.github..", "..scm.gitlab..", "..slack..", "..outline..");
+        List<String> adapters = List.of("..hephaestus..github..", "..hephaestus..gitlab..", "..slack..", "..outline..");
         for (String adapter : adapters) {
             check(noClasses()
                     .that()

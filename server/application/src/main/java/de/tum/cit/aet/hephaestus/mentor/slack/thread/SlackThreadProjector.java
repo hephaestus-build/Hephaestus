@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow;
@@ -59,7 +59,7 @@ public class SlackThreadProjector implements ThreadProjection {
     private final SlackMessageRepository messageRepository;
     private final ObjectMapper objectMapper;
     private final PersonDataCopyRecorder personCopies;
-    private final SlackBindings connections;
+    private final SlackConnections connections;
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry providers;
     private final SlackParticipantConsentGate participantConsent;
@@ -69,7 +69,7 @@ public class SlackThreadProjector implements ThreadProjection {
             SlackMessageRepository messageRepository,
             ObjectMapper objectMapper,
             PersonDataCopyRecorder personCopies,
-            SlackBindings connections,
+            SlackConnections connections,
             AccountIdentityQuery identities,
             GitProviderRegistry providers,
             SlackParticipantConsentGate participantConsent) {
@@ -142,7 +142,7 @@ public class SlackThreadProjector implements ThreadProjection {
         // Threads are found by the account that ingest linked to each Slack sender. An account without a Slack
         // identity in the workspace's team took part in nothing that can be found: unknown, not none.
         List<String> teams = connections.findActiveRefs(workspaceId).stream()
-                .map(IntegrationRef::providerAccountId)
+                .map(WorkspaceConnectionRef::providerAccountId)
                 .filter(Objects::nonNull)
                 .toList();
         if (teams.size() != 1 || teams.getFirst().isBlank())
@@ -151,7 +151,7 @@ public class SlackThreadProjector implements ThreadProjection {
         List<String> subjects = providers
                 .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
                 .map(slack -> identities.activeLinksForAccount(audienceAccountId).stream()
-                        .filter(link -> slack.equals(link.providerId()) && teams.contains(link.teamKey()))
+                        .filter(link -> slack.equals(link.providerId()) && teams.contains(link.providerTeamId()))
                         .map(AccountIdentityQuery.IdentityView::providerUserKey)
                         .toList())
                 .orElse(List.of());

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, X } from "lucide-react";
 
-import type { GitHubInstallationRequest, WorkspacePropertiesCreationPolicy } from "@/api/types.gen";
+import type { GitHubInstallation, WorkspacePropertiesCreationPolicy } from "@/api/types.gen";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { GitHubIcon } from "@/components/icons/brand";
@@ -19,7 +19,7 @@ import { asDate, formatDate } from "@/lib/dates";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export interface AdminGitHubInstallationsTableProps {
-	installations: GitHubInstallationRequest[];
+	installations: GitHubInstallation[];
 	/** Who a waiting installation waits for. Absent while it is not known. */
 	creationPolicy?: WorkspacePropertiesCreationPolicy;
 	loading: boolean;
@@ -29,11 +29,11 @@ export interface AdminGitHubInstallationsTableProps {
 	refreshFailure?: RefreshFailure;
 	/** Installations with a decision on its way to the server. Their actions wait for it. */
 	deciding: ReadonlySet<number>;
-	onAdopt: (installation: GitHubInstallationRequest) => void;
-	onDecline: (installation: GitHubInstallationRequest) => void;
+	onAdopt: (installation: GitHubInstallation) => void;
+	onDecline: (installation: GitHubInstallation) => void;
 }
 
-type InstallationStatus = GitHubInstallationRequest["status"];
+type InstallationStatus = GitHubInstallation["status"];
 
 /** The one home of each status in words, keyed on the wire's enum so a new status fails the build here. */
 const STATUS_LABELS: Record<InstallationStatus, string> = {
@@ -66,7 +66,7 @@ const STATUS_VARIANTS: Record<InstallationStatus, "outline" | "secondary" | "des
 	ADOPTED: "secondary",
 };
 
-const ACCOUNT_KIND_LABELS: Record<GitHubInstallationRequest["accountKind"], string> = {
+const ACCOUNT_TYPE_LABELS: Record<GitHubInstallation["accountType"], string> = {
 	USER: "Personal account",
 	ORGANIZATION: "Organization",
 };
@@ -75,7 +75,7 @@ const ACCOUNT_KIND_LABELS: Record<GitHubInstallationRequest["accountKind"], stri
  * A personal account's login is removed when its adopted workspace is deleted or the person is erased. The record
  * stays, so the row still says what it was.
  */
-function accountOf(installation: GitHubInstallationRequest): string {
+function accountOf(installation: GitHubInstallation): string {
 	return installation.accountLogin ?? "Removed personal account";
 }
 
@@ -104,7 +104,7 @@ function InstallationsTableHeader() {
 }
 
 interface InstallationActionsProps {
-	installation: GitHubInstallationRequest;
+	installation: GitHubInstallation;
 	deciding: boolean;
 	onAdopt: () => void;
 	onDecline: () => void;
@@ -210,7 +210,7 @@ export function AdminGitHubInstallationsTable({
 						<TableRow key={installation.installationId}>
 							<TableCell className="font-medium">{accountOf(installation)}</TableCell>
 							<TableCell className="text-muted-foreground">
-								{ACCOUNT_KIND_LABELS[installation.accountKind]}
+								{ACCOUNT_TYPE_LABELS[installation.accountType]}
 							</TableCell>
 							<TableCell>
 								<Badge variant={STATUS_VARIANTS[installation.status]}>

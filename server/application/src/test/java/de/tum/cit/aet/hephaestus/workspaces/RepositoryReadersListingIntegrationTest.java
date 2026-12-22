@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -64,7 +64,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private ConnectionRepository connections;
 
     @Autowired
-    private IntegrationAttention attention;
+    private ConnectionProblemRecorder recorder;
 
     @Autowired
     private RepositorySyncTargets provider;
@@ -498,7 +498,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long erased = readerNativeId();
         long stays = readerNativeId();
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 gitHub,
@@ -537,7 +537,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             fence.holdForErasure(List.of(new PersonIdentity(gitHub, Long.toString(reader), null)));
             jdbc.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
                     gitHub,
@@ -750,16 +750,16 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldStopTheSyncUntilTheLastBlockingProblemEnds() {
         var monitor = monitor("two-problems");
         long connection = Objects.requireNonNull(read(monitor).credential()).connectionId();
-        attention.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, false);
-        attention.report(connection, scope(monitor), ConnectionProblemType.PROVIDER_SUSPENDED, false);
+        recorder.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, false);
+        recorder.report(connection, scope(monitor), ConnectionProblemType.PROVIDER_SUSPENDED, false);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED PROVIDER_SUSPENDED");
 
-        attention.report(connection, scope(monitor), ConnectionProblemType.PROVIDER_SUSPENDED, true);
+        recorder.report(connection, scope(monitor), ConnectionProblemType.PROVIDER_SUSPENDED, true);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
         listed(monitor, 11L);
         assertThat(readers(monitor)).isEmpty();
 
-        attention.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, true);
+        recorder.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, true);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
     }
 
@@ -842,7 +842,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                             workspace,
                             lower.getId());
                 },
-                () -> attention.report(connection, workspace, ConnectionProblemType.PROVIDER_SUSPENDED, false));
+                () -> recorder.report(connection, workspace, ConnectionProblemType.PROVIDER_SUSPENDED, false));
         var recheck = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL enable_indexscan = off");
             jdbc.execute("SET LOCAL enable_bitmapscan = off");

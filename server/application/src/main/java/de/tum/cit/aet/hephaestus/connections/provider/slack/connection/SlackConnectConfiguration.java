@@ -1,0 +1,22 @@
+package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRequestType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettingsType;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration(proxyBeanMethods = false)
+class SlackConnectConfiguration {
+
+    @Bean
+    ConnectionRequestType slackConnectionRequest() {
+        return new ConnectionRequestType(IntegrationKind.SLACK, ConnectSlackRequestDTO.class);
+    }
+
+    @Bean
+    static ConnectionSettingsType slackSettings() {
+        return new ConnectionSettingsType("SLACK", SlackConfig.class);
+    }
+}

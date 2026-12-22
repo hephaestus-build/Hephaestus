@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.sync.activity;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.provider.ProcessedEvents;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.spi.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
 import java.time.Clock;
 import java.time.Duration;
@@ -40,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * message; any failure here is swallowed and logged, never allowed to affect ACK/NAK semantics.
  */
 @Service
-public class ConnectionActivityRecorder implements ProcessedEvents {
+public class ConnectionActivityRecorder implements ProcessedEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionActivityRecorder.class);
 

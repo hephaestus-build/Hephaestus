@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.ProcessedEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.RouteAdmission;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.spi.ProcessedEventListener;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventInterceptor;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 final class InboxServer implements AutoCloseable {
 
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    final IntegrationMessageDispatcher dispatcher;
+    final ProviderEventHandlerResolver resolver;
     final ProviderEventStore store;
     final ProviderEventConsumer consumer;
     private final ProviderEventClaimers claimers;
@@ -29,12 +29,11 @@ final class InboxServer implements AutoCloseable {
     InboxServer(
             ApplicationContext context,
             ProviderEventConsumerProperties properties,
-            List<RouteAdmission> admissions,
-            IntegrationMessageHandler... handlers) {
+            List<ProviderEventInterceptor> interceptors,
+            ProviderEventHandler... handlers) {
         var clock = context.getBean(Clock.class);
         var subjects = new ProviderEventSubjects(List.of(new GitHubSubjectParser()));
-        dispatcher =
-                new IntegrationMessageDispatcher(new IntegrationMessageHandlerRegistry(List.of(handlers)), subjects);
+        resolver = new ProviderEventHandlerResolver(new ProviderEventHandlerRegistry(List.of(handlers)), subjects);
         var notifications = new ProviderEventNotifications(null);
         var target = new ProviderEventStore(
                 context.getBean(ProviderEventRepository.class),
@@ -48,13 +47,13 @@ final class InboxServer implements AutoCloseable {
                 .initializeBean(target, "inboxServerStore" + System.identityHashCode(target));
         consumer = new ProviderEventConsumer(
                 store,
-                dispatcher,
-                admissions,
+                resolver,
+                interceptors,
                 context.getBean(ProviderEventDispatch.class),
-                new IntegrationPoisonHandler(properties, meters, store, clock),
+                new ProviderEventErrorHandler(properties, meters, store, clock),
                 context.getBean(EventTraceContext.class),
-                new IntegrationMessageMeters(meters, clock),
-                mock(ProcessedEvents.class),
+                new ProviderEventMetrics(meters, clock),
+                mock(ProcessedEventListener.class),
                 notifications,
                 properties,
                 mock(ApplicationEventPublisher.class),

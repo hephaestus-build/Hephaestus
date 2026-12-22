@@ -12,10 +12,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
@@ -55,7 +56,7 @@ class CredentialReaderTest extends BaseUnitTest {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         connection = new Connection(7L, IntegrationKind.SLACK, new SlackConfig(TEAM_ID, "hephaestus-test", null));
         ReflectionTestUtils.setField(connection, "id", 55L);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
     }
 
     /** Runs each record where the assertion can see it; the pool that runs it in production is wiring. */
@@ -89,7 +90,7 @@ class CredentialReaderTest extends BaseUnitTest {
         var recorder = mock(TaskExecutor.class);
         var converter = new CredentialBundleConverter(KEY_A);
         connection.setCredentials(TOKEN, converter);
-        ReflectionTestUtils.setField(connection, "credentialsRotationFailedAt", NOW);
+        ReflectionTestUtils.setField(connection, "credentialsReencryptionFailedAt", NOW);
 
         assertThat(readerWith(converter, recorder).readWithoutRecording(connection))
                 .contains(TOKEN);

@@ -566,7 +566,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         PersonScope scope = new PersonScope(null, List.of(identity), List.of(userId));
         transactions.executeWithoutResult(status -> {
             jdbc.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
                     gitHub.getId(),
@@ -841,7 +841,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     private void restrict(long nativeId) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 gitHub.getId(),

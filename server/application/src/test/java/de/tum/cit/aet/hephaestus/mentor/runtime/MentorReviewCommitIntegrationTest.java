@@ -791,7 +791,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(MentorDispatchFence.Admission.SENT);
 
         owner.update(
-                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind)"
                         + " SELECT gen_random_uuid(), p.id, ?, '', 'ERASED' FROM identity_provider p"
                         + " WHERE p.type = 'GITHUB' AND p.server_url = 'https://github.com'",
                 subject);

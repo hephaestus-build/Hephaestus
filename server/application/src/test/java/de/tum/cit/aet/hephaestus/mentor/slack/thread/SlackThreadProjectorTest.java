@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -63,7 +63,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 providers,
                 participantConsent);
         // Every developer has a Slack identity in the workspace's one Slack team unless a test says otherwise.
-        var slack = new IntegrationRef(IntegrationKind.SLACK, WORKSPACE, "T1", 21L);
+        var slack = new WorkspaceConnectionRef(IntegrationKind.SLACK, WORKSPACE, "T1", 21L);
         lenient().when(connections.findActiveRefs(anyLong())).thenReturn(List.of(slack));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         lenient()
@@ -82,7 +82,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     }
 
     @Mock
-    private SlackBindings connections;
+    private SlackConnections connections;
 
     @Mock
     private AccountIdentityQuery identities;

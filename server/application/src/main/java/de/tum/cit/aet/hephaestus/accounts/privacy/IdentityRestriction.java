@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_identity_restriction_key",
-                        columnNames = {"provider_id", "provider_user_key", "team_key", "kind"}))
+                        columnNames = {"provider_id", "provider_user_key", "provider_team_id", "kind"}))
 @Getter
 @Setter
 public class IdentityRestriction {
@@ -39,8 +39,8 @@ public class IdentityRestriction {
     private String providerUserKey;
 
     @ColumnDefault("''")
-    @Column(name = "team_key", nullable = false, length = 255)
-    private String teamKey = "";
+    @Column(name = "provider_team_id", nullable = false, length = 255)
+    private String providerTeamId = "";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

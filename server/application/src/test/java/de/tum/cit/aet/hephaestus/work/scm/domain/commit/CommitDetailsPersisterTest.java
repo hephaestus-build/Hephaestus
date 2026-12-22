@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -70,7 +70,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
 
     @Test
     void shouldStoreNothingAndEndTheWalkWhenTheConnectionOfTheCloneEnded() {
-        var grant = new SourceGrant(100L, new ConnectionGrant(5L, IntegrationKind.GITHUB, 2L, 3L));
+        var grant = new SourceGrant(100L, new ConnectionFencingToken(5L, IntegrationKind.GITHUB, 2L, 3L));
         var sourceWrites = mock(SourceWrites.class);
         when(sourceWrites.write(eq(grant), any())).thenThrow(new ConnectionEndedException(100L));
         var ended = new CommitDetailsPersister(

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.UUID;
 import org.jspecify.annotations.NullMarked;
@@ -19,7 +19,7 @@ public final class OutlineTestFixtures {
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 new OutlineConfig("https://wiki.example.com", UUID.randomUUID().toString()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
 }

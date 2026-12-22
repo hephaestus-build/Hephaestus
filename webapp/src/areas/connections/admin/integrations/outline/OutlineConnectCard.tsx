@@ -7,7 +7,7 @@ import type {
 	DisconnectEffects,
 	IntegrationNextAction,
 	IntegrationNoActionReason,
-	OutlineTokenStatus,
+	OutlineApiKeyStatus,
 } from "@/api/types.gen";
 import { DisconnectDialog } from "@/areas/connections/admin/integrations/DisconnectDialog";
 import type { ConnectionState } from "@/areas/connections/admin/integrations/sync-format";
@@ -29,7 +29,7 @@ import { hasText } from "@/lib/text";
 
 export interface OutlineConnectInput {
 	serverUrl: string;
-	token: string;
+	apiKey: string;
 }
 
 export interface OutlineConnectCardProps {
@@ -40,7 +40,7 @@ export interface OutlineConnectCardProps {
 	 */
 	connectionState?: ConnectionState;
 	connectionLabel?: string;
-	tokenStatus?: OutlineTokenStatus;
+	apiKeyStatus?: OutlineApiKeyStatus;
 	tokenState?: LoadState;
 	connectPending?: boolean;
 	disconnectPending?: boolean;
@@ -88,7 +88,7 @@ export function OutlineConnectCard({
 	connected,
 	connectionState,
 	connectionLabel,
-	tokenStatus,
+	apiKeyStatus,
 	tokenState,
 	connectPending = false,
 	disconnectPending = false,
@@ -149,7 +149,7 @@ export function OutlineConnectCard({
 							</div>
 
 							<OutlineTokenPanel
-								tokenStatus={tokenStatus}
+								apiKeyStatus={apiKeyStatus}
 								loading={tokenState?.status === "loading"}
 							/>
 
@@ -177,7 +177,7 @@ export function OutlineConnectCard({
 							onSubmit={(event) => {
 								event.preventDefault();
 								if (canConnect) {
-									onConnect({ serverUrl: serverUrl.trim(), token: token.trim() });
+									onConnect({ serverUrl: serverUrl.trim(), apiKey: token.trim() });
 								}
 							}}
 						>
@@ -263,7 +263,7 @@ export function OutlineConnectCard({
 }
 
 interface OutlineTokenPanelProps {
-	tokenStatus?: OutlineTokenStatus;
+	apiKeyStatus?: OutlineApiKeyStatus;
 	loading: boolean;
 }
 
@@ -271,16 +271,16 @@ interface OutlineTokenPanelProps {
  * The state of the stored API key. Outline keys cannot rotate themselves through the API, so the most this can do
  * is warn early. Rejection and imminent expiry both silently kill the mirror, so both are alerts, not muted text.
  */
-function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
+function OutlineTokenPanel({ apiKeyStatus, loading }: OutlineTokenPanelProps) {
 	const now = useNow();
 	if (loading) {
 		return <Skeleton className="h-5 w-64" />;
 	}
-	if (!tokenStatus) {
+	if (!apiKeyStatus) {
 		return null;
 	}
 
-	if (!tokenStatus.accepted) {
+	if (!apiKeyStatus.accepted) {
 		return (
 			<Alert variant="destructive">
 				<TriangleAlertIcon />
@@ -294,13 +294,13 @@ function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
 		);
 	}
 
-	const expiresAt = asDate(tokenStatus.expiresAt);
-	const lastActiveAt = asDate(tokenStatus.lastActiveAt);
+	const expiresAt = asDate(apiKeyStatus.expiresAt);
+	const lastActiveAt = asDate(apiKeyStatus.lastActiveAt);
 	// A scoped key (or one owned by a user who cannot see it) cannot list itself, so Outline accepts
 	// the key while telling us nothing about it. Say only what we know.
 	const hasMetadata =
-		tokenStatus.name != null ||
-		tokenStatus.last4 != null ||
+		apiKeyStatus.name != null ||
+		apiKeyStatus.last4 != null ||
 		expiresAt != null ||
 		lastActiveAt != null;
 
@@ -314,10 +314,10 @@ function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
 					<KeyRoundIcon className="size-4 text-success" aria-hidden />
 					Outline accepts this key
 				</span>
-				{hasMetadata && (hasText(tokenStatus.name) || hasText(tokenStatus.last4)) && (
+				{hasMetadata && (hasText(apiKeyStatus.name) || hasText(apiKeyStatus.last4)) && (
 					<span>
-						{tokenStatus.name ?? "API key"}
-						{hasText(tokenStatus.last4) ? ` (…${tokenStatus.last4})` : ""}
+						{apiKeyStatus.name ?? "API key"}
+						{hasText(apiKeyStatus.last4) ? ` (…${apiKeyStatus.last4})` : ""}
 					</span>
 				)}
 				{lastActiveAt && (

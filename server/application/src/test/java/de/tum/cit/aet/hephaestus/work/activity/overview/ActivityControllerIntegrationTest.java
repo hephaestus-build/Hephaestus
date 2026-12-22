@@ -20,14 +20,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -413,13 +413,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 jdbc.update(
                         "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=(SELECT i.account_id"
                                 + " FROM identity i JOIN \"user\" u ON u.provider_id=i.provider_id AND"
-                                + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.team_key='')",
+                                + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.provider_team_id='')",
                         workspace.getId(),
                         ada.getId());
                 jdbc.update(
                         "UPDATE membership SET hidden=false WHERE workspace_id=? AND account_id=(SELECT i.account_id"
                                 + " FROM identity i JOIN \"user\" u ON u.provider_id=i.provider_id AND"
-                                + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.team_key='')",
+                                + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.provider_team_id='')",
                         workspace.getId(),
                         ada.getId());
                 jdbc.update(
@@ -929,7 +929,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY);
             jdbc.update(
                     "UPDATE account SET public_activity_visible=false WHERE id IN (SELECT account_id FROM identity"
-                            + " WHERE provider_id=? AND provider_user_key=? AND team_key='')",
+                            + " WHERE provider_id=? AND provider_user_key=? AND provider_team_id='')",
                     ada.getProviderId(),
                     ada.getNativeId().toString());
             workspaceMembershipService.updateMemberVisibility(
@@ -937,7 +937,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(page().people()).isEmpty();
             jdbc.update(
                     "UPDATE account SET public_activity_visible=true WHERE id IN (SELECT account_id FROM identity"
-                            + " WHERE provider_id=? AND provider_user_key=? AND team_key='')",
+                            + " WHERE provider_id=? AND provider_user_key=? AND provider_team_id='')",
                     ada.getProviderId(),
                     ada.getNativeId().toString());
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
@@ -989,7 +989,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(before.coverage().totalRepositories()).isEqualTo(1);
             jdbc.update(
                     "UPDATE account SET public_activity_visible=false WHERE id IN (SELECT account_id FROM identity"
-                            + " WHERE provider_id=? AND provider_user_key=? AND team_key='')",
+                            + " WHERE provider_id=? AND provider_user_key=? AND provider_team_id='')",
                     ada.getProviderId(),
                     ada.getNativeId().toString());
             var after = page();
@@ -1007,7 +1007,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             jdbc.update(
                     "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=(SELECT i.account_id FROM"
                             + " identity i JOIN \"user\" u ON u.provider_id=i.provider_id AND"
-                            + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.team_key='')",
+                            + " u.native_id::text=i.provider_user_key WHERE u.id=? AND i.provider_team_id='')",
                     workspace.getId(),
                     ada.getId());
         }
@@ -1738,7 +1738,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(person(zoe).counts().peopleHelped()).isEqualTo(1);
             jdbc.update(
                     "UPDATE account SET public_activity_visible=false WHERE id IN (SELECT account_id FROM identity"
-                            + " WHERE provider_id=? AND provider_user_key=? AND team_key='')",
+                            + " WHERE provider_id=? AND provider_user_key=? AND provider_team_id='')",
                     ada.getProviderId(),
                     ada.getNativeId().toString());
             var visible = person(zoe);
@@ -1836,15 +1836,15 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var connection = connections
                     .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, "9301")
                     .orElseThrow();
-            ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+            ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(connection);
             connection = connections.saveAndFlush(
                     new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9304L, null)));
-            for (IntegrationState state :
-                    List.of(IntegrationState.ACTIVE, IntegrationState.UNINSTALLED, IntegrationState.ACTIVE)) {
+            for (ConnectionState state :
+                    List.of(ConnectionState.ACTIVE, ConnectionState.DISCONNECTED, ConnectionState.ACTIVE)) {
                 ConnectionFixtures.reachState(connection, state);
                 connection = connections.saveAndFlush(connection);
-                if (state == IntegrationState.ACTIVE) {
+                if (state == ConnectionState.ACTIVE) {
                     assertThat(page().people()).isEmpty();
                     var target = repositoryToMonitorRepository
                             .findByWorkspaceIdAndNameWithOwner(workspace.getId(), monitored.getNameWithOwner())
@@ -1858,7 +1858,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                                     monitored.getProviderId()),
                             true);
                 }
-                boolean available = state == IntegrationState.ACTIVE;
+                boolean available = state == ConnectionState.ACTIVE;
                 assertThat(page().people()).hasSize(available ? 1 : 0);
                 get("/people", uri -> uri)
                         .isOk()
@@ -2036,7 +2036,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(page().people()).isEmpty();
             assertThat(jdbc.queryForObject(
                             "SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE provider_id=? AND"
-                                    + " provider_user_key=? AND team_key='' AND kind='ERASED')",
+                                    + " provider_user_key=? AND provider_team_id='' AND kind='ERASED')",
                             Boolean.class,
                             actor.getProviderId(),
                             actor.getNativeId().toString()))
@@ -4545,7 +4545,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var unlinked = jdbc.queryForList("""
                 SELECT m.account_id FROM membership m WHERE m.workspace_id = ? AND m.left_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM identity i WHERE i.account_id = m.account_id AND i.provider_id = ?
-                    AND i.team_key = '' AND i.disabled_at IS NULL)
+                    AND i.provider_team_id = '' AND i.disabled_at IS NULL)
                 """, Long.class, workspace.getId(), provider.getId());
         for (var unlinkedAccount : unlinked) {
             long account = Objects.requireNonNull(unlinkedAccount);
@@ -4575,7 +4575,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         if (accountId != null) {
             // everyMemberOn may have linked the account to another user on this provider already.
             jdbc.update(
-                    "UPDATE identity SET disabled_at = now() WHERE account_id = ? AND provider_id = ? AND team_key = ''"
+                    "UPDATE identity SET disabled_at = now() WHERE account_id = ? AND provider_id = ? AND provider_team_id = ''"
                             + " AND disabled_at IS NULL",
                     accountId,
                     provider.getId());
@@ -4592,9 +4592,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var sources = connections.findByWorkspaceId(workspace.getId()).stream()
                 .filter(source ->
                         source.getKind() == IntegrationKind.GITHUB || source.getKind() == IntegrationKind.GITLAB)
-                .filter(source -> source.getState() == IntegrationState.ACTIVE)
+                .filter(source -> source.getState() == ConnectionState.ACTIVE)
                 .toList();
-        sources.forEach(source -> ConnectionFixtures.reachState(source, IntegrationState.UNINSTALLED));
+        sources.forEach(source -> ConnectionFixtures.reachState(source, ConnectionState.DISCONNECTED));
         connections.saveAllAndFlush(sources);
     }
 

@@ -68,7 +68,7 @@ export const DisconnectedReadyToConnect = meta.story({
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onConnect).toHaveBeenCalledWith({
 			serverUrl: "https://wiki.acme.dev",
-			token: "ol_api_secret",
+			apiKey: "ol_api_secret",
 		});
 	},
 });
@@ -146,7 +146,7 @@ export const Connected = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline connected · acme wiki/iu);
@@ -167,7 +167,7 @@ export const TokenNeverExpires = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: { accepted: true, name: "Hephaestus mirror", last4: "9f2c" },
+		apiKeyStatus: { accepted: true, name: "Hephaestus mirror", last4: "9f2c" },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/never expires/iu);
@@ -185,7 +185,7 @@ export const TokenExpiringSoon = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: { ...healthyToken, expiresAt: daysAfter(5) },
+		apiKeyStatus: { ...healthyToken, expiresAt: daysAfter(5) },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/this api key expires in [45] days/iu)).toBeVisible();
@@ -202,7 +202,7 @@ export const TokenRejected = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: { accepted: false },
+		apiKeyStatus: { accepted: false },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline no longer accepts this key/iu);
@@ -218,7 +218,7 @@ export const ReplaceKey = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 	},
 	play: async ({ args, canvas }) => {
 		const replace = canvas.getByRole("button", { name: "Replace key" });
@@ -237,7 +237,7 @@ export const ReplacingKey = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 		replaceTokenPending: true,
 	},
 	play: async ({ canvas }) => {
@@ -256,7 +256,7 @@ export const ReplaceKeyRefused = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 		replaceTokenError:
 			"This key belongs to another Outline workspace. Use a key of the connected Outline workspace.",
 	},
@@ -276,7 +276,7 @@ export const TokenMetadataUnavailable = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: { accepted: true },
+		apiKeyStatus: { accepted: true },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline accepts this key/iu);
@@ -293,7 +293,7 @@ export const ConnectedDisconnectDialog = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /disconnect outline/iu }));
@@ -318,7 +318,7 @@ function DisconnectThatEnds({ onDisconnect }: { onDisconnect: () => void }) {
 			disconnectTarget={connected ? target : undefined}
 			connectionState={connected ? "ACTIVE" : undefined}
 			connectionLabel={connected ? "Acme Wiki" : undefined}
-			tokenStatus={connected ? healthyToken : undefined}
+			apiKeyStatus={connected ? healthyToken : undefined}
 			disconnectPending={state === "disconnecting"}
 			onConnect={fn()}
 			onReplaceToken={fn(async () => true)}
@@ -381,7 +381,7 @@ export const ConnectedWithUnknownState = meta.story({
 		disconnectTarget: target,
 		connectionState: "ARCHIVED",
 		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
+		apiKeyStatus: healthyToken,
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline status unknown · acme wiki/iu);

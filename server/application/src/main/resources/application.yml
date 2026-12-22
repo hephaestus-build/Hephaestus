@@ -263,7 +263,7 @@ management:
                 add-additional-paths: true
             # Readiness answers whether this Pod can serve, never whether a remote dependency is up: an
             # outage would take every Pod out of rotation at once, and a receiver out of rotation cannot
-            # answer a provider's delivery with the 503 that makes the provider retry. `integrationConsumer`
+            # answer a provider's delivery with the 503 that makes the provider retry. `inbox`
             # stays in /actuator/health and the metrics.
             #
             # `practiceReview` and `llmModelLimits` stay out too: the server serves its API whether or not it may
@@ -822,8 +822,8 @@ hephaestus:
         # The provider event inbox (ProviderEventConsumerProperties). A handled event stays for the replay
         # window, so a provider that sends it again finds it; a dead letter stays for its retention.
         consumer:
-            replay-window: ${HEPHAESTUS_INTEGRATION_CONSUMER_REPLAY_WINDOW:3d}
-            dead-retention: ${HEPHAESTUS_INTEGRATION_CONSUMER_DEAD_RETENTION:30d}
+            replay-window: ${HEPHAESTUS_INTEGRATION_INBOX_REPLAY_WINDOW:3d}
+            dead-retention: ${HEPHAESTUS_INTEGRATION_INBOX_DEAD_RETENTION:30d}
         # ─── GitHub authentication (GitHubProperties) ───
         # Can be any OAuth token, such as the PAT.
         github:

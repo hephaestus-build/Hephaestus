@@ -70,14 +70,12 @@ export const reviewCoverageHandler = http.get(
 );
 
 export const handlers = [
-	http.get("*/admin/integration/dead-letters", () => HttpResponse.json({ content: [] })),
-	http.get("*/workspaces/:workspaceSlug/integrations/dead-letters", () =>
-		HttpResponse.json({ content: [] }),
-	),
-	http.get("*/admin/provider-resource-repairs", () =>
+	http.get("*/admin/dead-letters", () => HttpResponse.json({ content: [] })),
+	http.get("*/workspaces/:workspaceSlug/dead-letters", () => HttpResponse.json({ content: [] })),
+	http.get("*/admin/provider-removals", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
 	),
-	http.get("*/workspaces/:workspaceSlug/connections/:connectionId/provider-repairs", () =>
+	http.get("*/workspaces/:workspaceSlug/connections/:connectionId/provider-removals", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
 	),
 	http.get("*/workspaces/:workspaceSlug/sync/progress", () =>

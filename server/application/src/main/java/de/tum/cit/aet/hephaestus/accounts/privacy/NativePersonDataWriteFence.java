@@ -75,7 +75,7 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
 
     private boolean holdForAccountWrite(long accountId, boolean requiresIdentity, String rowLock) {
         var identities = jdbc.query(
-                "SELECT i.provider_id,i.provider_user_key,NULLIF(i.team_key,'') FROM identity i JOIN"
+                "SELECT i.provider_id,i.provider_user_key,NULLIF(i.provider_team_id,'') FROM identity i JOIN"
                         + " account a ON a.id=i.account_id WHERE i.account_id=? AND a.status IN"
                         + " ('ACTIVE','UNCLAIMED')",
                 (rs, row) ->
@@ -114,7 +114,8 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
      * no origin. The lock with the origin stays: a server of an earlier release takes only that one.
      */
     private static Stream<NativeKey> lockedKeys(NativeKey exact) {
-        return IdentityProviderType.teamKeyFor(exact.providerType()) == IdentityProviderType.TeamKey.OPTIONAL
+        return IdentityProviderType.providerTeamIdFor(exact.providerType())
+                        == IdentityProviderType.ProviderTeamId.OPTIONAL
                 ? Stream.of(exact, new NativeKey(exact.providerType(), "", exact.subject()))
                 : Stream.of(exact);
     }

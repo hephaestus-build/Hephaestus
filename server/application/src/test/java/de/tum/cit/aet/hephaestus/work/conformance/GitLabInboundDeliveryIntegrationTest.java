@@ -4,12 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.HookSet;
+import de.tum.cit.aet.hephaestus.connections.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookRoute;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -23,7 +23,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private static final long GROUP = 42L;
 
     @Autowired
-    private GitLabRouteCredential routes;
+    private GitLabWebhookSecretToken routes;
 
     @Autowired
     private GitLabProperties gitLab;
@@ -49,8 +49,8 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Override
-    HookSet hooks() {
-        return ConnectionHookFixtures.groupHook(41L, null);
+    WebhookSet hooks() {
+        return ConnectionWebhookFixtures.groupHook(41L, null);
     }
 
     @Override
@@ -98,7 +98,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         long connectionId = Objects.requireNonNull(connection.getId());
         var workspace = workspace(connection);
         var held = held(connection);
-        var issued = routes.issue(new GitLabHookRoute(
+        var issued = routes.issue(new GitLabWebhookRoute(
                 connectionId,
                 Objects.requireNonNull(workspace.getId()),
                 gitLab.defaultServerUrl(),
@@ -128,6 +128,6 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     String bodyNotSignedBecause() {
-        return "GitLab sends the secret token of the hook and signs no body";
+        return "GitLab sends the secret token of the webhook and signs no body";
     }
 }

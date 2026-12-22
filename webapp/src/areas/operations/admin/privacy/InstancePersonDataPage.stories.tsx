@@ -547,7 +547,9 @@ export const SlackIdentity = meta.story({
 	args: {
 		selection: {
 			accountId: "",
-			identities: [{ inputId: "slack", providerId: "2", subject: "U12345", teamId: "T12345" }],
+			identities: [
+				{ inputId: "slack", providerId: "2", subject: "U12345", providerTeamId: "T12345" },
+			],
 		},
 	},
 	play: async ({ canvas }) => {

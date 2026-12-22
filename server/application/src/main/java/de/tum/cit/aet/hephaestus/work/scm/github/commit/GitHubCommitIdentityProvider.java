@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService.CommitActor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
@@ -47,7 +47,7 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
             if (answer != null) answers.put(question, answer);
         }
         if (until == null) return new Batch(answers, null);
-        var generation = CredentialGeneration.of(credential.source().grant());
+        var generation = CredentialGeneration.of(credential.source().fencingToken());
         return new Batch(
                 answers, actors.outage() ? Pause.afterOutage(until, generation) : new Pause(until, generation));
     }

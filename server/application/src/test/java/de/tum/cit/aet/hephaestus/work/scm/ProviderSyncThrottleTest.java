@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
@@ -164,7 +164,7 @@ class ProviderSyncThrottleTest {
         var factory = new ProviderGraphQlClientFactory();
         if (provider.equals("github")) {
             var config = new GitHubGraphQlConfig(metrics, clock);
-            var refusalFilter = new GitHubCredentialRefusalFilter(mock(IntegrationAttention.class));
+            var refusalFilter = new GitHubCredentialRefusalFilter(mock(ConnectionProblemRecorder.class));
             return config.gitHubGraphQlClient(config.gitHubGraphQlWebClient(mapper, builders, refusalFilter), factory);
         }
         var endpoints = new ScmServerEndpointPolicy(

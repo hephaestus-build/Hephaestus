@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
@@ -13,7 +13,7 @@ public record ConnectionSyncStatusDTO(
         @NonNull @Schema(description = "Integration kind") IntegrationKind kind,
 
         @NonNull @Schema(description = "Raw connection lifecycle state")
-        IntegrationState connectionState,
+        ConnectionState connectionState,
 
         @NonNull @Schema(description = "Derived health") ConnectionHealth health,
 

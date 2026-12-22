@@ -130,7 +130,7 @@ Hephaestus also erases the data while the workspace is suspended, or while Slack
 If the erasure fails, the alert `HephaestusPrivacyJobFailing` fires.
 
 If Slack gives no clear answer, Hephaestus changes nothing and tries the event again. After the retry budget runs out, the event becomes a dead letter, and the data stays.
-The row `HephaestusConsumerPoison` in the [runbook](./production-operations-runbook#alert-response) gives the steps and the deadline.
+The row `HephaestusInboxDeadLetter` in the [runbook](./production-operations-runbook#alert-response) gives the steps and the deadline.
 
 ## What the app can read
 

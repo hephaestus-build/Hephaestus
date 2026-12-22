@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncSer
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -48,7 +48,7 @@ public class GitLabScopeSync {
     private final SyncTargetProvider syncTargetProvider;
     private final SyncContextProvider syncContextProvider;
     private final GitLabDeletionSweepService deletionSweepService;
-    private final GitLabWorkspaceInitializationService initializationService;
+    private final GitLabInitializationService initializationService;
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final WorkspaceLookup workspaceLookup;
     private final GitLabRepositorySync repositorySync;
@@ -62,7 +62,7 @@ public class GitLabScopeSync {
             SyncTargetProvider syncTargetProvider,
             SyncContextProvider syncContextProvider,
             GitLabDeletionSweepService deletionSweepService,
-            GitLabWorkspaceInitializationService initializationService,
+            GitLabInitializationService initializationService,
             GitLabRepositoryMonitors repositoryMonitors,
             WorkspaceLookup workspaceLookup,
             GitLabRepositorySync repositorySync,

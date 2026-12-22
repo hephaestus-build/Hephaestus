@@ -177,7 +177,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         WHERE c.kind = de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB
           AND c.config.installationId = :installationId
         ORDER BY CASE
-                   WHEN c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED THEN 1
+                   WHEN c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.DISCONNECTED THEN 1
                    ELSE 0
                  END,
                  c.id DESC

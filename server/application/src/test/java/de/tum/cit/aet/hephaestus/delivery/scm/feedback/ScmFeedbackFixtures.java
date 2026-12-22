@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
@@ -33,12 +33,12 @@ public final class ScmFeedbackFixtures {
 
     private ScmFeedbackFixtures() {}
 
-    public static FeedbackTarget target(IntegrationRef integration, String subject, @Nullable String head) {
+    public static FeedbackTarget target(WorkspaceConnectionRef integration, String subject, @Nullable String head) {
         return target(integration, subject, "a".repeat(40), head);
     }
 
     public static FeedbackTarget target(
-            IntegrationRef integration, String subject, String base, @Nullable String head) {
+            WorkspaceConnectionRef integration, String subject, String base, @Nullable String head) {
         long id = NEXT.incrementAndGet();
         boolean issue =
                 subject.contains("/issues/") || (integration.kind().name().equals("GITLAB") && subject.contains("#"));

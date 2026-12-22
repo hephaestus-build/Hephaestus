@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.outline.ConnectOutlineRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.ConnectGitHubRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.ReconnectGitLabRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.ConnectSlackRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.ConnectGitHubRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ReconnectGitLabRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.ConnectOutlineRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.ConnectSlackRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverters;
@@ -64,7 +64,7 @@ class CreateConnectionRequestTest extends BaseUnitTest {
     @Test
     void shouldConnectTheKindOfTheBodyThatWasReadWhenTheJsonNamesTwoKinds() {
         var body = JSON.readValue(
-                "{\"kind\":\"GITLAB\",\"kind\":\"OUTLINE\",\"personalAccessToken\":\"example-token\"}",
+                "{\"kind\":\"GITLAB\",\"kind\":\"OUTLINE\",\"accessToken\":\"example-token\"}",
                 CreateConnectionRequest.class);
 
         assertThat(body).isInstanceOf(ReconnectGitLabRequestDTO.class);
@@ -108,10 +108,10 @@ class CreateConnectionRequestTest extends BaseUnitTest {
             delimiter = '|',
             quoteCharacter = '`',
             value = {
-                "{\"kind\":\"GITLAB\"} | personalAccessToken",
-                "{\"kind\":\"GITLAB\",\"personalAccessToken\":\" \"} | personalAccessToken",
-                "{\"kind\":\"OUTLINE\",\"token\":\"t\"} | serverUrl",
-                "{\"kind\":\"OUTLINE\",\"serverUrl\":\"https://wiki.example.com\"} | token"
+                "{\"kind\":\"GITLAB\"} | accessToken",
+                "{\"kind\":\"GITLAB\",\"accessToken\":\" \"} | accessToken",
+                "{\"kind\":\"OUTLINE\",\"apiKey\":\"t\"} | serverUrl",
+                "{\"kind\":\"OUTLINE\",\"serverUrl\":\"https://wiki.example.com\"} | apiKey"
             })
     void shouldNameTheFieldThatIsMissing(String json, String field) {
         assertThat(VALIDATOR.validate(JSON.readValue(json, CreateConnectionRequest.class)))
@@ -141,8 +141,8 @@ class CreateConnectionRequestTest extends BaseUnitTest {
                 .containsEntry("OUTLINE", "#/components/schemas/ConnectOutlineRequestDTO")
                 .hasSize(TYPES.size());
         Schema<?> outline = requireNonNull(published.referencedSchemas.get("ConnectOutlineRequestDTO"));
-        assertThat(outline.getProperties()).containsOnlyKeys("kind", "serverUrl", "token");
-        Schema<?> token = requireNonNull(outline.getProperties().get("token"));
-        assertThat(token.getMinLength()).isEqualTo(1);
+        assertThat(outline.getProperties()).containsOnlyKeys("kind", "serverUrl", "apiKey");
+        Schema<?> apiKey = requireNonNull(outline.getProperties().get("apiKey"));
+        assertThat(apiKey.getMinLength()).isEqualTo(1);
     }
 }

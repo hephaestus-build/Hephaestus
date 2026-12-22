@@ -155,7 +155,7 @@ The constraints with direct authoring consequences are:
   Then `head_checks` is `PENDING`, whatever the provider's rollup says.
   A result can cite only the listed runs, with the state that they show at `observed_at`.
   GitHub supplies check runs and commit statuses.
-  GitLab supplies none yet, because its pipeline hooks cannot show which runs finished.
+  GitLab supplies none yet, because its pipeline webhooks cannot show which runs finished.
   Slack threads and Outline documents have no check runs.
   The [sync lifecycle](./sync-lifecycle.mdx#check-runs-of-the-head) owns how the runs are read.
 - The review discussion source (`scm.review-threads`) carries `review_decision` in `review_threads.json`.

@@ -30,7 +30,7 @@ A sync reads the current work in GitLab. It does not bring back every change tha
 - For a workspace's events, you need the workspace admin role.
 - For a GitHub App installation event that has no workspace, you need the instance admin role and a recent sign-in.
 - Find the cause in the server log. The page shows the number of the event, which the log calls `integration.event.id`.
-  Read `error.root_type` and the sanitized stack frames of its `integration.message.captured` record.
+  Read `error.root_type` and the sanitized stack frames of its `integration.event.captured` record.
   An event with the error type `LeaseExpired` has none. Check why the servers stopped, or why they lost the database.
 
 ## Find the event
@@ -77,8 +77,8 @@ A script can do the same steps. [Call the API](./instance-admin#call-the-api) de
 
 | Task | Workspace events | Installation events |
 | --- | --- | --- |
-| List a page of up to 100 records | `GET /api/workspaces/<workspace slug>/integrations/dead-letters` | `GET /api/admin/integration/dead-letters` |
-| Replay one record | `POST /api/workspaces/<workspace slug>/integrations/dead-letters/<id>/replays` | `POST /api/admin/integration/dead-letters/<id>/replays` |
+| List a page of up to 100 records | `GET /api/workspaces/<workspace slug>/dead-letters` | `GET /api/admin/dead-letters` |
+| Replay one record | `POST /api/workspaces/<workspace slug>/dead-letters/<id>/replays` | `POST /api/admin/dead-letters/<id>/replays` |
 
 If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to read the next page.
 

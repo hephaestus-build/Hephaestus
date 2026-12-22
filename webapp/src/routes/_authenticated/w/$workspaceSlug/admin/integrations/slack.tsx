@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { z } from "zod";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { WorkspaceProviderRepairs } from "@/routes/_authenticated/-provider-repairs";
+import { WorkspaceProviderRemovals } from "@/routes/_authenticated/-provider-removals";
 
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
@@ -24,7 +24,7 @@ import { workspaceAdminHead } from "@/lib/page-title";
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/slack")({
 	head: workspaceAdminHead("Slack"),
 	validateSearch: z.object({
-		repairConnection: z.number().int().positive().optional().catch(undefined),
+		removalConnection: z.number().int().positive().optional().catch(undefined),
 		status: z.enum(["success", "error"]).optional().catch(undefined),
 		reason: z.string().optional().catch(undefined),
 		description: z.string().optional().catch(undefined),
@@ -35,7 +35,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function SlackIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
-	const { status, reason, description, repairConnection } = Route.useSearch();
+	const { status, reason, description, removalConnection } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	useEffect(() => {
 		if (status === undefined) {
@@ -49,10 +49,10 @@ function SlackIntegrationPage() {
 				description: hasText(description) ? description : reason,
 			});
 		}
-		void navigate({ search: { repairConnection }, replace: true, resetScroll: false });
-	}, [status, reason, description, repairConnection, navigate]);
+		void navigate({ search: { removalConnection }, replace: true, resetScroll: false });
+	}, [status, reason, description, removalConnection, navigate]);
 	const slack = useSlackIntegration(slug);
-	const repairId = repairConnection ?? slack.repairConnectionId;
+	const removalId = removalConnection ?? slack.removalConnectionId;
 	const { hasConnection } = slack;
 	const ready = !slack.isLoading && !slack.loadError;
 	// A failed refresh that kept the connection leaves its management, and the drafts and pending
@@ -105,11 +105,11 @@ function SlackIntegrationPage() {
 			)}
 
 			{hasConnection && <WorkspaceJobHistoryCard {...slack.jobHistoryProps} />}
-			{typeof repairId === "number" && (
-				<WorkspaceProviderRepairs
-					key={`${slug}/${repairId}`}
+			{typeof removalId === "number" && (
+				<WorkspaceProviderRemovals
+					key={`${slug}/${removalId}`}
 					workspaceSlug={slug}
-					connectionId={repairId}
+					connectionId={removalId}
 				/>
 			)}
 		</PageLayout>

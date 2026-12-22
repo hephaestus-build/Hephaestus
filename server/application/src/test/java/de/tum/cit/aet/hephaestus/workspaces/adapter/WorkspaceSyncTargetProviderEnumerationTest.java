@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -18,12 +18,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
@@ -137,10 +137,10 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 .extracting(SyncSession::scopeId, SyncSession::serverUrl)
                 .containsExactly(tuple(9L, "https://gitlab.example.com"), tuple(12L, "https://gitlab.example.com"));
         assertThat(sessions.stream().flatMap(session -> session.syncTargets().stream()))
-                .extracting(SyncTarget::id, SyncTarget::scopeId, SyncTarget::personalAccessToken, SyncTarget::authMode)
+                .extracting(SyncTarget::id, SyncTarget::scopeId, SyncTarget::accessToken, SyncTarget::authMode)
                 .containsExactly(
-                        tuple(90L, 9L, "glpat-nine", AuthMode.PERSONAL_ACCESS_TOKEN),
-                        tuple(120L, 12L, "glpat-twelve", AuthMode.PERSONAL_ACCESS_TOKEN));
+                        tuple(90L, 9L, "glpat-nine", AuthMode.ACCESS_TOKEN),
+                        tuple(120L, 12L, "glpat-twelve", AuthMode.ACCESS_TOKEN));
     }
 
     @Test
@@ -166,11 +166,11 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 .extracting(
                         SyncTarget::id,
                         SyncTarget::scopeId,
-                        SyncTarget::personalAccessToken,
+                        SyncTarget::accessToken,
                         SyncTarget::authMode,
                         SyncTarget::installationId)
                 .containsExactly(
-                        tuple(90L, 9L, "ghp-nine", AuthMode.PERSONAL_ACCESS_TOKEN, null),
+                        tuple(90L, 9L, "ghp-nine", AuthMode.ACCESS_TOKEN, null),
                         tuple(120L, 12L, null, AuthMode.INSTALLATION_APP, 4242L));
     }
 
@@ -266,8 +266,8 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 .extracting(SyncSession::scopeId, SyncSession::serverUrl)
                 .containsExactly(9L, "https://gitlab.example.com");
         assertThat(session.orElseThrow().syncTargets())
-                .extracting(SyncTarget::id, SyncTarget::personalAccessToken, SyncTarget::authMode)
-                .containsExactly(tuple(90L, "glpat-nine", AuthMode.PERSONAL_ACCESS_TOKEN));
+                .extracting(SyncTarget::id, SyncTarget::accessToken, SyncTarget::authMode)
+                .containsExactly(tuple(90L, "glpat-nine", AuthMode.ACCESS_TOKEN));
         verify(workspaceRepository, never()).findAll();
         verify(credentials, never()).findActiveBearerToken(5, IntegrationKind.GITLAB);
     }

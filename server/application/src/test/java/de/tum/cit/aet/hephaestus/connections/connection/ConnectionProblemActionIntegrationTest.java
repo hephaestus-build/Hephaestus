@@ -6,16 +6,17 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.reset;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineTokenClient;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -69,7 +70,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
     private CredentialBundleConverter converter;
 
     @Autowired
-    private OutlineTokenClient outline;
+    private OutlineApiKeyClient outline;
 
     private Workspace workspace;
 
@@ -143,7 +144,8 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                         .singleElement()
                         .satisfies(stored -> {
                             assertThat(stored.credentials(converter)).contains(new BearerToken("replacement", null));
-                            assertThat(stored.getCredentialsRotationFailedAt()).isNull();
+                            assertThat(stored.getCredentialsReencryptionFailedAt())
+                                    .isNull();
                         });
             }
             case RECONNECT -> {
@@ -195,7 +197,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Connection connection(ConnectionConfig config, ConnectionProblemType reported, boolean unreadable) {
         Connection connection = new Connection(workspace.getId(), config.kind(), config);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var writer = unreadable ? new CredentialBundleConverter("z".repeat(32)) : converter;
         connection.setCredentials(new BearerToken("old", null), writer);
         connection.reportProblem(reported, FOUND.minusSeconds(unreadable ? 60 : 0));

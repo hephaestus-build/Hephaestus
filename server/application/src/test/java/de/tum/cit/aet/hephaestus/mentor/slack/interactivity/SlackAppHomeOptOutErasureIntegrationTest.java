@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
@@ -185,7 +185,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     private SlackInteractivityHandler handler;
     private SlackConversationIdentityResolver identityResolver;
-    private SlackStoredBindings connections;
+    private SlackStoredConnections connections;
     private GitProviderRegistry providers;
     private long slackProviderId;
     private long workspaceId;
@@ -213,7 +213,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, otherMemberId, Membership.WorkspaceRole.MEMBER);
         practice = savePractice(workspace);
 
-        connections = mock(SlackStoredBindings.class);
+        connections = mock(SlackStoredConnections.class);
         when(connections.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         identityResolver = mock(SlackConversationIdentityResolver.class);
         when(identityResolver.resolveAccountId(anyLong(), anyString(), anyString()))
@@ -280,7 +280,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(meMemberId).orElseThrow());
         identity.setProviderId(slackProviderId);
         identity.setProviderUserKey(OPTING_OUT_SLACK_USER);
-        identity.setTeamKey(TEAM);
+        identity.setProviderTeamId(TEAM);
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
         identity.setDisabledAt(Instant.now());
         identities.saveAndFlush(identity);
@@ -423,7 +423,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(meMemberId);
         assertThat(jdbcTemplate.update(
                         "UPDATE identity SET disabled_at = now()"
-                                + " WHERE provider_id = ? AND provider_user_key = ? AND team_key = ?",
+                                + " WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = ?",
                         slackProviderId,
                         OPTING_OUT_SLACK_USER,
                         TEAM))

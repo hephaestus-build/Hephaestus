@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -544,10 +544,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertActive(fixture.workspace(), itemId, true);
     }
 
-    private ProvisioningListener.RepositorySnapshot installationSnapshot(Repository repository) {
+    private InstallationListener.RepositorySnapshot installationSnapshot(Repository repository) {
         var receivedAt = jdbc.queryForObject(
                 "SELECT clock_timestamp()", (row, number) -> row.getTimestamp(1).toInstant());
-        return new ProvisioningListener.RepositorySnapshot(
+        return new InstallationListener.RepositorySnapshot(
                 repository.getNativeId(),
                 repository.getNameWithOwner(),
                 repository.getName(),

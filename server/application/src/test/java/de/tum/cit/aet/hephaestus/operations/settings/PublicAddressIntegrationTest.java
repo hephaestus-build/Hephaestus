@@ -3,15 +3,15 @@ package de.tum.cit.aet.hephaestus.operations.settings;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.egress.InstallationWebhooks;
-import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.spi.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.operations.metrics.OperationsMetrics;
 import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.PublicAddressDTO;
@@ -57,13 +57,13 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ProviderChangesQuery providerChanges;
 
     @Autowired
-    private InstallationWebhooks installation;
+    private InstanceWebhooks installation;
 
     @Autowired
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionHooks hooks;
+    private ConnectionWebhooks webhooks;
 
     @Autowired
     private PublicApiUrls urls;
@@ -387,15 +387,15 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 new OutlineConfig("https://outline.example.test", "address"));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long connectionId = Objects.requireNonNull(connections.save(connection).getId());
-        ConnectionHookFixtures.store(
+        ConnectionWebhookFixtures.store(
                 transactions,
                 connections,
-                hooks,
+                webhooks,
                 workspace.getId(),
                 connectionId,
-                ConnectionHookFixtures.subscription("subscription", "key/route"));
+                ConnectionWebhookFixtures.subscription("subscription", "key/route"));
     }
 
     private List<@Nullable String> events(String type) {

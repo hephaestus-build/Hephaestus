@@ -257,7 +257,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             return Endpoint.SYNC_TRIGGER;
         }
         if ("POST".equals(method)
-                && (path.equals("/workspaces/gitlab/preflight")
+                && (path.equals("/workspaces/gitlab/token-validation")
                         || path.equals("/workspaces/gitlab/groups")
                         || path.equals("/workspaces/gitlab/projects"))) {
             return Endpoint.GITLAB_PREFLIGHT;

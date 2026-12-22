@@ -48,7 +48,7 @@ class IntegrationCutoverPinsTest extends HephaestusArchitectureTest {
      * {@code /github}, {@code /gitlab}, {@code /slack}, or {@code /outline} — the retired
      * top-level ingress paths the unified webhook framework replaced. Nested paths under a different
      * class-level {@code @RequestMapping} (e.g. {@code WorkspaceRegistryController}'s
-     * {@code POST /workspaces/gitlab/preflight}) are admin-API surfaces, not webhook
+     * {@code POST /workspaces/gitlab/token-validation}) are admin-API surfaces, not webhook
      * ingress, and remain permitted.
      */
     @Test
@@ -103,7 +103,7 @@ class IntegrationCutoverPinsTest extends HephaestusArchitectureTest {
     void noLegacyFieldsOnWorkspace() {
         Set<String> forbiddenFieldNames = Set.of(
                 "installationId",
-                "personalAccessToken",
+                "accessToken",
                 "gitProviderMode",
                 "slackToken",
                 "slackSigningSecret",

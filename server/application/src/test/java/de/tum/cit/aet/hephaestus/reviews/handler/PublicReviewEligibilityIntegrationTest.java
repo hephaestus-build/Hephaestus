@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
@@ -73,7 +73,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         when(source.pin(item, null))
                 .thenReturn(ItemFixtures.snapshot(item, Map.of("state", "open"))
                         .version(new ItemVersion("v1", null))
-                        .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L))
+                        .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L))
                         .label(ItemFixtures.label()
                                 .itemId(item.itemId())
                                 .title("Change")

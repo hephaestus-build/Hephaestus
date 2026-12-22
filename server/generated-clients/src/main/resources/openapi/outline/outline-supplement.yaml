@@ -13,7 +13,7 @@
 # (few, stable, fail-loud); only response models are generated.
 #
 # Generated into the same model package as spec3.yml
-# (…connections.outline.client.model) with the Outline name prefix, so ApiKey →
+# (…connections.provider.outline.client.model) with the Outline name prefix, so ApiKey →
 # OutlineApiKey and WebhookSubscription → OutlineWebhookSubscription.
 openapi: 3.0.0
 info:
@@ -21,7 +21,7 @@ info:
   version: "0.1.0"
   description: >
     Undocumented-upstream endpoints Hephaestus consumes. Response envelope is Outline's
-    standard { data, pagination } wrapper, deserialized via the hand-written OutlineEnvelope<T>;
+    standard { data, pagination } wrapper, deserialized via the hand-written OutlineResponse<T>;
     only the inner models (ApiKey, WebhookSubscription) are generated here.
 paths:
   /apiKeys.list:

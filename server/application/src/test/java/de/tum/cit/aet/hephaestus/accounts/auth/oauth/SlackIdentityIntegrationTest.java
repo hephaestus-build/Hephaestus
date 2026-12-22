@@ -71,7 +71,7 @@ class SlackIdentityIntegrationTest extends RealAuthIntegrationTest {
                 .filter(l -> l.getProviderUserKey().equals("U1"))
                 .findFirst()
                 .orElseThrow();
-        assertThat(slack.getTeamKey()).isEqualTo("T1");
+        assertThat(slack.getProviderTeamId()).isEqualTo("T1");
         assertThat(slack.getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL);
     }
 

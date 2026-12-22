@@ -14,17 +14,17 @@ import { useOutlineIntegration } from "./use-outline-integration";
 
 const missing = () => HttpResponse.json({}, { status: 404 });
 
-const uninstalled = {
+const disconnected = {
 	kind: "OUTLINE",
 	family: "DOCUMENTATION",
-	state: "UNINSTALLED",
+	state: "DISCONNECTED",
 	displayName: "Outline",
 	updatedAt: "2026-11-02T00:00:00Z",
 	etag: '"3"',
 } satisfies Omit<Wire<ConnectionSummary>, "id" | "createdAt">;
 
 const active = {
-	...uninstalled,
+	...disconnected,
 	id: 7,
 	state: "ACTIVE",
 	createdAt: "2026-11-01T00:00:00Z",
@@ -34,8 +34,8 @@ it("lists the provider removals of the disconnected connection that the catalog 
 	server.use(
 		http.get("*/workspaces/acme/connections", () =>
 			HttpResponse.json([
-				{ ...uninstalled, id: 1, createdAt: "2026-10-01T00:00:00Z" },
-				{ ...uninstalled, id: 2, createdAt: "2026-10-20T00:00:00Z" },
+				{ ...disconnected, id: 1, createdAt: "2026-10-01T00:00:00Z" },
+				{ ...disconnected, id: 2, createdAt: "2026-10-20T00:00:00Z" },
 			]),
 		),
 		http.get("*/workspaces/acme/connections/catalog", () =>
@@ -47,7 +47,7 @@ it("lists the provider removals of the disconnected connection that the catalog 
 					appInstallation: false,
 					credentialsStored: false,
 					connectionId: 1,
-					connectionState: "UNINSTALLED",
+					connectionState: "DISCONNECTED",
 				},
 			]),
 		),
@@ -61,7 +61,7 @@ it("lists the provider removals of the disconnected connection that the catalog 
 	try {
 		await waitFor(() => expect(result.current.isLoading).toBe(false));
 		expect(result.current.hasConnection).toBe(false);
-		expect(result.current.repairConnectionId).toBe(1);
+		expect(result.current.removalConnectionId).toBe(1);
 	} finally {
 		unmount();
 		client.clear();
@@ -75,7 +75,7 @@ it("disconnects only the state of the connection that the page shows", async () 
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
-		http.get("*/workspaces/acme/connections/outline/token", missing),
+		http.get("*/workspaces/acme/connections/outline/api-key", missing),
 		http.get("*/workspaces/acme/outline/collections", () => HttpResponse.json([])),
 		http.delete("*/workspaces/acme/connections/7", ({ request }) => {
 			sent.push(request.headers.get("If-Match"));
@@ -118,7 +118,7 @@ async function refuseOnce(readAfter: () => Response) {
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
-		http.get("*/workspaces/acme/connections/outline/token", missing),
+		http.get("*/workspaces/acme/connections/outline/api-key", missing),
 		http.get("*/workspaces/acme/outline/collections", () => HttpResponse.json([])),
 		http.delete("*/workspaces/acme/connections/7", ({ request }) => {
 			sent.push(request.headers.get("If-Match"));
@@ -171,7 +171,7 @@ describe("after the server refuses a disconnect of a changed connection", () => 
 
 	it("offers no second disconnect when the connection has already ended", async () => {
 		const { result } = await refuseOnce(() =>
-			HttpResponse.json([{ ...active, state: "UNINSTALLED" }]),
+			HttpResponse.json([{ ...active, state: "DISCONNECTED" }]),
 		);
 		expect(result.current.hasConnection).toBe(false);
 		expect(result.current.connectCardProps.disconnectTarget).toBeUndefined();

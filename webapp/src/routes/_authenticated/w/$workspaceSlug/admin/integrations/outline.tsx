@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { WorkspaceProviderRepairs } from "@/routes/_authenticated/-provider-repairs";
+import { WorkspaceProviderRemovals } from "@/routes/_authenticated/-provider-removals";
 
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
 import { OutlineConnectCard } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
@@ -21,7 +21,7 @@ import { workspaceAdminHead } from "@/lib/page-title";
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/outline")(
 	{
 		validateSearch: z.object({
-			repairConnection: z.number().int().positive().optional().catch(undefined),
+			removalConnection: z.number().int().positive().optional().catch(undefined),
 		}),
 		head: workspaceAdminHead("Outline"),
 		remountDeps: ({ params }) => params.workspaceSlug,
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 function OutlineIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
 	const outline = useOutlineIntegration(slug);
-	const repairId = Route.useSearch().repairConnection ?? outline.repairConnectionId;
+	const removalId = Route.useSearch().removalConnection ?? outline.removalConnectionId;
 	const { connectionId, hasConnection } = outline;
 
 	return (
@@ -97,11 +97,11 @@ function OutlineIntegrationPage() {
 			)}
 
 			{hasConnection && <WorkspaceJobHistoryCard {...outline.jobHistoryProps} />}
-			{typeof repairId === "number" && (
-				<WorkspaceProviderRepairs
-					key={`${slug}/${repairId}`}
+			{typeof removalId === "number" && (
+				<WorkspaceProviderRemovals
+					key={`${slug}/${removalId}`}
 					workspaceSlug={slug}
-					connectionId={repairId}
+					connectionId={removalId}
 				/>
 			)}
 		</PageLayout>

@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -47,11 +47,11 @@ public class ConnectionResultErasure implements ConnectionDataErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(IntegrationRef ref) {
+    public void erase(WorkspaceConnectionRef ref) {
         eraser.erase(ref.workspaceId(), reviewedWork(ref));
     }
 
-    private static ErasedWork reviewedWork(IntegrationRef ref) {
+    private static ErasedWork reviewedWork(WorkspaceConnectionRef ref) {
         return switch (ref.family()) {
             case SCM -> ErasedWork.CODE;
             case DOCUMENTATION -> ErasedWork.DOCUMENTS;

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -27,7 +27,7 @@ public class ConnectionService {
     @Transactional(readOnly = true)
     public List<Connection> findActiveConnections(long workspaceId, IntegrationKind kind) {
         return connectionRepository.findByWorkspaceIdAndStateAndKindIn(
-                workspaceId, IntegrationState.ACTIVE, List.of(kind));
+                workspaceId, ConnectionState.ACTIVE, List.of(kind));
     }
 
     /**
@@ -35,9 +35,9 @@ public class ConnectionService {
      * scheduler iterates so a freshly connected workspace is picked up even before it has mirrored any data.
      */
     @Transactional(readOnly = true)
-    public List<Long> findWorkspaceIdsWithConnection(IntegrationKind kind, IntegrationState... states) {
+    public List<Long> findWorkspaceIdsWithConnection(IntegrationKind kind, ConnectionState... states) {
         List<Long> ids = new ArrayList<>();
-        for (IntegrationState state : states) {
+        for (ConnectionState state : states) {
             ids.addAll(connectionRepository.findWorkspaceIdsByKindAndState(kind, state));
         }
         return ids;
@@ -74,7 +74,7 @@ public class ConnectionService {
 
     /** The connection that the reference names, whatever its state. */
     @Transactional(readOnly = true)
-    public Optional<Connection> findReferenced(IntegrationRef ref) {
+    public Optional<Connection> findReferenced(WorkspaceConnectionRef ref) {
         return connectionRepository
                 .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
                 .filter(c -> c.getKind() == ref.kind());
@@ -89,7 +89,7 @@ public class ConnectionService {
 
     /**
      * Decrypts the stored {@link BearerToken} of one Connection regardless of state. Empty once
-     * credentials were purged (the UNINSTALLED transition).
+     * credentials were purged (the DISCONNECTED transition).
      */
     @Transactional(readOnly = true)
     public Optional<BearerToken> findBearerToken(long workspaceId, long connectionId) {

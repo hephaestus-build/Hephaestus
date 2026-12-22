@@ -4,12 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEmailRequested> {
     static final Duration EXPIRES_AFTER = Duration.ofHours(24);
 
-    private final IntegrationAttention attention;
+    private final ConnectionProblemRecorder recorder;
     private final ConnectionQueries connections;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
@@ -73,7 +73,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     @Override
     public Prepared prepare(WorkspaceAlertEmailRequested event) {
         var change = event.change();
-        if (!clock.instant().isBefore(change.occurredAt().plus(EXPIRES_AFTER)) || !attention.isCurrent(change)) {
+        if (!clock.instant().isBefore(change.occurredAt().plus(EXPIRES_AFTER)) || !recorder.isCurrent(change)) {
             return Prepared.withhold(Outcome.EXPIRED);
         }
         var token = subscriptions.unsubscribeToken(
@@ -92,7 +92,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         if (!emails.configured()) {
             return Prepared.withhold(Outcome.NOT_CONFIGURED);
         }
-        var action = attention.findAction(change).orElse(null);
+        var action = recorder.findAction(change).orElse(null);
         if (action == null) {
             return Prepared.withhold(Outcome.EXPIRED);
         }
@@ -125,7 +125,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 unsubscribeLinks.url(token.get())));
     }
 
-    private String description(IntegrationAttentionChangedEvent change, ConnectionProblemAction action, Tool tool) {
+    private String description(ConnectionProblemChangedEvent change, ConnectionProblemAction action, Tool tool) {
         boolean ended = hasEnded(change, tool);
         String text = change.recovered()
                 ? closed(change.problem(), tool)
@@ -138,12 +138,12 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
      * A tool that can end the connection itself has words for it. That end also starts the erasure of its data. Until
      * then, a refused token erases nothing.
      */
-    private boolean hasEnded(IntegrationAttentionChangedEvent change, Tool tool) {
+    private boolean hasEnded(ConnectionProblemChangedEvent change, Tool tool) {
         return !tool.ended().isEmpty()
                 && change.problem() == ConnectionProblemType.CREDENTIAL_REFUSED
                 && connections.findByWorkspaceId(change.workspaceId()).stream()
                         .anyMatch(connection -> connection.id() == change.connectionId()
-                                && connection.state() == IntegrationState.UNINSTALLED);
+                                && connection.state() == ConnectionState.DISCONNECTED);
     }
 
     private static String problem(ConnectionProblemType problem, Tool tool) {
@@ -201,17 +201,17 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     }
 
     /** The page with the control that fixes the problem, below the workspace address. */
-    private static String path(IntegrationAttentionChangedEvent change, ConnectionProblemAction action, Tool tool) {
+    private static String path(ConnectionProblemChangedEvent change, ConnectionProblemAction action, Tool tool) {
         // A suspended app suspends the workspace, and a suspended workspace opens only its settings.
         return restoresAtProvider(change, action) ? "/admin/settings" : "/admin/integrations" + tool.page();
     }
 
     /** Where someone unsuspends the app. Until then, Hephaestus refuses to resume the workspace. */
-    private static String providerUrl(IntegrationAttentionChangedEvent change, ConnectionProblemAction action) {
+    private static String providerUrl(ConnectionProblemChangedEvent change, ConnectionProblemAction action) {
         return restoresAtProvider(change, action) ? "https://github.com/settings/installations" : "";
     }
 
-    private static boolean restoresAtProvider(IntegrationAttentionChangedEvent change, ConnectionProblemAction action) {
+    private static boolean restoresAtProvider(ConnectionProblemChangedEvent change, ConnectionProblemAction action) {
         return !change.recovered() && action == ConnectionProblemAction.RESTORE_AT_PROVIDER;
     }
 

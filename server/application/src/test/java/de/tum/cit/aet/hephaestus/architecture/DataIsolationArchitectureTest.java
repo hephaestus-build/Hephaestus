@@ -17,7 +17,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -119,7 +119,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
 
     // Package-private so WorkspaceScopedTablesParityTest can compare it with the production allowlist.
     static final Set<String> GLOBAL_ENTITIES = Set.of(
-            "ProviderResourceRepair", // ADR 0101: security retention survives removal of every scoped owner
+            "ProviderResourceOperation", // ADR 0101: security retention survives removal of every scoped owner
             "User", // Users can belong to multiple workspaces
             "CommitIdentityChange", // Numeric record of corrected links on shared commit rows
             "NotificationSubscription", // Native account email preferences span workspaces and are erased with that
@@ -128,7 +128,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Organization", // Synced from GitHub, workspace is set separately
             "Workspace", // Is the tenant root
             "WorkspaceSlugReservation", // Instance-wide DNS namespace tombstones
-            "GitHubInstallationRequest", // Installations an instance admin decides before a workspace exists
+            "GitHubInstallation", // Installations an instance admin decides before a workspace exists
             "WorkspaceSlugHistory", // Tracks workspace slug changes
             "IssueType", // GitHub issue types are workspace-scoped through issue
             "IdentityProvider", // Global provider instances (e.g., github.com, gitlab.com)

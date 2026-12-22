@@ -13,9 +13,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -103,7 +103,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.ACTIVE, null)));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, null)));
 
         lenient()
                 .when(syncJobRepository.findAbandonedForConnection(anyLong(), anyLong(), anyLong()))
@@ -211,11 +211,11 @@ class SyncJobServiceTest extends BaseUnitTest {
     void beginJob_connectionNotActive_rejectsBeforeCreatingJob() {
         when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED, null)));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, null)));
 
         assertThatThrownBy(() -> service.beginJob(defaultRequest()))
                 .isInstanceOf(SyncStateConflictException.class)
-                .hasMessageContaining("UNINSTALLED");
+                .hasMessageContaining("DISCONNECTED");
 
         verify(syncJobRepository, never()).saveAndFlush(any());
     }

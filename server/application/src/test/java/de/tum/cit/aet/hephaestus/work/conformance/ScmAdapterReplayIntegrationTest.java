@@ -9,20 +9,20 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.HookSet;
-import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
+import de.tum.cit.aet.hephaestus.connections.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookRoute;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabConnectionWebhookController;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -120,7 +120,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore inbox;
 
     @Autowired
-    private IntegrationMessageDispatcher dispatcher;
+    private ProviderEventHandlerResolver resolver;
 
     @Autowired
     private ProviderEventDispatch delivery;
@@ -230,7 +230,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
 
         private double unhandled() {
             return meters
-                    .find(ConnectionMetrics.WEBHOOK_UNHANDLED)
+                    .find(ConnectionMetricNames.WEBHOOK_UNHANDLED)
                     .tag("provider", kind.name().toLowerCase(Locale.ROOT))
                     .counters()
                     .stream()
@@ -239,16 +239,16 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
         }
 
         /** The hooks of the connection. The replay registers no hook, so the first delivery stores one. */
-        private HookSet hooks(long connectionId) {
-            var hooks = context.getBean(ConnectionHooks.class);
+        private WebhookSet hooks(long connectionId) {
+            var hooks = context.getBean(ConnectionWebhooks.class);
             if (hooks.find(workspace.getId(), connectionId).hooks().isEmpty()) {
-                ConnectionHookFixtures.store(
+                ConnectionWebhookFixtures.store(
                         context.getBean(TransactionTemplate.class),
                         connections,
                         hooks,
                         workspace.getId(),
                         connectionId,
-                        ConnectionHookFixtures.groupHook(702L, null));
+                        ConnectionWebhookFixtures.groupHook(702L, null));
             }
             return hooks.find(workspace.getId(), connectionId);
         }
@@ -272,9 +272,9 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                         .findActive(workspace.getId(), kind)
                         .orElseThrow()
                         .getId());
-                HookSet held = hooks(id);
-                var route = context.getBean(GitLabRouteCredential.class)
-                        .issue(new GitLabHookRoute(
+                WebhookSet held = hooks(id);
+                var route = context.getBean(GitLabWebhookSecretToken.class)
+                        .issue(new GitLabWebhookRoute(
                                 id,
                                 workspace.getId(),
                                 gitLabProperties.defaultServerUrl(),
@@ -304,12 +304,12 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     workspace.getId());
             assertThat(pending).as(step).hasSize(queued ? 1 : 0);
             if (queued) {
-                var claimed = StoredEventHandling.claim(inbox, dispatcher, Duration.ofMinutes(1))
+                var claimed = StoredEventHandling.claim(inbox, resolver, Duration.ofMinutes(1))
                         .orElseThrow();
                 assertThat(claimed.id()).isEqualTo(pending.getFirst());
                 var event = claimed.event();
                 assertThat(event.payload()).containsExactly(body);
-                var handler = dispatcher.dispatch(event.subject()).orElseThrow();
+                var handler = resolver.dispatch(event.subject()).orElseThrow();
                 Runnable handle = () -> handler.onMessage(event);
                 // The route fixture supplies GitLab's project confirmation without a live provider call.
                 delivery.dispatch(claimed, () -> {

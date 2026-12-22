@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
-import de.tum.cit.aet.hephaestus.connections.egress.InstallationWebhooks;
-import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.connections.spi.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository.ProviderChanges;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @WorkspaceAgnostic("Singleton instance-wide settings row: no tenant dimension exists")
-class ProviderChangesAdapter implements ProviderChangesQuery, InstallationWebhooks {
+class ProviderChangesAdapter implements ProviderChangesQuery, InstanceWebhooks {
     private static final Logger log = LoggerFactory.getLogger(ProviderChangesAdapter.class);
 
     private final InstanceSettingsRepository settings;

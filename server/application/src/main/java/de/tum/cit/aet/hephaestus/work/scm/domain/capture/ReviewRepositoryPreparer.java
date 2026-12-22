@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -122,7 +122,11 @@ public class ReviewRepositoryPreparer {
 
     /** Everything {@link #access} reads from its arguments, so two equal keys read the same rows. */
     private record AccessKey(
-            long workspaceId, IntegrationRef integration, long sourceId, long repositoryId, String repositoryPath) {}
+            long workspaceId,
+            WorkspaceConnectionRef integration,
+            long sourceId,
+            long repositoryId,
+            String repositoryPath) {}
 
     private record Access(RepositoryKey key, String cloneUrl, ScmTokenSource source) {}
 
@@ -216,7 +220,7 @@ public class ReviewRepositoryPreparer {
     }
 
     /** SCM work always arrives through a connection; a snapshot without one is not this source's. */
-    private static IntegrationRef scmIntegration(ItemSnapshot pinned) {
+    private static WorkspaceConnectionRef scmIntegration(ItemSnapshot pinned) {
         var integration = pinned.integration();
         if (integration == null)
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "The pinned work has no SCM connection");

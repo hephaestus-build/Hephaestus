@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.access.LockedConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -79,7 +79,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     private WorkspaceActorSelector actorSelector;
 
     @Mock
-    private ConnectionGrants grants;
+    private ConnectionLocks locks;
 
     @Mock
     private SourceConnections sources;
@@ -115,7 +115,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 organizationRepository,
                 teamMembershipRepository,
                 actorSelector,
-                grants,
+                locks,
                 sources,
                 providers,
                 new OtherLinks(providers, users, people));
@@ -198,12 +198,13 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITHUB.name());
         OrganizationSyncedEvent queued = new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true);
 
-        when(grants.holdActive(3L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
+        when(locks.holdActive(3L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
         adapter.onOrganizationMembershipsSynced(queued);
         verify(membershipService, never()).syncWorkspaceMembers(any(), any());
 
-        when(grants.holdActive(3L, IntegrationKind.GITHUB))
-                .thenReturn(Optional.of(new HeldConnection(new ConnectionGrant(7L, IntegrationKind.GITHUB, 0, 0), 0)));
+        when(locks.holdActive(3L, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(
+                        new LockedConnection(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 0, 0), 0)));
         adapter.onOrganizationMembershipsSynced(queued);
         verify(membershipService).syncWorkspaceMembers(syncOf(linked), any());
     }
@@ -216,7 +217,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
         adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
 
-        verifyNoInteractions(grants, sources, membershipService);
+        verifyNoInteractions(locks, sources, membershipService);
     }
 
     @Test
@@ -279,8 +280,9 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
     /** The workspace's GitLab connection is active once its lifecycle lock is held, and it stores this selection. */
     private void connectedWithSelection(long workspaceId, RepositorySelection selection) {
-        when(grants.holdActive(workspaceId, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(new HeldConnection(new ConnectionGrant(7L, IntegrationKind.GITLAB, 0, 0), 0)));
+        when(locks.holdActive(workspaceId, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(
+                        new LockedConnection(new ConnectionFencingToken(7L, IntegrationKind.GITLAB, 0, 0), 0)));
         when(sources.findActive(workspaceId)).thenReturn(Optional.of(gitLab(7L, 42L, "https://gitlab.lrz.de")));
         WorkspaceRepository.MonitorPolicy policy = mock(WorkspaceRepository.MonitorPolicy.class);
         lenient().when(policy.getRepositorySelection()).thenReturn(selection);

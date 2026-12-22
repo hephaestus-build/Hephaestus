@@ -9,13 +9,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ToolChoiceTestError;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineTokenClient;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
-import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.Capability;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
@@ -87,8 +87,8 @@ public class SharedTestDoubles {
 
     @Bean
     @Primary
-    OutlineTokenClient outlineTokenClient() {
-        return mock(OutlineTokenClient.class);
+    OutlineApiKeyClient outlineTokenClient() {
+        return mock(OutlineApiKeyClient.class);
     }
 
     @Bean

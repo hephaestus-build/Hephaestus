@@ -93,7 +93,7 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 - `server/AGENTS.md` § Webhook receiver owns the layout, the role gate, the subject grammar, the
   ArchUnit guards and the JaCoCo floors.
 - The provider-specific verifiers and subject parsers are Spring-free and live with their provider,
-  under `connections/scm/github/` and `connections/scm/gitlab/`. JUnit unit tests exercise all of them, plus parameterized tests over captured fixtures in
+  under `connections/provider/github/webhook/` and `connections/provider/gitlab/webhook/`. JUnit unit tests exercise all of them, plus parameterized tests over captured fixtures in
   `server/application/src/test/resources/{github,gitlab}/`.
 - HMAC verification uses `MessageDigest.isEqual` (constant-time, length-tolerant).
 

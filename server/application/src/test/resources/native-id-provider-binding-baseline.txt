@@ -2,8 +2,8 @@
 # Each entry identifies one occurrence. Remove the entry when its comparison is bound or removed.
 # Locations point to the query method, SQL literal, or changelog predicate.
 
-# src/main/java/de/tum/cit/aet/hephaestus/connections/scm/github/installation/adoption/GitHubInstallationRequestPersonDataCatalog.java:39 i.subject =
-src/main/java/de/tum/cit/aet/hephaestus/connections/scm/github/installation/adoption/GitHubInstallationRequestPersonDataCatalog.java | i.subject = | 1ef054c3f549569087f895e3b5473405d4b0dc36b86dc007f976a71c0df9c024
+# src/main/java/de/tum/cit/aet/hephaestus/connections/provider/github/installation/GitHubInstallationPersonDataCatalog.java:39 i.subject =
+src/main/java/de/tum/cit/aet/hephaestus/connections/provider/github/installation/GitHubInstallationPersonDataCatalog.java | i.subject = | 1ef054c3f549569087f895e3b5473405d4b0dc36b86dc007f976a71c0df9c024
 
 # src/main/java/de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java:140 m.native_id=r.native_id
 src/main/java/de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java | m.native_id=r.native_id | e8f53ce4709a46dbc51ae7d9d2b08e4e9560744b2e483368d17fcb8e4d916c33
@@ -12,7 +12,7 @@ src/main/java/de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.j
 src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java | i.subject=k.subject | f6f2538d8b5971b0a3f73e51ac63c5939c27fb819a99300fb0d8944f4681b21d
 
 # src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java:402 s.provider_user_key=
-src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java | s.provider_user_key= | e3b34d1b7f34126dd8f634899c4084581e954562dbf1e9677c5217029c00cc0c
+src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java | s.provider_user_key= | 6011cad1e87fcd6b03c65851bf7741e0ceaf470bd33951c0fc7a3b399bcd8b4f
 
 # src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java:100 p.subject =
 src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java | p.subject = | 0f932495754b2b4c78cf91cf0f4cd77f601a9074c7b3d4df3f28d8e6b369e301
@@ -39,10 +39,10 @@ src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryReposit
 src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 88f231a49ffc6968bc84acba82bae5ab584b4531d7d3f76ec21fab34fc770eb4
 
 # src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:65 i.subject=
-src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 3cb7ab6b215cf4dc34926afcd8a25ad9080e5c3451e1bf65d4df44f0c1d3345a
+src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 24d3a1243d0ba94dd5c5603e7fe704c2f1a1f5b7a6955e159247c116baae4f3b
 
 # src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/domain/SlackParticipantConsentRepository.java:49 s.provider_user_key =
-src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/domain/SlackParticipantConsentRepository.java | s.provider_user_key = | 5d625677268932c744a76881fd673389eae704387cd58042d4b555babfd14e94
+src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/domain/SlackParticipantConsentRepository.java | s.provider_user_key = | b3b0923cf7d3ab05ef32efcbf884c3f71f2503330d04a628b2bf5504e4934e77
 
 # src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:111 rtm.native_id =
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | rtm.native_id = | c65266caa2dc87436a9a9cc9e3248e092a25b329f6e9f86fb11340b9b7071936
@@ -92,7 +92,7 @@ src/main/resources/db/changelog/next/20261125025001-feat-resource-readers.xml | 
 src/main/resources/db/changelog/next/20261215034024-fix-feedback-copied-identities.xml | present.subject = | 813bc8e2f3a97ce778780fe65c6971450d7738e617eedfa7eff4d9e9e5d06eae
 
 # src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml:291 h.native_id = p_native_id
-# A delivery names a hook before its tool is known. Each caller of ConnectionHooks.holders binds the tool:
+# A delivery names a hook before its tool is known. Each caller of ConnectionWebhooks.holders binds the tool:
 # ConnectionResources.hookOwners compares the kind and the identity of the hook. OutlineDeliveryRoute and
 # OutlineConnectionResolver ask for the target SUBSCRIPTION, which only Outline has.
 src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml | h.native_id = p_native_id | 3ca0c2ab948ac24eda9987c1f4cb9561407e935a43c478c81bc0a24ca3c30b0e

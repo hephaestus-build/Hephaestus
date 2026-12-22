@@ -46,8 +46,8 @@ public final class ArchitectureTestConstants {
 
     /** The adapters of the providers. Every owner keeps its code for a provider below a package with its name. */
     static final String[] PROVIDER_ADAPTERS = {
-        BASE_PACKAGE + "..scm.github..",
-        BASE_PACKAGE + "..scm.gitlab..",
+        BASE_PACKAGE + "..github..",
+        BASE_PACKAGE + "..gitlab..",
         BASE_PACKAGE + "..slack..",
         BASE_PACKAGE + "..outline..",
         BASE_PACKAGE + "..figma..",
@@ -81,8 +81,11 @@ public final class ArchitectureTestConstants {
     static final String[] PROVIDER_PORTS = {
         BASE_PACKAGE + ".accounts.identity.spi..",
         BASE_PACKAGE + ".agentruns.spi..",
-        BASE_PACKAGE + ".connections.api..",
-        BASE_PACKAGE + ".connections.provider..",
+        BASE_PACKAGE + ".connections",
+        BASE_PACKAGE + ".connections.access",
+        BASE_PACKAGE + ".connections.event",
+        BASE_PACKAGE + ".connections.spi",
+        BASE_PACKAGE + ".connections.provider",
         BASE_PACKAGE + ".delivery.spi..",
         BASE_PACKAGE + ".reviews.spi..",
         BASE_PACKAGE + ".work.spi..",
@@ -91,7 +94,11 @@ public final class ArchitectureTestConstants {
 
     /** The folders whose interfaces another module implements in an adapter. */
     static final String[] SPI_FOLDERS = {
-        BASE_PACKAGE + "..spi..", BASE_PACKAGE + ".connections.api..", BASE_PACKAGE + ".connections.provider.."
+        BASE_PACKAGE + "..spi..",
+        BASE_PACKAGE + ".connections",
+        BASE_PACKAGE + ".connections.access",
+        BASE_PACKAGE + ".connections.event",
+        BASE_PACKAGE + ".connections.provider"
     };
 
     /**

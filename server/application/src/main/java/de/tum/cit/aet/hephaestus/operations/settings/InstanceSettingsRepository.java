@@ -123,7 +123,7 @@ interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Lon
     @Query(
             value = "UPDATE instance_settings SET public_address = :address, version = version + 1"
                     + " WHERE id = 1 AND public_address IS NULL AND NOT provider_changes_held"
-                    + " AND NOT public.connection_hook_recorded()",
+                    + " AND NOT public.connection_webhook_recorded()",
             nativeQuery = true)
     int storePublicAddressIfMissingWithoutWebhooks(@Param("address") String address);
 

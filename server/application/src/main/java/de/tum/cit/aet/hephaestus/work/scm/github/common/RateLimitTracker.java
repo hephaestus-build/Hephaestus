@@ -32,7 +32,7 @@ public interface RateLimitTracker {
      * <p>This is a <b>decision</b> API, not a reporting one. It falls back to a conservative assumed
      * ceiling when the scope has never been observed, and treats a closed window as "assume full budget"
      * so sync does not stall on stale data. Neither assumption may be displayed — see
-     * {@link de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot} for the honesty rule that
+     * {@link de.tum.cit.aet.hephaestus.connections.access.RateLimitSnapshot} for the honesty rule that
      * governs the reporting path.
      *
      * @return remaining points, or the assumed value if unknown

@@ -157,7 +157,7 @@ describe("an integration this instance has not enabled", () => {
 				http.get("*/workspaces/:workspaceSlug/connections/7/sync/jobs", () =>
 					HttpResponse.json({ content: [], totalPages: 0 }),
 				),
-				http.get("*/workspaces/:workspaceSlug/connections/7/provider-repairs", () =>
+				http.get("*/workspaces/:workspaceSlug/connections/7/provider-removals", () =>
 					HttpResponse.json([]),
 				),
 			);

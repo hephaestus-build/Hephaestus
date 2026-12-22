@@ -70,7 +70,7 @@ import tools.jackson.databind.JsonNode;
 class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
 
     private static final String BOARD = "team.board";
-    private static final String TEAM_KEY = "T-TEAM-1";
+    private static final String PROVIDER_TEAM_ID = "T-TEAM-1";
 
     @Autowired
     private IdentityRestrictionService suppression;
@@ -431,7 +431,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(submitter).orElseThrow());
         identity.setProviderId(issuer);
         identity.setProviderUserKey("oidc-" + UUID.randomUUID());
-        identity.setTeamKey("");
+        identity.setProviderTeamId("");
         identities.saveAndFlush(identity);
         assertThat(suppression.isSourceSuppressed(id(course), BOARD, proof.board()))
                 .isFalse();
@@ -463,7 +463,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID restrict(PersonIdentity person) {
-        return databaseTestUtils.erase(person.providerId(), person.subject(), person.teamKey());
+        return databaseTestUtils.erase(person.providerId(), person.subject(), person.providerTeamId());
     }
 
     private void lift(UUID restriction) {
@@ -474,10 +474,10 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         long providerId = provider(IdentityProviderType.SLACK, "https://slack.com");
         String subject = "U-" + UUID.randomUUID();
         jdbc.update("""
-            INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)
+            INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)
             VALUES (?,?,?,?,now(),'MANUAL')
-            """, submitter, providerId, subject, TEAM_KEY);
-        return new PersonIdentity(providerId, subject, TEAM_KEY);
+            """, submitter, providerId, subject, PROVIDER_TEAM_ID);
+        return new PersonIdentity(providerId, subject, PROVIDER_TEAM_ID);
     }
 
     private Submitted submit(@Nullable Long item, String fixture, long sender, @Nullable Boolean noteShared) {
@@ -597,7 +597,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(github());
         identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
-        identity.setTeamKey("");
+        identity.setProviderTeamId("");
         if (disabled) identity.setDisabledAt(Instant.now());
         identities.saveAndFlush(identity);
         return identity.getProviderUserKey();

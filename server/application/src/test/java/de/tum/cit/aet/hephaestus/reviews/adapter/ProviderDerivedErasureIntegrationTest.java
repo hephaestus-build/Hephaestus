@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -95,8 +95,8 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     /** Connections takes the fence before it calls an owner; a caller without it erases nothing. */
     @Test
     void shouldEraseNothingWhenTheCallerHoldsNoContextFence() {
-        var ref =
-                new IntegrationRef(IntegrationKind.OUTLINE, scenario.workspace().getId(), "team", 1L);
+        var ref = new WorkspaceConnectionRef(
+                IntegrationKind.OUTLINE, scenario.workspace().getId(), "team", 1L);
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> results.erase(ref)))
                 .isInstanceOf(IllegalStateException.class);
@@ -157,7 +157,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
     private void disconnect(IntegrationKind kind) {
         long ws = scenario.workspace().getId();
-        underTheFence(ws, () -> results.erase(new IntegrationRef(kind, ws, "instance", 1L)));
+        underTheFence(ws, () -> results.erase(new WorkspaceConnectionRef(kind, ws, "instance", 1L)));
     }
 
     private Scenario on(ItemKind kind) {

@@ -77,9 +77,9 @@ class SlackUserPreferencesUserController extends SlackUserPreferencesController 
 @RequestMapping("/slack/me/preferences")
 @PreAuthorize("@workspaceSecure.isMember()")
 @Tag(name = "Slack User Preferences", description = "Current user's Slack privacy preferences")
-class SlackWorkspaceUserPreferencesController extends SlackUserPreferencesController {
+class WorkspaceSlackPreferencesController extends SlackUserPreferencesController {
 
-    SlackWorkspaceUserPreferencesController(SlackUserPreferencesService service) {
+    WorkspaceSlackPreferencesController(SlackUserPreferencesService service) {
         super(service);
     }
 
@@ -100,7 +100,7 @@ class SlackWorkspaceUserPreferencesController extends SlackUserPreferencesContro
             responseCode = "409",
             description = "Slack must be connected again before the messages can be allowed",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    ResponseEntity<SlackUserWorkspacePreferencesDTO> update(
+    ResponseEntity<WorkspaceSlackPreferencesDTO> update(
             WorkspaceContext workspace,
             JwtAuthenticationToken auth,
             @Valid @RequestBody UpdateSlackUserPreferencesRequestDTO request) {

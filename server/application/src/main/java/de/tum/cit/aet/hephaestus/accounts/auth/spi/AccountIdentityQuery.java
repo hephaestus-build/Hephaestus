@@ -42,5 +42,5 @@ public interface AccountIdentityQuery {
      */
     Optional<Long> resolveActiveAccountId(Long providerId, String subject, @Nullable String teamId);
 
-    record IdentityView(Long identityId, Long providerId, String providerUserKey, String teamKey) {}
+    record IdentityView(Long identityId, Long providerId, String providerUserKey, String providerTeamId) {}
 }

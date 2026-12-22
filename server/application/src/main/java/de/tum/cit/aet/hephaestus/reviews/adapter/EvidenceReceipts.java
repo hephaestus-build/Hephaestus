@@ -400,7 +400,7 @@ public class EvidenceReceipts {
         if (identities.isEmpty()) return List.of();
         return controls.query(
                 """
-                SELECT DISTINCT p.type,p.server_url,s.provider_user_key,NULLIF(s.team_key,'')
+                SELECT DISTINCT p.type,p.server_url,s.provider_user_key,NULLIF(s.provider_team_id,'')
                 FROM identity_restriction s JOIN identity_provider p ON p.id=s.provider_id
                 WHERE s.kind='ERASED' AND s.provider_user_key=ANY(?) AND p.type=ANY(?)
                 """,

@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubGitAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryAvailabilityProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import java.util.EnumMap;
@@ -32,7 +32,7 @@ public class GitHubCommitBackfillService {
 
     private final RepositoryAvailabilityProvider repositoryAvailabilityProvider;
     private final GitRepositoryManager gitRepositoryManager;
-    private final GitHubWorkspaceAccess workspaceAccess;
+    private final GitHubGitAccess gitAccess;
     private final CommitRepository commitRepository;
     private final CommitDetailsPersister persister;
     private final CommitAuthorResolver authorResolver;
@@ -54,7 +54,7 @@ public class GitHubCommitBackfillService {
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         // The repository row is of github.com, so access to another server cannot fetch it.
-        var access = workspaceAccess
+        var access = gitAccess
                 .of(scopeId)
                 .filter(found -> found.reaches(PersonSourceNamespace.GITHUB_DEFAULT_URL))
                 .orElseThrow(

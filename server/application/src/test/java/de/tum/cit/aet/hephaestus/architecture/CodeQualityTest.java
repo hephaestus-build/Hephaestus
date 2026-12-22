@@ -319,7 +319,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void tokenServicesInSecurityPackages() {
             ArchCondition<JavaClass> beInTokenAppropriatePackage =
-                    new ArchCondition<>("be in security, credentials, auth, app, common, or connections.scm package") {
+                    new ArchCondition<>("be in security, credentials, auth, app, common, or connections package") {
                         @Override
                         public void check(JavaClass javaClass, ConditionEvents events) {
                             String packageName = javaClass.getPackageName();
@@ -328,14 +328,14 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     || packageName.contains(".security")
                                     || packageName.contains(".credentials")
                                     || packageName.contains(".common")
-                                    || packageName.contains(".connections.scm");
+                                    || packageName.contains(".connections");
 
                             if (!isInAppropriatePackage) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "%s handles tokens but is not in"
-                                                        + " app/auth/security/credentials/common/connections.scm package",
+                                                        + " app/auth/security/credentials/common/connections package",
                                                 javaClass.getSimpleName())));
                             }
                         }
@@ -477,12 +477,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticeService", // Only deletion needs TeamReviewSetupService, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
-                    "ConnectionPurgeContributor", // Exists wherever workspaces are purged; ProviderTeardown is
+                    "ConnectionPurgeContributor", // Exists wherever workspaces are purged; ConnectionProviderRemoval is
                     // server-only.
                     "ExactPersonIdentityResolver",
                     "OutlinePersonSourceIdentityContributor", // Permission reads suppression, whose registry includes
                     // this source.
-                    "GitLabWorkspaceInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
+                    "GitLabInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
                     "GitLabCredentialHealthFilter", // Breaks WebClient builder -> health -> connection strategies ->
                     // GitLab clients -> builder
                     "GitLabWebhookService", // Optional GitLab beans gated by @ConditionalOnProperty
@@ -504,7 +504,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "SlackPostAdapter", // Breaks the executor -> its adapters -> this adapter -> projector ->
                     // executor cycle; the projector exists only with Slack (@ConditionalOnProperty)
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
-                    "GitHubWorkspaceDataSyncTrigger", // Lazy-loads GitHubDataSyncService + SyncTargetProvider to break
+                    "GitHubDataSyncTrigger", // Lazy-loads GitHubDataSyncService + SyncTargetProvider to break
                     // the same circular reference WorkspaceProvisioningAdapter
                     // handled; the workspace-side trigger sits on the GitHub adapter
                     // post-SPI extraction
@@ -520,7 +520,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // it contributes origins to is built on every runtime role
                     "ConnectionErasures", // Breaks the circular reference with each module that erases its rows
                     // and also reads connections
-                    "ProviderResourceRepairs", // Adapters are server-role beans; migration mode does not dispatch
+                    "ProviderResourceOperations", // Adapters are server-role beans; migration mode does not dispatch
                     // provider operations.
                     "GitLabResourceAdapter", // The client is conditional on GitLab runtime; without it a removal waits
                     // for authorization.

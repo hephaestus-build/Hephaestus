@@ -275,7 +275,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.migrated-admission.example"))
                 .getId());
         jdbc.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,'4711','',now(),'MANUAL')",
                 member,
                 provider);

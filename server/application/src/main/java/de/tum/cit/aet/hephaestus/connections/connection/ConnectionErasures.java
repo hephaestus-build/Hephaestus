@@ -4,16 +4,18 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure.Rows;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionDataErasure.Rows;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -83,11 +85,11 @@ public class ConnectionErasures implements SmartInitializingSingleton {
      * recovery point (backup-restore.mdx), so a rolled-back erasure records nothing.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(IntegrationRef ref) {
+    public void erase(WorkspaceConnectionRef ref) {
         eraseAndRecord(ref);
     }
 
-    private void eraseAndRecord(IntegrationRef ref) {
+    private void eraseAndRecord(WorkspaceConnectionRef ref) {
         long connectionId = ref.connectionId();
         var ordered = ownersOf(ref.kind());
         ordered.forEach(owner -> owner.hold(ref));
@@ -202,11 +204,12 @@ public class ConnectionErasures implements SmartInitializingSingleton {
                 .orElseThrow(() -> new EntityNotFoundException("Connection", connectionId));
         if (!isDue(ended.getEraseAfter())) return false;
         requireNoLiveConnection(ended, workspaceId);
-        eraseAndRecord(new IntegrationRef(ended.getKind(), workspaceId, ended.getProviderAccountId(), connectionId));
+        eraseAndRecord(
+                new WorkspaceConnectionRef(ended.getKind(), workspaceId, ended.getProviderAccountId(), connectionId));
         audits.save(ConnectionAudit.of(
                 ended,
-                IntegrationState.UNINSTALLED,
-                IntegrationState.UNINSTALLED,
+                ConnectionState.DISCONNECTED,
+                ConnectionState.DISCONNECTED,
                 new Cause(
                         "DATA_ERASED",
                         "SYSTEM",
@@ -222,7 +225,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     private void requireNoLiveConnection(Connection ended, long workspaceId) {
         boolean shared = connections.findByWorkspaceId(workspaceId).stream()
                 .anyMatch(other -> other.getKind().family() == ended.getKind().family()
-                        && other.getState() == IntegrationState.ACTIVE);
+                        && other.getState() == ConnectionState.ACTIVE);
         if (shared)
             throw new IllegalStateException(
                     "The erasure would also take the data of the live connection. Disconnect it: "

@@ -11,7 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -82,7 +82,7 @@ class GitHubReplacementTokenCheckTest extends BaseUnitTest {
 
     private void requireAccess(String serverUrl) {
         check.requireAccess(
-                new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, "pat", 11L), serverUrl, null, TOKEN);
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE_ID, "pat", 11L), serverUrl, null, TOKEN);
     }
 
     private void assertRefused(HttpStatusCode status, String reason) {

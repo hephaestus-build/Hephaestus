@@ -214,7 +214,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     CORE_ACTION + "ActionRequest",
                     SLACK + "conversation.SlackNoticeActions",
                     SLACK + "conversation.SlackNoticeAdapter",
-                    SLACK + "retention.SlackWorkspaceContentEraser"),
+                    SLACK + "retention.SlackDataEraser"),
             "SLACK_POST",
             Set.of(
                     CORE_ACTION + "ActionRequest",
@@ -225,7 +225,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     CORE_ACTION + "ActionRequest",
                     MENTOR + "runtime.MentorEffects",
                     SLACK + "conversation.MentorSlackEffectAdapter",
-                    SLACK + "retention.SlackWorkspaceContentEraser"));
+                    SLACK + "retention.SlackDataEraser"));
 
     /** A legacy path that may call a door until its checkpoint removes it. Nested classes of the caller count too. */
     record Exemption(String caller, String path, String checkpoint) {}

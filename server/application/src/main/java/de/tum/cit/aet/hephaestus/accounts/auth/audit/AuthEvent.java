@@ -155,6 +155,8 @@ public class AuthEvent {
         // An instance admin reached a workspace they are not a member of. One marker per access
         // window, not per request — see WorkspaceElevationAuditAdapter.
         WORKSPACE_ELEVATION,
+        INSTANCE_EVENT_REPLAYED,
+        /** The earlier spelling of {@link #INSTANCE_EVENT_REPLAYED}. Only earlier rows carry it. */
         INSTALLATION_EVENT_REPLAYED,
         // An instance admin's decision on a GitHub App installation: GLOBAL, like the installation's record.
         GITHUB_INSTALLATION_ADOPTED,

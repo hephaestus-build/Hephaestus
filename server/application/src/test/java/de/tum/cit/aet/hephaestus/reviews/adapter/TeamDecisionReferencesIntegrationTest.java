@@ -439,7 +439,7 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(github());
         identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
-        identity.setTeamKey("");
+        identity.setProviderTeamId("");
         identities.saveAndFlush(identity);
         return identity.getProviderUserKey();
     }

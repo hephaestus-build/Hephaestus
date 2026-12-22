@@ -129,7 +129,7 @@ describe("after the server refuses a disconnect of a changed connection", () => 
 	it("offers no second disconnect when the connection has already ended", async () => {
 		const { result } = await refuseOnce(() =>
 			HttpResponse.json([
-				{ ...activeSlack, nextAction: "CONNECT", connectionState: "UNINSTALLED" },
+				{ ...activeSlack, nextAction: "CONNECT", connectionState: "DISCONNECTED" },
 			]),
 		);
 		expect(result.current.connectionSettingsProps.state).toBe("disconnected");

@@ -5,5 +5,5 @@ import type { IntegrationCatalogEntry } from "@/api/types.gen";
  * setup counts.
  */
 export function liveConnectionId(entry: IntegrationCatalogEntry | undefined) {
-	return entry?.connectionState === "UNINSTALLED" ? undefined : entry?.connectionId;
+	return entry?.connectionState === "DISCONNECTED" ? undefined : entry?.connectionId;
 }

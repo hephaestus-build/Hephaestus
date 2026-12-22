@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
@@ -91,7 +91,7 @@ final class ConversationTurnFixtures {
     static void connectSlack(ApplicationContext beans, Workspace workspace, long account, String team) {
         var slack = new Connection(
                 workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         beans.getBean(ConnectionRepository.class).saveAndFlush(slack);
         var providers = beans.getBean(IdentityProviderRepository.class);
         var provider = providers
@@ -102,7 +102,7 @@ final class ConversationTurnFixtures {
         identity.setAccount(
                 beans.getBean(AccountRepository.class).findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setProviderUserKey("UDEVELOPER");
         beans.getBean(IdentityRepository.class).saveAndFlush(identity);
         var conversations = beans.getBean(ConversationService.class);

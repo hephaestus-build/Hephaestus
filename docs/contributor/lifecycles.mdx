@@ -16,7 +16,7 @@ Do not copy it.
 1. Use one enum column for the state. Do not hide a state in a JSON key or in a combination of booleans.
 2. Add a CHECK for the closed set of values, in the same migration as the column.
 3. Add a CHECK for each column that a state implies, such as a reason or a completion time.
-4. Implement `Lifecycle<S>` and put the legal transitions in one table beside the enum. `IntegrationState` shows the form.
+4. Implement `Lifecycle<S>` and put the legal transitions in one table beside the enum. `ConnectionState` shows the form.
 5. Write each transition as a compare-and-set on the expected state, as `AgentActionRepository.claim` does.
 6. Refuse an illegal transition, and record the reason.
    A database guard for an UPDATE follows [Trigger timing](database-migration.mdx#trigger-timing).
@@ -172,8 +172,8 @@ Three pauses hold a workspace `SUSPENDED`, and each pause has its own time colum
 
 | Pause | Set by | Cleared by |
 | --- | --- | --- |
-| Admin (`paused_by_admin_at`) | `suspend` | `resume` |
-| Provider (`paused_by_provider_at`) | `suspendByProvider` | `resumeByProvider` |
+| Admin (`suspended_by_admin_at`) | `suspend` | `resume` |
+| Provider (`suspended_by_provider_at`) | `suspendByProvider` | `resumeByProvider` |
 | Closing (`closing_at`) | `close`, after an uninstall of the GitHub installation in use | `reopen`, after a new installation on the same organization |
 
 A workspace becomes `ACTIVE` again only when all three times are empty.
@@ -233,8 +233,8 @@ stateDiagram-v2
     accTitle: Provider connection lifecycle
     accDescr: A connection starts active, can disconnect, and can reconnect with verified authority.
     [*] --> ACTIVE: provider confirmed
-    ACTIVE --> UNINSTALLED: DISCONNECT
-    UNINSTALLED --> ACTIVE: RECONNECT (verified)
+    ACTIVE --> DISCONNECTED: DISCONNECT
+    DISCONNECTED --> ACTIVE: RECONNECT (verified)
 ```
 
 A reconnect reuses the connection row and its audit history.
@@ -242,7 +242,7 @@ It advances the lifecycle generation so that work from an earlier connection lif
 
 A disconnect has two steps.
 The first ends access, records what remains at the provider and sets `connection.erase_after`.
-A Slack removal notice also deletes the credential. A disconnect can keep it for about 24 hours, for the removal at the provider (`ProviderTeardown`).
+A Slack removal notice also deletes the credential. A disconnect can keep it for about 24 hours, for the removal at the provider (`ConnectionProviderRemoval`).
 The first step erases no data, so the data of another module cannot stop it.
 A running sync does not stop it either. Work closes the sync job in the same transaction (`SyncJobService#onConnectionEnded`), and the runner stops when it sees that.
 A write of the sync that began before the end commits first, and a later one finds that the connection ended.
@@ -250,12 +250,12 @@ The date is the time of an admin's disconnect, and 7 days after a Slack removal 
 The second step erases the data in a transaction of its own (`ConnectionErasures#eraseDue`).
 The admin's request tries it at once, and `ConnectionDataSweeper` tries each due erasure every ten minutes.
 While an erasure is due, the workspace cannot connect a tool of the same family.
-This date is a fact of an `UNINSTALLED` connection, not a state of its own.
+This date is a fact of an `DISCONNECTED` connection, not a state of its own.
 Each accepted transition clears it, so a reconnect before the date keeps the data.
 A disconnect request for a connection that still has a future date makes the erasure due at once.
-The column has no CHECK that ties it to `UNINSTALLED`.
+The column has no CHECK that ties it to `DISCONNECTED`.
 During an upgrade, the last release can reconnect such a row without clearing a column that it does not know, and a CHECK would refuse that reconnect.
-Each reader of the date also asks for `UNINSTALLED`, so a date that is left on another state has no effect.
+Each reader of the date also asks for `DISCONNECTED`, so a date that is left on another state has no effect.
 
 Thus this lifecycle has no terminal state; it declares the reason with `@ContinuingLifecycle`.
 Only the result of a check at the provider authorizes a reconnect: `ConnectionLifecycle.connect` takes what the strategy returned.
@@ -272,7 +272,7 @@ No transition reads `connection_audit`: it is the history for people.
 It refuses a connection that changed after it was read.
 If the new credential replaces one that an active connection used, it adds an entry to that history.
 Then it publishes `ConnectionCredentialsReplacedEvent`, which ends a warning about the old credential and starts the waiting removals again.
-[Provider resource removal and adoption](./provider-resource-repair.mdx) owns the resource, credential and generation fences.
+[Provider resource removal and adoption](./provider-resource-removal.mdx) owns the resource, credential and generation fences.
 
 The OAuth flow of a first connection writes no connection row before the provider confirms.
 The completion then creates the row and activates it in one transaction, so a flow that nobody finishes leaves no connection.
@@ -283,4 +283,4 @@ There is one exception: the person authorized the instance that is active now, a
 A connection has no pause. A pause belongs to the workspace ([Workspace status](#workspace-status)).
 Earlier releases could suspend a connection and stored a connection before the provider confirmed it.
 Thus `connection_audit` can hold the states `SUSPENDED` and `PENDING`.
-The checks on `connection_audit` accept these values. No code maps these rows to `IntegrationState`.
+The checks on `connection_audit` accept these values. No code maps these rows to `ConnectionState`.

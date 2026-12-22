@@ -15,20 +15,20 @@ import org.jspecify.annotations.Nullable;
  * sign-in issuer: it is no integration, so it has no {@link IntegrationKind}, connection, sync or activity.
  */
 public enum IdentityProviderType {
-    GITHUB(IntegrationKind.GITHUB, true, TeamKey.NONE),
-    GITLAB(IntegrationKind.GITLAB, true, TeamKey.NONE) {
+    GITHUB(IntegrationKind.GITHUB, true, ProviderTeamId.NONE),
+    GITLAB(IntegrationKind.GITLAB, true, ProviderTeamId.NONE) {
         @Override
         public Optional<String> sourceOrigin(String serverUrl) {
             return ScmOrigin.serverUrl(serverUrl);
         }
     },
-    SLACK(IntegrationKind.SLACK, false, TeamKey.REQUIRED),
-    OUTLINE(IntegrationKind.OUTLINE, false, TeamKey.OPTIONAL),
-    FIGMA(IntegrationKind.FIGMA, false, TeamKey.NONE),
-    OIDC(null, false, TeamKey.NONE);
+    SLACK(IntegrationKind.SLACK, false, ProviderTeamId.REQUIRED),
+    OUTLINE(IntegrationKind.OUTLINE, false, ProviderTeamId.OPTIONAL),
+    FIGMA(IntegrationKind.FIGMA, false, ProviderTeamId.NONE),
+    OIDC(null, false, ProviderTeamId.NONE);
 
     /** An optional team key narrows an instance-wide subject to one verified workspace. */
-    public enum TeamKey {
+    public enum ProviderTeamId {
         NONE,
         REQUIRED,
         OPTIONAL
@@ -36,12 +36,12 @@ public enum IdentityProviderType {
 
     private final @Nullable IntegrationKind kind;
     private final boolean scm;
-    private final TeamKey teamKey;
+    private final ProviderTeamId providerTeamId;
 
-    IdentityProviderType(@Nullable IntegrationKind kind, boolean scm, TeamKey teamKey) {
+    IdentityProviderType(@Nullable IntegrationKind kind, boolean scm, ProviderTeamId providerTeamId) {
         this.kind = kind;
         this.scm = scm;
-        this.teamKey = teamKey;
+        this.providerTeamId = providerTeamId;
     }
 
     /** The origin a source can register. Retained provider rows can still have legacy paths. */
@@ -56,11 +56,11 @@ public enum IdentityProviderType {
     }
 
     /** Only a known provider can accept a native workspace key on a retained identity. */
-    public static TeamKey teamKeyFor(String providerType) {
+    public static ProviderTeamId providerTeamIdFor(String providerType) {
         for (var type : values()) {
-            if (type.name().equals(providerType)) return type.teamKey;
+            if (type.name().equals(providerType)) return type.providerTeamId;
         }
-        return TeamKey.NONE;
+        return ProviderTeamId.NONE;
     }
 
     /**

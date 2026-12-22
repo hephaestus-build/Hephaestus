@@ -943,7 +943,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var sandbox = sandbox();
         var fence = beans.getBean(PersonDataWriteFence.class);
         var identities = jdbc.query(
-                "SELECT provider_id,provider_user_key,NULLIF(team_key,'') FROM identity WHERE account_id=?",
+                "SELECT provider_id,provider_user_key,NULLIF(provider_team_id,'') FROM identity WHERE account_id=?",
                 (row, index) ->
                         new PersonIdentity(row.getLong(1), Objects.requireNonNull(row.getString(2)), row.getString(3)),
                 conversation.getAccountId());

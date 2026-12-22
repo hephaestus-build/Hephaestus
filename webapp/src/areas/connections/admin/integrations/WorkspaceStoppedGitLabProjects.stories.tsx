@@ -19,12 +19,12 @@ const meta = preview.meta({
 		projects: [
 			{
 				repositoryItemId: "4101",
-				nameWithOwner: "acme/platform/api",
+				pathWithNamespace: "acme/platform/api",
 				stopReceipt: "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
 			},
 			{
 				repositoryItemId: "4102",
-				nameWithOwner: "acme/platform/web",
+				pathWithNamespace: "acme/platform/web",
 				stopReceipt: "0b7e9c11-2a44-4d3f-9e65-1c2d3e4f5a6b",
 			},
 		],
@@ -210,7 +210,7 @@ export const LongNamespaceOnPhone = meta.story({
 		projects: [
 			{
 				repositoryItemId: "4103",
-				nameWithOwner: LONG_PATH,
+				pathWithNamespace: LONG_PATH,
 				stopReceipt: "a3c5e7f9-1b2d-4f6a-8c0e-2d4f6a8c0e1b",
 			},
 		],

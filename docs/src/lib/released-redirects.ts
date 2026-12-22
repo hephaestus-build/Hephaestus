@@ -20,6 +20,7 @@ export const RELEASED_REDIRECTS = {
 	"/admin/install": "/admin/kubernetes",
 	"/user/ai-mentor": "/user/ask-hephaestus",
 	"/contributor/practice-catalogue": "/contributor/practice-catalog",
+	"/contributor/provider-resource-removal": "/contributor/provider-resource-removal",
 	// The integration settings are part of the configuration reference.
 	"/admin/production-setup": "/admin/configuration-reference",
 } satisfies Record<string, string>;

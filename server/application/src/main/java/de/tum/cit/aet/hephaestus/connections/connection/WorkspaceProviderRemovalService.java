@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -26,19 +26,19 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
 
     private final ConnectionRepository connections;
     private final ConnectionLifecycle connectionLifecycle;
-    private final ProviderTeardown teardown;
+    private final ConnectionProviderRemoval removal;
     private final ConnectionStrategies strategies;
     private final Clock clock;
 
     WorkspaceProviderRemovalService(
             ConnectionRepository connections,
             ConnectionLifecycle connectionLifecycle,
-            ProviderTeardown teardown,
+            ConnectionProviderRemoval removal,
             ConnectionStrategies strategies,
             Clock clock) {
         this.connections = connections;
         this.connectionLifecycle = connectionLifecycle;
-        this.teardown = teardown;
+        this.removal = removal;
         this.strategies = strategies;
         this.clock = clock;
     }
@@ -54,8 +54,8 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
             // Without its strategy nothing here can erase the integration's data: the purge disconnects it, and its
             // removal waits for authorization.
             if (strategy == null) continue;
-            if (connection.getState() != IntegrationState.UNINSTALLED) {
-                // The admin disconnect: it keeps the credential for the teardown below. It also stops a sync that
+            if (connection.getState() != ConnectionState.DISCONNECTED) {
+                // The admin disconnect: it keeps the credential for the removal below. It also stops a sync that
                 // started after the purge's guards ran.
                 connectionLifecycle.disconnect(
                         connection,
@@ -71,7 +71,7 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
             }
             // An earlier disconnect's removals run here too while their credential remains, unless one waits for
             // its next attempt: the purge then leaves it waiting for authorization.
-            teardown.tearDownNow(workspaceId, connection.getId(), deadline);
+            removal.removeNow(workspaceId, connection.getId(), deadline);
         }
     }
 }

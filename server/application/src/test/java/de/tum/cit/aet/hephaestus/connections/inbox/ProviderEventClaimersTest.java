@@ -11,11 +11,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.metrics.InboxMetrics;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.ProcessedEvents;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInboxes;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.ProcessedEventListener;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -41,11 +41,11 @@ class ProviderEventClaimersTest extends BaseUnitTest {
     @Test
     void shouldCountOnlyFailedClaimsAndFreeTheSlotWhenRecordingTheOutcomeFails() {
         var store = mock(ProviderEventStore.class);
-        var dispatcher = mock(IntegrationMessageDispatcher.class);
+        var dispatcher = mock(ProviderEventHandlerResolver.class);
         var keys = List.of(new EventTypeKey(IntegrationKind.GITHUB, "installation.installation"));
         when(dispatcher.claimableKeys()).thenReturn(keys);
         String subject = "github.?.?.installation";
-        when(dispatcher.dispatch(subject)).thenReturn(Optional.of(mock(IntegrationMessageHandler.class)));
+        when(dispatcher.dispatch(subject)).thenReturn(Optional.of(mock(ProviderEventHandler.class)));
         var event = new ProviderEventStore.Claimed(
                 12L, null, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), 1, 0, 3, null);
         var failure = new DataAccessResourceFailureException("database unavailable");
@@ -66,10 +66,10 @@ class ProviderEventClaimersTest extends BaseUnitTest {
                 dispatcher,
                 List.of(),
                 DeliveryInboxes.passthrough(),
-                mock(IntegrationPoisonHandler.class),
+                mock(ProviderEventErrorHandler.class),
                 EventTraceContexts.none(),
-                new IntegrationMessageMeters(registry, clock),
-                mock(ProcessedEvents.class),
+                new ProviderEventMetrics(registry, clock),
+                mock(ProcessedEventListener.class),
                 notifications,
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 mock(ApplicationEventPublisher.class),
@@ -78,7 +78,7 @@ class ProviderEventClaimersTest extends BaseUnitTest {
             assertThat(worker.claimAndHandle()).isFalse();
             assertThat(worker.claimAndHandle()).isTrue();
             assertThat(worker.claimAndHandle()).isFalse();
-            assertThat(registry.get(InboxMetrics.CLAIM_FAILURES).counter().count())
+            assertThat(registry.get(InboxMetricNames.CLAIM_FAILURES).counter().count())
                     .isOne();
             verify(store).complete(12L, 3);
             // With two slots, a leaked GitHub reservation would exclude GitHub from the third call.

@@ -273,6 +273,7 @@ export const zAuthEventEventType = z.enum([
 	"ACCOUNT_STATUS_CHANGED",
 	"RESEARCH_CONSENT_REVOKED",
 	"WORKSPACE_ELEVATION",
+	"INSTANCE_EVENT_REPLAYED",
 	"INSTALLATION_EVENT_REPLAYED",
 	"GITHUB_INSTALLATION_ADOPTED",
 	"GITHUB_INSTALLATION_DECLINED",
@@ -652,7 +653,7 @@ export const zConnectGitHubRequest = z.object({
 export const zConnectOutlineRequest = z.object({
 	kind: z.enum(["OUTLINE"]),
 	serverUrl: z.string().min(1).max(512),
-	token: z.string().min(1).max(512),
+	apiKey: z.string().min(1).max(512),
 });
 
 /**
@@ -1561,7 +1562,7 @@ export const zGeneratedPathReview = z.object({
 	withheld: z.boolean(),
 });
 
-export const zGitHubInstallationAccountKind = z.enum(["USER", "ORGANIZATION"]);
+export const zGitHubAccountType = z.enum(["USER", "ORGANIZATION"]);
 
 export const zGitHubInstallationClaimOutcome = z.enum([
 	"READY",
@@ -1582,18 +1583,18 @@ export const zGitHubInstallationClaimRequest = z.object({
 	code: z.string().min(0).max(255),
 });
 
-export const zGitHubInstallationRequestStatus = z.enum(["PENDING", "DECLINED", "ADOPTED"]);
+export const zGitHubInstallationStatus = z.enum(["PENDING", "DECLINED", "ADOPTED"]);
 
 /**
  * A GitHub App installation and an instance admin's decision on it
  */
-export const zGitHubInstallationRequest = z.object({
-	accountKind: zGitHubInstallationAccountKind,
+export const zGitHubInstallation = z.object({
+	accountType: zGitHubAccountType,
 	accountLogin: z.string().optional(),
 	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	installationId: z.int(),
 	receivedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	status: zGitHubInstallationRequestStatus,
+	status: zGitHubInstallationStatus,
 	workspaceSlug: z.string().optional(),
 });
 
@@ -1619,16 +1620,16 @@ export const zGitLabGroup = z.object({
 /**
  * Request to validate a GitLab PAT or list accessible groups before workspace creation
  */
-export const zGitLabPreflightRequest = z.object({
+export const zGitLabTokenValidationRequest = z.object({
 	groupFullPath: z.string().optional(),
-	personalAccessToken: z.string().min(1),
+	accessToken: z.string().min(1),
 	serverUrl: z.string().optional(),
 });
 
 /**
  * Result of GitLab PAT validation
  */
-export const zGitLabPreflightResponse = z.object({
+export const zGitLabTokenValidationResponse = z.object({
 	error: z.string().optional(),
 	userId: z.int().optional(),
 	username: z.string().optional(),
@@ -1664,7 +1665,7 @@ export const zGitLabProvider = z.object({
  * A stopped GitLab project whose synced work the workspace still keeps
  */
 export const zGitLabStoppedProject = z.object({
-	nameWithOwner: z.string(),
+	pathWithNamespace: z.string(),
 	repositoryItemId: z.string(),
 	stopReceipt: z.uuid(),
 });
@@ -2010,7 +2011,7 @@ export const zHostTeamDetail = z.object({
 export const zIdentity = z.object({
 	providerId: z.int(),
 	subject: z.string().min(1).max(255),
-	teamId: z.string().min(1).max(255).optional(),
+	providerTeamId: z.string().min(1).max(255).optional(),
 });
 
 /**
@@ -2108,7 +2109,7 @@ export const zIntegrationKind = z.string();
 /**
  * A provider event that failed for good: its provider, why, and whether someone replayed it.
  */
-export const zConsumerDeadLetter = z.object({
+export const zDeadLetter = z.object({
 	earliestRetryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	errorClass: z.string(),
 	failedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -2122,8 +2123,8 @@ export const zConsumerDeadLetter = z.object({
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export const zCursorPageDtoConsumerDeadLetter = z.object({
-	content: z.array(zConsumerDeadLetter),
+export const zCursorPageDtoDeadLetter = z.object({
+	content: z.array(zDeadLetter),
 	nextCursor: z.string().optional(),
 });
 
@@ -2139,7 +2140,7 @@ export const zIntegrationNoActionReason = z.enum([
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export const zIntegrationState = z.string();
+export const zConnectionState = z.string();
 
 /**
  * A connection, with what is known about its token and what is wrong with it
@@ -2152,7 +2153,7 @@ export const zConnectionDetail = z.object({
 	id: z.int(),
 	kind: zIntegrationKind,
 	problem: zConnectionProblem.optional(),
-	state: zIntegrationState,
+	state: zConnectionState,
 	tokenExpiresAt: z.iso.date().pipe(z.coerce.date()).optional(),
 	tokenExpiryCheckedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -2170,7 +2171,7 @@ export const zConnectionSummary = z.object({
 	id: z.int(),
 	kind: zIntegrationKind,
 	problem: zConnectionProblem.optional(),
-	state: zIntegrationState,
+	state: zConnectionState,
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
@@ -2189,7 +2190,7 @@ export const zIntegrationCatalogEntry = z.object({
 	appInstallation: z.boolean(),
 	connectionEtag: z.string().optional(),
 	connectionId: z.int().optional(),
-	connectionState: zIntegrationState.optional(),
+	connectionState: zConnectionState.optional(),
 	credentialsStored: z.boolean(),
 	disconnectEffects: zDisconnectEffects.optional(),
 	displayName: z.string(),
@@ -3007,7 +3008,7 @@ export const zOutlineCollection = z.object({
 /**
  * Live state of the API token behind the workspace's Outline connection
  */
-export const zOutlineTokenStatus = z.object({
+export const zOutlineApiKeyStatus = z.object({
 	accepted: z.boolean(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	last4: z.string().optional(),
@@ -3925,14 +3926,14 @@ export const zProviderResourceAdapterResourceType = z.enum([
 	"REGISTRATION",
 ]);
 
-export const zProviderResourceRepairRelease = z.enum([
+export const zProviderResourceRemovalRelease = z.enum([
 	"AVAILABLE",
 	"REGISTERING",
 	"INSTANCE_ADMIN_ONLY",
 	"AT_CONNECTION",
 ]);
 
-export const zProviderResourceRepairState = z.enum([
+export const zProviderResourceOperationState = z.enum([
 	"REGISTERING",
 	"PENDING",
 	"CHECKING",
@@ -3945,7 +3946,7 @@ export const zProviderResourceRepairState = z.enum([
 /**
  * A repair's provider identity is pseudonymous security data, never an authorization credential.
  */
-export const zProviderResourceRepair = z.object({
+export const zProviderResourceRemoval = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.uuid(),
 	identityHash: z.string(),
@@ -3953,18 +3954,18 @@ export const zProviderResourceRepair = z.object({
 	origin: z.string(),
 	owners: z.array(zOwner),
 	parentId: z.string(),
-	release: zProviderResourceRepairRelease,
+	release: zProviderResourceRemovalRelease,
 	replacementInUse: z.boolean(),
 	resourceId: z.string().optional(),
 	resourceType: zProviderResourceAdapterResourceType,
-	state: zProviderResourceRepairState,
+	state: zProviderResourceOperationState,
 });
 
 /**
  * One numbered page of a list
  */
-export const zOffsetPageDtoProviderResourceRepair = z.object({
-	content: z.array(zProviderResourceRepair),
+export const zOffsetPageDtoProviderResourceRemoval = z.object({
+	content: z.array(zProviderResourceRemoval),
 	page: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -4319,7 +4320,7 @@ export const zCreateWorkspaceLlmModelRequest = z.object({
  */
 export const zReconnectGitLabRequest = z.object({
 	kind: z.enum(["GITLAB"]),
-	personalAccessToken: z.string().min(1).max(512),
+	accessToken: z.string().min(1).max(512),
 });
 
 export const zCreateConnectionRequest = z.discriminatedUnion("kind", [
@@ -4459,7 +4460,7 @@ export const zReleaseCheckFailure = z.string();
  */
 export const zReleaseCheckStatus = z.string();
 
-export const zReleaseProviderResourceRepairRequest = z.object({
+export const zReleaseProviderResourceRemovalRequest = z.object({
 	confirmedGone: z.boolean(),
 	identityHash: z.string().regex(/[a-f0-9]{64}/),
 });
@@ -4551,7 +4552,7 @@ export const zCreateWorkspaceRequest = z.object({
 	accountType: zAccountType,
 	displayName: z.string().min(0).max(120),
 	kind: zIntegrationKind,
-	personalAccessToken: z.string().min(0).max(512).optional(),
+	accessToken: z.string().min(0).max(512).optional(),
 	repositorySelection: zRepositorySelection.optional(),
 	selectedProjectIds: z.array(z.int()).optional(),
 	serverUrl: z.string().optional(),
@@ -6502,7 +6503,7 @@ export const zSlackScopes = z.object({
 /**
  * One workspace's Slack preferences of the signed-in person.
  */
-export const zSlackUserWorkspacePreferences = z.object({
+export const zWorkspaceSlackPreferences = z.object({
 	activeMonitoredChannelCount: z.int().optional(),
 	bindingRevision: z.string().optional(),
 	channelMessagesAllowed: z.boolean().optional(),
@@ -6516,7 +6517,7 @@ export const zSlackUserWorkspacePreferences = z.object({
 });
 
 export const zSlackUserPreferences = z.object({
-	workspaces: z.array(zSlackUserWorkspacePreferences),
+	workspaces: z.array(zWorkspaceSlackPreferences),
 });
 
 /**
@@ -6856,7 +6857,7 @@ export const zConnectionSyncStatus = z.object({
 	backfill: zBackfillSummary.optional(),
 	backfillSupported: z.boolean(),
 	connectionId: z.int(),
-	connectionState: zIntegrationState,
+	connectionState: zConnectionState,
 	freshness: zSyncFreshness,
 	health: zConnectionHealth,
 	kind: zIntegrationKind,

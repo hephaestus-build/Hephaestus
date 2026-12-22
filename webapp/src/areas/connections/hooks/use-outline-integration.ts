@@ -8,7 +8,7 @@ import {
 	deleteOutlineCollectionMutation,
 	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
-	getOutlineTokenStatusOptions,
+	getOutlineApiKeyStatusOptions,
 	listOptions,
 	listOutlineCollectionCandidatesOptions,
 	listOutlineCollectionsOptions,
@@ -27,7 +27,7 @@ import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-const TOKEN_STATUS_STALE_MS = 5 * 60_000;
+const API_KEY_STATUS_STALE_MS = 5 * 60_000;
 
 export function useOutlineIntegration(workspaceSlug: string) {
 	const queryClient = useQueryClient();
@@ -50,7 +50,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	const catalogEntry = catalogQuery.data?.find((entry) => entry.kind === "OUTLINE");
 
 	const outlineConnection = connections?.find(
-		(connection) => connection.kind === "OUTLINE" && connection.state !== "UNINSTALLED",
+		(connection) => connection.kind === "OUTLINE" && connection.state !== "DISCONNECTED",
 	);
 	const hasConnection = outlineConnection != null;
 	// The server refuses each action on Outline while the instance has it turned off.
@@ -62,7 +62,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	const failedRead = catalogQuery.isLoadingError ? catalogQuery : connectionsQuery;
 
 	const collectionsQueryOptions = listOutlineCollectionsOptions({ path: { workspaceSlug } });
-	const tokenStatusQueryOptions = getOutlineTokenStatusOptions({ path: { workspaceSlug } });
+	const apiKeyStatusQueryOptions = getOutlineApiKeyStatusOptions({ path: { workspaceSlug } });
 
 	const sync = useConnectionSync({
 		workspaceSlug,
@@ -78,7 +78,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		// A run mirrors collections and is where a rejected token shows up, so both refresh with it.
 		invalidateAlso: () => {
 			void queryClient.invalidateQueries({ queryKey: collectionsQueryOptions.queryKey });
-			void queryClient.invalidateQueries({ queryKey: tokenStatusQueryOptions.queryKey });
+			void queryClient.invalidateQueries({ queryKey: apiKeyStatusQueryOptions.queryKey });
 		},
 	});
 
@@ -106,9 +106,9 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	const retryCollections = readRetry(collectionsQuery);
 
 	const tokenQuery = useQuery({
-		...tokenStatusQueryOptions,
+		...apiKeyStatusQueryOptions,
 		enabled: isConnectionActive,
-		staleTime: TOKEN_STATUS_STALE_MS,
+		staleTime: API_KEY_STATUS_STALE_MS,
 		retry: false,
 	});
 	const tokenState = queryLoadState(tokenQuery);
@@ -152,12 +152,12 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		...replaceConnectionTokenMutation(),
 		onSuccess: async () => {
 			// A first read that is still open asks about the old key, and a refetch would join it.
-			await queryClient.cancelQueries({ queryKey: tokenStatusQueryOptions.queryKey });
+			await queryClient.cancelQueries({ queryKey: apiKeyStatusQueryOptions.queryKey });
 			void invalidateConnections();
 			sync.invalidateSyncActivity();
 			// The shown answer is about the old key, so the form stays busy until Outline answers about the new one.
 			await queryClient.refetchQueries(
-				{ queryKey: tokenStatusQueryOptions.queryKey },
+				{ queryKey: apiKeyStatusQueryOptions.queryKey },
 				{ cancelRefetch: false },
 			);
 			toast.success("Outline API key replaced");
@@ -202,7 +202,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	const handleConnect = (input: OutlineConnectInput) => {
 		connect.mutate({
 			path: { workspaceSlug },
-			body: { kind: "OUTLINE", serverUrl: input.serverUrl, token: input.token },
+			body: { kind: "OUTLINE", serverUrl: input.serverUrl, apiKey: input.apiKey },
 		});
 	};
 
@@ -240,7 +240,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		// Exposed also while the connection is not active: reading job history is safe, and an admin then
 		// needs to see what the last run did. Sync controls stay gated (isConnectionActive).
 		connectionId,
-		repairConnectionId: catalogEntry?.connectionId,
+		removalConnectionId: catalogEntry?.connectionId,
 		hasConnection,
 		isConnectionActive,
 		problem: outlineConnection?.problem,
@@ -260,7 +260,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			connectionLabel: outlineConnection?.displayName,
 			// The query keeps its last answer after a failed check, but only a check says the key works now.
 			// A refusal that the server recorded is in the notice above the card already.
-			tokenStatus:
+			apiKeyStatus:
 				tokenQuery.isError || outlineConnection?.problem?.type === "CREDENTIAL_REFUSED"
 					? undefined
 					: tokenQuery.data,

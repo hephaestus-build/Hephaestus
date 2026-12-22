@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
@@ -27,7 +27,7 @@ class ScmItemListerTest extends BaseUnitTest {
         var holder = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null);
         var version = new ItemVersion("a".repeat(40), null);
         var key = new RepositoryKey(1L, 3L);
-        var integration = new IntegrationRef(IntegrationKind.GITHUB, 1, "test", 1L);
+        var integration = new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "test", 1L);
         var snapshot = ItemFixtures.snapshot(holder, Map.of())
                 .version(version)
                 .integration(integration)

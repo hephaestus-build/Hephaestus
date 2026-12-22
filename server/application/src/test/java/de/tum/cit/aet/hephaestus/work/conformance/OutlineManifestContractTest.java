@@ -12,13 +12,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -80,7 +80,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                 .thenAnswer(ignored -> Optional.of(new OutlineSource(
                         connection.getId(),
                         WORKSPACE,
-                        connection.getState() == IntegrationState.ACTIVE,
+                        connection.getState() == ConnectionState.ACTIVE,
                         origin(),
                         origin(),
                         connection.getProviderAccountId())));

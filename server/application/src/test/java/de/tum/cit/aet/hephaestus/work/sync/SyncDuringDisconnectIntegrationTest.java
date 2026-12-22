@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -99,7 +99,7 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         });
 
         assertThat(bodyFinished).isTrue();
-        assertThat(connection(workspaceId).getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(connection(workspaceId).getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection(workspaceId).getEraseAfter()).isNull();
         assertThat(monitors.findByWorkspaceId(workspaceId)).isEmpty();
         assertThat(repositories.findIdsByProvider(repository.getProviderId(), Set.of(repository.getNativeId())))

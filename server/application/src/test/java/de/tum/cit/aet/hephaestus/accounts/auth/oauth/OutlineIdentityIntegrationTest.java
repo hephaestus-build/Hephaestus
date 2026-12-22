@@ -71,7 +71,7 @@ class OutlineIdentityIntegrationTest extends RealAuthIntegrationTest {
                 .filter(l -> l.getProviderUserKey().equals(OUTLINE_USER))
                 .findFirst()
                 .orElseThrow();
-        assertThat(outline.getTeamKey()).isEqualTo(OUTLINE_TEAM);
+        assertThat(outline.getProviderTeamId()).isEqualTo(OUTLINE_TEAM);
         assertThat(outline.getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL);
     }
 

@@ -526,7 +526,7 @@ describe("repository reads after a resources hint", () => {
 			);
 			const firstStop = {
 				repositoryItemId: "9001",
-				nameWithOwner: "acme/platform/api",
+				pathWithNamespace: "acme/platform/api",
 				stopReceipt: "00000000-0000-4000-8000-000000000001",
 			} satisfies GitLabStoppedProject;
 			const secondStop = {

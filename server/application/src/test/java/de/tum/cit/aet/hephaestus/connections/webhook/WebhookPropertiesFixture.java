@@ -15,7 +15,7 @@ public final class WebhookPropertiesFixture {
         return configured(null, routing);
     }
 
-    /** Receiver and routing settings as a deployment that registers provider hooks has them. */
+    /** Receiver and routing settings as a deployment that registers provider webhooks has them. */
     public static WebhookProperties configured(@Nullable String secret, WebhookProperties.Routing routing) {
         return new WebhookProperties(
                 secret,

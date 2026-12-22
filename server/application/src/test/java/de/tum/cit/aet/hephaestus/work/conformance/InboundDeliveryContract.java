@@ -3,17 +3,17 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.HookSet;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerDeadLetterReplayService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterReplayService;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -78,7 +78,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     protected ConnectionRepository connections;
 
     @Autowired
-    private ConnectionHooks connectionHooks;
+    private ConnectionWebhooks connectionWebhooks;
 
     @Autowired
     protected WorkspaceRepository workspaces;
@@ -96,7 +96,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     private ProviderEventConsumer consumer;
 
     @Autowired
-    private ConsumerDeadLetterReplayService replays;
+    private DeadLetterReplayService replays;
 
     @Autowired
     private WebTestClient http;
@@ -110,8 +110,8 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     abstract Connection connection(Workspace workspace);
 
     /** The hooks of the connection, for a tool that Hephaestus registers its hooks at. */
-    HookSet hooks() {
-        return HookSet.NONE;
+    WebhookSet hooks() {
+        return WebhookSet.NONE;
     }
 
     /** An event that Hephaestus handles. */
@@ -142,7 +142,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     @Test
     void shouldStoreOneEventWhenTheSameDeliveryArrivesTwice() {
-        var connection = connect(IntegrationState.ACTIVE);
+        var connection = connect(ConnectionState.ACTIVE);
         String id = UUID.randomUUID().toString();
         var first = delivery(connection, handledEvent(), id);
 
@@ -154,7 +154,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     @Test
     void shouldStoreNothingWhenTheSignatureIsMissingOrWrong() {
-        var connection = connect(IntegrationState.ACTIVE);
+        var connection = connect(ConnectionState.ACTIVE);
         var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());
 
         assertThat(post(unsigned(signed))).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -169,7 +169,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAChangedBodyUnlessTheToolSignsNoBody() {
-        var connection = connect(IntegrationState.ACTIVE);
+        var connection = connect(ConnectionState.ACTIVE);
         var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());
         var changed = new Delivery(signed.path(), signed.headers(), signed.body() + " ");
 
@@ -181,7 +181,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     @Test
     void shouldAcknowledgeAndCountAnUnhandledEventWithoutStoringIt() {
-        var connection = connect(IntegrationState.ACTIVE);
+        var connection = connect(ConnectionState.ACTIVE);
         assertThat(unhandledEvents()).isNotEmpty();
 
         unhandledEvents().forEach((event, label) -> {
@@ -189,10 +189,10 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
             assertThat(post(forged(delivery)))
                     .as("the signature of %s is checked first", event)
                     .isEqualTo(HttpStatus.UNAUTHORIZED);
-            var unhandled =
-                    meters.counter(ConnectionMetrics.WEBHOOK_UNHANDLED, "provider", provider(), "event_type", label);
+            var unhandled = meters.counter(
+                    ConnectionMetricNames.WEBHOOK_UNHANDLED, "provider", provider(), "event_type", label);
             var published =
-                    meters.counter(ConnectionMetrics.WEBHOOK_PUBLISH, "stream", provider(), "outcome", "success");
+                    meters.counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider(), "outcome", "success");
             double before = unhandled.count();
             double publishedBefore = published.count();
 
@@ -208,7 +208,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     @Test
     void shouldStoreADeliveryOnlyWhenItsConnectionIsActive() {
-        var connection = connect(IntegrationState.UNINSTALLED);
+        var connection = connect(ConnectionState.DISCONNECTED);
         var delivery = delivery(connection, handledEvent(), UUID.randomUUID().toString());
         double before = rejected("connection-not-active");
 
@@ -228,7 +228,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
             long workspaceId = connection.getWorkspaceId();
             connections.acquireLifecycleLock(id, workspaceId);
             var resumed = connections.findByIdAndWorkspaceId(id, workspaceId).orElseThrow();
-            ConnectionFixtures.reachState(resumed, IntegrationState.ACTIVE);
+            ConnectionFixtures.reachState(resumed, ConnectionState.ACTIVE);
             connections.saveAndFlush(resumed);
         });
 
@@ -241,7 +241,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     @Test
     void shouldApplyADeliveryOnceWhenTheServerStopsBeforeItRecordsTheEnd() {
         databaseTestUtils.cleanDatabase();
-        var connection = connect(IntegrationState.ACTIVE);
+        var connection = connect(ConnectionState.ACTIVE);
         var change = change(connection);
         String before = change.stored();
         assertThat(post(change.delivery(1, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
@@ -264,7 +264,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     @Test
     void shouldApplyAReplayedDeliveryOnceUnderItsFirstIdentity() {
         databaseTestUtils.cleanDatabase();
-        var connection = connect(IntegrationState.ACTIVE);
+        var connection = connect(ConnectionState.ACTIVE);
         var change = change(connection);
         String before = change.stored();
         var delivery = change.delivery(1, UUID.randomUUID().toString());
@@ -287,7 +287,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     @Test
     void shouldKeepTheNewerStateWhenAnOlderDeliveryIsReplayedUnlessNoVersionIsStored() {
         databaseTestUtils.cleanDatabase();
-        var connection = connect(IntegrationState.ACTIVE);
+        var connection = connect(ConnectionState.ACTIVE);
         var change = change(connection);
         assertThat(post(change.delivery(1, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
         long older = onlyEvent(connection).id();
@@ -342,24 +342,24 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                 connection.getWorkspaceId());
     }
 
-    protected final Connection connect(IntegrationState state) {
+    protected final Connection connect(ConnectionState state) {
         return connect(state, this::connection, hooks());
     }
 
     protected final Connection connect(
-            IntegrationState state, Function<Workspace, Connection> connecting, HookSet hooks) {
+            ConnectionState state, Function<Workspace, Connection> connecting, WebhookSet hooks) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("inbound-" + UUID.randomUUID()));
         workspace.setAccountLogin("inbound-" + workspace.getId());
         var connection = connecting.apply(workspaces.save(workspace));
         ConnectionFixtures.reachState(connection, state);
         var saved = connections.saveAndFlush(connection);
-        ConnectionHookFixtures.store(
-                transactions, connections, connectionHooks, saved.getWorkspaceId(), saved.getId(), hooks);
+        ConnectionWebhookFixtures.store(
+                transactions, connections, connectionWebhooks, saved.getWorkspaceId(), saved.getId(), hooks);
         return saved;
     }
 
-    protected final HookSet held(Connection connection) {
-        return connectionHooks.find(connection.getWorkspaceId(), connection.getId());
+    protected final WebhookSet held(Connection connection) {
+        return connectionWebhooks.find(connection.getWorkspaceId(), connection.getId());
     }
 
     protected final Workspace workspace(Connection connection) {
@@ -395,7 +395,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     }
 
     protected final double rejected(String reason) {
-        return meters.counter(ConnectionMetrics.WEBHOOK_REJECTED, "provider", provider(), "reason", reason)
+        return meters.counter(ConnectionMetricNames.WEBHOOK_REJECTED, "provider", provider(), "reason", reason)
                 .count();
     }
 

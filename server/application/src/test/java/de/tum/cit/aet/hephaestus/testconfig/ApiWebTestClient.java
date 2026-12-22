@@ -27,9 +27,9 @@ public class ApiWebTestClient {
             // Connections
             "/workspaces/{workspaceSlug}/connections/**",
             "/oauth/callback/{kind}",
-            "/admin/provider-resource-repairs/**",
-            "/workspaces/{workspaceSlug}/integrations/dead-letters/**",
-            "/admin/integration/dead-letters/**",
+            "/admin/provider-removals/**",
+            "/workspaces/{workspaceSlug}/dead-letters/**",
+            "/admin/dead-letters/**",
             "/workspaces/{workspaceSlug}/sync/progress",
             // Connecting a tool, and what it covers
             "/workspaces/gitlab/**",

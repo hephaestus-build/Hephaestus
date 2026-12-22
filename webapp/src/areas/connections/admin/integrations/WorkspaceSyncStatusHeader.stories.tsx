@@ -429,7 +429,7 @@ export const WithActions = meta.story({
 export const ConnectionInactive = meta.story({
 	args: {
 		isConnectionActive: false,
-		status: { ...baseStatus, connectionState: "UNINSTALLED", health: "DISCONNECTED" },
+		status: { ...baseStatus, connectionState: "DISCONNECTED", health: "DISCONNECTED" },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();

@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -231,7 +231,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         long workspaceId = workspace.getId();
         provider.kind = kind;
         target = new FeedbackTarget(
-                target.item(), new IntegrationRef(kind, workspaceId, "https://example.test", 1L), target.version());
+                target.item(),
+                new WorkspaceConnectionRef(kind, workspaceId, "https://example.test", 1L),
+                target.version());
         sender = newSender();
         UUID withheld = restoredNote();
         var base = draft(true);
@@ -353,7 +355,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             contextLocks.exclude(List.of(workspaceId));
-            resultErasure.erase(new IntegrationRef(IntegrationKind.GITHUB, workspaceId, "instance", 1L));
+            resultErasure.erase(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, "instance", 1L));
         });
 
         assertThat(feedback.findById(feedbackId)).isEmpty();

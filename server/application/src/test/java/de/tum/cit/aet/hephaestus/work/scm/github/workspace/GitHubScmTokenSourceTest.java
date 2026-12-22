@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -24,7 +24,7 @@ class GitHubScmTokenSourceTest extends BaseUnitTest {
     private SourceCredentials credentials;
 
     @Mock
-    private InstallationTokenProvider appTokens;
+    private GitHubInstallationTokens appTokens;
 
     @Test
     void shouldGiveThePersonalTokenOnlyForACloneUrlOnItsServer() {
@@ -54,8 +54,7 @@ class GitHubScmTokenSourceTest extends BaseUnitTest {
     }
 
     private GitHubScmTokenSource source() {
-        return new GitHubScmTokenSource(
-                mock(SourceConnections.class), new GitHubWorkspaceAccess(credentials, appTokens));
+        return new GitHubScmTokenSource(mock(SourceConnections.class), new GitHubGitAccess(credentials, appTokens));
     }
 
     private static SourceAccess appConnection() {

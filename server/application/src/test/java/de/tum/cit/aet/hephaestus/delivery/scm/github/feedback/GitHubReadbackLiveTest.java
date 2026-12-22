@@ -9,7 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
@@ -71,7 +71,7 @@ class GitHubReadbackLiveTest {
                 .toEntity(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .block(TIMEOUT));
         FeedbackTarget target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L),
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L),
                 pull,
                 String.valueOf(head.get("baseRefOid")),
                 String.valueOf(head.get("headRefOid")));

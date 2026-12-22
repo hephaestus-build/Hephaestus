@@ -368,7 +368,7 @@ Copies already posted on a provider stay there.
    SELECT r.provider_id, r.provider_user_key AS subject
    FROM identity_restriction r
    JOIN identity_provider p ON p.id = r.provider_id
-   WHERE r.kind = 'ERASED' AND p.type = 'OUTLINE' AND r.team_key = '' AND r.active_request_id IS NULL;
+   WHERE r.kind = 'ERASED' AND p.type = 'OUTLINE' AND r.provider_team_id = '' AND r.active_request_id IS NULL;
    ```
 
 2. For each row, preview an erasure of that Outline identity, without an Outline workspace.

@@ -11,7 +11,7 @@ import {
 import {
 	connectionProblemCopy,
 	PROBLEM_COPY,
-	REPAIR_COPY,
+	REMOVAL_COPY,
 	TOOL_WORDS,
 } from "./connection-problem-copy";
 import { JOB_STATUS_DEFS, JOB_TRIGGER_LABEL, JOB_TYPE_LABEL } from "./sync-format";
@@ -28,7 +28,7 @@ describe("integration registries", () => {
 		["sync job type", Object.keys(JOB_TYPE_LABEL), SyncJobTypeSchema],
 		["integration detail route", Object.keys(DETAIL_ROUTE), IntegrationKindSchema],
 		["connection problem", Object.keys(PROBLEM_COPY), ConnectionProblemTypeSchema],
-		["connection repair", Object.keys(REPAIR_COPY), ConnectionProblemActionSchema],
+		["connection removal", Object.keys(REMOVAL_COPY), ConnectionProblemActionSchema],
 		["integration words", Object.keys(TOOL_WORDS), IntegrationKindSchema],
 		["integration icon", Object.keys(KIND_ICON), IntegrationKindSchema],
 	] as const)("the %s registry covers the API examples", (_name, keys, schema) => {
@@ -43,6 +43,6 @@ describe("integration registries", () => {
 		);
 		expect(copy.title).toBe("Jira needs attention");
 		expect(copy.happened).toMatch(/Reload the page/u);
-		expect(copy.repair).toBe("Ask your instance operator to fix it.");
+		expect(copy.removal).toBe("Ask your instance operator to fix it.");
 	});
 });

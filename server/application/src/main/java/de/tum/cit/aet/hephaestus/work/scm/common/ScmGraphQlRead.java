@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.common;
 
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
 import java.time.Duration;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;

@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.spi.AdviceErasureListener;
 import de.tum.cit.aet.hephaestus.mentor.spi.AdviceRevisionTexts;
@@ -251,7 +251,7 @@ class ConversationAdviceErasureIntegrationTest extends AbstractWorkspaceIntegrat
 
         transactions.executeWithoutResult(status -> {
             context.exclude(List.of(ws));
-            resultErasure.erase(new IntegrationRef(IntegrationKind.GITHUB, ws, "instance", 1L));
+            resultErasure.erase(new WorkspaceConnectionRef(IntegrationKind.GITHUB, ws, "instance", 1L));
         });
 
         assertThat(revisionText(revision)).isNull();

@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManage
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.ScmWorkspacePurgeAdapter;
@@ -126,7 +126,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
-    private GitHubWorkspaceProvisioningAdapter provisioningAdapter;
+    private GitHubProvisioningAdapter provisioningAdapter;
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycleService;
@@ -516,7 +516,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(connectionRepository.findByWorkspaceId(tenantA.getId()))
                 .singleElement()
                 .satisfies(ended -> {
-                    assertThat(ended.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+                    assertThat(ended.getState()).isEqualTo(ConnectionState.DISCONNECTED);
                     assertThat(ended.getEraseAfter()).isNull();
                 });
         assertThat(repositoryRepository.findIndexedRepositoryIds(tenantA.getId()))
@@ -651,7 +651,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private void disconnect(Workspace tenant) {
         Connection connection =
                 connectionRepository.findByWorkspaceId(tenant.getId()).getFirst();
-        transactions.executeWithoutResult(status -> connectionErasures.erase(new IntegrationRef(
+        transactions.executeWithoutResult(status -> connectionErasures.erase(new WorkspaceConnectionRef(
                 connection.getKind(), tenant.getId(), connection.getProviderAccountId(), connection.getId())));
     }
 }

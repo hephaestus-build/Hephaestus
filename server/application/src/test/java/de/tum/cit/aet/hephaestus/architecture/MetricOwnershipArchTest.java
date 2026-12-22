@@ -105,10 +105,14 @@ class MetricOwnershipArchTest {
                         Path.of(unit.getSourceFile().toUri()).getFileName().toString();
                 // Matched against every module base package rather than through getModuleForPackage,
                 // which answers with the outermost of a nest and so cannot see a nested module's catalog.
-                if (filename.endsWith("Metrics.java")
+                if (filename.matches("\\w+(?:Metrics|MetricNames)\\.java")
                         && modules.stream()
-                                .anyMatch(module -> isCatalogPackage(
-                                        packageName, module.getBasePackage().getName()))) {
+                                .anyMatch(module -> filename.endsWith("MetricNames.java")
+                                        ? packageName.startsWith(
+                                                module.getBasePackage().getName() + ".")
+                                        : isCatalogPackage(
+                                                packageName,
+                                                module.getBasePackage().getName()))) {
                     String catalog = packageName + "." + filename.replace(".java", "");
                     catalogs.add(catalog);
                     recordCatalogNames(unit, catalog, nameOwners, violations);
@@ -128,7 +132,7 @@ class MetricOwnershipArchTest {
                 "Keep a meter's name in the module that records it, and remove the line of one that you moved");
     }
 
-    /** A package that arrived in a module from another one keeps its catalog in its own {@code metrics} package. */
+    /** A catalog is a class in a {@code metrics} package, or a class called {@code *MetricNames} in any package. */
     private static boolean isCatalogPackage(String packageName, String module) {
         return packageName.startsWith(module + ".") && packageName.endsWith(".metrics");
     }

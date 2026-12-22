@@ -268,7 +268,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
 
     private void restrict(long providerId, long nativeId) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 providerId,

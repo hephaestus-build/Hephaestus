@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
@@ -45,7 +45,7 @@ import org.springframework.test.context.TestPropertySource;
 @TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
 class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private IntegrationAttention attention;
+    private ConnectionProblemRecorder recorder;
 
     @Autowired
     private ConnectionRepository connections;
@@ -82,7 +82,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         owner = verified(accountId(user));
         connection =
                 new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + suffix, "Alerts", null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.save(connection);
     }
 
@@ -125,7 +125,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(link).contains(token);
         subscriptions.unsubscribe(token);
 
-        attention.report(connection.getId(), workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, true);
+        recorder.report(connection.getId(), workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, true);
         ActionTestSupport.drain(executor, jdbc);
         refuse();
 
@@ -134,7 +134,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private void refuse() {
-        attention.report(connection.getId(), workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
+        recorder.report(connection.getId(), workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
         ActionTestSupport.drain(executor, jdbc);
     }
 

@@ -41,9 +41,9 @@ public class Identity {
     @Column(name = "provider_user_key", nullable = false, length = 255)
     private String providerUserKey;
 
-    @Column(name = "team_key", nullable = false, length = 255)
+    @Column(name = "provider_team_id", nullable = false, length = 255)
     @ColumnDefault("''")
-    private String teamKey = "";
+    private String providerTeamId = "";
 
     @Column(name = "identifier", length = 64)
     private @Nullable String identifier;

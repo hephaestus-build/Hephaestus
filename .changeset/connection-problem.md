@@ -8,4 +8,4 @@ A connection with a problem now shows **Degraded** instead of **Healthy**.
 
 When an operator turns Slack or Outline off while a workspace is connected, the card and the page now say so. Before, they offered actions that failed. If the connection also has a problem, they say that it can be repaired after an operator turns the tool on.
 
-**Operators:** If your own program reads `attentionProblem`, `credentialsUnreadableSince` or `webhookFailure` of a connection from the API, update it before the upgrade. The web app needs no change.
+**Operators:** If your own program reads `connectionProblem`, `credentialsUnreadableSince` or `webhookFailure` of a connection from the API, update it before the upgrade. The web app needs no change.

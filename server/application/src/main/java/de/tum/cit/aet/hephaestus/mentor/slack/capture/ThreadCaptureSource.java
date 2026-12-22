@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -46,13 +46,13 @@ public class ThreadCaptureSource {
     private final ObjectMapper mapper;
     private final SlackThreadProjector projection;
     private final SlackThreadRepository threads;
-    private final SlackBindings connections;
+    private final SlackConnections connections;
 
     public ThreadCaptureSource(
             ObjectMapper mapper,
             SlackThreadProjector projection,
             SlackThreadRepository threads,
-            SlackBindings connections) {
+            SlackConnections connections) {
         this.mapper = mapper;
         this.projection = projection;
         this.threads = threads;
@@ -183,7 +183,7 @@ public class ThreadCaptureSource {
                 texts);
     }
 
-    private boolean connected(IntegrationRef pinned) {
+    private boolean connected(WorkspaceConnectionRef pinned) {
         String team = pinned.providerAccountId();
         if (team == null || team.isBlank()) return false;
         var matches = connections.findActiveRefs(pinned.workspaceId()).stream()

@@ -15,7 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -241,7 +241,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
         rest.answer(200, Map.of("iid", 7));
 
         assertThat(update(ScmFeedbackFixtures.target(
-                        new IntegrationRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project#7", null)))
+                        new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project#7", null)))
                 .isEqualTo(CopyUpdateKind.GONE);
         String issue = "/api/v4/projects/group%2Fproject/issues/7";
         assertThat(rest.calls())
@@ -312,7 +312,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     }
 
     private static final FeedbackTarget MR_TARGET = ScmFeedbackFixtures.target(
-            new IntegrationRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", null);
+            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", null);
 
     @Test
     void blankNativeSummaryIdCannotAcknowledgeDelivery() {

@@ -15,8 +15,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -56,7 +56,7 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
     private SlackChannelHistorySyncService historySyncService;
 
     @Mock
-    private SlackBindings connections;
+    private SlackConnections connections;
 
     @Mock
     private SyncJobService syncJobService;
@@ -273,7 +273,7 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
         verify(handle).reportWarnings();
     }
 
-    private static IntegrationRef binding(long workspaceId, long id) {
-        return new IntegrationRef(IntegrationKind.SLACK, workspaceId, "T1", id);
+    private static WorkspaceConnectionRef binding(long workspaceId, long id) {
+        return new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, "T1", id);
     }
 }

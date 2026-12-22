@@ -20,7 +20,8 @@ class GitHubLogins {
             if (!"GITHUB".equals(providers.providerTypeName(link.providerId()).toUpperCase(Locale.ROOT))) continue;
             String server = providers.providerServerUrl(link.providerId());
             if (server == null || !server.toLowerCase(Locale.ROOT).contains("github.com")) continue;
-            var key = new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.teamKey());
+            var key = new GitProviderRegistry.IdentityKey(
+                    link.providerId(), link.providerUserKey(), link.providerTeamId());
             var profile = providers.profiles(List.of(key)).get(key);
             if (profile != null && profile.login() != null) return Optional.of(profile.login());
         }

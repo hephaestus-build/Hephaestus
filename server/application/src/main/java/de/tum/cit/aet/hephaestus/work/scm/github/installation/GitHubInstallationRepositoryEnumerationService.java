@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.LinkedHashMap;
@@ -45,12 +45,12 @@ public class GitHubInstallationRepositoryEnumerationService implements Installat
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationRepositoryEnumerationService.class);
     private static final int MAX_BUFFER_SIZE = 16 * 1024 * 1024; // 16MB for large repo lists
 
-    private final InstallationTokenProvider tokenProvider;
+    private final GitHubInstallationTokens installationTokens;
     private final WebClient webClient;
 
     public GitHubInstallationRepositoryEnumerationService(
-            InstallationTokenProvider tokenProvider, WebClient.Builder webClients) {
-        this.tokenProvider = tokenProvider;
+            GitHubInstallationTokens installationTokens, WebClient.Builder webClients) {
+        this.installationTokens = installationTokens;
 
         ExchangeStrategies strategies = ExchangeStrategies.builder()
                 .codecs(config -> config.defaultCodecs().maxInMemorySize(MAX_BUFFER_SIZE))
@@ -79,13 +79,13 @@ public class GitHubInstallationRepositoryEnumerationService implements Installat
      */
     @Override
     public List<InstallationRepository> enumerate(long installationId) {
-        if (!tokenProvider.isAppConfigured()) {
+        if (!installationTokens.isAppConfigured()) {
             log.warn("Skipped installation enumeration: reason=missingCredentials, installationId={}", installationId);
             return List.of();
         }
 
         try {
-            String installationToken = tokenProvider.installationToken(installationId);
+            String installationToken = installationTokens.installationToken(installationId);
             Map<Long, InstallationRepository> repositoriesById = new LinkedHashMap<>();
             String nextUrl = GitHubRestApi.BASE_URL + "/installation/repositories?per_page=100";
             int totalCount = -1;

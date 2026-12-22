@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -14,12 +14,12 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-/** One HTTP observation hook for authenticated GitLab REST and GraphQL calls. */
+/** One HTTP observation webhook for authenticated GitLab REST and GraphQL calls. */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class GitLabCredentialHealthFilter implements WebClientCustomizer {
-    private final ObjectProvider<IntegrationAttention> attention;
+    private final ObjectProvider<ConnectionProblemRecorder> recorder;
 
     @Override
     public void customize(WebClient.Builder builder) {
@@ -46,7 +46,7 @@ public class GitLabCredentialHealthFilter implements WebClientCustomizer {
 
     public Mono<Void> observe(long workspaceId, String token, boolean refused) {
         return Mono.<Void>fromRunnable(() ->
-                        attention.getObject().observeCredential(IntegrationKind.GITLAB, workspaceId, token, refused))
+                        recorder.getObject().observeCredential(IntegrationKind.GITLAB, workspaceId, token, refused))
                 .subscribeOn(Schedulers.boundedElastic())
                 .onErrorResume(error -> {
                     log.warn("Could not record GitLab credential health: workspaceId={}", workspaceId);

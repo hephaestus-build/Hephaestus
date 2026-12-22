@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.itemevent;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
@@ -36,7 +36,7 @@ public class DeclaredItemEventCoverage implements ItemEventCoverage {
     public Set<ItemEventName> connectedCoverage(long workspaceId) {
         Set<ItemEventName> covered = new HashSet<>();
         for (IntegrationKind kind : manifests.registeredKinds()) {
-            if (connections.hasConnectionInState(workspaceId, kind, IntegrationState.ACTIVE)) {
+            if (connections.hasConnectionInState(workspaceId, kind, ConnectionState.ACTIVE)) {
                 covered.addAll(contributionOf(kind).allRaisedEvents());
             }
         }

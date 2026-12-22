@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -41,7 +41,7 @@ class FeedbackThreadRestoreCheckTest {
         var writer = mock(ThreadResolutionWriter.class);
         var target = new FeedbackTarget(
                 new ItemRef(1L, 2L, new ItemKind("scm.pull_request"), 3L, null, null),
-                new IntegrationRef(kind, 1L, "https://example.test", 1L),
+                new WorkspaceConnectionRef(kind, 1L, "https://example.test", 1L),
                 new ItemVersion("v1", null));
         when(steps.checkPlan(1L, ask)).thenReturn(new FeedbackThreadSteps.Plan(feedback, copy, true));
         when(targets.resolveExisting(feedback)).thenReturn(target);

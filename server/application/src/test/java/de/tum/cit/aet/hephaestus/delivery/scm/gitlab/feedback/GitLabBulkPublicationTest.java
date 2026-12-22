@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
@@ -70,7 +70,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     private static final String DRAFTS = "/api/v4/projects/group%2Fproject/merge_requests/42/draft_notes";
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
-            new IntegrationRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", "c".repeat(40));
+            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", "c".repeat(40));
     private static final FeedbackTarget COMMAND =
             new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L);
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);

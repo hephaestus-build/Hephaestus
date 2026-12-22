@@ -10,14 +10,14 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalogEntryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNextAction;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNoActionReason;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -103,7 +103,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "sync-ws-" + System.nanoTime(), "Sync Observability Test", "sync-org", AccountType.ORG, owner);
         connection = connectionRepository.save(
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null)));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.save(connection);
 
         // A second tenant, owned by a different user. The @WithAdminUser principal is made an ADMIN
@@ -116,7 +116,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "sync-other-ws-" + System.nanoTime(), "Other Tenant", "other-org", AccountType.ORG, otherOwner);
         otherConnection = connectionRepository.save(
                 new Connection(otherWorkspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null)));
-        ConnectionFixtures.reachState(otherConnection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(otherConnection, ConnectionState.ACTIVE);
         otherConnection = connectionRepository.save(otherConnection);
         otherJob = syncJobRepository.save(new SyncJob(
                 otherWorkspace.getId(),
@@ -141,7 +141,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(status).isNotNull();
         assertThat(status.connectionId()).isEqualTo(connection.getId());
-        assertThat(status.connectionState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(status.connectionState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(status.health()).isEqualTo(ConnectionHealth.HEALTHY);
         assertThat(status.activeJob()).isNull();
     }
@@ -151,7 +151,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @DisplayName("a disconnected connection still answers 200 with a state-aware DTO, never 404")
     void status_disconnectedConnection_returns200WithItsHealth() {
         ensureAdminMembership(workspace);
-        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connectionRepository.save(connection);
 
         ConnectionSyncStatusDTO status = statusRequest()
@@ -312,7 +312,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void trigger_notActiveConnection_returns409() {
         ensureAdminMembership(workspace);
-        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connectionRepository.save(connection);
 
         triggerRequest(TestAuthUtils.getCurrentUserToken())

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;

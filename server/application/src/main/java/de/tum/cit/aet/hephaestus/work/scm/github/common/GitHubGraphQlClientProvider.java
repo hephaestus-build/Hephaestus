@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
@@ -23,7 +23,7 @@ public class GitHubGraphQlClientProvider {
 
     private final HttpGraphQlClient baseClient;
     private final SourceCredentials credentials;
-    private final InstallationTokenProvider tokenProvider;
+    private final GitHubInstallationTokens installationTokens;
     private final RateLimitTracker rateLimitTracker;
     private final GitHubRestRateLimitSeeder rateLimitSeeder;
     private final ProviderGraphQlClientFactory clientFactory;
@@ -31,13 +31,13 @@ public class GitHubGraphQlClientProvider {
     public GitHubGraphQlClientProvider(
             HttpGraphQlClient gitHubGraphQlClient,
             SourceCredentials credentials,
-            InstallationTokenProvider tokenProvider,
+            GitHubInstallationTokens installationTokens,
             RateLimitTracker rateLimitTracker,
             GitHubRestRateLimitSeeder rateLimitSeeder,
             ProviderGraphQlClientFactory clientFactory) {
         this.baseClient = gitHubGraphQlClient;
         this.credentials = credentials;
-        this.tokenProvider = tokenProvider;
+        this.installationTokens = installationTokens;
         this.rateLimitTracker = rateLimitTracker;
         this.rateLimitSeeder = rateLimitSeeder;
         this.clientFactory = clientFactory;
@@ -167,7 +167,7 @@ public class GitHubGraphQlClientProvider {
             if (installationId == null) {
                 throw new IllegalStateException("Connection " + source.connectionId() + " has no installation ID.");
             }
-            return tokenProvider.installationToken(installationId);
+            return installationTokens.installationToken(installationId);
         }
         if (access.bearer() == null || access.bearer().token().isBlank()) {
             throw new IllegalStateException(

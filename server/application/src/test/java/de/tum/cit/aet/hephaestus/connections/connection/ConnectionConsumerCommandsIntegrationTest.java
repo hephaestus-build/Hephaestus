@@ -6,12 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.scm.github.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.access.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.access.LockedConnection;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -41,7 +41,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private ConnectionCommands service;
+    private ConnectionChangeLogWriter service;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -56,7 +56,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private InstallationConnections installations;
 
     @Autowired
-    private ConnectionGrants grants;
+    private ConnectionLocks locks;
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -134,31 +134,32 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         long version = mine.getVersion();
         jdbc.update("UPDATE connection SET version = version + 1 WHERE id = ?", mine.getId());
 
-        assertThat(grants.hold(workspaceId, mine.grant())).contains(new HeldConnection(mine.grant(), version + 1));
-        assertThat(grants.holdActive(workspaceId, IntegrationKind.SLACK))
-                .contains(new HeldConnection(mine.grant(), version + 1));
+        assertThat(locks.hold(workspaceId, mine.fencingToken()))
+                .contains(new LockedConnection(mine.fencingToken(), version + 1));
+        assertThat(locks.holdActive(workspaceId, IntegrationKind.SLACK))
+                .contains(new LockedConnection(mine.fencingToken(), version + 1));
     }
 
     @Test
     void shouldRefuseTheGrantOfAnotherWorkspaceOrKind() {
         var mine = activeConnection();
-        var grant = mine.grant();
+        var grant = mine.fencingToken();
         long workspaceId = mine.getWorkspaceId();
         var foreign = activeConnection();
-        var otherKind = new ConnectionGrant(
+        var otherKind = new ConnectionFencingToken(
                 grant.connectionId(),
                 IntegrationKind.OUTLINE,
                 grant.lifecycleGeneration(),
                 grant.credentialGeneration());
 
-        assertThat(grants.hold(foreign.getWorkspaceId(), grant)).isEmpty();
-        assertThat(grants.hold(workspaceId, foreign.grant())).isEmpty();
-        assertThat(grants.hold(workspaceId, otherKind)).isEmpty();
-        assertThat(grants.share(workspaceId, grant)).isTrue();
-        assertThat(grants.share(foreign.getWorkspaceId(), grant)).isFalse();
-        assertThat(grants.share(workspaceId, foreign.grant())).isFalse();
-        assertThat(grants.share(workspaceId, otherKind)).isFalse();
-        assertThat(grants.holdActive(workspaceId, IntegrationKind.OUTLINE)).isEmpty();
+        assertThat(locks.hold(foreign.getWorkspaceId(), grant)).isEmpty();
+        assertThat(locks.hold(workspaceId, foreign.fencingToken())).isEmpty();
+        assertThat(locks.hold(workspaceId, otherKind)).isEmpty();
+        assertThat(locks.share(workspaceId, grant)).isTrue();
+        assertThat(locks.share(foreign.getWorkspaceId(), grant)).isFalse();
+        assertThat(locks.share(workspaceId, foreign.fencingToken())).isFalse();
+        assertThat(locks.share(workspaceId, otherKind)).isFalse();
+        assertThat(locks.holdActive(workspaceId, IntegrationKind.OUTLINE)).isEmpty();
     }
 
     @ParameterizedTest
@@ -168,30 +169,30 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         long workspaceId = mine.getWorkspaceId();
         jdbc.update("UPDATE connection SET " + generation + " = " + generation + " + 1 WHERE id = ?", mine.getId());
 
-        assertThat(grants.hold(workspaceId, mine.grant())).isEmpty();
-        assertThat(grants.share(workspaceId, mine.grant())).isFalse();
-        var current = grants.holdActive(workspaceId, IntegrationKind.SLACK).orElseThrow();
-        assertThat(current.grant()).isNotEqualTo(mine.grant());
-        assertThat(grants.hold(workspaceId, current.grant())).contains(current);
+        assertThat(locks.hold(workspaceId, mine.fencingToken())).isEmpty();
+        assertThat(locks.share(workspaceId, mine.fencingToken())).isFalse();
+        var current = locks.holdActive(workspaceId, IntegrationKind.SLACK).orElseThrow();
+        assertThat(current.fencingToken()).isNotEqualTo(mine.fencingToken());
+        assertThat(locks.hold(workspaceId, current.fencingToken())).contains(current);
     }
 
     @Test
     void shouldHoldNoConnectionThatEndedDespiteTheCachedActiveState() {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
-        jdbc.update("UPDATE connection SET state = 'UNINSTALLED' WHERE id = ?", mine.getId());
+        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", mine.getId());
 
-        assertThat(mine.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(grants.hold(workspaceId, mine.grant())).isEmpty();
-        assertThat(grants.share(workspaceId, mine.grant())).isFalse();
-        assertThat(grants.holdActive(workspaceId, IntegrationKind.SLACK)).isEmpty();
+        assertThat(mine.getState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(locks.hold(workspaceId, mine.fencingToken())).isEmpty();
+        assertThat(locks.share(workspaceId, mine.fencingToken())).isFalse();
+        assertThat(locks.holdActive(workspaceId, IntegrationKind.SLACK)).isEmpty();
     }
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldMakeASecondWriterWaitAndThenRefuseTheEndedGrant() throws Exception {
         var mine = activeConnection();
-        var grant = mine.grant();
+        var grant = mine.fencingToken();
         long workspaceId = mine.getWorkspaceId();
         var template = new TransactionTemplate(transactions);
 
@@ -199,12 +200,12 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var first = HeldTransaction.holdIn(
                 template,
                 jdbc,
-                () -> assertThat(grants.hold(workspaceId, grant)).isPresent(),
+                () -> assertThat(locks.hold(workspaceId, grant)).isPresent(),
                 () -> jdbc.update(
                         "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE id = ?",
                         mine.getId()));
         var second = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(template.execute(status -> grants.hold(workspaceId, grant))));
+                () -> Objects.requireNonNull(template.execute(status -> locks.hold(workspaceId, grant))));
         first.commitAfter(second, () -> assertThat(second).isNotDone());
 
         assertThat(second.get(20, TimeUnit.SECONDS)).isEmpty();
@@ -215,7 +216,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldShareTheWorkspaceBeforeItWaitsForTheConnection(boolean namesAGrant) throws Exception {
         var mine = activeConnection();
-        var grant = mine.grant();
+        var grant = mine.fencingToken();
         long workspaceId = mine.getWorkspaceId();
         var template = new TransactionTemplate(transactions);
 
@@ -223,9 +224,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 template,
                 jdbc,
                 () -> jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId()));
-        var writer = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(template.execute(status -> namesAGrant
-                ? grants.hold(workspaceId, grant)
-                : grants.holdActive(workspaceId, IntegrationKind.SLACK))));
+        var writer = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(template.execute(status ->
+                namesAGrant ? locks.hold(workspaceId, grant) : locks.holdActive(workspaceId, IntegrationKind.SLACK))));
         ending.commitAfter(writer, () -> {
             assertThat(writer).isNotDone();
             // Another writer can share the workspace, and nobody can change it.
@@ -246,19 +246,19 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldLetTwoWritersShareAConnectionAndMakeAChangeWaitForThem() throws Exception {
         var mine = activeConnection();
-        var grant = mine.grant();
+        var grant = mine.fencingToken();
         long workspaceId = mine.getWorkspaceId();
         var template = new TransactionTemplate(transactions);
 
         var writer = HeldTransaction.holdIn(
                 template,
                 jdbc,
-                () -> assertThat(grants.share(workspaceId, grant)).isTrue());
+                () -> assertThat(locks.share(workspaceId, grant)).isTrue());
         var otherWriter = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(template.execute(status -> grants.share(workspaceId, grant))));
+                () -> Objects.requireNonNull(template.execute(status -> locks.share(workspaceId, grant))));
         assertThat(otherWriter.get(20, TimeUnit.SECONDS)).isTrue();
         var change = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(template.execute(status -> grants.hold(workspaceId, grant))));
+                () -> Objects.requireNonNull(template.execute(status -> locks.hold(workspaceId, grant))));
         writer.commitAfter(change, () -> assertThat(change).isNotDone());
 
         assertThat(change.get(20, TimeUnit.SECONDS)).isPresent();
@@ -270,11 +270,11 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
 
-        assertThatThrownBy(() -> grants.hold(workspaceId, mine.grant()))
+        assertThatThrownBy(() -> locks.hold(workspaceId, mine.fencingToken()))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> grants.share(workspaceId, mine.grant()))
+        assertThatThrownBy(() -> locks.share(workspaceId, mine.fencingToken()))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> grants.holdActive(workspaceId, IntegrationKind.SLACK))
+        assertThatThrownBy(() -> locks.holdActive(workspaceId, IntegrationKind.SLACK))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
@@ -283,7 +283,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("hold-" + suffix));
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-" + suffix, "Engineering", null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setDisplayName("Before the lock");
         return connections.saveAndFlush(connection);
     }

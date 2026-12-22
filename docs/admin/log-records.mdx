@@ -25,7 +25,7 @@ This page lists the fields and the events.
 | `context.installation.id`                         | The GitHub App installation of a sync run, when it has one                                      |
 | `context.proxy.principal`, `context.proxy.api_protocol` | The proxy caller's scope ID and selected API protocol. These contain no credential |
 | `context.action.id`, `context.action.kind`, `context.action.attempt` | The outbox action, kind, and attempt count. Logs inside an attempt carry these fields according to the context rules below. A workspace action also carries `workspace.id` |
-| `context.integration.route`, `context.integration.delivery` | On `integration.message.failed`: provider and event (`github.push`), and the delivery count. `integration.message.retry` also has the delivery count. It is a warning when a provider event waits for a lock in as many deliveries as a failing handler can have |
+| `context.integration.route`, `context.integration.delivery` | On `integration.event.failed`: provider and event (`github.push`), and the delivery count. `integration.event.retry` also has the delivery count. It is a warning when a provider event waits for a lock in as many deliveries as a failing handler can have |
 | `context.*`                                       | Every other event field and thread-scoped value                                                  |
 | `error.type`, `error.stack_trace`                 | Exception class and frames when a call site includes the exception. Not present on every failure |
 
@@ -89,12 +89,12 @@ An omission marker counts the framework frames between the retained sections.
 The application section can start in shared tenancy advice.
 The operation values are `handle`, `write-fence` and `capture-for-replay`.
 
-Expected inbox write-fence contention uses `integration.message.retry` at `DEBUG`, with its reason and event ID. It starts the same 6-hour window as a provider outage. It does not spend the failure budget.
+Expected inbox write-fence contention uses `integration.event.retry` at `DEBUG`, with its reason and event ID. It starts the same 6-hour window as a provider outage. It does not spend the failure budget.
 
-A failed delivery is a retry, so `integration.message.failed` is a `WARN` with its delivery count.
-The verdict is the one `ERROR`: `integration.message.captured`, when the event becomes a dead letter.
+A failed delivery is a retry, so `integration.event.failed` is a `WARN` with its delivery count.
+The verdict is the one `ERROR`: `integration.event.captured`, when the event becomes a dead letter.
 A transient outage, such as a provider that is down, retries the event at `WARN` for up to 6 hours from its first transient failure (`hephaestus.integration.consumer.poison.transient-window`).
-The next transient failure after that window is the `ERROR` `integration.message.captured`.
+The next transient failure after that window is the `ERROR` `integration.event.captured`.
 `integration.dead_reason` on that record says why the event became a dead letter:
 
 - `parse`: the payload does not parse.
@@ -104,7 +104,7 @@ The next transient failure after that window is the `ERROR` `integration.message
 - `provider-limit`: the provider limits its rate for longer than the rest of the window. Hephaestus makes no further attempt.
 - `lease-expired`: no server renewed the lease of the event for 2 minutes, and that used the last of its 10 attempts. No handler failure exists, so the record has no error fields.
 
-`integration.message.timed_out` is a `WARN` when the handler stopped and its event returns to the inbox, and an `ERROR` when the handler did not stop.
+`integration.event.timed_out` is a `WARN` when the handler stopped and its event returns to the inbox, and an `ERROR` when the handler did not stop.
 
 A failed run of a scheduled job logs `scheduled.job.failed`.
 The next run retries the job, so a transient failure is a `WARN` with `error.transient` set to `true`.
@@ -139,7 +139,7 @@ It logs the same record when Slack ended the token and Hephaestus disconnects Sl
 While GitLab refuses the token, each initialization logs it again.
 Initialization still inspects the token, because that call can see the credential accepted again.
 It does not discover projects until then.
-The admin sees the same state as an attention problem on the connection.
+The admin sees the same state as a problem on the connection.
 
 A deletion sweep that cannot prove the provider's listing complete deletes nothing and logs `integration.deletion_sweep.skipped`, with `integration.kind` and `reason`.
 The record is a warning, except for `reason=featureDisabled`.

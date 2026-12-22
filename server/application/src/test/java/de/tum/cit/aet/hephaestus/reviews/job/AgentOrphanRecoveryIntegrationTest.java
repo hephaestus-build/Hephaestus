@@ -58,11 +58,11 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
@@ -580,7 +580,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             case "suppressed person" -> {
                 keepOriginalInputs(jobId, 0, "READY", "COMPLETE", fresh);
                 jdbc.update(
-                        "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind) VALUES"
+                        "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind) VALUES"
                                 + " (?,?,?,'','ERASED')",
                         UUID.randomUUID(),
                         developer.getProviderId(),
@@ -922,7 +922,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private ItemRef privateRecoveryWork() {
         var now = Instant.now();
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(17L, null));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         privateConnections.saveAndFlush(connection);
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));

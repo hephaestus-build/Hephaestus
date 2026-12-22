@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import java.util.Set;
@@ -51,14 +51,14 @@ class OutlineConnectionDataErasure implements ConnectionDataErasure {
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void hold(IntegrationRef ref) {
+    public void hold(WorkspaceConnectionRef ref) {
         collections.lockWorkspaceForRemoval(ref.workspaceId());
         documents.lockWorkspace(ref.workspaceId());
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(IntegrationRef ref) {
+    public void erase(WorkspaceConnectionRef ref) {
         context.requireExcluded(ref.workspaceId());
         long erased = documents.eraseWorkspace(ref.workspaceId());
         long registrations = collections.deleteByWorkspaceId(ref.workspaceId());

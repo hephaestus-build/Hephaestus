@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
-	GitHubInstallationRequest,
+	GitHubInstallation,
 	InstanceSettings,
 	WorkspacePropertiesCreationPolicy,
 	WorkspaceProviders,
@@ -35,18 +35,18 @@ vi.mock(import("@/lib/toast"), async (importOriginal) => {
 	};
 });
 
-const pending: Wire<GitHubInstallationRequest> = {
+const pending: Wire<GitHubInstallation> = {
 	installationId: 101,
 	accountLogin: "octo-org",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "PENDING",
 	receivedAt: "2026-11-01T00:00:00Z",
 };
 
-const declined: Wire<GitHubInstallationRequest> = {
+const declined: Wire<GitHubInstallation> = {
 	installationId: 102,
 	accountLogin: "mona",
-	accountKind: "USER",
+	accountType: "USER",
 	status: "DECLINED",
 	receivedAt: "2026-11-01T00:00:00Z",
 	decidedAt: "2026-11-02T00:00:00Z",
@@ -54,7 +54,7 @@ const declined: Wire<GitHubInstallationRequest> = {
 
 /** Serves the installation list and records each decision that the page sends. */
 function serveInstallations(
-	rows: Wire<GitHubInstallationRequest>[],
+	rows: Wire<GitHubInstallation>[],
 	creationPolicy: WorkspacePropertiesCreationPolicy = "ADMIN_ONLY",
 ) {
 	const served = { rows, decisions: [] as string[], refuse: undefined as number | undefined };
@@ -84,7 +84,7 @@ function serveInstallations(
 			if (row === undefined) {
 				return HttpResponse.json({ status: 404 }, { status: 404 });
 			}
-			const decided: Wire<GitHubInstallationRequest> =
+			const decided: Wire<GitHubInstallation> =
 				params.decision === "adopt"
 					? {
 							...row,

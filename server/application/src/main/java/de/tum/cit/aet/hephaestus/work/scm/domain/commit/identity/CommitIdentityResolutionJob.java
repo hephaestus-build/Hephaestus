@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -242,7 +242,7 @@ public class CommitIdentityResolutionJob {
                                     .equals(credential.source().serverUrl()))
                     .map(credential -> {
                         var generation =
-                                CredentialGeneration.of(credential.source().grant());
+                                CredentialGeneration.of(credential.source().fencingToken());
                         Instant paused = pausedThisRun.get(generation);
                         if (paused == null) {
                             paused = pauses.pausedUntil(scopeId, generation.connectionId(), generation.generation())

@@ -1,0 +1,66 @@
+package de.tum.cit.aet.hephaestus.connections.provider.outline;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+
+@Transactional
+class OutlineSourcesIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private OutlineSources sources;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private CredentialBundleConverter converter;
+
+    private Workspace workspace() {
+        return workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("sources-" + UUID.randomUUID()));
+    }
+
+    private Connection save(Connection connection, ConnectionState state) {
+        connection.setCredentials(new BearerToken("synthetic-credential", null), converter);
+        ConnectionFixtures.reachState(connection, state);
+        return connections.saveAndFlush(connection);
+    }
+
+    @Test
+    void shouldKeepADisconnectedOutlineSourceOutOfTheActiveOnes() {
+        var mine = workspace();
+        String url = "https://wiki.example.test";
+        var connection = save(
+                new Connection(mine.getId(), IntegrationKind.OUTLINE, new OutlineConfig(url, "team")),
+                ConnectionState.ACTIVE);
+        long id = connection.getId();
+        var source = sources.find(mine.getId(), id).orElseThrow();
+        assertThat(source).isEqualTo(new OutlineSource(id, mine.getId(), true, url, url, "team"));
+        assertThat(source.toString()).doesNotContain("synthetic-credential");
+        assertThat(sources.findActive(mine.getId())).contains(source);
+        assertThat(sources.find(workspace().getId(), id)).isEmpty();
+
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connections.flush();
+        assertThat(sources.findActive(mine.getId())).doesNotContain(source);
+        assertThat(sources.find(mine.getId(), id))
+                .contains(new OutlineSource(id, mine.getId(), false, url, url, "team"));
+    }
+}

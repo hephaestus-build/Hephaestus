@@ -12,7 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.event.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
@@ -56,7 +56,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
             ProviderEventConsumerPropertiesFixture.defaults().poison().maxAttempts();
 
     private final ProviderEventStore store = mock(ProviderEventStore.class);
-    private final IntegrationPoisonHandler handler = new IntegrationPoisonHandler(
+    private final ProviderEventErrorHandler handler = new ProviderEventErrorHandler(
             ProviderEventConsumerPropertiesFixture.defaults(), new SimpleMeterRegistry(), store, Clock.systemUTC());
 
     @Test

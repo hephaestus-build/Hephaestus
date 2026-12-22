@@ -173,7 +173,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
                 .orElseThrow()
                 .getId());
         jdbc.update("""
-                INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)
+                INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)
                 VALUES (?,?,?,?,now(),'MANUAL')
                 """, ownerAccountId, providerId, recipient.subject(), recipient.teamId());
 
@@ -207,7 +207,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private void link(long accountId, PersonIdentity identity) {
         jdbc.update("""
-                INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)
+                INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)
                 VALUES (?,?,?,?,now(),'MANUAL')
                 """, accountId, identity.providerId(), identity.subject(), identity.teamId());
     }

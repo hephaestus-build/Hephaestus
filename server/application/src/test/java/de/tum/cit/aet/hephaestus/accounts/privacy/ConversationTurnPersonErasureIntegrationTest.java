@@ -740,7 +740,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         link.setAccount(account);
         link.setProviderId(user.getProviderId());
         link.setProviderUserKey(user.getNativeId().toString());
-        link.setTeamKey("");
+        link.setProviderTeamId("");
         links.saveAndFlush(link);
         return Objects.requireNonNull(account.getId());
     }

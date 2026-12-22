@@ -575,9 +575,9 @@ import type {
 	GetOperatorStatementData,
 	GetOperatorStatementErrors,
 	GetOperatorStatementResponses,
-	GetOutlineTokenStatusData,
-	GetOutlineTokenStatusErrors,
-	GetOutlineTokenStatusResponses,
+	GetOutlineApiKeyStatusData,
+	GetOutlineApiKeyStatusErrors,
+	GetOutlineApiKeyStatusResponses,
 	GetOwnActivityData,
 	GetOwnActivityErrors,
 	GetOwnActivityResponses,
@@ -800,9 +800,6 @@ import type {
 	GetWorkspaceSyncProgressData,
 	GetWorkspaceSyncProgressErrors,
 	GetWorkspaceSyncProgressResponses,
-	GitLabPreflightData,
-	GitLabPreflightErrors,
-	GitLabPreflightResponses,
 	GrantSlackPersonalContextData,
 	GrantSlackPersonalContextErrors,
 	GrantSlackPersonalContextResponses,
@@ -824,22 +821,22 @@ import type {
 	ListCheckInsData,
 	ListCheckInsErrors,
 	ListCheckInsResponses,
-	ListConnectionProviderRepairsData,
-	ListConnectionProviderRepairsErrors,
-	ListConnectionProviderRepairsResponses,
+	ListConnectionProviderRemovalsData,
+	ListConnectionProviderRemovalsErrors,
+	ListConnectionProviderRemovalsResponses,
 	ListConnectionSyncJobsData,
 	ListConnectionSyncJobsErrors,
 	ListConnectionSyncJobsResponses,
 	ListConnectionSyncResourcesData,
 	ListConnectionSyncResourcesErrors,
 	ListConnectionSyncResourcesResponses,
-	ListConsumerDeadLettersData,
-	ListConsumerDeadLettersErrors,
-	ListConsumerDeadLettersResponses,
 	ListConversationEntriesData,
 	ListConversationEntriesErrors,
 	ListConversationEntriesResponses,
 	ListData,
+	ListDeadLettersData,
+	ListDeadLettersErrors,
+	ListDeadLettersResponses,
 	ListErrors,
 	ListFeedbackDecisionsData,
 	ListFeedbackDecisionsErrors,
@@ -865,12 +862,12 @@ import type {
 	ListIdentityProvidersData,
 	ListIdentityProvidersErrors,
 	ListIdentityProvidersResponses,
-	ListInstallationDeadLettersData,
-	ListInstallationDeadLettersErrors,
-	ListInstallationDeadLettersResponses,
-	ListInstanceProviderRepairsData,
-	ListInstanceProviderRepairsErrors,
-	ListInstanceProviderRepairsResponses,
+	ListInstanceDeadLettersData,
+	ListInstanceDeadLettersErrors,
+	ListInstanceDeadLettersResponses,
+	ListInstanceProviderRemovalsData,
+	ListInstanceProviderRemovalsErrors,
+	ListInstanceProviderRemovalsResponses,
 	ListLinkedIdentitiesData,
 	ListLinkedIdentitiesErrors,
 	ListLinkedIdentitiesResponses,
@@ -1100,12 +1097,12 @@ import type {
 	RegisterSlackChannelData,
 	RegisterSlackChannelErrors,
 	RegisterSlackChannelResponses,
-	ReleaseConnectionProviderRepairData,
-	ReleaseConnectionProviderRepairErrors,
-	ReleaseConnectionProviderRepairResponses,
-	ReleaseOrphanProviderRepairData,
-	ReleaseOrphanProviderRepairErrors,
-	ReleaseOrphanProviderRepairResponses,
+	ReleaseConnectionProviderRemovalData,
+	ReleaseConnectionProviderRemovalErrors,
+	ReleaseConnectionProviderRemovalResponses,
+	ReleaseOrphanProviderRemovalData,
+	ReleaseOrphanProviderRemovalErrors,
+	ReleaseOrphanProviderRemovalResponses,
 	ReleaseResearchDatasetData,
 	ReleaseResearchDatasetErrors,
 	ReleaseResearchDatasetResponses,
@@ -1148,12 +1145,12 @@ import type {
 	ReplaceOwnFeedbackResponseData,
 	ReplaceOwnFeedbackResponseErrors,
 	ReplaceOwnFeedbackResponseResponses,
-	ReplayConsumerDeadLetterData,
-	ReplayConsumerDeadLetterErrors,
-	ReplayConsumerDeadLetterResponses,
-	ReplayInstallationDeadLetterData,
-	ReplayInstallationDeadLetterErrors,
-	ReplayInstallationDeadLetterResponses,
+	ReplayDeadLetterData,
+	ReplayDeadLetterErrors,
+	ReplayDeadLetterResponses,
+	ReplayInstanceDeadLetterData,
+	ReplayInstanceDeadLetterErrors,
+	ReplayInstanceDeadLetterResponses,
 	ReportBrowserFaultsData,
 	ReportBrowserFaultsErrors,
 	ReportBrowserFaultsResponses,
@@ -1403,6 +1400,9 @@ import type {
 	UpdateWorkspaceSupportResourcesData,
 	UpdateWorkspaceSupportResourcesErrors,
 	UpdateWorkspaceSupportResourcesResponses,
+	ValidateGitLabTokenData,
+	ValidateGitLabTokenErrors,
+	ValidateGitLabTokenResponses,
 	VerifyPasskeyData,
 	VerifyPasskeyErrors,
 	VerifyPasskeyResponses,
@@ -1828,16 +1828,12 @@ export const declineGitHubInstallation = <ThrowOnError extends boolean = false>(
 /**
  * List unassigned installation dead letters
  */
-export const listInstallationDeadLetters = <ThrowOnError extends boolean = false>(
-	options?: Options<ListInstallationDeadLettersData, ThrowOnError>,
-): RequestResult<
-	ListInstallationDeadLettersResponses,
-	ListInstallationDeadLettersErrors,
-	ThrowOnError
-> =>
+export const listInstanceDeadLetters = <ThrowOnError extends boolean = false>(
+	options?: Options<ListInstanceDeadLettersData, ThrowOnError>,
+): RequestResult<ListInstanceDeadLettersResponses, ListInstanceDeadLettersErrors, ThrowOnError> =>
 	(options?.client ?? client).get<
-		ListInstallationDeadLettersResponses,
-		ListInstallationDeadLettersErrors,
+		ListInstanceDeadLettersResponses,
+		ListInstanceDeadLettersErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -1847,23 +1843,19 @@ export const listInstallationDeadLetters = <ThrowOnError extends boolean = false
 				type: "http",
 			},
 		],
-		url: "/admin/integration/dead-letters",
+		url: "/admin/dead-letters",
 		...options,
 	});
 
 /**
  * Replay an unassigned installation dead letter
  */
-export const replayInstallationDeadLetter = <ThrowOnError extends boolean = false>(
-	options: Options<ReplayInstallationDeadLetterData, ThrowOnError>,
-): RequestResult<
-	ReplayInstallationDeadLetterResponses,
-	ReplayInstallationDeadLetterErrors,
-	ThrowOnError
-> =>
+export const replayInstanceDeadLetter = <ThrowOnError extends boolean = false>(
+	options: Options<ReplayInstanceDeadLetterData, ThrowOnError>,
+): RequestResult<ReplayInstanceDeadLetterResponses, ReplayInstanceDeadLetterErrors, ThrowOnError> =>
 	(options.client ?? client).post<
-		ReplayInstallationDeadLetterResponses,
-		ReplayInstallationDeadLetterErrors,
+		ReplayInstanceDeadLetterResponses,
+		ReplayInstanceDeadLetterErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -1873,7 +1865,7 @@ export const replayInstallationDeadLetter = <ThrowOnError extends boolean = fals
 				type: "http",
 			},
 		],
-		url: "/admin/integration/dead-letters/{id}/replays",
+		url: "/admin/dead-letters/{id}/replays",
 		...options,
 	});
 
@@ -3432,16 +3424,16 @@ export const retryProductFeedbackFiling = <ThrowOnError extends boolean = false>
 		...options,
 	});
 
-export const listInstanceProviderRepairs = <ThrowOnError extends boolean = false>(
-	options?: Options<ListInstanceProviderRepairsData, ThrowOnError>,
+export const listInstanceProviderRemovals = <ThrowOnError extends boolean = false>(
+	options?: Options<ListInstanceProviderRemovalsData, ThrowOnError>,
 ): RequestResult<
-	ListInstanceProviderRepairsResponses,
-	ListInstanceProviderRepairsErrors,
+	ListInstanceProviderRemovalsResponses,
+	ListInstanceProviderRemovalsErrors,
 	ThrowOnError
 > =>
 	(options?.client ?? client).get<
-		ListInstanceProviderRepairsResponses,
-		ListInstanceProviderRepairsErrors,
+		ListInstanceProviderRemovalsResponses,
+		ListInstanceProviderRemovalsErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -3451,20 +3443,20 @@ export const listInstanceProviderRepairs = <ThrowOnError extends boolean = false
 				type: "http",
 			},
 		],
-		url: "/admin/provider-resource-repairs",
+		url: "/admin/provider-removals",
 		...options,
 	});
 
-export const releaseOrphanProviderRepair = <ThrowOnError extends boolean = false>(
-	options: Options<ReleaseOrphanProviderRepairData, ThrowOnError>,
+export const releaseOrphanProviderRemoval = <ThrowOnError extends boolean = false>(
+	options: Options<ReleaseOrphanProviderRemovalData, ThrowOnError>,
 ): RequestResult<
-	ReleaseOrphanProviderRepairResponses,
-	ReleaseOrphanProviderRepairErrors,
+	ReleaseOrphanProviderRemovalResponses,
+	ReleaseOrphanProviderRemovalErrors,
 	ThrowOnError
 > =>
 	(options.client ?? client).post<
-		ReleaseOrphanProviderRepairResponses,
-		ReleaseOrphanProviderRepairErrors,
+		ReleaseOrphanProviderRemovalResponses,
+		ReleaseOrphanProviderRemovalErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -3474,7 +3466,7 @@ export const releaseOrphanProviderRepair = <ThrowOnError extends boolean = false
 				type: "http",
 			},
 		],
-		url: "/admin/provider-resource-repairs/{repairId}/release",
+		url: "/admin/provider-removals/{removalId}/release",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -3861,7 +3853,7 @@ export const adminGetPublicAddress = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Confirm that this installation moved to its configured address
+ * Confirm that this instance moved to its configured address
  *
  * Needs an instance admin with a recent sign-in. Hephaestus then changes webhooks and tokens at the providers again, and a hold ends.
  */
@@ -6411,10 +6403,14 @@ export const listGitLabGroups = <ThrowOnError extends boolean = false>(
 /**
  * Validate a GitLab PAT before workspace creation
  */
-export const gitLabPreflight = <ThrowOnError extends boolean = false>(
-	options: Options<GitLabPreflightData, ThrowOnError>,
-): RequestResult<GitLabPreflightResponses, GitLabPreflightErrors, ThrowOnError> =>
-	(options.client ?? client).post<GitLabPreflightResponses, GitLabPreflightErrors, ThrowOnError>({
+export const validateGitLabToken = <ThrowOnError extends boolean = false>(
+	options: Options<ValidateGitLabTokenData, ThrowOnError>,
+): RequestResult<ValidateGitLabTokenResponses, ValidateGitLabTokenErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ValidateGitLabTokenResponses,
+		ValidateGitLabTokenErrors,
+		ThrowOnError
+	>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -6422,7 +6418,7 @@ export const gitLabPreflight = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/gitlab/preflight",
+		url: "/workspaces/gitlab/token-validation",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -7251,12 +7247,12 @@ export const getIntegrationCatalog = <ThrowOnError extends boolean = false>(
  *
  * Probes Outline directly. Reports whether the token is still accepted and, when the token may list its own key, its name, expiry and last use. Outline cannot rotate a key from a key, so an expiring token is renewed in Outline and re-entered here.
  */
-export const getOutlineTokenStatus = <ThrowOnError extends boolean = false>(
-	options: Options<GetOutlineTokenStatusData, ThrowOnError>,
-): RequestResult<GetOutlineTokenStatusResponses, GetOutlineTokenStatusErrors, ThrowOnError> =>
+export const getOutlineApiKeyStatus = <ThrowOnError extends boolean = false>(
+	options: Options<GetOutlineApiKeyStatusData, ThrowOnError>,
+): RequestResult<GetOutlineApiKeyStatusResponses, GetOutlineApiKeyStatusErrors, ThrowOnError> =>
 	(options.client ?? client).get<
-		GetOutlineTokenStatusResponses,
-		GetOutlineTokenStatusErrors,
+		GetOutlineApiKeyStatusResponses,
+		GetOutlineApiKeyStatusErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -7266,20 +7262,20 @@ export const getOutlineTokenStatus = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/connections/outline/token",
+		url: "/workspaces/{workspaceSlug}/connections/outline/api-key",
 		...options,
 	});
 
-export const listConnectionProviderRepairs = <ThrowOnError extends boolean = false>(
-	options: Options<ListConnectionProviderRepairsData, ThrowOnError>,
+export const listConnectionProviderRemovals = <ThrowOnError extends boolean = false>(
+	options: Options<ListConnectionProviderRemovalsData, ThrowOnError>,
 ): RequestResult<
-	ListConnectionProviderRepairsResponses,
-	ListConnectionProviderRepairsErrors,
+	ListConnectionProviderRemovalsResponses,
+	ListConnectionProviderRemovalsErrors,
 	ThrowOnError
 > =>
 	(options.client ?? client).get<
-		ListConnectionProviderRepairsResponses,
-		ListConnectionProviderRepairsErrors,
+		ListConnectionProviderRemovalsResponses,
+		ListConnectionProviderRemovalsErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -7289,20 +7285,20 @@ export const listConnectionProviderRepairs = <ThrowOnError extends boolean = fal
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs",
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals",
 		...options,
 	});
 
-export const releaseConnectionProviderRepair = <ThrowOnError extends boolean = false>(
-	options: Options<ReleaseConnectionProviderRepairData, ThrowOnError>,
+export const releaseConnectionProviderRemoval = <ThrowOnError extends boolean = false>(
+	options: Options<ReleaseConnectionProviderRemovalData, ThrowOnError>,
 ): RequestResult<
-	ReleaseConnectionProviderRepairResponses,
-	ReleaseConnectionProviderRepairErrors,
+	ReleaseConnectionProviderRemovalResponses,
+	ReleaseConnectionProviderRemovalErrors,
 	ThrowOnError
 > =>
 	(options.client ?? client).post<
-		ReleaseConnectionProviderRepairResponses,
-		ReleaseConnectionProviderRepairErrors,
+		ReleaseConnectionProviderRemovalResponses,
+		ReleaseConnectionProviderRemovalErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -7312,7 +7308,7 @@ export const releaseConnectionProviderRepair = <ThrowOnError extends boolean = f
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs/{repairId}/release",
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals/{removalId}/release",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -7472,7 +7468,7 @@ export const replaceConnectionToken = <ThrowOnError extends boolean = false>(
 /**
  * Disconnect an integration
  *
- * Ends the access of the integration first. Hephaestus then erases what it copied from the integration and asks the provider to remove what it installed there. It tries each of the two again later if it fails. A later read shows the connection in the state `UNINSTALLED`, with `eraseAfter` for as long as its data is stored. If the app was removed at the provider, this erases the data now.
+ * Ends the access of the integration first. Hephaestus then erases what it copied from the integration and asks the provider to remove what it installed there. It tries each of the two again later if it fails. A later read shows the connection in the state `DISCONNECTED`, with `eraseAfter` for as long as its data is stored. If the app was removed at the provider, this erases the data now.
  */
 export const disconnectConnection = <ThrowOnError extends boolean = false>(
 	options: Options<DisconnectConnectionData, ThrowOnError>,
@@ -7927,14 +7923,10 @@ export const submitHostVersion = <ThrowOnError extends boolean = false>(
 /**
  * List this workspace's dead letters
  */
-export const listConsumerDeadLetters = <ThrowOnError extends boolean = false>(
-	options: Options<ListConsumerDeadLettersData, ThrowOnError>,
-): RequestResult<ListConsumerDeadLettersResponses, ListConsumerDeadLettersErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListConsumerDeadLettersResponses,
-		ListConsumerDeadLettersErrors,
-		ThrowOnError
-	>({
+export const listDeadLetters = <ThrowOnError extends boolean = false>(
+	options: Options<ListDeadLettersData, ThrowOnError>,
+): RequestResult<ListDeadLettersResponses, ListDeadLettersErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListDeadLettersResponses, ListDeadLettersErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -7942,21 +7934,17 @@ export const listConsumerDeadLetters = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/integrations/dead-letters",
+		url: "/workspaces/{workspaceSlug}/dead-letters",
 		...options,
 	});
 
 /**
  * Replay a dead letter in this workspace
  */
-export const replayConsumerDeadLetter = <ThrowOnError extends boolean = false>(
-	options: Options<ReplayConsumerDeadLetterData, ThrowOnError>,
-): RequestResult<ReplayConsumerDeadLetterResponses, ReplayConsumerDeadLetterErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		ReplayConsumerDeadLetterResponses,
-		ReplayConsumerDeadLetterErrors,
-		ThrowOnError
-	>({
+export const replayDeadLetter = <ThrowOnError extends boolean = false>(
+	options: Options<ReplayDeadLetterData, ThrowOnError>,
+): RequestResult<ReplayDeadLetterResponses, ReplayDeadLetterErrors, ThrowOnError> =>
+	(options.client ?? client).post<ReplayDeadLetterResponses, ReplayDeadLetterErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -7964,7 +7952,7 @@ export const replayConsumerDeadLetter = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/integrations/dead-letters/{id}/replays",
+		url: "/workspaces/{workspaceSlug}/dead-letters/{id}/replays",
 		...options,
 	});
 

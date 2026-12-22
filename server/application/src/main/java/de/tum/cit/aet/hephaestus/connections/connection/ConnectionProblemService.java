@@ -1,0 +1,202 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+@WorkspaceAgnostic("Each connection lookup includes its owning workspace")
+public class ConnectionProblemService implements ConnectionProblemRecorder {
+    private static final Set<ConnectionProblemType> DELIVERY_PROBLEMS =
+            EnumSet.of(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemType.WEBHOOK_HTTP_ERROR);
+
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
+
+    private final ConnectionRepository connections;
+    private final ConnectionService connectionService;
+    private final ConnectionWebhooks webhooks;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    @Override
+    @Transactional
+    public void report(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered) {
+        recordChange(connectionId, workspaceId, problem, recovered);
+    }
+
+    @Override
+    @Transactional
+    public void reportEnded(long connectionId, long workspaceId) {
+        connections.acquireLifecycleLock(connectionId, workspaceId);
+        connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .ifPresent(
+                        connection -> change(connection, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, false));
+    }
+
+    /**
+     * Keeps what the provider says about its deliveries to {@code observed}, unless the connection holds other webhooks since
+     * then.
+     */
+    @Transactional
+    public void observeDeliveries(
+            long connectionId,
+            long workspaceId,
+            WebhookSet observed,
+            Set<ConnectionProblemType> failures,
+            boolean everyHookAnswered) {
+        connections.acquireLifecycleLock(connectionId, workspaceId);
+        connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .filter(connection -> connection.getState() == ConnectionState.ACTIVE
+                        && webhooks.find(workspaceId, connectionId).equals(observed))
+                .ifPresent(connection -> DELIVERY_PROBLEMS.stream()
+                        // A webhook without an answer can be the one that failed, so it ends no problem.
+                        .filter(type -> everyHookAnswered || failures.contains(type))
+                        .forEach(type -> recordChange(connectionId, workspaceId, type, !failures.contains(type))));
+    }
+
+    @Override
+    @Transactional
+    public void observeCredential(IntegrationKind kind, long workspaceId, String token, boolean refused) {
+        connectionService.findActive(workspaceId, kind).ifPresent(connection -> {
+            if (connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED) == refused) return;
+            connections.acquireLifecycleLock(connection.getId(), workspaceId);
+            Objects.requireNonNull(entityManager).refresh(connection);
+            if (connectionService
+                    .findActiveBearerToken(workspaceId, kind)
+                    .filter(current -> current.token().equals(token))
+                    .isEmpty()) {
+                return;
+            }
+            recordChange(connection.getId(), workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, !refused);
+        });
+    }
+
+    private void recordChange(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered) {
+        connections.acquireLifecycleLock(connectionId, workspaceId);
+        connections.findByIdAndWorkspaceId(connectionId, workspaceId).ifPresent(connection -> {
+            if (connection.hasReported(problem) != recovered) return;
+            change(connection, workspaceId, problem, recovered);
+        });
+    }
+
+    private void change(Connection connection, long workspaceId, ConnectionProblemType problem, boolean recovered) {
+        long connectionId = connection.getId();
+        Instant now = clock.instant();
+        if (recovered) connection.endProblems(problem);
+        else connection.reportProblem(problem, now);
+        if (problem == ConnectionProblemType.CREDENTIAL_REFUSED) {
+            if (recovered) {
+                log.info(
+                        "Integration credential accepted again: workspaceId={}, connectionId={}, kind={}",
+                        workspaceId,
+                        connectionId,
+                        connection.getKind());
+            } else {
+                log.atWarn()
+                        .addKeyValue("event.name", "integration.credential.refused")
+                        .addKeyValue(
+                                "integration.kind", connection.getKind().name().toLowerCase(Locale.ROOT))
+                        .addKeyValue("workspace.id", workspaceId)
+                        .log(
+                                "Integration credential refused: workspaceId={}, connectionId={}, kind={}",
+                                workspaceId,
+                                connectionId,
+                                connection.getKind());
+            }
+        }
+        events.publishEvent(new ConnectionProblemChangedEvent(
+                connectionId,
+                workspaceId,
+                connection.getKind(),
+                problem,
+                recovered,
+                connection.getProblemsRevision(),
+                now));
+    }
+
+    // This state change must join activation before notification fan-out registers its before-commit callback.
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onActivated(ConnectionLifecycleEvent.Activated event) {
+        connections
+                .findByIdAndWorkspaceId(event.connectionId(), event.workspaceId())
+                .ifPresent(connection -> connection
+                        .getProblems()
+                        .keySet()
+                        .forEach(problem -> recordChange(event.connectionId(), event.workspaceId(), problem, true)));
+    }
+
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onCredentialsReplaced(ConnectionCredentialsReplacedEvent event) {
+        recordChange(event.connectionId(), event.workspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, true);
+        recordChange(event.connectionId(), event.workspaceId(), ConnectionProblemType.CREDENTIAL_EXPIRING, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isCurrent(ConnectionProblemChangedEvent event) {
+        return connections
+                .findByIdAndWorkspaceId(event.connectionId(), event.workspaceId())
+                .filter(connection -> {
+                    var reported = connection.getProblems().get(event.problem());
+                    // An end stores no revision, so the alerts about two ends in a row are both sent.
+                    return event.recovered()
+                            ? reported == null
+                            : reported != null && reported.revision() == event.revision();
+                })
+                .filter(connection -> offersOperation(connection, event))
+                .isPresent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ConnectionProblemAction> findAction(ConnectionProblemChangedEvent event) {
+        return connections
+                .findByIdAndWorkspaceId(event.connectionId(), event.workspaceId())
+                .map(connection -> ConnectionProblems.action(
+                        event.problem(), connection.getConfig().credentialUse()));
+    }
+
+    /** Delivery asks again, because a report can also arrive after its connection stopped. */
+    private boolean offersOperation(Connection connection, ConnectionProblemChangedEvent event) {
+        return switch (connection.getState()) {
+            case ACTIVE -> true;
+            // Slack reports a removed app after its connection ended. A connection to another team answers that alert.
+            case DISCONNECTED ->
+                event.problem() == ConnectionProblemType.CREDENTIAL_REFUSED
+                        && !event.recovered()
+                        && !connections.existsByWorkspaceIdAndKindAndState(
+                                event.workspaceId(), connection.getKind(), ConnectionState.ACTIVE);
+        };
+    }
+}

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
@@ -45,7 +45,7 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
      * being populated has nothing stale in it. {@link GitLabScopeSync#syncWorkspaceNow} lists every difference.
      */
     @Override
-    public void reconcile(IntegrationRef ref, SyncExecutionHandle handle, SyncJobType type) {
+    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
         // The scope sync reports a cancel where a checkpoint consumed it; one that arrived after the last stopped
         // nothing.
         scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
@@ -83,7 +83,7 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
      * misreading in the opposite direction.
      */
     @Override
-    public void backfill(IntegrationRef ref, SyncExecutionHandle handle) {
+    public void backfill(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         long workspaceId = ref.workspaceId();
         var originalPending = backfillService.pendingTargetIds(workspaceId);
         backfillService.repairCompletedRepositories(workspaceId, handle);

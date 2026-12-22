@@ -3,16 +3,16 @@ package de.tum.cit.aet.hephaestus.work.outline;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.provider.ApiCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -74,10 +74,10 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
     private ApplicationContext context;
 
     @Autowired
-    private OutlineRouteCredential outlineRoutes;
+    private OutlineWebhookSigningSecret outlineRoutes;
 
     @Autowired
-    private ConnectionHooks connectionHooks;
+    private ConnectionWebhooks connectionWebhooks;
 
     @Autowired
     private MeterRegistry meters;
@@ -99,15 +99,15 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 new OutlineConfig("https://outline.example", "https://outline.example"));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
-        ConnectionHookFixtures.store(
+        ConnectionWebhookFixtures.store(
                 transactions,
                 connections,
-                connectionHooks,
+                connectionWebhooks,
                 workspaceId,
                 id,
-                ConnectionHookFixtures.subscription(subscription, originalRoute.route()));
+                ConnectionWebhookFixtures.subscription(subscription, originalRoute.route()));
         String body = """
                 {"id":"%s","webhookSubscriptionId":"%s","event":"documents.update",
                  "payload":{"id":"private-document","text":"private work"}}
@@ -116,17 +116,17 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         var headers = Map.of(
                 "Outline-Signature", "t=" + time + ",s=" + hmac(originalRoute.signingSecret(), time + ".", body));
         var mismatch = meters.counter(
-                ConnectionMetrics.WEBHOOK_REJECTED, "provider", "outline", "reason", "connection-route-mismatch");
+                ConnectionMetricNames.WEBHOOK_REJECTED, "provider", "outline", "reason", "connection-route-mismatch");
         double mismatches = mismatch.count();
         HeldTransaction changing = HeldTransaction.holdIn(transactions, jdbc, () -> {
             connections.acquireLifecycleLock(id, workspaceId);
-            ConnectionHookFixtures.store(
+            ConnectionWebhookFixtures.store(
                     transactions,
                     connections,
-                    connectionHooks,
+                    connectionWebhooks,
                     workspaceId,
                     id,
-                    ConnectionHookFixtures.subscription(UUID.randomUUID().toString(), replacementRoute.route()));
+                    ConnectionWebhookFixtures.subscription(UUID.randomUUID().toString(), replacementRoute.route()));
         });
         var receiving =
                 CompletableFuture.runAsync(() -> post("/webhooks/outline/" + originalRoute.route(), headers, body)

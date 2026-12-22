@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -55,7 +55,7 @@ class MentorPlaceStoreIntegrationTest extends BaseIntegrationTest {
     private MentorWorkspaceCleanup cleanup;
 
     @Autowired
-    private SlackWorkspaceContentEraser slackContent;
+    private SlackDataEraser slackContent;
 
     @Autowired
     private MentorPlaces places;

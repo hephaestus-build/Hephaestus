@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -42,7 +42,7 @@ public class ActiveConnectionGuard {
     public Optional<Long> findOwner(IntegrationKind kind, String providerAccountId) {
         if (providerAccountId.isBlank()) return Optional.empty();
         List<Long> owners = connections.findWorkspaceIdsByKindAndProviderAccountIdAndState(
-                kind, providerAccountId, IntegrationState.ACTIVE, Limit.of(2));
+                kind, providerAccountId, ConnectionState.ACTIVE, Limit.of(2));
         return owners.size() == 1 ? Optional.of(owners.getFirst()) : Optional.empty();
     }
 }

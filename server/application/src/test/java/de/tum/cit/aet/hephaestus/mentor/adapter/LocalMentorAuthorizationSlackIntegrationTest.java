@@ -14,20 +14,20 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackPersonalContextService;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
@@ -115,7 +115,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
-    private IntegrationAttention attention;
+    private ConnectionProblemRecorder recorder;
 
     @Autowired
     private ConnectionErasures erasures;
@@ -247,7 +247,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
 
         ConnectionFixtures.end(connectionLifecycle, connection());
 
-        assertThat(storedBinding()).containsEntry("state", "UNINSTALLED");
+        assertThat(storedBinding()).containsEntry("state", "DISCONNECTED");
         assertThat(storedGeneration()).isGreaterThan(before);
         assertThat(current(stamp, dm)).isFalse();
         assertThat(capture(actor, binding, dm)).as("a revoked binding").isEmpty();
@@ -268,7 +268,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
 
         install("reinstalled-token-" + suffix);
 
-        assertThat(connection().getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(connection().getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("provider_team_id", team);
         assertThat(storedGeneration()).isGreaterThan(generation);
         assertThat(current(before, dm))
@@ -284,7 +284,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
 
         ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection(), DISCONNECT, strategy);
 
-        assertThat(storedBinding()).containsEntry("state", "UNINSTALLED");
+        assertThat(storedBinding()).containsEntry("state", "DISCONNECTED");
         assertThat(current(before, dm)).isFalse();
         assertThat(capture(actor, binding, dm)).isEmpty();
     }
@@ -563,7 +563,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         var report = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> attention.report(connection, workspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, false));
+                () -> recorder.report(connection, workspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, false));
 
         try {
             assertThat(recheck(stamp)).isEqualTo(Recheck.BUSY);
@@ -810,7 +810,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         link.setAccount(accounts.findById(to).orElseThrow());
         link.setProviderId(Objects.requireNonNull(slack.getId()));
         link.setProviderUserKey(slackUser);
-        link.setTeamKey(slackTeam);
+        link.setProviderTeamId(slackTeam);
         link.setLinkedVia(Identity.LinkedVia.MANUAL);
         return Objects.requireNonNull(identities.saveAndFlush(link).getId());
     }

@@ -16,12 +16,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.event.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -488,8 +488,8 @@ class EvaluationIntegrationTest {
     static class EventHandlerConfiguration {
 
         @Bean
-        IntegrationMessageHandler evaluationEventHandler(ItemEventService events, ControlledClock clock) {
-            return new IntegrationMessageHandler() {
+        ProviderEventHandler evaluationEventHandler(ItemEventService events, ControlledClock clock) {
+            return new ProviderEventHandler() {
                 @Override
                 public EventTypeKey key() {
                     return new EventTypeKey(IntegrationKind.GITHUB, "repository.scenario");

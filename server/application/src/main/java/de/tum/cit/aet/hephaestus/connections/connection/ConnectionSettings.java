@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.repair.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.removal.ConnectionResources;
+import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.ArrayList;
@@ -24,7 +24,7 @@ public class ConnectionSettings {
     private final ConnectionRepository connectionRepository;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ConnectionResources resources;
-    private final ProviderResourceRepairs resourceRepairs;
+    private final ProviderResourceOperations resourceOperations;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -45,10 +45,10 @@ public class ConnectionSettings {
             var credential = resources.retainedCredential(connection);
             var identities = new ArrayList<>(resources.namedBy(connection.toRef(), connection.getConfig(), credential));
             identities.addAll(resources.namedBy(connection.toRef(), planned, credential));
-            resourceRepairs.requireAdoptableChange(connection, planned, credential);
+            resourceOperations.requireAdoptableChange(connection, planned, credential);
             connectionRepository.acquireLifecycleLock(connection.getId(), workspaceId);
             Objects.requireNonNull(entityManager).refresh(connection);
-            if (connection.getState() != IntegrationState.ACTIVE) return Optional.empty();
+            if (connection.getState() != ConnectionState.ACTIVE) return Optional.empty();
             if (!mode.equals(connection.getConfig().getClass()))
                 throw new TransientDataAccessResourceException("The connection mode changed during its config update");
             ConnectionConfig next = connection.getConfig().updatedBy(mutator);
@@ -56,8 +56,8 @@ public class ConnectionSettings {
             var current =
                     new ArrayList<>(resources.namedBy(connection.toRef(), connection.getConfig(), currentCredential));
             current.addAll(resources.namedBy(connection.toRef(), next, currentCredential));
-            resourceRepairs.requireCoordinated(identities, current);
-            resourceRepairs.requireAdoptable(ConnectionTarget.of(connection.toRef()), next, currentCredential);
+            resourceOperations.requireCoordinated(identities, current);
+            resourceOperations.requireAdoptable(ConnectionTarget.of(connection.toRef()), next, currentCredential);
             boolean namespaceChanged = movesNamespace(connection.getConfig(), next);
             // The copy fence was not taken before the lock, and it cannot be taken after it.
             if (namespaceChanged && !plannedMove)

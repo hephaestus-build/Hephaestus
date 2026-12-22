@@ -20,7 +20,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -56,7 +56,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     private WorkspaceLocks workspaceLocks;
 
     @Mock
-    private SlackStoredBindings workspaceResolver;
+    private SlackStoredConnections workspaceResolver;
 
     @Mock
     private SlackMonitoredChannelRepository monitoredChannelRepository;

@@ -148,7 +148,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     "work.outline.lifecycle.OutlineConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,
-                            "OutlineDocumentSyncScheduler.syncAll repeats document sync; OutlineDocumentSyncService calls OutlineSubscriptions.ensureSubscription on a full reconcile.",
+                            "OutlineDocumentSyncScheduler.syncAll repeats document sync; OutlineDocumentSyncService calls OutlineWebhookSubscriptions.ensureSubscription on a full reconcile.",
                             "work.outline.sync.OutlineDocumentSyncScheduler.syncAll",
                             true)),
             Map.entry(

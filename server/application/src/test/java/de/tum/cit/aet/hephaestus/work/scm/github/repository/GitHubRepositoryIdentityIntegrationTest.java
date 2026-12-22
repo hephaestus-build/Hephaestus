@@ -42,7 +42,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     private RepositoryObservationStore observations;
 
     @Autowired
-    private GitHubRepositoryMessageHandler handler;
+    private GitHubRepositoryEventHandler handler;
 
     @Autowired
     private RepositoryRepository repositories;

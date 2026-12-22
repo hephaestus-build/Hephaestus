@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -33,7 +34,15 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
 
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
     /** Every move in the order in which a database runs them. A later move can rename a class again. */
-    private static final List<String> MOVES = List.of("pilot", "all", "twelve-owners", "connections-folders");
+    private static final List<String> MOVES =
+            List.of("pilot", "all", "twelve-owners", "connections-folders", "connections-final-names");
+
+    /** The moves that also give a class a new simple name. Every other move changes the package alone. */
+    private static final Set<String> RENAMES = Set.of("connections-final-names");
+
+    /** Events whose last registered listener is gone. A later move finds no listener for them, so it leaves their names. */
+    private static final Set<String> WITHOUT_LISTENER =
+            Set.of(ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated");
 
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");
     /** The arguments of a string_agg call, with one level of nested parentheses. */
@@ -67,8 +76,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders"})
-    void shouldMoveOnlyThePackageOfEachRenamedClass(String move) throws IOException {
+    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders", "connections-final-names"})
+    void shouldNameTheClassOfTodayWhenEveryMoveRan(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
         var existing = new TreeSet<String>();
         classesWithTests.forEach(type -> existing.add(type.getFullName()));
@@ -76,18 +85,23 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
 
         assertThat(forward).isNotEmpty();
         forward.forEach((before, after) -> {
-            assertThat(after.substring(after.lastIndexOf('.')))
-                    .as("%s keeps its simple name", before)
-                    .isEqualTo(before.substring(before.lastIndexOf('.')));
-            assertThat(existing)
-                    .as("the class that %s names after the move and the moves that follow it", before)
-                    .contains(namedAfter(later, after));
+            if (!RENAMES.contains(move)) {
+                assertThat(after.substring(after.lastIndexOf('.')))
+                        .as("%s keeps its simple name", before)
+                        .isEqualTo(before.substring(before.lastIndexOf('.')));
+            }
+            String today = namedAfter(later, after);
+            if (!WITHOUT_LISTENER.contains(today)) {
+                assertThat(existing)
+                        .as("the class that %s names after the move and the moves that follow it", before)
+                        .contains(today);
+            }
             assertThat(existing).as("the old name of %s", after).doesNotContain(before);
         });
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders", "connections-final-names"})
     void shouldRestoreTheOldNamesWhenTheChangelogRollsBack(String move) throws IOException {
         var sections = sections(move);
         var forward = pairs(sections[0]);
@@ -107,7 +121,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     // PostgreSQL does not promise the input order of an aggregate. A plan can keep the parts in order without the
     // clause, so a database run alone cannot show that it is missing.
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders", "connections-final-names"})
     void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections(String move) throws IOException {
         for (String section : sections(move)) {
             assertTokensInOrder(sql(section));
@@ -115,7 +129,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders", "connections-final-names"})
     void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder(String move) throws IOException {
         for (String section : sections(move)) {
             String sql = sql(section);
@@ -140,7 +154,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders", "connections-final-names"})
     void shouldRunEveryRenamedClassThroughTheFixtureThatExecutesTheChangelog(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
         var fixture = new TreeSet<String>();

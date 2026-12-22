@@ -414,7 +414,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     private void restrict(long nativeId, @Nullable UUID request) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind,active_request_id)"
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind,active_request_id)"
                         + " VALUES (?,?,?,'','ERASED',?)",
                 UUID.randomUUID(),
                 provider,

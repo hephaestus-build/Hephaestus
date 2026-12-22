@@ -150,7 +150,6 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$PersonalSpaceRow is a p
 # The stored form of a JSON column. A caller that uses it fixes the format of the rows. Publish a record with the answer.
 de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp is a stored JSON type
 de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure is a stored JSON type
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig is a stored JSON type
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks is a stored JSON type
 de.tum.cit.aet.hephaestus.practices.GroupDefinition is a stored JSON type
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput is a stored JSON type
@@ -223,11 +222,8 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ModelEgressConfig is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallsInFlight is a Spring bean
-de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer is a Spring bean
-de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry is a Spring bean
-de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker is a Spring bean
-de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline is a Spring bean
-de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties is a Spring bean
+de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer is a Spring bean
+de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.AgentActions is a Spring bean
@@ -370,9 +366,9 @@ de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties is a Sprin
 de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesMessageHandler is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesEventHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetMessageHandler is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetEventHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning is a Spring bean
@@ -390,7 +386,7 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver is
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupMemberSyncService is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabMemberMessageHandler is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabMemberEventHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.identity.AuthenticatedGitProviderUserService is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndService is a Spring bean
@@ -481,9 +477,8 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits$Permit is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxGatewayRateLimitFilter is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.UpstreamHeaders is a class
-de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler is a class
-de.tum.cit.aet.hephaestus.connections.api.ProviderReply$Exchange is a class
-de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys is a class
+de.tum.cit.aet.hephaestus.connections.spi.AbstractProviderEventHandler is a class
+de.tum.cit.aet.hephaestus.connections.access.ProviderReply$Exchange is a class
 de.tum.cit.aet.hephaestus.delivery.action.ActionVariants is a class
 de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys is a class
 de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline is a class

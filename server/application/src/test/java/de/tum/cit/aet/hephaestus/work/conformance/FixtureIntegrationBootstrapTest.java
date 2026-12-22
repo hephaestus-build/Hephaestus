@@ -9,8 +9,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
@@ -131,7 +131,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
         // connection.
         lenient()
                 .when(connections.hasConnectionInState(
-                        anyLong(), eq(FixtureIntegration.KIND), eq(IntegrationState.ACTIVE)))
+                        anyLong(), eq(FixtureIntegration.KIND), eq(ConnectionState.ACTIVE)))
                 .thenReturn(connected);
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())), connections);
@@ -139,9 +139,9 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
 
     private static DeclaredItemEventCoverage splitCoverage() {
         ConnectionQueries connections = mock(ConnectionQueries.class);
-        when(connections.hasConnectionInState(WORKSPACE_ID, FixtureIntegration.KIND, IntegrationState.ACTIVE))
+        when(connections.hasConnectionInState(WORKSPACE_ID, FixtureIntegration.KIND, ConnectionState.ACTIVE))
                 .thenReturn(true);
-        when(connections.hasConnectionInState(WORKSPACE_ID, UNCONNECTED_KIND, IntegrationState.ACTIVE))
+        when(connections.hasConnectionInState(WORKSPACE_ID, UNCONNECTED_KIND, ConnectionState.ACTIVE))
                 .thenReturn(false);
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(

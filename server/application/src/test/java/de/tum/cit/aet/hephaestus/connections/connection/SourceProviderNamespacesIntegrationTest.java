@@ -17,11 +17,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -123,14 +123,14 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 assertThat(writer.isDone()).isFalse();
                 jdbc.update(
                         "INSERT INTO"
-                                + " identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                                + " identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                                 + " VALUES (?,?,?,?,'ERASED')",
                         UUID.randomUUID(),
                         original.getId(),
                         "native-42",
                         "");
             }
-            assertThat(writer.get(10, TimeUnit.SECONDS).getState()).isEqualTo(IntegrationState.ACTIVE);
+            assertThat(writer.get(10, TimeUnit.SECONDS).getState()).isEqualTo(ConnectionState.ACTIVE);
         }
         long aliasId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, aliasUrl)
@@ -138,7 +138,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 .getId());
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM identity_restriction WHERE provider_id=? AND"
-                                + " provider_user_key='native-42' AND team_key=''",
+                                + " provider_user_key='native-42' AND provider_team_id=''",
                         Long.class,
                         aliasId))
                 .isEqualTo(1L);
@@ -159,7 +159,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://" + host, "outline-team")));
         long connectionId = Objects.requireNonNull(source.getId());
         assertNoConnectionRowWhileTheWriterWaits(connectionId, () -> activate(source));
-        assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
     }
 
     /** A config update that moves the connection to another spelling of its server registers that namespace. */
@@ -341,7 +341,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "U42", "T1")));
         assertThat(scope.accountId()).isNull();
         assertThat(scope.identities()).containsExactly(new PersonIdentity(provider.getId(), "U42", "T1"));
-        assertThat(first.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(first.getState()).isEqualTo(ConnectionState.ACTIVE);
         var admin = new Account("Administrator");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
@@ -366,7 +366,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         .findByIdAndWorkspaceId(row.getId(), workspace.getId())
                         .orElseThrow()
                         .getState())
-                .isEqualTo(IntegrationState.UNINSTALLED);
+                .isEqualTo(ConnectionState.DISCONNECTED);
     }
 
     private Connection activate(IntegrationKind kind, ConnectionConfig config) {

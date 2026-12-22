@@ -17,27 +17,28 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionControllerTest.FakeStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
@@ -83,10 +84,10 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     private EntityManager entityManager;
 
     @Mock
-    private ProviderNames.Registered providerNames;
+    private IntegrationCatalog.Registered providerNames;
 
     @Mock
-    private ProviderResourceRepairs repairs;
+    private ProviderResourceOperations operations;
 
     @Mock
     private ProviderResourceRegistrations registrations;
@@ -117,7 +118,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 workspaces,
                 providerNames,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialConverter),
-                repairs,
+                operations,
                 registrations,
                 namespaces,
                 connectable,
@@ -153,7 +154,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         var live = new SummaryRow(
                 12,
                 IntegrationKind.GITHUB,
-                IntegrationState.ACTIVE,
+                ConnectionState.ACTIVE,
                 null,
                 Instant.EPOCH,
                 Instant.EPOCH,
@@ -166,7 +167,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         var removed = new SummaryRow(
                 13,
                 IntegrationKind.GITHUB,
-                IntegrationState.UNINSTALLED,
+                ConnectionState.DISCONNECTED,
                 null,
                 Instant.EPOCH.plusSeconds(1),
                 Instant.EPOCH.plusSeconds(1),
@@ -187,7 +188,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 IntegrationNextAction.NONE,
                                 IntegrationNoActionReason.PROBLEM,
                                 12L,
-                                IntegrationState.ACTIVE,
+                                ConnectionState.ACTIVE,
                                 false,
                                 true,
                                 new ConnectionProblemDTO(
@@ -273,7 +274,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
         when(connectionRepository.findSummaryRows(1L))
                 .thenReturn(List.of(
-                        removed(8, IntegrationKind.GITLAB, due), row(IntegrationKind.GITLAB, IntegrationState.ACTIVE)));
+                        removed(8, IntegrationKind.GITLAB, due), row(IntegrationKind.GITLAB, ConnectionState.ACTIVE)));
 
         offer(IntegrationKind.GITLAB);
         assertThat(service.catalog(1L))
@@ -285,7 +286,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         return new SummaryRow(
                 id,
                 kind,
-                IntegrationState.UNINSTALLED,
+                ConnectionState.DISCONNECTED,
                 null,
                 Instant.EPOCH.plusSeconds(id),
                 Instant.EPOCH.plusSeconds(id),
@@ -304,7 +305,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         var removed = new SummaryRow(
                 8,
                 IntegrationKind.GITLAB,
-                IntegrationState.UNINSTALLED,
+                ConnectionState.DISCONNECTED,
                 null,
                 Instant.EPOCH,
                 Instant.EPOCH,
@@ -324,7 +325,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         IntegrationNextAction.NONE,
                         IntegrationNoActionReason.NOT_ENABLED,
                         8L,
-                        IntegrationState.UNINSTALLED,
+                        ConnectionState.DISCONNECTED,
                         false,
                         false,
                         null,
@@ -341,7 +342,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         var older = new SummaryRow(
                 8,
                 IntegrationKind.GITHUB,
-                IntegrationState.UNINSTALLED,
+                ConnectionState.DISCONNECTED,
                 null,
                 Instant.EPOCH,
                 Instant.EPOCH,
@@ -355,7 +356,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         var latest = new SummaryRow(
                 9,
                 IntegrationKind.GITHUB,
-                IntegrationState.UNINSTALLED,
+                ConnectionState.DISCONNECTED,
                 null,
                 Instant.EPOCH.plusSeconds(1),
                 Instant.EPOCH.plusSeconds(1),
@@ -376,7 +377,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 IntegrationNextAction.NONE,
                                 IntegrationNoActionReason.NOT_ENABLED,
                                 9L,
-                                IntegrationState.UNINSTALLED,
+                                ConnectionState.DISCONNECTED,
                                 true,
                                 false,
                                 null,
@@ -455,8 +456,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         when(connectionRepository.findSummaryRows(1L))
                 .thenReturn(List.of(
-                        row(IntegrationKind.GITHUB, IntegrationState.UNINSTALLED),
-                        row(IntegrationKind.GITLAB, IntegrationState.UNINSTALLED)));
+                        row(IntegrationKind.GITHUB, ConnectionState.DISCONNECTED),
+                        row(IntegrationKind.GITLAB, ConnectionState.DISCONNECTED)));
         when(providerNames.displayName(any())).thenReturn("Source control");
 
         offer(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
@@ -500,13 +501,13 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
         when(connectionRepository.findSummaryRows(1L))
-                .thenReturn(List.of(row(IntegrationKind.GITLAB, IntegrationState.ACTIVE, problems)));
+                .thenReturn(List.of(row(IntegrationKind.GITLAB, ConnectionState.ACTIVE, problems)));
         offer(IntegrationKind.GITLAB);
         return service.catalog(1L).getFirst().nextAction();
     }
 
     /** The unreadable credential has its own column, so it is not one of the reported problems. */
-    private static SummaryRow row(IntegrationKind kind, IntegrationState state, ConnectionProblemType... problems) {
+    private static SummaryRow row(IntegrationKind kind, ConnectionState state, ConnectionProblemType... problems) {
         var types = Set.of(problems);
         return new SummaryRow(
                 12,
@@ -529,7 +530,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         return new SummaryRow(
                 12,
                 kind,
-                IntegrationState.ACTIVE,
+                ConnectionState.ACTIVE,
                 null,
                 Instant.EPOCH,
                 Instant.EPOCH,
@@ -581,7 +582,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         new SummaryRow(
                                 11,
                                 IntegrationKind.GITHUB,
-                                IntegrationState.ACTIVE,
+                                ConnectionState.ACTIVE,
                                 "acme",
                                 Instant.EPOCH,
                                 Instant.EPOCH.plusSeconds(1),
@@ -594,7 +595,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         new SummaryRow(
                                 12,
                                 IntegrationKind.OUTLINE,
-                                IntegrationState.ACTIVE,
+                                ConnectionState.ACTIVE,
                                 null,
                                 Instant.EPOCH,
                                 Instant.EPOCH.plusSeconds(2),
@@ -611,7 +612,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 11L,
                                 IntegrationKind.GITHUB,
                                 IntegrationFamily.SCM,
-                                IntegrationState.ACTIVE,
+                                ConnectionState.ACTIVE,
                                 "acme",
                                 Instant.EPOCH,
                                 Instant.EPOCH.plusSeconds(1),
@@ -622,7 +623,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 12L,
                                 IntegrationKind.OUTLINE,
                                 IntegrationKind.OUTLINE.family(),
-                                IntegrationState.ACTIVE,
+                                ConnectionState.ACTIVE,
                                 null,
                                 Instant.EPOCH,
                                 Instant.EPOCH.plusSeconds(2),
@@ -672,7 +673,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(connectionLifecycle.connect(any(Connection.class), any(ConnectInitiation.Inline.class), any()))
                 .thenAnswer(inv -> {
                     Connection conn = inv.getArgument(0);
-                    ConnectionFixtures.reachState(conn, IntegrationState.ACTIVE);
+                    ConnectionFixtures.reachState(conn, ConnectionState.ACTIVE);
                     return conn;
                 });
 
@@ -716,7 +717,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.FIGMA, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(connectionRepository, repairs, registrations, connectionLifecycle);
+        verifyNoInteractions(connectionRepository, operations, registrations, connectionLifecycle);
     }
 
     @Test
@@ -729,7 +730,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(connectionRepository, repairs, registrations, connectionLifecycle);
+        verifyNoInteractions(connectionRepository, operations, registrations, connectionLifecycle);
     }
 
     @Test
@@ -740,7 +741,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         workspace.setId(17L);
         var previous = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
         setId(previous, 99L);
-        ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
         long generation = previous.getCredentialsGeneration();
         when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
         when(workspaces.findStateForUpdate(17L))
@@ -759,11 +760,11 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);
 
-        var order = inOrder(namespaces, workspaces, repairs, connectionRepository, entityManager);
+        var order = inOrder(namespaces, workspaces, operations, connectionRepository, entityManager);
         // The copy fence comes before the workspace row (ProviderSyncLocks).
         order.verify(namespaces).holdBeforeConnection();
         order.verify(workspaces).findStateForUpdate(17L);
-        order.verify(repairs).requireAdoptableChange(previous, config, token);
+        order.verify(operations).requireAdoptableChange(previous, config, token);
         order.verify(connectionRepository).acquireLifecycleLock(99L, 17L);
         order.verify(entityManager).refresh(previous);
         assertThat(previous.getCredentialsGeneration()).isEqualTo(generation);

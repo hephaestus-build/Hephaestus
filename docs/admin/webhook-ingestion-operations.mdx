@@ -113,7 +113,7 @@ After three days, only the reconciliation sync recovers its effect.
 | Provider | Delivers a failed event again | What else recovers it |
 | --- | --- | --- |
 | GitHub | Hephaestus asks GitHub to redeliver, on the schedule above. | Manual redelivery for three days, then reconciliation. |
-| GitLab | No. GitLab does not retry a failed webhook. It disables a hook after 4 failures in a row, for 1 minute up to 24 hours, and permanently after 40. See [GitLab webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/). | Reconciliation over `config.sync.timeframeDays` days. |
+| GitLab | No. GitLab does not retry a failed webhook. It disables a webhook after 4 failures in a row, for 1 minute up to 24 hours, and permanently after 40. See [GitLab webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/). | Reconciliation over `config.sync.timeframeDays` days. |
 | Slack | Yes. Slack retries 3 times: at once, after 1 minute and after 5 minutes. With [Delayed Events](https://docs.slack.dev/apis/events-api/) on in the Slack app, it also retries every hour for 24 hours. | Reconciliation of monitored channels. |
 | Outline | No. Outline waits 5 seconds and does not retry. It disables a subscription when 80 % of its deliveries in 24 hours fail. | Reconciliation of the Outline connection. |
 
@@ -128,26 +128,26 @@ The server exports these meters on its private management listener.
 | --- | --- | --- | --- |
 | `webhook.publish` | counter | Deliveries that the inbox stored (`outcome=success`) or did not store (`outcome=failure`), by `stream`, which names the provider. | `HephaestusWebhookPublishFailing` |
 | `webhook.rejected` | counter | Deliveries that the receiver refused, by `provider` and `reason`, such as `busy`, `too-slow`, `unverified` or `connection-not-active`. | `HephaestusWebhookReceiverBusy` (`reason=busy`), `HephaestusWebhookSignatureRefused` (`reason=unverified`) |
-| `integration.consumer.oldest.lock.wait.seconds` | gauge (s) | Age of the oldest continuous lock wait by `provider`. It includes the delay between retries. A provider wait ends the lock wait. | `HephaestusProviderEventLockWait` |
-| `integration.consumer.oldest.due.seconds` | gauge (s) | Age since receipt of the oldest due event outside a lock wait, by `provider`. 0 if no such event exists. | `HephaestusProviderEventsWaiting` |
-| `integration.message.lag` | timer | How long an event waited in the inbox before its first handling, by `kind`. | `HephaestusEventsDelayed` |
-| `integration.message.process.duration` | timer | How long the handling of one event took, by `kind` and `outcome`: `completed`, `skipped` (the connection refused admission), `failed`, `retried`, `dropped` or `timed_out`. | `HephaestusConsumerHandlerTimedOut` (`outcome=timed_out`) |
-| `integration.consumer.backlog` | gauge | Events in the inbox, by `provider` and `state`: `QUEUED`, `LEASED` or `DEAD`. | None |
-| `integration.consumer.backlog.sampler.failures` | counter | Passes that could not read the backlog. The gauges keep their last values. | `HephaestusProviderEventBacklogUnsampled` |
-| `integration.consumer.retry` | counter | Attempts that failed and wait for a retry, by `kind`. An event that waits for the end of a GitHub or GitLab rate limit counts once, not every few minutes. | `HephaestusConsumerRetryStalled` |
-| `integration.consumer.poison` | counter | Events that became dead letters, by `kind`. | None |
-| `integration.consumer.newest_dead.timestamp_seconds` | gauge (s) | Unix time when the newest dead letter in the inbox ended, by `provider`. 0 when there is none. | `HephaestusConsumerPoison` |
-| `integration.message.dropped` | counter | Attempts that the write fence stopped, by `kind` and `reason`: `erased-during-processing` or `lease-lost`. | None |
-| `integration.consumer.inbox.claim.failures` | counter | Claims that failed before handling, including a database timeout. An empty queue does not count. | `HephaestusProviderEventsWaiting` alerts on the resulting delay. |
-| `integration.consumer.inbox.retention.failures` | counter | Retention passes that failed. | `HephaestusInboxRetentionFailing` |
+| `integration.inbox.oldest.lock.wait.seconds` | gauge (s) | Age of the oldest continuous lock wait by `provider`. It includes the delay between retries. A provider wait ends the lock wait. | `HephaestusProviderEventLockWait` |
+| `integration.inbox.oldest.due.seconds` | gauge (s) | Age since receipt of the oldest due event outside a lock wait, by `provider`. 0 if no such event exists. | `HephaestusProviderEventsWaiting` |
+| `integration.event.lag` | timer | How long an event waited in the inbox before its first handling, by `kind`. | `HephaestusEventsDelayed` |
+| `integration.event.process.duration` | timer | How long the handling of one event took, by `kind` and `outcome`: `completed`, `skipped` (the connection refused admission), `failed`, `retried`, `dropped` or `timed_out`. | `HephaestusInboxHandlerTimedOut` (`outcome=timed_out`) |
+| `integration.inbox.backlog` | gauge | Events in the inbox, by `provider` and `state`: `QUEUED`, `LEASED` or `DEAD`. | None |
+| `integration.inbox.backlog.sampler.failures` | counter | Passes that could not read the backlog. The gauges keep their last values. | `HephaestusProviderEventBacklogUnsampled` |
+| `integration.inbox.retry` | counter | Attempts that failed and wait for a retry, by `kind`. An event that waits for the end of a GitHub or GitLab rate limit counts once, not every few minutes. | `HephaestusInboxRetryStalled` |
+| `integration.inbox.dead.letters` | counter | Events that became dead letters, by `kind`. | None |
+| `integration.inbox.newest_dead.timestamp_seconds` | gauge (s) | Unix time when the newest dead letter in the inbox ended, by `provider`. 0 when there is none. | `HephaestusInboxDeadLetter` |
+| `integration.event.dropped` | counter | Attempts that the write fence stopped, by `kind` and `reason`: `erased-during-processing` or `lease-lost`. | None |
+| `integration.inbox.claim.failures` | counter | Claims that failed before handling, including a database timeout. An empty queue does not count. | `HephaestusProviderEventsWaiting` alerts on the resulting delay. |
+| `integration.inbox.retention.failures` | counter | Retention passes that failed. | `HephaestusInboxRetentionFailing` |
 | `webhook.unhandled` | counter | Verified deliveries skipped because no handler reads them, by `provider` and `event_type`. Unknown event names count as `other`. | None |
 | `github.app.subscription.drift` | gauge | Count of the App's extra or missing event subscriptions, by `change`. Shows NaN until the first successful check and keeps the last result if a check fails. | `HephaestusGitHubAppSubscriptionDrift` |
-| `gitlab.webhook.delivery.failures` | counter | Connection checks that found a failure in the latest recorded event of at least one GitLab hook. | `HephaestusGitLabWebhookDeliveryFailed` |
+| `gitlab.webhook.delivery.failures` | counter | Connection checks that found a failure in the latest recorded event of at least one GitLab webhook. | `HephaestusGitLabWebhookDeliveryFailed` |
 | `github.webhook.redelivery` | counter | Redelivery requests that GitHub accepted (`requested`) or refused (`refused`). Runs that could not read the deliveries (`unavailable`), only probed a failing receiver (`paused`), or stopped listing at a bound (`truncated`). | `HephaestusWebhookRedeliveryNotRunning` (`refused`, `unavailable`), `HephaestusWebhookRedeliveryTruncated` (`truncated`), `HephaestusWebhookRedeliveriesRequested` (`requested`) |
 | `github.webhook.redelivery.position.age` | gauge, seconds | How far back the stored position lies, as one server last read or wrote it. Use the lowest value of all servers. | `HephaestusWebhookRedeliveryPositionStale` |
 | `github.webhook.unrecovered` | gauge | GitHub events that failed all six attempts, the last one in the past two hours. | `HephaestusWebhookEventsUnrecovered` |
 
-The events of a suspended workspace are not claimed, but they count in `integration.consumer.oldest.due.seconds`.
+The events of a suspended workspace are not claimed, but they count in `integration.inbox.oldest.due.seconds`.
 A notice that the Slack app was removed is the exception. Hephaestus handles it also while the workspace is suspended.
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
 
@@ -155,7 +155,7 @@ An `erased-during-processing` drop is the expected result of an erasure while a 
 
 A server can accept an event that another server cannot handle.
 After the first upgrade, the second server leaves that event in the queue.
-The age of the event counts toward `integration.consumer.oldest.due.seconds`.
+The age of the event counts toward `integration.inbox.oldest.due.seconds`.
 The event also holds later events for the same resource in the queue.
 
 1. Check the server versions and enabled integrations. During the first upgrade, stop the old webhook workers before a new server receives events.

@@ -54,7 +54,7 @@ class SignedInApiReadCostIntegrationTest extends RealAuthIntegrationTest {
     private static final Map<String, Integer> NOT_OK = Map.of(
             "exportScanSarif", 409,
             "getGitLabRepositorySelection", 409,
-            "getOutlineTokenStatus", 404,
+            "getOutlineApiKeyStatus", 404,
             "getPracticeRepository", 204,
             "getPublicActivityOnboarding", 404,
             "getSlackScopes", 412,

@@ -10,9 +10,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.work.scm.common.MutationGuardInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -160,7 +160,11 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
                 .resideInAnyPackage(
-                        "..connections.scm.github.app..", "..work.scm.github.app..", "..connections.slack..")
+                        "..connections.provider.github.connection..",
+                        "..connections.provider.github.credential..",
+                        "..connections.provider.github.webhook..",
+                        "..work.scm.github.app..",
+                        "..connections.provider.slack..")
                 .orShould()
                 .haveFullyQualifiedName(GitLabWebhookClient.class.getName())
                 .orShould()
@@ -194,7 +198,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
         for (String method : new String[] {"post", "put", "patch", "delete"}) {
             noClasses()
                     .that()
-                    .resideInAPackage("..scm..")
+                    .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
                     .and()
                     .areNotAnnotatedWith(OutboundEgressGateway.class)
                     .and()
@@ -207,7 +211,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("..scm..")
+                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -219,7 +223,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("..scm..")
+                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -232,7 +236,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("..scm..")
+                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -263,7 +267,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAPackage("..scm..")
+                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(WebSocketGraphQlClient.class)

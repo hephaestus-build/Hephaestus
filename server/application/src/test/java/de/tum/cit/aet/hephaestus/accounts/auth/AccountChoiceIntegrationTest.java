@@ -54,7 +54,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         directory.setFeedbackDeliveryEnabled(accountId, false);
         for (var identity : List.of(github, gitlab, slack)) {
             var resolved = identityQuery.resolveAccountId(
-                    identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
+                    identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
             assertThat(resolved).contains(accountId);
             long developerId = resolved.orElseThrow();
             assertThat(aiPreferences.forDeveloper(developerId).permitsAi()).isFalse();
@@ -80,7 +80,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(account);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(UUID.randomUUID().toString());
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
         return identities.saveAndFlush(identity);
     }

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblem;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -33,7 +33,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     record SourceConnectionRow(
             long id,
             IntegrationKind kind,
-            IntegrationState state,
+            ConnectionState state,
             long lifecycleGeneration,
             long credentialsGeneration,
             long version,
@@ -49,7 +49,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
-                OR (:connectionId IS NULL AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE))
+                OR (:connectionId IS NULL AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE))
             """)
     List<SourceConnectionRow> findSourceConnections(
             long workspaceId, @Nullable Long connectionId, Collection<IntegrationKind> kinds);
@@ -70,7 +70,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     record SummaryRow(
             long id,
             IntegrationKind kind,
-            IntegrationState state,
+            ConnectionState state,
             @Nullable String displayName,
             Instant createdAt,
             Instant updatedAt,
@@ -104,8 +104,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                 c.id, c.kind, c.state, c.displayName, c.createdAt, c.updatedAt,
                 c.config,
                 CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END,
-                c.credentialsRotationFailedAt, c.problems,
-                CASE WHEN c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+                c.credentialsReencryptionFailedAt, c.problems,
+                CASE WHEN c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.DISCONNECTED
                      THEN c.eraseAfter END,
                 c.lifecycleGeneration)
             FROM Connection c WHERE c.workspaceId = :workspaceId
@@ -118,7 +118,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                     SELECT id FROM connection
                     WHERE credentials_encrypted IS NOT NULL
                       AND credentials_key_version IS DISTINCT FROM :activeVersion
-                      AND credentials_rotation_failed_at IS NULL
+                      AND credentials_reencryption_failed_at IS NULL
                     ORDER BY id
                     LIMIT :batchSize
                     FOR UPDATE SKIP LOCKED
@@ -142,7 +142,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<Long> findLifecycleVersion(@Param("id") long id, @Param("workspaceId") long workspaceId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.api.SyncConnections$Source(
+            SELECT new de.tum.cit.aet.hephaestus.connections.SyncConnections$Source(
                 c.workspaceId, c.id, c.kind, c.state, c.providerAccountId)
             FROM Connection c WHERE c.workspaceId = :workspaceId AND c.id = :connectionId
             """)
@@ -156,7 +156,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     /** Whether the connection is still in the state and lifecycle of an earlier read, from the database. */
     boolean existsByIdAndWorkspaceIdAndStateAndLifecycleGeneration(
-            long id, long workspaceId, IntegrationState state, long lifecycleGeneration);
+            long id, long workspaceId, ConnectionState state, long lifecycleGeneration);
 
     /** At most one row for an installation, or for a Slack or Outline workspace. The newest of a GitLab group. */
     @Query("""
@@ -167,13 +167,13 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<Connection> findByProviderAccount(long workspaceId, IntegrationKind kind, String providerAccountId);
 
     @WorkspaceAgnostic("Identity ownership is coordinated across workspaces before provider removal")
-    List<Connection> findAllByKindAndState(IntegrationKind kind, IntegrationState state);
+    List<Connection> findAllByKindAndState(IntegrationKind kind, ConnectionState state);
 
     @WorkspaceAgnostic("Connect checks shared ownership; webhook admission locks the shared source before fan-out")
     List<Connection> findAllByKindAndProviderAccountIdAndStateIn(
-            IntegrationKind kind, String providerAccountId, Collection<IntegrationState> states);
+            IntegrationKind kind, String providerAccountId, Collection<ConnectionState> states);
 
-    /** After author admission, never wait for teardown or flush a dirty document before locking its collection. */
+    /** After author admission, never wait for removal or flush a dirty document before locking its collection. */
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @NativeQuery("""
         SELECT id FROM connection
@@ -220,32 +220,33 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         SELECT c FROM Connection c
         WHERE c.workspaceId = :workspaceId
           AND c.kind = :kind
-          AND c.state <> de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+          AND c.state <> de.tum.cit.aet.hephaestus.connections.ConnectionState.DISCONNECTED
         """)
     List<Connection> findConnected(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
-    boolean existsByWorkspaceIdAndKindAndState(long workspaceId, IntegrationKind kind, IntegrationState state);
+    boolean existsByWorkspaceIdAndKindAndState(long workspaceId, IntegrationKind kind, ConnectionState state);
 
     /** Lookup for kinds where there is at most one row per (workspace, kind). */
     Optional<Connection> findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-            long workspaceId, IntegrationKind kind, IntegrationState state);
+            long workspaceId, IntegrationKind kind, ConnectionState state);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.connections.api.IntegrationRef(c.kind, c.workspaceId, c.providerAccountId, c.id)
+        SELECT new de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef(c.kind, c.workspaceId, c.providerAccountId, c.id)
         FROM Connection c
         WHERE c.workspaceId = :workspaceId AND c.kind = :kind
-          AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
+          AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE
         """)
-    List<IntegrationRef> findActiveRefs(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
+    List<WorkspaceConnectionRef> findActiveRefs(
+            @Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
-    /** The workspace's connections of these kinds in this state; {@code uq_connection_one_active_scm_per_workspace}. */
+    /** The workspace's connections of these kinds in this state; {@code uq_connection_one_active_github_or_gitlab_per_workspace}. */
     List<Connection> findByWorkspaceIdAndStateAndKindIn(
-            long workspaceId, IntegrationState state, Collection<IntegrationKind> kinds);
+            long workspaceId, ConnectionState state, Collection<IntegrationKind> kinds);
 
     record ActiveConnectionRow(
             long workspaceId,
             IntegrationKind kind,
-            IntegrationState state,
+            ConnectionState state,
             ConnectionConfig config,
             @Nullable Instant rotationFailedAt,
             Map<ConnectionProblemType, ReportedProblem> reported) {
@@ -259,9 +260,9 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             "An operator counts the problems of all workspaces; only the count per tool and problem is shown")
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$ActiveConnectionRow(
-               c.workspaceId, c.kind, c.state, c.config, c.credentialsRotationFailedAt, c.problems)
+               c.workspaceId, c.kind, c.state, c.config, c.credentialsReencryptionFailedAt, c.problems)
         FROM Connection c
-        WHERE c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
+        WHERE c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE
         """)
     List<ActiveConnectionRow> findActiveRows();
 
@@ -274,7 +275,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
-        return findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(workspaceId, kind, IntegrationState.ACTIVE);
+        return findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(workspaceId, kind, ConnectionState.ACTIVE);
     }
 
     @Query("""
@@ -282,20 +283,20 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                c.workspaceId, c.kind, c.config)
         FROM Connection c
         WHERE c.workspaceId IN :workspaceIds
-          AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
+          AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE
         """)
     List<WorkspaceConfigRow> findActiveWorkspaceConfigs(@Param("workspaceIds") Collection<Long> workspaceIds);
 
     record WorkspaceConfigRow(Long workspaceId, IntegrationKind kind, ConnectionConfig config) {}
 
-    /** Connections in {@code state} whose provider teardown is still pending, across workspaces. */
+    /** Connections in {@code state} whose provider removal is still pending, across workspaces. */
     @WorkspaceAgnostic("Uncaptured removals prohibit adoption until their durable identity is captured")
-    List<Connection> findByStateAndProviderTeardownRequestedAtNotNull(IntegrationState state);
+    List<Connection> findByStateAndProviderRemovalRequestedAtNotNull(ConnectionState state);
 
     /** Oldest request first, so the most overdue credential is erased first. */
     @WorkspaceAgnostic("The expiry of retained credentials runs across workspaces")
-    List<Connection> findByStateAndProviderTeardownRequestedAtBeforeOrderByProviderTeardownRequestedAtAsc(
-            IntegrationState state, Instant cutoff);
+    List<Connection> findByStateAndProviderRemovalRequestedAtBeforeOrderByProviderRemovalRequestedAtAsc(
+            ConnectionState state, Instant cutoff);
 
     /**
      * The Connection by primary key, scoped to its workspace (the predicate the tenancy inspector
@@ -304,24 +305,24 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<Connection> findByIdAndWorkspaceId(Long id, long workspaceId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
+            SELECT new de.tum.cit.aet.hephaestus.connections.ConnectionQueries$ConnectionView(
                 c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
             FROM Connection c WHERE c.workspaceId = :workspaceId
             """)
     List<ConnectionQueries.ConnectionView> findViewsByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionSnapshot(
+            SELECT new de.tum.cit.aet.hephaestus.connections.ConnectionQueries$ConnectionSnapshot(
                 c.id, c.version, c.config)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.state = :state
             ORDER BY c.createdAt DESC
             """)
     List<ConnectionQueries.ConnectionSnapshot> findViewsInState(
-            long workspaceId, IntegrationKind kind, IntegrationState state, Limit limit);
+            long workspaceId, IntegrationKind kind, ConnectionState state, Limit limit);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
+            SELECT new de.tum.cit.aet.hephaestus.connections.ConnectionQueries$ConnectionView(
                 c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.id = :connectionId
@@ -330,7 +331,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     /** At most one row, except for a GitLab group. */
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
+            SELECT new de.tum.cit.aet.hephaestus.connections.ConnectionQueries$ConnectionView(
                 c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.providerAccountId = :providerAccountId
@@ -339,11 +340,11 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             long workspaceId, IntegrationKind kind, String providerAccountId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
+            SELECT new de.tum.cit.aet.hephaestus.connections.ConnectionQueries$ConnectionView(
                 c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind
-              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
+              AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE
             ORDER BY c.createdAt DESC
             """)
     List<ConnectionQueries.ConnectionView> findActiveViews(long workspaceId, IntegrationKind kind, Limit limit);
@@ -358,7 +359,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      */
     @Query("SELECT DISTINCT c.workspaceId FROM Connection c WHERE c.kind = :kind AND c.state = :state")
     List<Long> findWorkspaceIdsByKindAndState(
-            @Param("kind") IntegrationKind kind, @Param("state") IntegrationState state);
+            @Param("kind") IntegrationKind kind, @Param("state") ConnectionState state);
 
     /** A connection that its provider removed and whose data is still stored. */
     record AwaitingErasure(long workspaceId, long connectionId, IntegrationKind kind) {}
@@ -371,7 +372,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$AwaitingErasure(
                 c.workspaceId, c.id, c.kind)
             FROM Connection c
-            WHERE c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+            WHERE c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.DISCONNECTED
               AND c.eraseAfter <= :now
             ORDER BY c.eraseAfter, c.id
             """)
@@ -380,7 +381,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT DISTINCT c.workspaceId FROM Connection c
             WHERE c.kind = :kind AND c.eraseAfter IS NOT NULL
-              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+              AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.DISCONNECTED
             """)
     List<Long> findWorkspaceIdsAwaitingErasure(@Param("kind") IntegrationKind kind);
 
@@ -388,7 +389,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT DISTINCT c.workspaceId FROM Connection c
             WHERE c.kind = :kind AND c.providerAccountId = :providerAccountId AND c.eraseAfter IS NOT NULL
-              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+              AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.DISCONNECTED
             """)
     List<Long> findWorkspaceIdsAwaitingErasure(
             @Param("kind") IntegrationKind kind, @Param("providerAccountId") String providerAccountId);
@@ -397,17 +398,17 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT max(c.updatedAt) FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.eraseAfter IS NOT NULL
-              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+              AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.DISCONNECTED
             """)
     @Nullable
     Instant findRemovedAt(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
+            SELECT new de.tum.cit.aet.hephaestus.connections.ConnectionQueries$ConnectionView(
                 c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.eraseAfter IS NOT NULL
-              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+              AND c.state = de.tum.cit.aet.hephaestus.connections.ConnectionState.DISCONNECTED
             ORDER BY c.eraseAfter DESC, c.id DESC
             """)
     List<ConnectionQueries.ConnectionView> findViewsAwaitingErasure(
@@ -425,7 +426,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<Long> findWorkspaceIdsByKindAndProviderAccountIdAndState(
             @Param("kind") IntegrationKind kind,
             @Param("providerAccountId") String providerAccountId,
-            @Param("state") IntegrationState state,
+            @Param("state") ConnectionState state,
             Limit limit);
 
     interface ActiveGrantRow {
@@ -449,14 +450,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Modifying
     @Query(value = """
                     UPDATE connection
-                    SET credentials_rotation_failed_at = :at, version = version + 1
+                    SET credentials_reencryption_failed_at = :at, version = version + 1
                     WHERE workspace_id = :workspaceId
                       AND id = (
                           SELECT id FROM connection
                           WHERE id = :id
                             AND workspace_id = :workspaceId
                             AND credentials_encrypted = :ciphertext
-                            AND credentials_rotation_failed_at IS NULL
+                            AND credentials_reencryption_failed_at IS NULL
                           FOR UPDATE SKIP LOCKED)
                     """, nativeQuery = true)
     int markCredentialsUnreadable(
@@ -469,14 +470,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Modifying
     @Query(value = """
                     UPDATE connection
-                    SET credentials_rotation_failed_at = NULL, version = version + 1
+                    SET credentials_reencryption_failed_at = NULL, version = version + 1
                     WHERE workspace_id = :workspaceId
                       AND id = (
                           SELECT id FROM connection
                           WHERE id = :id
                             AND workspace_id = :workspaceId
                             AND credentials_encrypted = :ciphertext
-                            AND credentials_rotation_failed_at IS NOT NULL
+                            AND credentials_reencryption_failed_at IS NOT NULL
                           FOR UPDATE SKIP LOCKED)
                     """, nativeQuery = true)
     int markCredentialsReadable(

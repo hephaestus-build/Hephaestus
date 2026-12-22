@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.credentials;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -23,7 +23,7 @@ import reactor.core.scheduler.Schedulers;
 public class GitHubCredentialRefusalFilter implements ExchangeFilterFunction {
     public static final String SCOPE_ID_ATTRIBUTE = "hephaestus.integration.github.scopeId";
 
-    private final IntegrationAttention attention;
+    private final ConnectionProblemRecorder recorder;
 
     @Override
     public Mono<ClientResponse> filter(ClientRequest request, ExchangeFunction next) {
@@ -36,8 +36,7 @@ public class GitHubCredentialRefusalFilter implements ExchangeFilterFunction {
                 return Mono.just(response);
             }
             String token = authorization.substring("Bearer ".length());
-            return Mono.fromRunnable(
-                            () -> attention.observeCredential(IntegrationKind.GITHUB, workspaceId, token, true))
+            return Mono.fromRunnable(() -> recorder.observeCredential(IntegrationKind.GITHUB, workspaceId, token, true))
                     .subscribeOn(Schedulers.boundedElastic())
                     .onErrorResume(error -> {
                         log.warn("Could not record GitHub credential refusal: workspaceId={}", workspaceId);

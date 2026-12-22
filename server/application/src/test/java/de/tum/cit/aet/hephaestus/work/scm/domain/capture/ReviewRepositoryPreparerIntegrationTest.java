@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
@@ -162,7 +162,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         context = new ScmCaptureContext(
                 ItemFixtures.snapshot(previous.item(), previous.state())
                         .version(previous.version())
-                        .integration(new IntegrationRef(IntegrationKind.GITLAB, workspaceId, null, connectionId))
+                        .integration(
+                                new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspaceId, null, connectionId))
                         .roles(previous.roles())
                         .label(previous.label())
                         .build(),

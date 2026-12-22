@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import java.util.LinkedHashSet;
@@ -34,7 +34,7 @@ class WorkspaceMirrorSources {
     }
 
     /** What the workspace uses through this connection, also after the connection ended. */
-    List<Long> of(IntegrationRef ref) {
+    List<Long> of(WorkspaceConnectionRef ref) {
         return usedThrough(ref.workspaceId(), connections.find(ref.workspaceId(), ref.connectionId()).stream());
     }
 

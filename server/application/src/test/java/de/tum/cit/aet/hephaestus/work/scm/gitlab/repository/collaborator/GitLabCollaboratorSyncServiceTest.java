@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -37,8 +37,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlCon
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
@@ -103,7 +103,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
     private RepositoryObservationStore observations;
 
     @Mock
-    private GitLabWorkspaceLinkService workspaceLinkService;
+    private GitLabOrganizationLinkService organizationLinkService;
 
     @Test
     void shouldLeaveASharedProjectsCollaboratorsToTheWorkspaceThatOwnsIt() {
@@ -115,7 +115,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 mock(GitLabUserService.class),
                 mock(GitLabProperties.class),
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
-                workspaceLinkService,
+                organizationLinkService,
                 projectAdmission,
                 mock(GitLabProjectUsersClient.class));
         Repository project = new Repository();
@@ -123,7 +123,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         project.setNameWithOwner("course/intro/team-1/demo");
         project.setProviderId(10L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 2L, project, 7L);
-        when(workspaceLinkService.mayWriteRepository(2L, project)).thenReturn(false);
+        when(organizationLinkService.mayWriteRepository(2L, project)).thenReturn(false);
 
         var result = service.syncCollaboratorsForRepository(2L, project);
 
@@ -449,7 +449,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 new GitLabProperties(
                         "https://gitlab.example.test", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 new TransactionTemplate(transactions),
-                workspaceLinkService,
+                organizationLinkService,
                 projectAdmission,
                 projectUsers());
     }
@@ -492,7 +492,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         project.setNameWithOwner("course/intro/team-1/demo");
         project.setProviderId(10L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 2L, project, 7L);
-        when(workspaceLinkService.mayWriteRepository(2L, project)).thenReturn(true);
+        when(organizationLinkService.mayWriteRepository(2L, project)).thenReturn(true);
         return project;
     }
 
@@ -565,7 +565,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 Clock.systemUTC());
         // The application's builder carries the credential health filter through its customizer.
         var health = new GitLabCredentialHealthFilter(
-                new StaticListableBeanFactory().getBeanProvider(IntegrationAttention.class));
+                new StaticListableBeanFactory().getBeanProvider(ConnectionProblemRecorder.class));
         var webClient =
                 config.gitLabGraphQlWebClient(omittingNulls, WebClient.builder().filter(health.filter()));
         return config.gitLabGraphQlClient(webClient, new ProviderGraphQlClientFactory())

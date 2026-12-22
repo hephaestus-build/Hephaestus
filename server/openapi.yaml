@@ -133,7 +133,7 @@ tags:
   name: Workspace LLM
 - name: account-public-activity
 - name: catalog-admin
-- name: consumer-dead-letter
+- name: dead-letter
 - name: feedback
 - name: feedback-admin
 - name: feedback-review
@@ -142,13 +142,13 @@ tags:
     app.
   name: git-hub-installation-claim
 - description: GitLab-specific REST endpoints used during the workspace creation wizard.
-  name: git-lab-preflight
+  name: git-lab-token-validation
 - description: |-
     Lists only installation events that no workspace owns yet. The records of a workspace have their own
      workspace-scoped API.
-  name: installation-dead-letter
+  name: instance-dead-letter
 - name: instance-feedback
-- name: instance-provider-resource-repair
+- name: instance-provider-resource-removal
 - name: item
 - description: The MCP clients that members connected to this workspace; admins list
     and revoke them (ADR 0110).
@@ -188,7 +188,7 @@ tags:
 - description: "Where the instance files product feedback, its health, and the reports\
     \ that failed to file."
   name: product-feedback-destinations
-- name: provider-resource-repair
+- name: provider-resource-removal
 - name: public-activity
 - name: public-activity-onboarding
 - name: public-activity-settings
@@ -837,7 +837,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/GitHubInstallationRequest"
+                  $ref: "#/components/schemas/GitHubInstallation"
           description: "Each installation, with its decision"
         "403":
           content:
@@ -875,7 +875,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/GitHubInstallationRequest"
+                $ref: "#/components/schemas/GitHubInstallation"
           description: The installation and its new workspace
         "403":
           content:
@@ -933,7 +933,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/GitHubInstallationRequest"
+                $ref: "#/components/schemas/GitHubInstallation"
           description: The declined installation
         "403":
           content:
@@ -968,9 +968,9 @@ paths:
       summary: Decline a GitHub App installation
       tags:
       - git-hub-installation-admin
-  /admin/integration/dead-letters:
+  /admin/dead-letters:
     get:
-      operationId: listInstallationDeadLetters
+      operationId: listInstanceDeadLetters
       parameters:
       - in: query
         name: cursor
@@ -991,7 +991,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CursorPageDTOConsumerDeadLetter"
+                $ref: "#/components/schemas/CursorPageDTODeadLetter"
           description: "A page of dead letters, oldest first"
         "400":
           content:
@@ -1019,10 +1019,10 @@ paths:
           description: A problem. Its type names the kind.
       summary: List unassigned installation dead letters
       tags:
-      - installation-dead-letter
-  /admin/integration/dead-letters/{id}/replays:
+      - instance-dead-letter
+  /admin/dead-letters/{id}/replays:
     post:
-      operationId: replayInstallationDeadLetter
+      operationId: replayInstanceDeadLetter
       parameters:
       - in: path
         name: id
@@ -1035,7 +1035,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ConsumerDeadLetter"
+                $ref: "#/components/schemas/DeadLetter"
           description: "The dead letter, which waits to be processed again"
         "403":
           content:
@@ -1069,7 +1069,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Replay an unassigned installation dead letter
       tags:
-      - installation-dead-letter
+      - instance-dead-letter
   /admin/llm/call-pools:
     get:
       operationId: adminListLlmCallPools
@@ -3365,9 +3365,9 @@ paths:
       summary: File a stopped report again
       tags:
       - product-feedback-destinations
-  /admin/provider-resource-repairs:
+  /admin/provider-removals:
     get:
-      operationId: listInstanceProviderRepairs
+      operationId: listInstanceProviderRemovals
       parameters:
       - in: query
         name: page
@@ -3391,7 +3391,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OffsetPageDTOProviderResourceRepair"
+                $ref: "#/components/schemas/OffsetPageDTOProviderResourceRemoval"
           description: A page of the provider repairs of this instance
         "403":
           content:
@@ -3412,13 +3412,13 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       tags:
-      - instance-provider-resource-repair
-  /admin/provider-resource-repairs/{repairId}/release:
+      - instance-provider-resource-removal
+  /admin/provider-removals/{removalId}/release:
     post:
-      operationId: releaseOrphanProviderRepair
+      operationId: releaseOrphanProviderRemoval
       parameters:
       - in: path
-        name: repairId
+        name: removalId
         required: true
         schema:
           type: string
@@ -3427,7 +3427,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ReleaseProviderResourceRepairRequest"
+              $ref: "#/components/schemas/ReleaseProviderResourceRemovalRequest"
         required: true
       responses:
         "204":
@@ -3458,7 +3458,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       tags:
-      - instance-provider-resource-repair
+      - instance-provider-resource-removal
   /admin/release:
     get:
       operationId: adminGetRelease
@@ -4040,7 +4040,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Confirm that this installation moved to its configured address
+      summary: Confirm that this instance moved to its configured address
       tags:
       - Instance Settings
   /admin/settings/public-address/hold:
@@ -8184,7 +8184,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/GitLabPreflightRequest"
+              $ref: "#/components/schemas/GitLabTokenValidationRequest"
         required: true
       responses:
         "200":
@@ -8235,22 +8235,22 @@ paths:
           description: A problem. Its type names the kind.
       summary: List GitLab groups accessible to a PAT
       tags:
-      - git-lab-preflight
-  /workspaces/gitlab/preflight:
+      - git-lab-token-validation
+  /workspaces/gitlab/token-validation:
     post:
-      operationId: gitLabPreflight
+      operationId: validateGitLabToken
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/GitLabPreflightRequest"
+              $ref: "#/components/schemas/GitLabTokenValidationRequest"
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/GitLabPreflightResponse"
+                $ref: "#/components/schemas/GitLabTokenValidationResponse"
           description: Validation result
         "400":
           content:
@@ -8285,7 +8285,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Validate a GitLab PAT before workspace creation
       tags:
-      - git-lab-preflight
+      - git-lab-token-validation
   /workspaces/gitlab/projects:
     post:
       operationId: listGitLabProjects
@@ -8306,7 +8306,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/GitLabPreflightRequest"
+              $ref: "#/components/schemas/GitLabTokenValidationRequest"
         required: true
       responses:
         "200":
@@ -8358,7 +8358,7 @@ paths:
       summary: List one page of the projects in a GitLab group and its subgroups that
         a PAT can read
       tags:
-      - git-lab-preflight
+      - git-lab-token-validation
   /workspaces/providers:
     get:
       description: Returns available workspace providers with their configuration.
@@ -10674,13 +10674,13 @@ paths:
         \ existing connections"
       tags:
       - Connections
-  /workspaces/{workspaceSlug}/connections/outline/token:
+  /workspaces/{workspaceSlug}/connections/outline/api-key:
     get:
       description: "Probes Outline directly. Reports whether the token is still accepted\
         \ and, when the token may list its own key, its name, expiry and last use.\
         \ Outline cannot rotate a key from a key, so an expiring token is renewed\
         \ in Outline and re-entered here."
-      operationId: getOutlineTokenStatus
+      operationId: getOutlineApiKeyStatus
       parameters:
       - description: Workspace slug
         in: path
@@ -10696,7 +10696,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OutlineTokenStatus"
+                $ref: "#/components/schemas/OutlineApiKeyStatus"
           description: Token state returned
         "403":
           content:
@@ -10725,9 +10725,9 @@ paths:
       summary: Live state of the API token behind this workspace's Outline connection
       tags:
       - Connections
-  /workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs:
+  /workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals:
     get:
-      operationId: listConnectionProviderRepairs
+      operationId: listConnectionProviderRemovals
       parameters:
       - description: Workspace slug
         in: path
@@ -10766,7 +10766,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OffsetPageDTOProviderResourceRepair"
+                $ref: "#/components/schemas/OffsetPageDTOProviderResourceRemoval"
           description: A page of provider repairs
         "403":
           content:
@@ -10793,10 +10793,10 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       tags:
-      - provider-resource-repair
-  /workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs/{repairId}/release:
+      - provider-resource-removal
+  /workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals/{removalId}/release:
     post:
-      operationId: releaseConnectionProviderRepair
+      operationId: releaseConnectionProviderRemoval
       parameters:
       - description: Workspace slug
         in: path
@@ -10814,7 +10814,7 @@ paths:
           type: integer
           format: int64
       - in: path
-        name: repairId
+        name: removalId
         required: true
         schema:
           type: string
@@ -10823,7 +10823,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ReleaseProviderResourceRepairRequest"
+              $ref: "#/components/schemas/ReleaseProviderResourceRemovalRequest"
         required: true
       responses:
         "204":
@@ -10860,7 +10860,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       tags:
-      - provider-resource-repair
+      - provider-resource-removal
   /workspaces/{workspaceSlug}/connections/{connectionId}/sync:
     get:
       operationId: getConnectionSyncStatus
@@ -11290,7 +11290,7 @@ paths:
       description: "Ends the access of the integration first. Hephaestus then erases\
         \ what it copied from the integration and asks the provider to remove what\
         \ it installed there. It tries each of the two again later if it fails. A\
-        \ later read shows the connection in the state `UNINSTALLED`, with `eraseAfter`\
+        \ later read shows the connection in the state `DISCONNECTED`, with `eraseAfter`\
         \ for as long as its data is stored. If the app was removed at the provider,\
         \ this erases the data now."
       operationId: disconnectConnection
@@ -12465,9 +12465,9 @@ paths:
       summary: Submit a version of work captured in an editor
       tags:
       - Host
-  /workspaces/{workspaceSlug}/integrations/dead-letters:
+  /workspaces/{workspaceSlug}/dead-letters:
     get:
-      operationId: listConsumerDeadLetters
+      operationId: listDeadLetters
       parameters:
       - description: Workspace slug
         in: path
@@ -12497,7 +12497,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CursorPageDTOConsumerDeadLetter"
+                $ref: "#/components/schemas/CursorPageDTODeadLetter"
           description: "A page of dead letters, oldest first"
         "400":
           content:
@@ -12531,10 +12531,10 @@ paths:
           description: A problem. Its type names the kind.
       summary: List this workspace's dead letters
       tags:
-      - consumer-dead-letter
-  /workspaces/{workspaceSlug}/integrations/dead-letters/{id}/replays:
+      - dead-letter
+  /workspaces/{workspaceSlug}/dead-letters/{id}/replays:
     post:
-      operationId: replayConsumerDeadLetter
+      operationId: replayDeadLetter
       parameters:
       - description: Workspace slug
         in: path
@@ -12556,7 +12556,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ConsumerDeadLetter"
+                $ref: "#/components/schemas/DeadLetter"
           description: "The dead letter, which waits to be processed again"
         "403":
           content:
@@ -12584,7 +12584,7 @@ paths:
           description: A problem. Its type names the kind.
       summary: Replay a dead letter in this workspace
       tags:
-      - consumer-dead-letter
+      - dead-letter
   /workspaces/{workspaceSlug}/llm/available-models:
     get:
       operationId: workspaceListAvailableLlmModels
@@ -21693,7 +21693,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SlackUserWorkspacePreferences"
+                $ref: "#/components/schemas/WorkspaceSlackPreferences"
           description: Granted
         "400":
           content:
@@ -21759,7 +21759,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SlackUserWorkspacePreferences"
+                $ref: "#/components/schemas/WorkspaceSlackPreferences"
           description: The preferences for this workspace
         "400":
           content:
@@ -23917,6 +23917,7 @@ components:
       - ACCOUNT_STATUS_CHANGED
       - RESEARCH_CONSENT_REVOKED
       - WORKSPACE_ELEVATION
+      - INSTANCE_EVENT_REPLAYED
       - INSTALLATION_EVENT_REPLAYED
       - GITHUB_INSTALLATION_ADOPTED
       - GITHUB_INSTALLATION_DECLINED
@@ -25052,7 +25053,7 @@ components:
       example:
         kind: OUTLINE
         serverUrl: https://wiki.example.com
-        token: example-token
+        apiKey: example-token
       properties:
         kind:
           type: string
@@ -25064,7 +25065,7 @@ components:
             address.
           maxLength: 512
           minLength: 1
-        token:
+        apiKey:
           type: string
           description: Outline API key
           maxLength: 512
@@ -25072,7 +25073,7 @@ components:
       required:
       - kind
       - serverUrl
-      - token
+      - apiKey
     ConnectSlackRequest:
       type: object
       description: Connect a Slack workspace. The answer is an address where a Slack
@@ -25112,7 +25113,7 @@ components:
           description: The problem that an admin acts on first; absent when nothing
             is wrong
         state:
-          $ref: "#/components/schemas/IntegrationState"
+          $ref: "#/components/schemas/ConnectionState"
         tokenExpiresAt:
           type: string
           format: date
@@ -25234,7 +25235,7 @@ components:
           description: The problem that an admin acts on first; absent when nothing
             is wrong
         state:
-          $ref: "#/components/schemas/IntegrationState"
+          $ref: "#/components/schemas/ConnectionState"
         updatedAt:
           type: string
           format: date-time
@@ -25267,7 +25268,7 @@ components:
           format: int64
           description: Connection id
         connectionState:
-          $ref: "#/components/schemas/IntegrationState"
+          $ref: "#/components/schemas/ConnectionState"
           description: Raw connection lifecycle state
         freshness:
           $ref: "#/components/schemas/SyncFreshness"
@@ -25330,7 +25331,7 @@ components:
       - completed
       - noticeVersion
       - participateInResearch
-    ConsumerDeadLetter:
+    DeadLetter:
       type: object
       description: "A provider event that failed for good: its provider, why, and\
         \ whether someone replayed it."
@@ -26622,7 +26623,7 @@ components:
           - GITHUB
           - GITLAB
           example: GITLAB
-        personalAccessToken:
+        accessToken:
           type: string
           description: Personal Access Token. Required for both kinds (GitLab API
             or GitHub PAT). Stored encrypted at rest.
@@ -26751,14 +26752,14 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
-    CursorPageDTOConsumerDeadLetter:
+    CursorPageDTODeadLetter:
       type: object
       description: One page of a list that a client reads forward with a cursor
       properties:
         content:
           type: array
           items:
-            $ref: "#/components/schemas/ConsumerDeadLetter"
+            $ref: "#/components/schemas/DeadLetter"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -28315,7 +28316,7 @@ components:
       - patterns
       - reason
       - withheld
-    GitHubInstallationAccountKind:
+    GitHubAccountType:
       type: string
       enum:
       - USER
@@ -28351,12 +28352,12 @@ components:
           minLength: 0
       required:
       - code
-    GitHubInstallationRequest:
+    GitHubInstallation:
       type: object
       description: A GitHub App installation and an instance admin's decision on it
       properties:
-        accountKind:
-          $ref: "#/components/schemas/GitHubInstallationAccountKind"
+        accountType:
+          $ref: "#/components/schemas/GitHubAccountType"
         accountLogin:
           type: string
           description: "Absent for a personal account whose adopted workspace was\
@@ -28371,17 +28372,17 @@ components:
           type: string
           format: date-time
         status:
-          $ref: "#/components/schemas/GitHubInstallationRequestStatus"
+          $ref: "#/components/schemas/GitHubInstallationStatus"
         workspaceSlug:
           type: string
           description: The workspace that the adoption created; absent once that workspace
             is deleted
       required:
-      - accountKind
+      - accountType
       - installationId
       - receivedAt
       - status
-    GitHubInstallationRequestStatus:
+    GitHubInstallationStatus:
       type: string
       enum:
       - PENDING
@@ -28423,7 +28424,7 @@ components:
       - fullPath
       - id
       - name
-    GitLabPreflightRequest:
+    GitLabTokenValidationRequest:
       type: object
       description: Request to validate a GitLab PAT or list accessible groups before
         workspace creation
@@ -28433,7 +28434,7 @@ components:
           description: "GitLab group full path, used to validate the token against\
             \ the group when /api/v4/user refuses it"
           example: my-org/my-team
-        personalAccessToken:
+        accessToken:
           type: string
           description: GitLab Personal Access Token to validate
           example: your-gitlab-token
@@ -28444,8 +28445,8 @@ components:
             \ is also used when omitted; any other instance is refused."
           example: https://gitlab.example.com
       required:
-      - personalAccessToken
-    GitLabPreflightResponse:
+      - accessToken
+    GitLabTokenValidationResponse:
       type: object
       description: Result of GitLab PAT validation
       properties:
@@ -28512,7 +28513,7 @@ components:
       description: A stopped GitLab project whose synced work the workspace still
         keeps
       properties:
-        nameWithOwner:
+        pathWithNamespace:
           type: string
         repositoryItemId:
           type: string
@@ -28522,7 +28523,7 @@ components:
           format: uuid
           description: Names the Stop that a removal of the kept work answers
       required:
-      - nameWithOwner
+      - pathWithNamespace
       - repositoryItemId
       - stopReceipt
     GrantSlackPersonalContextRequest:
@@ -29248,7 +29249,7 @@ components:
           type: string
           maxLength: 255
           minLength: 1
-        teamId:
+        providerTeamId:
           type: string
           maxLength: 255
           minLength: 1
@@ -29419,8 +29420,8 @@ components:
           description: "ID of the selected connection, including a disconnected one\
             \ when it is the last on record"
         connectionState:
-          $ref: "#/components/schemas/IntegrationState"
-          description: "State of the selected connection, including UNINSTALLED after\
+          $ref: "#/components/schemas/ConnectionState"
+          description: "State of the selected connection, including DISCONNECTED after\
             \ disconnect"
         credentialsStored:
           type: boolean
@@ -29492,13 +29493,13 @@ components:
       - NOT_ENABLED
       - CHOSEN_WITH_WORKSPACE
       - PROBLEM
-    IntegrationState:
+    ConnectionState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
         \ not name."
       examples:
       - ACTIVE
-      - UNINSTALLED
+      - DISCONNECTED
     IntroducedBasis:
       allOf:
       - $ref: "#/components/schemas/ClaimBasis"
@@ -31123,14 +31124,14 @@ components:
       - size
       - totalElements
       - totalPages
-    OffsetPageDTOProviderResourceRepair:
+    OffsetPageDTOProviderResourceRemoval:
       type: object
       description: One numbered page of a list
       properties:
         content:
           type: array
           items:
-            $ref: "#/components/schemas/ProviderResourceRepair"
+            $ref: "#/components/schemas/ProviderResourceRemoval"
         page:
           type: integer
           format: int32
@@ -31700,7 +31701,7 @@ components:
       enum:
       - PENDING
       - COMPLETE
-    OutlineTokenStatus:
+    OutlineApiKeyStatus:
       type: object
       description: Live state of the API token behind the workspace's Outline connection
       properties:
@@ -34379,7 +34380,7 @@ components:
       - BOT_USER
       - SUBSCRIPTION
       - REGISTRATION
-    ProviderResourceRepair:
+    ProviderResourceRemoval:
       type: object
       description: "A repair's provider identity is pseudonymous security data, never\
         \ an authorization credential."
@@ -34403,7 +34404,7 @@ components:
         parentId:
           type: string
         release:
-          $ref: "#/components/schemas/ProviderResourceRepairRelease"
+          $ref: "#/components/schemas/ProviderResourceRemovalRelease"
           description: Whether the person who asks can release the removal here
         replacementInUse:
           type: boolean
@@ -34412,7 +34413,7 @@ components:
         resourceType:
           $ref: "#/components/schemas/ProviderResourceAdapterResourceType"
         state:
-          $ref: "#/components/schemas/ProviderResourceRepairState"
+          $ref: "#/components/schemas/ProviderResourceOperationState"
       required:
       - createdAt
       - id
@@ -34425,14 +34426,14 @@ components:
       - replacementInUse
       - resourceType
       - state
-    ProviderResourceRepairRelease:
+    ProviderResourceRemovalRelease:
       type: string
       enum:
       - AVAILABLE
       - REGISTERING
       - INSTANCE_ADMIN_ONLY
       - AT_CONNECTION
-    ProviderResourceRepairState:
+    ProviderResourceOperationState:
       type: string
       enum:
       - REGISTERING
@@ -35053,20 +35054,20 @@ components:
         Create a workspace to connect another group.
       example:
         kind: GITLAB
-        personalAccessToken: example-token
+        accessToken: example-token
       properties:
         kind:
           type: string
           enum:
           - GITLAB
-        personalAccessToken:
+        accessToken:
           type: string
           description: A GitLab access token that can read the group
           maxLength: 512
           minLength: 1
       required:
       - kind
-      - personalAccessToken
+      - accessToken
     RecordResearchRemovals:
       type: object
       properties:
@@ -35254,7 +35255,7 @@ components:
       - CURRENT
       - UPDATE_AVAILABLE
       - FAILED
-    ReleaseProviderResourceRepairRequest:
+    ReleaseProviderResourceRemovalRequest:
       type: object
       properties:
         confirmedGone:
@@ -40075,10 +40076,10 @@ components:
         workspaces:
           type: array
           items:
-            $ref: "#/components/schemas/SlackUserWorkspacePreferences"
+            $ref: "#/components/schemas/WorkspaceSlackPreferences"
       required:
       - workspaces
-    SlackUserWorkspacePreferences:
+    WorkspaceSlackPreferences:
       type: object
       description: One workspace's Slack preferences of the signed-in person.
       properties:

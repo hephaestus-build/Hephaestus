@@ -15,12 +15,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblem;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
@@ -61,7 +61,7 @@ import org.springframework.core.task.TaskRejectedException;
 
 /**
  * Unit coverage for {@link SyncStatusService}: connection-health derivation across every
- * {@code IntegrationState} × job-outcome combination, the trigger idempotent-absorb path and the
+ * {@code ConnectionState} × job-outcome combination, the trigger idempotent-absorb path and the
  * not-ACTIVE / no-runner 409 paths.
  */
 class SyncStatusServiceTest extends BaseUnitTest {
@@ -102,7 +102,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.ACTIVE, "100")));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, "100")));
         lenient().when(githubProvider.kind()).thenReturn(IntegrationKind.GITHUB);
         lenient().when(githubProvider.describe(any(), anyLong())).thenReturn(ConnectionSyncDetails.empty());
         lenient().when(githubProvider.resources(any(), anyLong())).thenReturn(List.of());
@@ -135,7 +135,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void getStatus_disconnectedConnection_healthIsDisconnected() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED, "100")));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, "100")));
 
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DISCONNECTED);
     }
@@ -435,7 +435,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void triggerSync_notActiveConnection_throwsStateConflict() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED, "100")));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, "100")));
 
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncStateConflictException.class);
@@ -521,7 +521,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         order.verify(syncTargetProvider).recheckUnavailableRepositories(WORKSPACE_ID);
         order.verify(githubRunner)
                 .reconcile(
-                        eq(new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", CONNECTION_ID)),
+                        eq(new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", CONNECTION_ID)),
                         any(),
                         eq(SyncJobType.RECONCILIATION));
     }

@@ -102,52 +102,52 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " failure is an outage or a busy mirror that the next attempt survives, and no"
                                     + " occasion is involved")),
             Map.entry(
-                    "connections.repair.ProviderResourceRepairDispatcher.on(connections.api.ConnectionCredentialsReplacedEvent)",
+                    "connections.removal.ProviderResourceRemovalDispatcher.on(connections.ConnectionCredentialsReplacedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.api.CredentialUnreadableException",
+                                    "connections.access.CredentialUnreadableException",
                                     "platform.security.EncryptionException",
                                     "platform.errors.InvalidInputException"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
-                                    + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
+                                    + " ProviderResourceOperations.retainedCredential, which settles an unreadable"
                                     + " credential as a repair without a token, and the adapter stops it as"
                                     + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
                                     + " constructor, when withoutWebhooks copies a configuration that"
                                     + " already passed it.")),
             Map.entry(
-                    "connections.repair.ProviderResourceRepairDispatcher.on(connections.repair.ProviderResourceRepairRequested)",
+                    "connections.removal.ProviderResourceRemovalDispatcher.on(connections.removal.ProviderResourceRemovalRequested)",
                     new Escape(
                             Set.of(
-                                    "connections.api.CredentialUnreadableException",
+                                    "connections.access.CredentialUnreadableException",
                                     "platform.security.EncryptionException",
                                     "platform.errors.InvalidInputException"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
-                                    + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
+                                    + " ProviderResourceOperations.retainedCredential, which settles an unreadable"
                                     + " credential as a repair without a token, and the adapter stops it as"
                                     + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
                                     + " constructor, when withoutWebhooks copies a configuration that"
                                     + " already passed it.")),
             Map.entry(
-                    "connections.connection.ProviderTeardown.on(connections.connection.ProviderTeardownRequested)",
+                    "connections.connection.ConnectionProviderRemoval.on(connections.connection.ConnectionProviderRemovalRequested)",
                     new Escape(
                             Set.of(
-                                    "connections.api.CredentialUnreadableException",
+                                    "connections.access.CredentialUnreadableException",
                                     "platform.security.EncryptionException",
-                                    "connections.api.InstallationNotFoundException",
+                                    "connections.provider.github.InstallationNotFoundException",
                                     "platform.errors.InvalidInputException",
-                                    "connections.outline.OutlineApiException",
-                                    "connections.outline.OutlineRateLimitedException",
-                                    "connections.slack.SlackOAuthException"),
+                                    "connections.provider.outline.OutlineApiException",
+                                    "connections.provider.outline.OutlineRateLimitedException",
+                                    "connections.provider.slack.connection.SlackOAuthException"),
                             "#5196: provider failures outside the recorded removal")),
             Map.entry(
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.api.CredentialUnreadableException",
+                                    "connections.access.CredentialUnreadableException",
                                     "delivery.spi.FeedbackDeliveryException",
                                     "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
-                                    "connections.api.InstallationNotFoundException",
-                                    "connections.api.InstallationSuspendedException",
+                                    "connections.provider.github.InstallationNotFoundException",
+                                    "connections.provider.github.InstallationSuspendedException",
                                     "delivery.egress.OutboundEgressSuppressedException",
                                     "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),

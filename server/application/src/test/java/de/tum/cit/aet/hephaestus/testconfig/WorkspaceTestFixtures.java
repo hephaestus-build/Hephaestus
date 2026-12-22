@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -73,7 +73,7 @@ public final class WorkspaceTestFixtures {
         GitHubAppConfig cfg = new GitHubAppConfig(installationId, /* serverUrl */ null);
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, cfg);
         connection.setDisplayName(workspace.getAccountLogin());
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connectionRepository.save(connection);
     }
 
@@ -98,7 +98,7 @@ public final class WorkspaceTestFixtures {
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, cfg);
 
         connection.setDisplayName(workspace.getAccountLogin());
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connectionRepository.save(connection);
     }
 
@@ -118,7 +118,7 @@ public final class WorkspaceTestFixtures {
                 JOIN repository r ON r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
                 JOIN identity_provider p ON p.id = r.provider_id
                 JOIN membership reader ON reader.workspace_id = m.workspace_id AND reader.left_at IS NULL
-                JOIN identity i ON i.account_id = reader.account_id AND i.team_key = '' AND i.disabled_at IS NULL
+                JOIN identity i ON i.account_id = reader.account_id AND i.provider_team_id = '' AND i.disabled_at IS NULL
                     AND i.provider_id = r.provider_id
                 JOIN "user" u ON u.provider_id = i.provider_id AND CAST(u.native_id AS text) = i.provider_user_key
                 WHERE m.workspace_id = ? AND NOT (r.id = ANY (CAST(? AS bigint[])))

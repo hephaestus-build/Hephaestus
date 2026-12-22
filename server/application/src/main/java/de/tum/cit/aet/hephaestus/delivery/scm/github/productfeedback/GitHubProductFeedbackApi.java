@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
-import de.tum.cit.aet.hephaestus.connections.api.AppInstallations;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
+import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Held;
@@ -45,7 +45,7 @@ final class GitHubProductFeedbackApi {
 
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
-    private final InstallationTokenProvider tokens;
+    private final GitHubInstallationTokens tokens;
     private final InstallationSuspensionTracker suspensions;
     private final AppInstallations installations;
     private final OutboundEgressGuard egress;
@@ -53,7 +53,7 @@ final class GitHubProductFeedbackApi {
     private final URI apiBase;
 
     GitHubProductFeedbackApi(
-            InstallationTokenProvider tokens,
+            GitHubInstallationTokens tokens,
             InstallationSuspensionTracker suspensions,
             AppInstallations installations,
             OutboundEgressGuard egress,

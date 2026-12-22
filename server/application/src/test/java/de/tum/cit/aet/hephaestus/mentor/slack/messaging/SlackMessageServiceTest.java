@@ -15,12 +15,12 @@ import com.slack.api.Slack;
 import com.slack.api.SlackConfig;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.view.View;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBots.BoundBot;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackProperties;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswer;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswers;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackBots.SlackBotCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswer;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackTokenAnswers;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -582,7 +582,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
             String token = "xoxb-" + UUID.randomUUID();
             when(credentialProvider.resolveActive(7L)).thenReturn(Optional.of(new BearerToken(token, null)));
             when(credentialProvider.resolveRestoreTeam(7L, "T1"))
-                    .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken(token, null))));
+                    .thenReturn(Optional.of(new SlackBotCredential("UBOT", new BearerToken(token, null))));
             try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
                 assertThatThrownBy(() -> local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> true))
                         .isInstanceOf(SlackSendException.class);
@@ -807,7 +807,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
 
     private SlackMessageService.BoundRoute bind(SlackMessageService service, @Nullable String parent) {
         when(credentialProvider.resolveActiveBinding(7L, 42L, "T1"))
-                .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("xoxb-" + UUID.randomUUID(), null))));
+                .thenReturn(Optional.of(
+                        new SlackBotCredential("UBOT", new BearerToken("xoxb-" + UUID.randomUUID(), null))));
         return service.bind(new Route(Transport.SLACK, "T1", "D1", parent, "100.000001", 7L, 42L, 9L, "U1"))
                 .orElseThrow();
     }
@@ -825,7 +826,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
             try (var local = serviceWithLocalSlack(config)) {
                 var target = new SlackConversation("T1", "D1", threaded ? "90.000001" : null, "100.0", "200.0");
                 var page = local.deliveryPage(
-                        7L, target, new BoundBot("U1", new BearerToken("test-token", null)), "prior");
+                        7L, target, new SlackBotCredential("U1", new BearerToken("test-token", null)), "prior");
                 assertThat(page.nextCursor()).isEqualTo("more");
             }
             var request = api.takeRequest();
@@ -855,7 +856,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 ]}
                 """));
             when(credentialProvider.resolveRestoreTeam(7L, "T1"))
-                    .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("test-token", null))));
+                    .thenReturn(Optional.of(new SlackBotCredential("UBOT", new BearerToken("test-token", null))));
             var config = SlackMessageService.nativeConfig(
                     new SlackProperties(api.url("/").toString()));
 
@@ -874,7 +875,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 {"ok":true,"messages":[{"ts":"110.000001","text":"marker"}]}
                 """));
             when(credentialProvider.resolveRestoreTeam(7L, "T1"))
-                    .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("test-token", null))));
+                    .thenReturn(Optional.of(new SlackBotCredential("UBOT", new BearerToken("test-token", null))));
             var config = SlackMessageService.nativeConfig(
                     new SlackProperties(api.url("/").toString()));
 

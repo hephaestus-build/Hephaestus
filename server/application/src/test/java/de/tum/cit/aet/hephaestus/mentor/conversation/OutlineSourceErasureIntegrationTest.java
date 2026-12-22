@@ -4,14 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
@@ -111,7 +111,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         main = conversations.findOrCreateMain(ws, accountId(developer));
         var outlineConnection = new Connection(
                 workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", TEAM));
-        ConnectionFixtures.reachState(outlineConnection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(outlineConnection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(outlineConnection);
     }
 
@@ -153,8 +153,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered readFirst = answerReadingArchive(List.of(first), readCall(FILE), "From the first.");
         Answered readSecond = answerReadingArchive(List.of(second), readCall(FILE), "From the second.");
 
-        transactions.executeWithoutResult(
-                status -> erasures.erase(new IntegrationRef(IntegrationKind.OUTLINE, ws, TEAM, connection.getId())));
+        transactions.executeWithoutResult(status ->
+                erasures.erase(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, ws, TEAM, connection.getId())));
 
         assertThat(redacted(readFirst.answer(), readSecond.answer())).containsExactly(true, true);
         assertThat(documents.existsById(first.getId())).isFalse();

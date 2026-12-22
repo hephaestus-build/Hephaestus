@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type {
 	IdentityProviderView,
 	IdentityView,
-	SlackUserWorkspacePreferences,
+	WorkspaceSlackPreferences,
 } from "@/api/types.gen";
 import { SLACK_PERSONAL_CONTEXT_TERMS_VERSION } from "@/areas/accounts/settings/SlackPersonalContextField";
 import type { Wire } from "@/lib/dates";
@@ -30,7 +30,7 @@ const slackIdentity: Wire<IdentityView> = {
 	displayName: "Octo in Slack",
 };
 
-const ALPHA: Wire<SlackUserWorkspacePreferences> = {
+const ALPHA: Wire<WorkspaceSlackPreferences> = {
 	workspaceSlug: "alpha-lab",
 	workspaceName: "Alpha Lab",
 	slackTeamId: "T0ALPHA",

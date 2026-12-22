@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
-import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
+import de.tum.cit.aet.hephaestus.connections.event.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.event.EventIntake.Arrival;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.spi.InboxWriter;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
@@ -46,7 +46,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class SlackMentorHandoff implements VerifiedWebhookHandoff {
+class SlackMentorHandoff implements InboxWriter {
     /**
      * The receiver holds the connection here, and a workspace purge holds the workspace before it takes the connection.
      * So intake gives up a lock quickly, and Slack's retry admits the event.
@@ -54,7 +54,7 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
     private static final Duration LOCK_WAIT = Duration.ofMillis(100);
 
     private final EventIntake intake;
-    private final ConnectionMetadataQuery connections;
+    private final ConnectionActivationQuery connections;
     private final SlackConversationIdentityResolver identities;
     private final MentorIngress mentor;
     private final ObjectMapper mapper;

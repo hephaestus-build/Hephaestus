@@ -39,7 +39,7 @@ For OpenID Connect sign-in, Hephaestus checks the ID token against the issuer's 
 The full issuer and subject identify the account ([ADR 0187, rule 4](decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md#decision)).
 
 Each [`identity`](./auth-glossary.md) row keys an account to one provider user by
-`(provider_id, provider_user_key, team_key)`. Roster sync creates an unclaimed account for each new
+`(provider_id, provider_user_key, provider_team_id)`. Roster sync creates an unclaimed account for each new
 provider user, and sign-in claims it. Slack identity resolution and account erasure use
 this key rather than comparing login names.
 
@@ -69,7 +69,7 @@ author must agree with any remaining account binding for that DM.
 - **Database-backed revocation.** Every issued JWT has a `jti` row in `issued_jwt`. Logout /
   refresh / sign-out-everywhere / account-delete set `revoked_at`; `RevocationAwareJwtDecoder`
   re-checks `issued_jwt(jti)` on every request, so revocation takes effect on every pod within
-  DB visibility lag. The cache is a *negative* cache (REVOKED verdicts only) that merely sheds
+  DB visibility lag. The cache is a _negative_ cache (REVOKED verdicts only) that merely sheds
   replay load; no cross-pod cache invalidation is needed.
 - **Account lookup is `(provider, subject)`, never email.** This is the structural defence
   against the nOAuth (Descope 2023) account-takeover class. `IdentityRepository` has no
@@ -93,7 +93,7 @@ author must agree with any remaining account binding for that DM.
 
 ## Installed clients
 
-An *installed client* — the Chrome extension, later a mobile app — cannot hold the web app's cookie,
+An _installed client_ — the Chrome extension, later a mobile app — cannot hold the web app's cookie,
 so it signs in to a session of its own. [ADR 0048](decisions/0048-installed-clients-sign-in-with-a-pkce-handoff.md)
 records the decision and the options it rejected; `accounts.auth.clientsession` implements it.
 
@@ -184,7 +184,7 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
 
 ## MCP clients
 
-An *MCP client*, such as Claude Code, is a third-party program that calls the workspace MCP endpoint for a
+An _MCP client_, such as Claude Code, is a third-party program that calls the workspace MCP endpoint for a
 workspace admin. [ADR 0110](decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md)
 records the decision; `accounts.auth.mcp` implements the authorization server, and `accounts.mcp` the endpoint.
 

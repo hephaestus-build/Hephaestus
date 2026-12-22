@@ -8,12 +8,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials.BearerConnection;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials.BearerConnection;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -32,7 +32,7 @@ class SourceCredentialReaderTest extends BaseUnitTest {
 
     private Connection active(IntegrationKind kind, ConnectionConfig config) {
         var connection = new Connection(17L, kind, config);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         when(connections.findActive(17L, kind)).thenReturn(Optional.of(connection));
         return connection;
     }
@@ -64,7 +64,7 @@ class SourceCredentialReaderTest extends BaseUnitTest {
     @Test
     void shouldRefuseBothTokenReadsBeforeDecryptingWhenTwoConnectionsAreActive() {
         when(repository.findByWorkspaceIdAndStateAndKindIn(
-                        17L, IntegrationState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
+                        17L, ConnectionState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
                 .thenReturn(List.of(mock(Connection.class), mock(Connection.class)));
 
         assertThatIllegalStateException().isThrownBy(() -> reader.withToken(17L));
@@ -76,24 +76,24 @@ class SourceCredentialReaderTest extends BaseUnitTest {
     void shouldAcceptAGrantOnlyWhileTheConnectionStillHasIt() {
         var connection = mock(Connection.class);
         when(repository.findByWorkspaceIdAndStateAndKindIn(
-                        17L, IntegrationState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
+                        17L, ConnectionState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
                 .thenReturn(List.of(connection));
-        var read = new ConnectionGrant(7L, IntegrationKind.GITHUB, 2L, 3L);
+        var read = new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 2L, 3L);
 
-        when(connection.grant()).thenReturn(read);
+        when(connection.fencingToken()).thenReturn(read);
         assertThat(reader.isCurrent(17L, read)).isTrue();
 
-        when(connection.grant()).thenReturn(new ConnectionGrant(7L, IntegrationKind.GITHUB, 2L, 4L));
+        when(connection.fencingToken()).thenReturn(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 2L, 4L));
         assertThat(reader.isCurrent(17L, read)).isFalse();
 
-        when(connection.grant()).thenReturn(new ConnectionGrant(7L, IntegrationKind.GITHUB, 3L, 3L));
+        when(connection.fencingToken()).thenReturn(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 3L, 3L));
         assertThat(reader.isCurrent(17L, read)).isFalse();
     }
 
     @Test
     void shouldGiveNoCredentialForAnActiveConnectionOfAWorkspaceThatIsNotActive() {
         when(repository.findByWorkspaceIdAndStateAndKindIn(
-                        17L, IntegrationState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
+                        17L, ConnectionState.ACTIVE, SourceConnectionReader.SOURCE_KINDS))
                 .thenReturn(List.of(mock(Connection.class)));
         when(workspaces.findState(17L)).thenReturn(Optional.of(new WorkspaceState(17L, "acme", "SUSPENDED", false)));
 

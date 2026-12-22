@@ -1,0 +1,6 @@
+# debt: shrink-only
+# Classes that use the folder of a provider in Connections and are not in a package of that provider.
+# Remove a line when it no longer holds.
+de.tum.cit.aet.hephaestus.work.scm.privacy.ErasedNamespaces -> de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGroups x3 | shared code still asks one provider; it asks an interface that every provider answers
+de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceProvisioningService -> de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi x1 | shared code still asks one provider; it asks an interface that every provider answers
+de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener$RepositorySnapshot x9 | shared code still asks one provider; it asks an interface that every provider answers

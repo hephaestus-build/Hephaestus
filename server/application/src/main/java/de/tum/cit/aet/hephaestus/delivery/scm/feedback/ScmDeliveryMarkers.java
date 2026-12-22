@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -93,7 +93,8 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
             var targetBinding = new WorkMarkerReader.Target(bindings.getFirst(), repositoryId, number, mergeRequest);
             var markers = new ArrayList<Marker>();
             reader.read(credential, targetBinding, part -> add(part, markers));
-            if (!connections.isCurrent(workspaceId, credential.source().grant())) return new Incomplete("no-binding");
+            if (!connections.isCurrent(workspaceId, credential.source().fencingToken()))
+                return new Incomplete("no-binding");
             return new Complete(List.copyOf(markers));
         } catch (ReadFailure failure) {
             return new Incomplete(failure.reason());

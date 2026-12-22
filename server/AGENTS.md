@@ -70,13 +70,13 @@ a nullness contract.
 
 ## Test tiers
 
-| Tag | Runs | Command |
-| --- | --- | --- |
-| `unit` | no Spring context | `vp run test:server:unit` |
-| `architecture` | ArchUnit + Modulith verification | `vp run test:server:architecture` |
-| `integration` | full context + Testcontainers | `vp run test:server:integration` |
-| `database` | contract tests against a running PostgreSQL | the _Database migrations_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
-| `live` | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest` |
+| Tag            | Runs                                            | Command                                                                                                                                               |
+| -------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unit`         | no Spring context                               | `vp run test:server:unit`                                                                                                                             |
+| `architecture` | ArchUnit + Modulith verification                | `vp run test:server:architecture`                                                                                                                     |
+| `integration`  | full context + Testcontainers                   | `vp run test:server:integration`                                                                                                                      |
+| `database`     | contract tests against a running PostgreSQL     | the _Database migrations_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
+| `live`         | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest`                                                                                                     |
 
 Live-test credential gates and setup: [Testing Guide](../docs/contributor/testing.mdx#live-external-service-tests).
 What each test must protect, and when a golden file is acceptable: [What a test protects](../docs/contributor/testing.mdx#what-a-test-protects).
@@ -202,11 +202,11 @@ It stores the verified envelope in the provider event inbox (`provider_event`), 
 
 Configuration binds to
 `hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
-`connections/scm/gitlab/GitLabWebhookService`.
-GitLab and Outline each have a connection endpoint: `GitLabConnectionWebhookController` in `connections/scm/gitlab/`
-and `OutlineWebhookController` in `connections/outline/`.
+`connections/provider/gitlab/webhook/GitLabWebhookService`.
+GitLab and Outline each have a connection endpoint: `GitLabConnectionWebhookController` in `connections/provider/gitlab/webhook/`
+and `OutlineWebhookController` in `connections/provider/outline/webhook/`.
 That endpoint verifies a route credential and calls `WebhookIngestPipeline#publishAuthenticated`.
-`ProviderEventReceiver` then admits only a hook that `ConnectionHooks` holds for the connection.
+`ProviderEventReceiver` then admits only a webhook that `ConnectionWebhooks` holds for the connection.
 
 - **Reception stops while no server runs.** The chart uses a rolling update. Inbox leases order provider events across replicas.
   GitHub never retries a failed delivery itself. `GitHubWebhookRedelivery` asks it to redeliver failed
@@ -215,8 +215,8 @@ That endpoint verifies a route credential and calls `WebhookIngestPipeline#publi
   recovers its effect.
 - **Subject grammar**: `github.<owner>.<repo>.<event>`, where dots inside a path segment become `~`.
   `EventSubject#buildSubjectPrefix` matches it.
-  GitLab has no shared endpoint. Each connection's group hook posts to its own route.
-  Where the tier has no group hooks, its project hooks post there instead.
+  GitLab has no shared endpoint. Each connection's group webhook posts to its own route.
+  Where the tier has no group webhooks, its project webhooks post there instead.
   `GitLabSubjectKeyDeriver.deriveConnectionSubject` publishes `gitlab.?connection.<connectionId>.<event>`
   after the route credential is verified. `EventSubject#connectionFilter` matches it.
   Outline publishes `outline.<subscriptionId>.<event>`. Each subject parser accepts exactly its grammar's

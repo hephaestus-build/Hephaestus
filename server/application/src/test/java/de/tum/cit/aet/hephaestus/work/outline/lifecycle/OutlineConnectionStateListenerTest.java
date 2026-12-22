@@ -14,9 +14,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -35,10 +35,11 @@ import org.mockito.Mock;
 
 class OutlineConnectionStateListenerTest extends BaseUnitTest {
 
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 5L, null, 42L);
+    private static final WorkspaceConnectionRef REF =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, 5L, null, 42L);
 
     @Mock
-    private OutlineSubscriptions subscriptions;
+    private OutlineWebhookSubscriptions webhookSubscriptions;
 
     @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
@@ -69,7 +70,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
 
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.OUTLINE));
 
-        verify(subscriptions).ensureSubscription(5L);
+        verify(webhookSubscriptions).ensureSubscription(5L);
         ArgumentCaptor<SyncJobRequest> requestCaptor = ArgumentCaptor.forClass(SyncJobRequest.class);
         verify(syncJobService).run(requestCaptor.capture(), any());
         SyncJobRequest request = requestCaptor.getValue();
@@ -99,7 +100,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
     void nonOutlineActivation_isIgnored() {
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.GITHUB));
 
-        verifyNoInteractions(subscriptions, syncScheduler, syncJobService);
+        verifyNoInteractions(webhookSubscriptions, syncScheduler, syncJobService);
     }
 
     @Test
@@ -119,7 +120,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
     @Test
     void connectTimeFailure_neverPropagatesOffTheAsyncThread() {
         doThrow(new IllegalStateException("outline is down"))
-                .when(subscriptions)
+                .when(webhookSubscriptions)
                 .ensureSubscription(5L);
 
         assertThatCode(() ->

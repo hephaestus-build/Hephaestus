@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabMemberUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
@@ -81,7 +81,7 @@ public class GitLabGroupMemberSyncService {
     private final OrganizationMembershipRepository organizationMembershipRepository;
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
-    private final GitLabWorkspaceLinkService workspaceLinkService;
+    private final GitLabOrganizationLinkService organizationLinkService;
     private final WorkspaceActorSelector actorSelector;
     private final GitLabProperties gitLabProperties;
     private final @Nullable OrganizationMembershipListener organizationMembershipListener;
@@ -94,7 +94,7 @@ public class GitLabGroupMemberSyncService {
             OrganizationMembershipRepository organizationMembershipRepository,
             UserRepository userRepository,
             ErasedScmPeople erased,
-            GitLabWorkspaceLinkService workspaceLinkService,
+            GitLabOrganizationLinkService organizationLinkService,
             WorkspaceActorSelector actorSelector,
             GitLabProperties gitLabProperties,
             @Nullable OrganizationMembershipListener organizationMembershipListener,
@@ -105,7 +105,7 @@ public class GitLabGroupMemberSyncService {
         this.organizationMembershipRepository = organizationMembershipRepository;
         this.userRepository = userRepository;
         this.erased = erased;
-        this.workspaceLinkService = workspaceLinkService;
+        this.organizationLinkService = organizationLinkService;
         this.actorSelector = actorSelector;
         this.gitLabProperties = gitLabProperties;
         this.organizationMembershipListener = organizationMembershipListener;
@@ -137,7 +137,7 @@ public class GitLabGroupMemberSyncService {
      * each user's highest grant and the removal of stale memberships land in one short transaction, followed by
      * the organization-synced event. An incomplete listing writes nothing; a user that cannot be resolved, or
      * ownership lost before the role transaction, can leave already upserted users but no membership change. Only
-     * the scope whose reading of the group is authoritative, per {@link GitLabWorkspaceLinkService#mayWriteGroup},
+     * the scope whose reading of the group is authoritative, per {@link GitLabOrganizationLinkService#mayWriteGroup},
      * writes.
      * <p>
      * Each page checks the rate limit,
@@ -159,7 +159,7 @@ public class GitLabGroupMemberSyncService {
         }
 
         String safeGroupPath = sanitizeForLog(groupFullPath);
-        if (!workspaceLinkService.mayWriteGroup(scopeId, organization)) {
+        if (!organizationLinkService.mayWriteGroup(scopeId, organization)) {
             log.warn(
                     "Skipped group membership sync: reason=groupNotThisScopes, scopeId={}, groupPath={}",
                     scopeId,
@@ -284,7 +284,7 @@ public class GitLabGroupMemberSyncService {
                 // One short transaction: the roster's roles and removals land together or not at all, and only while
                 // this scope still owns the group on the instance it was read from.
                 complete = sourceWrites.write(grant, () -> {
-                    if (!workspaceLinkService.mayWriteGroup(scopeId, organization)) {
+                    if (!organizationLinkService.mayWriteGroup(scopeId, organization)) {
                         return false;
                     }
                     // A row the database refused for an erasure is not kept, so stale removal deletes a stored one.

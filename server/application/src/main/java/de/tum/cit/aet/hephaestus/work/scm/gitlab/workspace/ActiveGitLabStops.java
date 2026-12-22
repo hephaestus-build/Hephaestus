@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories.Stop;
 import java.util.List;
@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 public class ActiveGitLabStops {
-    private final ConnectionGrants grants;
+    private final ConnectionLocks locks;
     private final SourceConnections sources;
     private final StoppedRepositories stops;
 
@@ -34,7 +34,7 @@ public class ActiveGitLabStops {
     public Optional<StoppedProjects> find(long workspaceId) {
         return sources.findActive(workspaceId, IntegrationKind.GITLAB)
                 .map(source -> new StoppedProjects(
-                        source.grant(),
+                        source.fencingToken(),
                         source.serverUrl(),
                         stops.stopped(workspaceId, IdentityProviderType.GITLAB, source.serverUrl())));
     }
@@ -82,18 +82,18 @@ public class ActiveGitLabStops {
     }
 
     private Optional<SourceConnection> held(long workspaceId) {
-        return grants.holdActive(workspaceId, IntegrationKind.GITLAB)
+        return locks.holdActive(workspaceId, IntegrationKind.GITLAB)
                 .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITLAB));
     }
 
     /** The active connection as it is now, its server, and the projects that are stopped there. */
-    public record StoppedProjects(ConnectionGrant grant, String serverUrl, List<Stop> stops) {
+    public record StoppedProjects(ConnectionFencingToken fencingToken, String serverUrl, List<Stop> stops) {
         public StoppedProjects {
             stops = List.copyOf(stops);
         }
 
         public long connectionId() {
-            return grant.connectionId();
+            return fencingToken.connectionId();
         }
 
         public Optional<Stop> stop(long nativeId) {

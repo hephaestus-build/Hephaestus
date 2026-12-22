@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -438,7 +438,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         link.setAccount(account);
         link.setProviderId(provider);
         link.setProviderUserKey(subject);
-        link.setTeamKey(team);
+        link.setProviderTeamId(team);
         identities.saveAndFlush(link);
         return Objects.requireNonNull(account.getId());
     }

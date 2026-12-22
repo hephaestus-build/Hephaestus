@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -198,7 +198,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         42L,
                         null,
                         null),
-                new IntegrationRef(IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test", 1L),
+                new WorkspaceConnectionRef(
+                        IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test", 1L),
                 new ItemVersion("v1", null));
         when(targets.resolveExisting(any())).thenAnswer(call -> target);
         // A proxy applies the steps' own transaction boundaries, as the bean's proxy does.
@@ -482,7 +483,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     void shouldKeepAGitLabThreadResolvedWhenItsProblemComesBack() {
         target = new FeedbackTarget(
                 target.item(),
-                new IntegrationRef(
+                new WorkspaceConnectionRef(
                         IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
                 target.version());
         provider.kind = IntegrationKind.GITLAB;
@@ -552,7 +553,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     void shouldNotLandADeferredGitLabResolveAfterTheProblemComesBack() {
         target = new FeedbackTarget(
                 target.item(),
-                new IntegrationRef(
+                new WorkspaceConnectionRef(
                         IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
                 target.version());
         provider.kind = IntegrationKind.GITLAB;

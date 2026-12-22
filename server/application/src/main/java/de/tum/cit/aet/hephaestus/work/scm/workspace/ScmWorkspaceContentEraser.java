@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -107,13 +107,13 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void hold(IntegrationRef ref) {
+    public void hold(WorkspaceConnectionRef ref) {
         unusedRepositories.lockForRemoval(sources.of(ref));
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(IntegrationRef ref) {
+    public void erase(WorkspaceConnectionRef ref) {
         context.requireExcluded(ref.workspaceId());
         eraseMirror(ref.workspaceId(), () -> sources.of(ref));
     }

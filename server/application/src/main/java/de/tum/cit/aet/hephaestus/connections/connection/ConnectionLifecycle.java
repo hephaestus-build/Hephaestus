@@ -1,18 +1,21 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.repair.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.connections.removal.ConnectionResources;
+import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -45,10 +48,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher eventPublisher;
     private final SourceProviderNamespaces sourceNamespaces;
-    private final ProviderNames.Registered tools;
+    private final IntegrationCatalog.Registered tools;
     private final Clock clock;
     private final ConnectionResources resources;
-    private final ProviderResourceRepairs resourceRepairs;
+    private final ProviderResourceOperations resourceOperations;
     private final ProviderResourceRegistrations resourceRegistrations;
     private final ConnectionErasures erasures;
     private final ConnectionLifecycleEffects lifecycleEffects;
@@ -64,10 +67,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             SourceProviderNamespaces sourceNamespaces,
             Clock clock,
             ConnectionResources resources,
-            ProviderResourceRepairs resourceRepairs,
+            ProviderResourceOperations resourceOperations,
             ProviderResourceRegistrations resourceRegistrations,
             ConnectionErasures erasures,
-            ProviderNames.Registered tools) {
+            IntegrationCatalog.Registered tools) {
         this.connectionRepository = connectionRepository;
         this.auditRepository = auditRepository;
         this.credentialConverter = credentialConverter;
@@ -75,7 +78,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         this.sourceNamespaces = sourceNamespaces;
         this.clock = clock;
         this.resources = resources;
-        this.resourceRepairs = resourceRepairs;
+        this.resourceOperations = resourceOperations;
         this.resourceRegistrations = resourceRegistrations;
         this.erasures = erasures;
         this.tools = tools;
@@ -151,8 +154,8 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      * the job, and refuses every later write of it.
      *
      * <p>This is the first of two steps, and no erasure of another module can fail it. It ends the access, prepares the
-     * provider teardown from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then erases
-     * in a second transaction, and again after a failure. Both the erasure and the teardown run only after this commits,
+     * provider removal from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then erases
+     * in a second transaction, and again after a failure. Both the erasure and the removal run only after this commits,
      * so a rolled-back disconnect erases nothing and never touches the provider.
      *
      * <p>A connection that ended before and whose data waits for its date becomes due now. A repeat changes nothing.
@@ -205,7 +208,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         Connection ended = ended(connection);
         if (ended.getEraseAfter() != null) {
             erase.run();
-            writeHistory(ended, IntegrationState.UNINSTALLED, IntegrationState.UNINSTALLED, cause);
+            writeHistory(ended, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
             ended.finishErasure();
             connectionRepository.save(ended);
         }
@@ -230,14 +233,14 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      */
     @Transactional
     public boolean uninstallFromProvider(
-            Connection connection, Cause cause, ConnectionGrant refused, Instant eraseAfter) {
+            Connection connection, Cause cause, ConnectionFencingToken refused, Instant eraseAfter) {
         return end(
                 connection,
                 cause,
                 Ending.CREDENTIAL_REFUSED,
                 locked -> {},
                 locked -> {
-                    if (!refused.equals(locked.grant())) {
+                    if (!refused.equals(locked.fencingToken())) {
                         throw new OptimisticLockingFailureException(
                                 "Connection " + locked.getId() + " changed after the provider refused its credential");
                     }
@@ -330,7 +333,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
 
     /** What the connection holds at the provider, and the credential that can remove it. */
     private enum Footprint {
-        /** {@link ProviderTeardown} removes it at the provider with the credential, and then here. */
+        /** {@link ConnectionProviderRemoval} removes it at the provider with the credential, and then here. */
         KEPT_UNTIL_REMOVED,
         /** Its removal is recorded, and the credential goes now. */
         RELEASED_WITH_REMOVAL,
@@ -344,9 +347,9 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         var credential = resources.retainedCredential(requested);
         long seenGeneration = requested.getLifecycleGeneration();
         var identities = resources.held(requested, credential);
-        resourceRepairs.requireAdoptableChange(requested, requested.getConfig(), credential);
+        resourceOperations.requireAdoptableChange(requested, requested.getConfig(), credential);
         Connection connection = lockCurrent(requested, identities, locked -> {});
-        if (connection.getState() == IntegrationState.ACTIVE) return connection;
+        if (connection.getState() == ConnectionState.ACTIVE) return connection;
         requireSeen(connection, seenGeneration);
         connection.requireConnectable(authority);
         requireNothingToErase(connection.getWorkspaceId(), connection.getKind(), connection.getProviderAccountId());
@@ -354,8 +357,8 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         sourceNamespaces.ensure(connection.getKind(), connection.getConfig());
         writeHistory(
                 connection,
-                connection.isNeverConnected() ? null : IntegrationState.UNINSTALLED,
-                IntegrationState.ACTIVE,
+                connection.isNeverConnected() ? null : ConnectionState.DISCONNECTED,
+                ConnectionState.ACTIVE,
                 cause);
         if (connection.getEraseAfter() != null) erasures.recordKept(connection.getWorkspaceId(), connection.getId());
         // The column keeps microseconds, and an event is compared with the stored value.
@@ -381,10 +384,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         long workspaceId = requested.getWorkspaceId();
         long seenGeneration = requested.getLifecycleGeneration();
         List<Resource> identities = resources.held(requested);
-        resourceRepairs.coordinateEnding(workspaceId, identities);
+        resourceOperations.coordinateEnding(workspaceId, identities);
         Connection connection = lockCurrent(requested, identities, admit);
         long connectionId = connection.getId();
-        if (connection.getState() == IntegrationState.UNINSTALLED) {
+        if (connection.getState() == ConnectionState.DISCONNECTED) {
             if (ending == Ending.DISCONNECTED) eraseSooner(connection, cause, Objects.requireNonNull(eraseAfter));
             if (connection.getEraseAfter() == null) erasures.confirmPending(workspaceId, connectionId);
             log.debug("Connection {} already ended, no-op", connectionId);
@@ -394,12 +397,12 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         // Reads the credential, the provider ids and the stored resources, so it comes before an erasure.
         if (ending.footprint != Footprint.RELEASED) resourceRegistrations.requestRemoval(connection);
         beforeEnding.accept(connection);
-        writeHistory(connection, IntegrationState.ACTIVE, IntegrationState.UNINSTALLED, cause);
+        writeHistory(connection, ConnectionState.ACTIVE, ConnectionState.DISCONNECTED, cause);
         connection.end();
         if (eraseAfter != null) connection.keepDataUntil(eraseAfter);
         if (ending.footprint == Footprint.KEPT_UNTIL_REMOVED) {
-            connection.requestProviderTeardown(clock.instant());
-            connection.markProviderRepairCaptured();
+            connection.requestProviderRemoval(clock.instant());
+            connection.markProviderOperationCaptured();
         } else {
             resourceRegistrations.forgetHooks(connection);
             connection.releaseProviderFootprint(credentialConverter);
@@ -411,7 +414,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
                     new ConnectionLifecycleEvent.Removed(connectionId, workspaceId, saved.getKind()));
         }
         if (ending.footprint == Footprint.KEPT_UNTIL_REMOVED) {
-            eventPublisher.publishEvent(new ProviderTeardownRequested(connectionId, workspaceId));
+            eventPublisher.publishEvent(new ConnectionProviderRemovalRequested(connectionId, workspaceId));
         }
         lifecycleEffects.deactivated(saved);
         return true;
@@ -421,7 +424,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private void eraseSooner(Connection ended, Cause cause, Instant now) {
         Instant eraseAfter = ended.getEraseAfter();
         if (eraseAfter == null || !eraseAfter.isAfter(now)) return;
-        writeHistory(ended, IntegrationState.UNINSTALLED, IntegrationState.UNINSTALLED, cause);
+        writeHistory(ended, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
         ended.keepDataUntil(now);
         erasures.recordEnd(ended.getWorkspaceId(), ended.getId(), now, false);
         connectionRepository.save(ended);
@@ -461,7 +464,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         // Before the comparison of provider resources: a reconnect changes those too, and the caller then has to read
         // the connection again, not send the same request again.
         admit.accept(connection);
-        resourceRepairs.requireCoordinated(identities, resources.held(connection));
+        resourceOperations.requireCoordinated(identities, resources.held(connection));
         return connection;
     }
 
@@ -473,8 +476,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         }
     }
 
-    private void writeHistory(
-            Connection connection, @Nullable IntegrationState from, IntegrationState to, Cause cause) {
+    private void writeHistory(Connection connection, @Nullable ConnectionState from, ConnectionState to, Cause cause) {
         auditRepository.save(ConnectionAudit.of(connection, from, to, cause));
     }
 

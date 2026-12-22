@@ -9,7 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
@@ -88,7 +88,7 @@ class GitLabReadbackLiveTest {
                 .block(TIMEOUT));
         Map<?, ?> refs = (Map<?, ?>) Objects.requireNonNull(details.get("diff_refs"));
         FeedbackTarget target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITLAB, 1L, null, 1L),
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L),
                 mergeRequest,
                 String.valueOf(refs.get("base_sha")),
                 String.valueOf(refs.get("head_sha")));

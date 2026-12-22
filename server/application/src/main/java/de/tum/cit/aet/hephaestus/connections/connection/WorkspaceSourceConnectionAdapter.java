@@ -4,13 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -66,13 +66,13 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     public boolean syncsMembers(long workspaceId) {
         return connectionQueries.findByWorkspaceId(workspaceId).stream()
                 .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
-                        && connection.state() == IntegrationState.ACTIVE);
+                        && connection.state() == ConnectionState.ACTIVE);
     }
 
     @Override
     public SyncCredential syncCredential(long workspaceId) {
         var source = sources.findActive(workspaceId).orElse(null);
-        if (source == null || source.authMode() != AuthMode.PERSONAL_ACCESS_TOKEN) {
+        if (source == null || source.authMode() != AuthMode.ACCESS_TOKEN) {
             return new SyncCredential.NotNeeded();
         }
         try {

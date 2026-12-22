@@ -39,10 +39,10 @@ public record GitLabIssueEventDTO(
         @JsonProperty("changes") @Nullable Changes changes) {
 
     /**
-     * The assignees now. GitLab leaves the key out of every issue hook when there are none, so an absent list is an
+     * The assignees now. GitLab leaves the key out of every issue webhook when there are none, so an absent list is an
      * empty one.
      *
-     * @see <a href="https://gitlab.com/gitlab-org/gitlab/-/blob/v18.4.0-ee/lib/gitlab/data_builder/issuable.rb#L28">GitLab's issuable hook data builder</a>
+     * @see <a href="https://gitlab.com/gitlab-org/gitlab/-/blob/v18.4.0-ee/lib/gitlab/data_builder/issuable.rb#L28">GitLab's issuable webhook data builder</a>
      */
     public List<GitLabWebhookUser> currentAssignees() {
         return assignees == null ? List.of() : assignees;

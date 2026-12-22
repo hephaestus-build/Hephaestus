@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -153,7 +153,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     private void endConnection() {
         when(connections.find(WORKSPACE_ID, CONNECTION.connectionId()))
-                .thenReturn(Optional.of(SourceConnectionFixtures.withState(CONNECTION, IntegrationState.UNINSTALLED)));
+                .thenReturn(Optional.of(SourceConnectionFixtures.withState(CONNECTION, ConnectionState.DISCONNECTED)));
     }
 
     @Test
@@ -221,7 +221,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     @Test
     void shouldEraseTheMirrorOnlyUnderTheContextFenceWhenAConnectionEnds() {
-        var ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "group-99", 7L);
+        var ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "group-99", 7L);
         doThrow(new IllegalStateException("no fence")).when(context).requireExcluded(WORKSPACE_ID);
 
         assertThatThrownBy(() -> eraser.erase(ref)).hasMessage("no fence");
@@ -237,7 +237,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     /** Connections takes the context fence between the two steps. */
     @Test
     void shouldWaitForOtherRemovalsBeforeTheContextFenceWhenAConnectionEnds() {
-        var ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "group-99", 7L);
+        var ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "group-99", 7L);
         endConnection();
         var monitor = new RepositoryToMonitor();
         monitor.setNativeId(1L);

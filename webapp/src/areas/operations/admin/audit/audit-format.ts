@@ -59,7 +59,9 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	PROVIDER_RESOURCE_RELEASE: "Provider removal release",
 	PRACTICE_REPOSITORY_CHANGE: "Practice repository change",
 	WORKSPACE_LLM_CONNECTION_CHANGE: "Workspace AI provider change",
-	INSTALLATION_EVENT_REPLAYED: "Installation event replayed",
+	INSTANCE_EVENT_REPLAYED: "Instance event replayed",
+	// Rows from before the rename. The log is append-only.
+	INSTALLATION_EVENT_REPLAYED: "Instance event replayed (older entries)",
 	GITHUB_INSTALLATION_ADOPTED: "GitHub installation adopted",
 	GITHUB_INSTALLATION_DECLINED: "GitHub installation declined",
 	LLM_CONNECTION_CREATED: "Connection added",

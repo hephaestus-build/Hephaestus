@@ -4,14 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblem;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -34,7 +35,7 @@ class ConnectionTest extends BaseUnitTest {
 
         connection.setCredentials(TOKEN, rotatingConverter);
 
-        assertThat(connection.getCredentialsRotationFailedAt()).isNull();
+        assertThat(connection.getCredentialsReencryptionFailedAt()).isNull();
         assertThat(connection.getCredentialsKeyVersion()).isEqualTo(2);
     }
 
@@ -58,15 +59,15 @@ class ConnectionTest extends BaseUnitTest {
         Connection app = new Connection(1L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         app.markCredentialRotationFailed(failedAt);
 
-        ConnectionFixtures.reachState(pat, IntegrationState.ACTIVE);
-        ConnectionFixtures.reachState(app, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(pat, ConnectionState.ACTIVE);
+        ConnectionFixtures.reachState(app, ConnectionState.ACTIVE);
 
         assertThat(pat.problem())
                 .isEqualTo(new ConnectionProblem(
                         ConnectionProblemType.CREDENTIAL_UNREADABLE, ConnectionProblemAction.REPLACE_TOKEN, failedAt));
         // The App connection runs on its installation, not on the stored blob.
         assertThat(app.problem()).isNull();
-        assertThat(app.getCredentialsRotationFailedAt()).isEqualTo(failedAt);
+        assertThat(app.getCredentialsReencryptionFailedAt()).isEqualTo(failedAt);
     }
 
     /** The text belongs to the row, not to the account, so nothing that names the account can make a credential unreadable. */

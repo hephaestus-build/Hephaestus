@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncompl
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlinePersonTeam;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTeamPredicate;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +28,7 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog {
           JOIN identity_provider p ON i."providerId"=p.id AND p.type='OUTLINE'
           JOIN connection c ON c.origin=p.outline_origin AND c.kind='OUTLINE'
           WHERE c.id=t.connection_id AND c.workspace_id=t.workspace_id
-            AND COALESCE(i."teamId",'')""" + OutlinePersonTeam.SQL_MATCH;
+            AND COALESCE(i."teamId",'')""" + OutlineTeamPredicate.SQL_MATCH;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;

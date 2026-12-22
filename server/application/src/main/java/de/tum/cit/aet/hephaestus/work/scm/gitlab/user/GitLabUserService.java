@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -159,7 +159,7 @@ public class GitLabUserService {
         if (dto == null || dto.id() == null) {
             return null;
         }
-        if (GitLabRouteAdmission.current().isEmpty()) {
+        if (GitLabEventInterceptor.current().isEmpty()) {
             log.warn("Skipped user: reason=noAdmittedRoute");
             return null;
         }
@@ -179,7 +179,7 @@ public class GitLabUserService {
     }
 
     private @Nullable User storeReportedUser(long nativeId, Long providerId) {
-        Optional<GitLabUserLookup> reported = GitLabRouteAdmission.reportedUser(nativeId);
+        Optional<GitLabUserLookup> reported = GitLabEventInterceptor.reportedUser(nativeId);
         String login = reported.map(GitLabUserLookup::username).orElse(null);
         if (reported.isEmpty() || login == null) {
             log.warn("Skipped user: reason=notReportedByGitLab");

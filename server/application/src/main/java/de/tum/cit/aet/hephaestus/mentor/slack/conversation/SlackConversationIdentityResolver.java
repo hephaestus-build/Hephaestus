@@ -109,7 +109,7 @@ public class SlackConversationIdentityResolver {
         long slackProviderId = gitProviderRegistry.resolveProviderId("SLACK", SLACK_SERVER_URL);
         return accountIdentityQuery.activeLinksForAccount(accountId).stream()
                 .filter(link -> link.providerId() == slackProviderId)
-                .filter(link -> teamId.equals(link.teamKey()))
+                .filter(link -> teamId.equals(link.providerTeamId()))
                 .map(AccountIdentityQuery.IdentityView::providerUserKey)
                 .filter(subject -> !subject.isBlank())
                 .filter(subject -> accountIdentityQuery

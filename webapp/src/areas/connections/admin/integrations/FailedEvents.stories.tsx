@@ -1,12 +1,12 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ConsumerDeadLetter } from "@/api/types.gen";
+import type { DeadLetter } from "@/api/types.gen";
 import { hoursBefore, minutesAfter } from "@/stories/story-clock";
 
 import { FailedEvents } from "./FailedEvents";
 
-const failed: ConsumerDeadLetter = {
+const failed: DeadLetter = {
 	id: 4821,
 	provider: "GITHUB",
 	errorClass: "tools.jackson.databind.exc.MismatchedInputException",
@@ -14,7 +14,7 @@ const failed: ConsumerDeadLetter = {
 	failedAt: hoursBefore(30),
 };
 
-const failedAgain: ConsumerDeadLetter = {
+const failedAgain: DeadLetter = {
 	id: 4907,
 	provider: "SLACK",
 	errorClass: "java.lang.IllegalStateException",
@@ -25,7 +25,7 @@ const failedAgain: ConsumerDeadLetter = {
 };
 
 /** The answer to a replay: the old failure, with the time of the replay after it. */
-const replayed: ConsumerDeadLetter = {
+const replayed: DeadLetter = {
 	id: 4915,
 	provider: "GITLAB",
 	errorClass: "de.tum.cit.aet.hephaestus.connections.inbox.HandlerTimeoutException",

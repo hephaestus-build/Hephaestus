@@ -112,7 +112,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
         accounts.unlinkIdentity(owner, linkId);
         assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), key.teamId()))
                 .isEmpty();
-        assertThat(links.resolveHolderAccountId(key.providerId(), key.subject(), key.teamKey()))
+        assertThat(links.resolveHolderAccountId(key.providerId(), key.subject(), key.providerTeamId()))
                 .contains(owner);
         assertThat(links.resolveActiveAccountId(namespace(primary), "42", null)).contains(other);
         if (kind == IntegrationKind.FIGMA) {

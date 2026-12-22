@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.access.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -25,14 +25,14 @@ import org.springframework.stereotype.Component;
 public class ManualMonitorGrants {
     private final RepositoryMonitorCommands monitorCommands;
     private final RepositoryMonitorSources monitorSources;
-    private final ConnectionGrants connections;
+    private final ConnectionLocks connections;
     private final ApplicationEventPublisher eventPublisher;
     private final Map<IntegrationKind, RepositoryIdentityLookup> repositoryIdentityLookups;
 
     ManualMonitorGrants(
             RepositoryMonitorCommands monitorCommands,
             RepositoryMonitorSources monitorSources,
-            ConnectionGrants connections,
+            ConnectionLocks connections,
             ApplicationEventPublisher eventPublisher,
             List<RepositoryIdentityLookup> repositoryIdentityLookupList) {
         this.monitorCommands = monitorCommands;
@@ -63,11 +63,11 @@ public class ManualMonitorGrants {
      * Holds the workspace's active {@code kind} connection until the caller's transaction ends; refused unless it is
      * still the connection that answered the provider lookup.
      */
-    public HeldConnection lockAnsweringConnection(
+    public LockedConnection lockAnsweringConnection(
             long workspaceId, IntegrationKind kind, long answeringConnectionId, String slug) {
         return connections
                 .holdActive(workspaceId, kind)
-                .filter(held -> held.grant().connectionId() == answeringConnectionId)
+                .filter(held -> held.fencingToken().connectionId() == answeringConnectionId)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
     }
 

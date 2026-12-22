@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 
-import type { SlackUserWorkspacePreferences } from "@/api/types.gen";
+import type { WorkspaceSlackPreferences } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { SlackIcon } from "@/components/icons/brand";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -36,7 +36,7 @@ import {
 } from "./SlackPersonalContextField";
 
 export interface SlackPreferencesSectionProps {
-	workspaces: SlackUserWorkspacePreferences[];
+	workspaces: WorkspaceSlackPreferences[];
 	isSlackLinked: boolean;
 	canConnectSlack: boolean;
 	onConnectSlack: () => void;
@@ -69,7 +69,7 @@ export interface SlackPreferencesSectionProps {
 }
 
 /** After a Slack disconnect the person can withdraw a grant, but not give one. A removed app has no grant. */
-function showsPersonalContext(workspace: SlackUserWorkspacePreferences): boolean {
+function showsPersonalContext(workspace: WorkspaceSlackPreferences): boolean {
 	return (
 		!workspace.removed && (workspace.slackAccountConnected || workspace.personalContext.granted)
 	);
@@ -275,7 +275,7 @@ function WorkspacePreferenceSkeleton() {
 }
 
 interface WorkspacePreferenceRowProps {
-	workspace: SlackUserWorkspacePreferences;
+	workspace: WorkspaceSlackPreferences;
 	isUpdating: boolean;
 	personalContextPending: boolean;
 	canAllow: boolean;
@@ -438,7 +438,7 @@ function WorkspacePreferenceRow({
 }
 
 /** Who can make it possible again to allow channel messages, and how. */
-function refusalText({ removed, slackAccountConnected }: SlackUserWorkspacePreferences): string {
+function refusalText({ removed, slackAccountConnected }: WorkspaceSlackPreferences): string {
 	if (removed) {
 		return "An admin of this workspace must connect Slack again before you can allow your channel messages.";
 	}

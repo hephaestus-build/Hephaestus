@@ -8,8 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
@@ -38,14 +38,14 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     private SlackChannelJoinNoticeHandler joinNoticeHandler;
 
     private SlackConversationDmMessageHandler dmHandler;
-    private SlackAppHomeOpenedMessageHandler appHomeHandler;
-    private SlackMemberJoinedChannelMessageHandler joinHandler;
+    private SlackAppHomeOpenedEventHandler appHomeHandler;
+    private SlackMemberJoinedChannelEventHandler joinHandler;
 
     @BeforeEach
     void setUp() {
         dmHandler = new SlackConversationDmMessageHandler(conversationService, deserializer);
-        appHomeHandler = new SlackAppHomeOpenedMessageHandler(appHomeService, deserializer);
-        joinHandler = new SlackMemberJoinedChannelMessageHandler(joinNoticeHandler, deserializer);
+        appHomeHandler = new SlackAppHomeOpenedEventHandler(appHomeService, deserializer);
+        joinHandler = new SlackMemberJoinedChannelEventHandler(joinNoticeHandler, deserializer);
     }
 
     @Test

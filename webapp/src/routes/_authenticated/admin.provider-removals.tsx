@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ShieldAlertIcon } from "lucide-react";
 
-import { ProviderResourceRepairs } from "@/areas/connections/admin/integrations/ProviderResourceRepairs";
-import { useInstanceProviderResourceRepairs } from "@/areas/connections/hooks/use-provider-resource-repairs";
+import { ProviderResourceRemovals } from "@/areas/connections/admin/integrations/ProviderResourceRemovals";
+import { useInstanceProviderResourceRemovals } from "@/areas/connections/hooks/use-provider-resource-removals";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { instanceAdminHead } from "@/lib/page-title";
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_authenticated/admin/provider-removals")(
 });
 
 function AdminProviderRemovalsPage() {
-	const repairs = useInstanceProviderResourceRepairs();
+	const removals = useInstanceProviderResourceRemovals();
 	return (
 		<PageLayout>
 			<PageHeader
@@ -21,7 +21,7 @@ function AdminProviderRemovalsPage() {
 				title="Provider removals"
 				description="Review unresolved removals, including resources whose connection no longer exists."
 			/>
-			<ProviderResourceRepairs {...repairs} />
+			<ProviderResourceRemovals {...removals} />
 		</PageLayout>
 	);
 }

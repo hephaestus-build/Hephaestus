@@ -57,7 +57,7 @@ public record ProviderEventConsumerProperties(
 
             @DurationUnit(ChronoUnit.HOURS) @DefaultValue("6h") @DurationMin(seconds = 1)
             Duration transientWindow) {
-        boolean isLastCountedAttempt(int failures) {
+        public boolean isLastCountedAttempt(int failures) {
             return failures >= maxAttempts - 1;
         }
     }

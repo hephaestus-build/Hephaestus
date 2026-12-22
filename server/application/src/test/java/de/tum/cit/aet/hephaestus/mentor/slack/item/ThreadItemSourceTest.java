@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
@@ -59,7 +59,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ThreadItemSourceTest extends BaseUnitTest {
     private final SlackThreadRepository threads = mock(SlackThreadRepository.class);
     private final SlackMessageRepository messages = mock(SlackMessageRepository.class);
-    private final SlackBindings connections = mock(SlackBindings.class);
+    private final SlackConnections connections = mock(SlackConnections.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, null);
@@ -72,7 +72,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
                 messages,
                 mapper,
                 mock(PersonDataCopyRecorder.class),
-                mock(SlackBindings.class),
+                mock(SlackConnections.class),
                 mock(AccountIdentityQuery.class),
                 mock(GitProviderRegistry.class),
                 mock(SlackParticipantConsentGate.class));
@@ -86,8 +86,8 @@ class ThreadItemSourceTest extends BaseUnitTest {
                 connections);
     }
 
-    private static IntegrationRef connection(String team, long id) {
-        return new IntegrationRef(IntegrationKind.SLACK, 7L, team, id);
+    private static WorkspaceConnectionRef connection(String team, long id) {
+        return new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, team, id);
     }
 
     private SlackThreadRepository.SettledCandidateRow readableThread() {

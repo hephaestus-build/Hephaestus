@@ -65,7 +65,7 @@ class RestoredPersonErasures {
                 SELECT EXISTS(
                     SELECT 1 FROM identity_restriction r
                     LEFT JOIN person_data_request q ON q.id = r.active_request_id
-                    WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.team_key = COALESCE(?, '')
+                    WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.provider_team_id = COALESCE(?, '')
                       AND r.kind = 'ERASED'
                       AND (r.active_request_id IS NULL
                            OR (q.scope_json IS NOT NULL AND (q.scope_json::jsonb) ->> 'accountId' = ?)))
@@ -83,7 +83,7 @@ class RestoredPersonErasures {
      */
     List<PersonIdentity> unfinishedAtKnownAddresses(
             String providerType, String subject, @Nullable String teamId, @Nullable Long accountId) {
-        return TeamPersonAddresses.known(jdbc, providerType, subject, PersonIdentity.teamKey(teamId), accountId)
+        return TeamPersonAddresses.known(jdbc, providerType, subject, PersonIdentity.providerTeamId(teamId), accountId)
                 .stream()
                 .filter(identity -> !identityDone(identity, Objects.requireNonNullElse(accountId, -1L)))
                 .toList();

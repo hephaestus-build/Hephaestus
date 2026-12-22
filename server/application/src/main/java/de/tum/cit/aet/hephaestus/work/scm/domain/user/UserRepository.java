@@ -111,7 +111,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
                 WHEN i.provider_user_key ~ '^[0-9]+$' AND length(i.provider_user_key) <= 18
                     THEN CAST(i.provider_user_key AS bigint)
                 END
-        WHERE i.account_id = :accountId AND i.disabled_at IS NULL AND i.team_key = '' AND u.type = 'USER'
+        WHERE i.account_id = :accountId AND i.disabled_at IS NULL AND i.provider_team_id = '' AND u.type = 'USER'
         ORDER BY i.id
         """)
     List<GitProviderRegistry.ActorProfile> findAccountActors(@Param("accountId") long accountId);

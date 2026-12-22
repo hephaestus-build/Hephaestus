@@ -1,6 +1,6 @@
 /**
  * DTOs exposed by the workspace registry surface — shared by both the cross-module HTTP
- * routes (e.g. {@code /workspaces/gitlab/preflight}) and the workspace-side internal
+ * routes (e.g. {@code /workspaces/gitlab/token-validation}) and the workspace-side internal
  * services that produce them.
  *
  * <p>Marked as a {@link org.springframework.modulith.NamedInterface} so vendor adapters

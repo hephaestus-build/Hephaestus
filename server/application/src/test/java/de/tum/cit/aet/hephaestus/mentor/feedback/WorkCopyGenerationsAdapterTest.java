@@ -11,8 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
@@ -413,7 +413,9 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         long workspaceId = workspace.getId();
         doReturn(Optional.of(providerTarget)).when(deliveryTargets).find(workspaceId, itemId);
         target = new FeedbackTarget(
-                target.item(), new IntegrationRef(kind, workspaceId, "https://example.test", 1L), target.version());
+                target.item(),
+                new WorkspaceConnectionRef(kind, workspaceId, "https://example.test", 1L),
+                target.version());
         prepare(true);
         var note = children().get(1);
         var anchor = new FeedbackAnchor("src/A.java", 10, 12, note.getSide());

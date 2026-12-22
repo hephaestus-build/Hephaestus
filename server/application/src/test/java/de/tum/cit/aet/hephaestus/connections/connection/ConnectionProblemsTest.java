@@ -2,19 +2,19 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblem;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblems.Facts;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Arrays;
@@ -52,7 +52,7 @@ class ConnectionProblemsTest extends BaseUnitTest {
 
     @ParameterizedTest
     @EnumSource(mode = Mode.EXCLUDE, names = "ACTIVE")
-    void shouldFindNothingWrongWhileNothingRunsOnTheConnection(IntegrationState state) {
+    void shouldFindNothingWrongWhileNothingRunsOnTheConnection(ConnectionState state) {
         assertThat(ConnectionProblems.first(
                         new Facts(state, CredentialUse.PASTED, UNREADABLE, reports(REPORTED_TYPES))))
                 .isNull();
@@ -109,7 +109,7 @@ class ConnectionProblemsTest extends BaseUnitTest {
     @Test
     void shouldKeepTheTimeOpenWhenAnEarlierReleaseDidNotRecordIt() {
         var facts = new Facts(
-                IntegrationState.ACTIVE,
+                ConnectionState.ACTIVE,
                 CredentialUse.PASTED,
                 null,
                 Map.of(ConnectionProblemType.WEBHOOK_HTTP_ERROR, new ReportedProblem(null, 0)));
@@ -144,7 +144,7 @@ class ConnectionProblemsTest extends BaseUnitTest {
     }
 
     private static Facts working(CredentialUse credential) {
-        return new Facts(IntegrationState.ACTIVE, credential, null, Map.of());
+        return new Facts(ConnectionState.ACTIVE, credential, null, Map.of());
     }
 
     private static Facts reported(Facts facts, @Nullable Instant unreadableSince, ConnectionProblemType... problems) {

@@ -67,7 +67,7 @@ const REFUSED_TOKEN = { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN" };
 
 /** What the server says next about an active connection with no problem, and about a disconnected GitLab group. */
 const SYNCS = { nextAction: "SYNC", noActionReason: undefined, problem: undefined } as const;
-const RECONNECTS = { ...SYNCS, connectionState: "UNINSTALLED", nextAction: "RECONNECT" } as const;
+const RECONNECTS = { ...SYNCS, connectionState: "DISCONNECTED", nextAction: "RECONNECT" } as const;
 
 function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 	const listed = workspaceListItem("acme", { providerType: kind });
@@ -180,7 +180,7 @@ describe("source-control credential recovery", () => {
 		queryClient.setQueryData(connectionKey, {
 			id: 7,
 			kind: "GITLAB",
-			state: "UNINSTALLED",
+			state: "DISCONNECTED",
 			tokenExpiresAt: new Date("2030-01-02T12:00:00Z"),
 			tokenExpiryCheckedAt: new Date("2029-01-02T12:00:00Z"),
 		});
@@ -199,7 +199,7 @@ describe("source-control credential recovery", () => {
 		await user.click(reconnect);
 		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
 		await screen.findByText("The token expires on 2 January 2031.");
-		expect(requests).toStrictEqual([{ kind: "GITLAB", personalAccessToken: "fresh-token" }]);
+		expect(requests).toStrictEqual([{ kind: "GITLAB", accessToken: "fresh-token" }]);
 		expect(screen.queryByRole("button", { name: "Reconnect GitLab" })).toBeNull();
 	});
 
@@ -358,9 +358,7 @@ describe("source-control credential recovery", () => {
 			const user = userEvent.setup();
 			await user.type(screen.getByLabelText(TOKEN_LABEL[kind]), "replacement-token");
 			await user.click(screen.getByRole("button", { name: "Replace token" }));
-			await waitFor(() =>
-				expect(saved.mock.calls).toContainEqual(["Token replaced"]),
-			);
+			await waitFor(() => expect(saved.mock.calls).toContainEqual(["Token replaced"]));
 			saved.mockRestore();
 			screen.getByText(warning);
 
@@ -958,7 +956,7 @@ function serveStoppedProjects(monitored: string[], stopped: GitLabStoppedProject
 	Object.assign(entry, SYNCS);
 	const state = { monitored: [...monitored], stopped: [...stopped], receipts: 100 };
 	const roots = new Map(
-		stopped.map((project) => [project.nameWithOwner, project.repositoryItemId]),
+		stopped.map((project) => [project.pathWithNamespace, project.repositoryItemId]),
 	);
 	const writes: string[] = [];
 	const stoppedReads = { count: 0 };
@@ -967,8 +965,12 @@ function serveStoppedProjects(monitored: string[], stopped: GitLabStoppedProject
 		const repositoryItemId = roots.get(nameWithOwner) ?? String(9000 + roots.size + 1);
 		roots.set(nameWithOwner, repositoryItemId);
 		state.stopped = [
-			...state.stopped.filter((project) => project.nameWithOwner !== nameWithOwner),
-			{ repositoryItemId, nameWithOwner, stopReceipt: stopReceipt(state.receipts) },
+			...state.stopped.filter((project) => project.pathWithNamespace !== nameWithOwner),
+			{
+				repositoryItemId,
+				pathWithNamespace: nameWithOwner,
+				stopReceipt: stopReceipt(state.receipts),
+			},
 		];
 	};
 	server.use(
@@ -988,7 +990,7 @@ function serveStoppedProjects(monitored: string[], stopped: GitLabStoppedProject
 			const name = new URL(request.url).searchParams.get("nameWithOwner") ?? "";
 			writes.push(`POST /workspaces/acme/repositories ${name}`);
 			state.monitored.push(name);
-			state.stopped = state.stopped.filter((project) => project.nameWithOwner !== name);
+			state.stopped = state.stopped.filter((project) => project.pathWithNamespace !== name);
 			return new HttpResponse(null, { status: 201 });
 		}),
 		http.delete(
@@ -1074,7 +1076,7 @@ describe("stopped GitLab projects", () => {
 			[
 				{
 					repositoryItemId: "9001",
-					nameWithOwner: "acme/platform/api",
+					pathWithNamespace: "acme/platform/api",
 					stopReceipt: stopReceipt(1),
 				},
 			],
@@ -1111,7 +1113,7 @@ describe("stopped GitLab projects", () => {
 			[
 				{
 					repositoryItemId: "9001",
-					nameWithOwner: "acme/platform/api",
+					pathWithNamespace: "acme/platform/api",
 					stopReceipt: stopReceipt(1),
 				},
 			],
@@ -1134,7 +1136,7 @@ describe("stopped GitLab projects", () => {
 			[
 				{
 					repositoryItemId: "9001",
-					nameWithOwner: "acme/platform/api",
+					pathWithNamespace: "acme/platform/api",
 					stopReceipt: stopReceipt(1),
 				},
 			],
@@ -1181,7 +1183,7 @@ describe("stopped GitLab projects", () => {
 			body: [
 				{
 					repositoryItemId: "9001",
-					nameWithOwner: "acme/platform/api",
+					pathWithNamespace: "acme/platform/api",
 					stopReceipt: stopReceipt(1),
 				},
 			],
@@ -2424,7 +2426,7 @@ describe("Slack disconnect", () => {
 			http.delete("*/workspaces/acme/connections/7", ({ request }) => {
 				requests.push(request.headers.get("If-Match"));
 				mockSlackConnection(undefined, {
-					connectionState: "UNINSTALLED",
+					connectionState: "DISCONNECTED",
 					nextAction: "CONNECT",
 					disconnectEffects: undefined,
 				});
@@ -2447,7 +2449,7 @@ describe("Slack disconnect", () => {
 	});
 });
 
-function mockOutlineConnection(state: "ACTIVE" | "UNINSTALLED") {
+function mockOutlineConnection(state: "ACTIVE" | "DISCONNECTED") {
 	const { entry } = mockConnection("GITHUB");
 	const connected = state === "ACTIVE";
 	server.use(
@@ -2478,7 +2480,7 @@ function mockOutlineConnection(state: "ACTIVE" | "UNINSTALLED") {
 			]),
 		),
 		http.get("*/workspaces/:workspaceSlug/outline/collections", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/connections/outline/token", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
 			HttpResponse.json({ accepted: true }),
 		),
 	);
@@ -2491,7 +2493,7 @@ describe("Outline disconnect", () => {
 		server.use(
 			http.delete("*/workspaces/acme/connections/7", ({ request }) => {
 				requests.push(request.headers.get("If-Match"));
-				mockOutlineConnection("UNINSTALLED");
+				mockOutlineConnection("DISCONNECTED");
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
@@ -2511,7 +2513,7 @@ describe("Outline disconnect", () => {
 	});
 
 	it("says what a disconnect erases right after the page connected Outline", async () => {
-		mockOutlineConnection("UNINSTALLED");
+		mockOutlineConnection("DISCONNECTED");
 		server.use(
 			http.post("*/workspaces/acme/connections", () => {
 				mockOutlineConnection("ACTIVE");

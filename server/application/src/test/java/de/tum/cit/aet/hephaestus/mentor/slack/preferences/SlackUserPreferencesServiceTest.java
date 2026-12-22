@@ -20,10 +20,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
@@ -47,7 +47,8 @@ import org.springframework.web.server.ResponseStatusException;
 class SlackUserPreferencesServiceTest extends BaseUnitTest {
 
     private static final long ACCOUNT_ID = 10L;
-    private static final IntegrationRef ACTIVE = new IntegrationRef(IntegrationKind.SLACK, 1L, null, 17L);
+    private static final WorkspaceConnectionRef ACTIVE =
+            new WorkspaceConnectionRef(IntegrationKind.SLACK, 1L, null, 17L);
     private static final long SLACK_PROVIDER_ID = 99L;
 
     @Mock
@@ -143,7 +144,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
         var replacement = new ConnectionQueries.ConnectionView(
                 17L,
                 IntegrationKind.SLACK,
-                IntegrationState.ACTIVE,
+                ConnectionState.ACTIVE,
                 slackConnection().config(),
                 "T1",
                 "new-name");
@@ -208,7 +209,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                         eq(1L), eq("T1"), eq(List.of("U1")), eq(ACCOUNT_ID), any(Instant.class)))
                 .thenReturn(List.of("U1"));
 
-        SlackUserWorkspacePreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false, null);
+        WorkspaceSlackPreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false, null);
 
         verify(participantConsentService)
                 .recordChannelMessageOptOut(eq(1L), eq("T1"), eq(List.of("U1")), eq(ACCOUNT_ID), any(Instant.class));
@@ -250,7 +251,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .thenReturn(List.of());
         when(participantConsentService.channelMessagesAllowed(1L, "U1")).thenReturn(true);
 
-        SlackUserWorkspacePreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false, null);
+        WorkspaceSlackPreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false, null);
 
         assertThat(dto.channelMessagesAllowed()).isTrue();
     }
@@ -328,7 +329,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
         return new ConnectionQueries.ConnectionView(
                 17L,
                 IntegrationKind.SLACK,
-                IntegrationState.ACTIVE,
+                ConnectionState.ACTIVE,
                 new SlackConfig("T1", "acme-slack", null),
                 "T1",
                 "acme-slack");

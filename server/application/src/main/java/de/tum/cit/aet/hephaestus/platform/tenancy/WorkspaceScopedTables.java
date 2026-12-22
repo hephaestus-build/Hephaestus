@@ -38,7 +38,7 @@ public class WorkspaceScopedTables {
             "workspace_slug_history",
             "workspace_slug_reservation",
             // GitHub App installations before an instance admin decides whether they get a workspace
-            "github_installation_request",
+            "github_installation",
             "user",
             // Synced upstream identity (workspace linked separately via FK)
             "organization",
@@ -102,7 +102,7 @@ public class WorkspaceScopedTables {
             "privacy_journal_backup_horizon",
             "privacy_journal_prune_floor",
             // ADR 0101: pseudonymous unresolved removal identities have no workspace/person pointer.
-            "provider_resource_repair",
+            "provider_resource_operation",
             "identity_restriction",
             // Account-scoped consent evidence; spans workspaces
             "consent_decision",

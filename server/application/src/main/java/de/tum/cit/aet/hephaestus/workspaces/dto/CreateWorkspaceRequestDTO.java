@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * DTO for creating a new workspace.
  *
  * <p>Supports PAT-backed GitHub and GitLab workspaces. {@code kind} discriminates;
- * {@code personalAccessToken} carries the PAT (encrypted at rest by the registry);
+ * {@code accessToken} carries the PAT (encrypted at rest by the registry);
  * {@code serverUrl} is optional for self-hosted instances. GitHub App workspaces are
  * provisioned automatically from their GitHub App installation, not via this endpoint. A GitLab workspace
  * monitors every project of its group unless {@code repositorySelection} is {@code SELECTED}.
@@ -68,7 +68,7 @@ public record CreateWorkspaceRequestDTO(
                         "Access token. Required for both kinds: a GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
                 example = "glpat-...")
         @Nullable
-        String personalAccessToken,
+        String accessToken,
 
         @Schema(
                 description =
@@ -94,7 +94,7 @@ public record CreateWorkspaceRequestDTO(
     @AssertTrue(message = "Access token is required")
     @Schema(hidden = true)
     private boolean isTokenProvided() {
-        return personalAccessToken != null && !personalAccessToken.isBlank();
+        return accessToken != null && !accessToken.isBlank();
     }
 
     @AssertTrue(message = "kind must be GITHUB or GITLAB. Use OAuth to create a SLACK workspace.")

@@ -28,12 +28,12 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     String PERSON_PROJECTION_GUARD = """
             AND EXISTS (SELECT 1 FROM Connection active WHERE active.id=d.connectionId AND active.workspaceId=:workspaceId
               AND active.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.OUTLINE
-              AND active.state=de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE)
+              AND active.state=de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE)
             AND NOT EXISTS (SELECT 1 FROM Identity i, IdentityProvider p, Connection c, Account a
               WHERE i.providerId=p.id AND i.account.id=a.id AND c.id=d.connectionId AND c.workspaceId=:workspaceId
                 AND p.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.OUTLINE
-                AND i.teamKey=COALESCE(c.config.teamId,'')
-                AND (i.teamKey<>'' OR p.outlineOrigin=c.origin)
+                AND i.providerTeamId=COALESCE(c.config.teamId,'')
+                AND (i.providerTeamId<>'' OR p.outlineOrigin=c.origin)
                 AND a.aiChoice=de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice.NO_AI
                 AND (i.providerUserKey=d.createdBySubject OR i.providerUserKey=d.updatedBySubject
                   OR FUNCTION('jsonb_exists',d.collaboratorSubjects,i.providerUserKey)=TRUE))
@@ -44,8 +44,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               AND active.kind='OUTLINE' AND active.state='ACTIVE')
             AND NOT EXISTS (SELECT 1 FROM identity i JOIN identity_provider p ON i.provider_id=p.id
               JOIN account a ON a.id=i.account_id JOIN connection c ON c.id=d.connection_id AND c.workspace_id=:workspaceId
-              WHERE p.type='OUTLINE' AND i.team_key=COALESCE(c.provider_team_id,'')
-                AND (i.team_key<>'' OR p.outline_origin=c.origin)
+              WHERE p.type='OUTLINE' AND i.provider_team_id=COALESCE(c.provider_team_id,'')
+                AND (i.provider_team_id<>'' OR p.outline_origin=c.origin)
                 AND a.ai_choice='NO_AI' AND (i.provider_user_key=d.created_by_subject OR i.provider_user_key=d.updated_by_subject
                   OR jsonb_exists(d.collaborator_subjects,i.provider_user_key)))
         """;
@@ -280,7 +280,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         JOIN identity_provider p ON p.type='OUTLINE' AND p.outline_origin=c.origin
         WHERE p.id=:providerId AND c.kind='OUTLINE'
           AND (:subject IN (d.created_by_subject,d.updated_by_subject) OR jsonb_exists(d.collaborator_subjects,:subject))
-          AND :teamId""" + OutlinePersonTeam.SQL_MATCH, nativeQuery = true)
+          AND :teamId""" + OutlineTeamPredicate.SQL_MATCH, nativeQuery = true)
     List<PersonSourceDocument> findPersonSourceIds(
             @Param("providerId") long providerId, @Param("subject") String subject, @Param("teamId") String teamId);
 

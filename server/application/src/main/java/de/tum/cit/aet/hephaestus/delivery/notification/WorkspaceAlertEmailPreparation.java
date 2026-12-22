@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.notification;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -20,7 +20,7 @@ public class WorkspaceAlertEmailPreparation {
     private final ApplicationEventPublisher events;
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void on(IntegrationAttentionChangedEvent event) {
+    public void on(ConnectionProblemChangedEvent event) {
         if (!WorkspaceAlertEmailListener.announces(event.problem())) return;
         for (long accountId : memberships.administratorAccountIds(event.workspaceId())) {
             if (subscriptions.isEnabled(accountId, NotificationSubscriptionKind.WORKSPACE_ALERTS)) {

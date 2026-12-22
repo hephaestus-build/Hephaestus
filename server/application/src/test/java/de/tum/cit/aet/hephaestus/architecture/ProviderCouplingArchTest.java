@@ -130,12 +130,13 @@ class ProviderCouplingArchTest {
         assertThat(inSharedConnections(connections.resolve("Probe.java"))).isTrue();
         assertThat(inSharedConnections(connections.resolve("connection").resolve("Probe.java")))
                 .isTrue();
-        assertThat(inSharedConnections(connections.resolve(SCM).resolve("Probe.java")))
+        assertThat(inSharedConnections(connections.resolve("provider").resolve("Probe.java")))
                 .isTrue();
         assertThat(inSharedConnections(
-                        connections.resolve(SCM).resolve("github").resolve("Probe.java")))
+                        connections.resolve("provider").resolve("github").resolve("Probe.java")))
                 .isFalse();
-        assertThat(inSharedConnections(connections.resolve("slack").resolve("Probe.java")))
+        assertThat(inSharedConnections(
+                        connections.resolve("provider").resolve("slack").resolve("Probe.java")))
                 .isFalse();
         assertThat(inSharedConnections(
                         connections.resolve("webhook").resolve("slack").resolve("Probe.java")))
@@ -263,9 +264,9 @@ class ProviderCouplingArchTest {
         Path connections = ROOT.resolve(CONNECTIONS);
         if (!source.startsWith(connections)) return false;
         Path inside = connections.relativize(source);
-        int folder = inside.startsWith(SCM) ? 1 : 0;
-        return inside.getNameCount() < folder + 2
-                || !PROVIDERS.contains(inside.getName(folder).toString().toUpperCase(Locale.ROOT));
+        return inside.getNameCount() < 3
+                || !inside.startsWith("provider")
+                || !PROVIDERS.contains(inside.getName(1).toString().toUpperCase(Locale.ROOT));
     }
 
     private static boolean inSharedScm(Path source) {

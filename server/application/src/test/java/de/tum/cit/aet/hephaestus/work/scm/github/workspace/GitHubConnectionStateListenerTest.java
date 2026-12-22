@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
@@ -10,9 +10,9 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -38,7 +38,7 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
     private WorkspaceSummaryQuery workspaces;
 
     @Mock
-    private GitHubWorkspaceDataSyncTrigger dataSyncTrigger;
+    private GitHubDataSyncTrigger dataSyncTrigger;
 
     @Mock
     private AsyncTaskExecutor monitoringExecutor;
@@ -60,7 +60,7 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(
             value = AuthMode.class,
-            names = {"PERSONAL_ACCESS_TOKEN", "INSTALLATION_APP"})
+            names = {"ACCESS_TOKEN", "INSTALLATION_APP"})
     void shouldSyncOnceWhenAConnectionActivates(AuthMode mode) {
         workspace("ACTIVE", true);
         activeConnection(CONNECTION, mode);

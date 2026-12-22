@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
@@ -31,8 +31,8 @@ public record IntegrationCatalogEntryDTO(
         @Nullable
         Long connectionId,
 
-        @Schema(description = "State of the selected connection, including UNINSTALLED after disconnect") @Nullable
-        IntegrationState connectionState,
+        @Schema(description = "State of the selected connection, including DISCONNECTED after disconnect") @Nullable
+        ConnectionState connectionState,
 
         @NonNull
         @Schema(

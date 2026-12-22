@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -50,7 +50,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final ScmPullRequestItems items = mock(ScmPullRequestItems.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final GitHubIssueCommentMessageHandler handler = new GitHubIssueCommentMessageHandler(
+    private final GitHubIssueCommentEventHandler handler = new GitHubIssueCommentEventHandler(
             contexts,
             mock(GitHubIssueProcessor.class),
             comments,

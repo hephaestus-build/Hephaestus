@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
@@ -1565,7 +1565,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var ref = productItems.require(workspace, scenario.item().getId());
         var pinned = ItemFixtures.snapshot(ref, Map.of("state", "OPEN", "draft", "false"))
                 .version(new ItemVersion("selected-version", null))
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, workspace, "https://github.com", 1L))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace, "https://github.com", 1L))
                 .label(ItemFixtures.label()
                         .itemId(ref.itemId())
                         .title("Selected pull request")
@@ -1798,7 +1798,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var version = new ItemVersion("event-version", null);
         var snapshot = ItemFixtures.snapshot(ref, Map.of())
                 .version(version)
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, workspace, "https://github.com", 1L))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace, "https://github.com", 1L))
                 .label(ItemFixtures.label()
                         .itemId(ref.itemId())
                         .title("Event pull request")
@@ -2096,7 +2096,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var wanted = new ItemVersion(Objects.requireNonNull(input.itemVersion()), null);
         var mismatch = ItemFixtures.snapshot(ref, Map.of())
                 .version(new ItemVersion("different-version", null))
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, input.workspaceId(), "https://github.com", 1L))
+                .integration(new WorkspaceConnectionRef(
+                        IntegrationKind.GITHUB, input.workspaceId(), "https://github.com", 1L))
                 .label(ItemFixtures.label()
                         .itemId(ref.itemId())
                         .title("Event work")

@@ -8,11 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
@@ -126,7 +126,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         team = "TPREFS" + TEAMS.incrementAndGet();
         var slack = new Connection(
                 workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connections.saveAndFlush(slack);
         link(SLACK_USER, account, Instant.now());
     }
@@ -152,7 +152,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var answer = Objects.requireNonNull(patch(false)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .expectBody(WorkspaceSlackPreferencesDTO.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -237,7 +237,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var answer = Objects.requireNonNull(patch(false)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .expectBody(WorkspaceSlackPreferencesDTO.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -285,7 +285,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var answer = Objects.requireNonNull(patch(true)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .expectBody(WorkspaceSlackPreferencesDTO.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -306,7 +306,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var answer = Objects.requireNonNull(patch(false)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .expectBody(WorkspaceSlackPreferencesDTO.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -381,7 +381,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var answer = Objects.requireNonNull(patch(false)
                 .expectStatus()
                 .isOk()
-                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .expectBody(WorkspaceSlackPreferencesDTO.class)
                 .returnResult()
                 .getResponseBody());
 
@@ -442,7 +442,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         var identity = new Identity();
         identity.setAccount(accountRepository.findById(owner).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setTeamKey(team);
+        identity.setProviderTeamId(team);
         identity.setProviderUserKey(slackUserId);
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
         identity.setDisabledAt(disabledAt);
@@ -453,7 +453,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         String revision = allowed
                 ? preferencesOfTeam().stream()
                         .findFirst()
-                        .map(SlackUserWorkspacePreferencesDTO::bindingRevision)
+                        .map(WorkspaceSlackPreferencesDTO::bindingRevision)
                         .orElse(null)
                 : null;
         return patch(allowed, revision);
@@ -470,7 +470,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .exchange();
     }
 
-    private List<SlackUserWorkspacePreferencesDTO> preferencesOfTeam() {
+    private List<WorkspaceSlackPreferencesDTO> preferencesOfTeam() {
         var all = Objects.requireNonNull(http.get()
                 .uri("/user/slack/preferences")
                 .headers(TestAuthUtils.withCurrentUser())

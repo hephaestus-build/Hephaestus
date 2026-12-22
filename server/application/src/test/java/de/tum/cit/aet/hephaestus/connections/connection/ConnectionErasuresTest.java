@@ -12,15 +12,17 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -40,7 +42,8 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class ConnectionErasuresTest extends BaseUnitTest {
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 7L, "team", 55L);
+    private static final WorkspaceConnectionRef REF =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, 7L, "team", 55L);
 
     private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
 
@@ -164,7 +167,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
         var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
         assertThat(erasures.eraseDue(7L, 55L)).isFalse();
 
-        ConnectionFixtures.reachState(ended, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(ended, ConnectionState.ACTIVE);
         assertThat(erasures.eraseDue(7L, 55L)).isFalse();
 
         assertThat(steps).isEmpty();
@@ -188,7 +191,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
     void shouldNotEraseTheDataOfALiveConnectionOfTheSameTool() {
         var ended = ended(NOW);
         var live = outline(56L);
-        ConnectionFixtures.reachState(live, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(live, ConnectionState.ACTIVE);
         when(connections.findByWorkspaceId(7L)).thenReturn(List.of(ended, live));
         var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
 
@@ -277,12 +280,12 @@ class ConnectionErasuresTest extends BaseUnitTest {
         }
 
         @Override
-        public void hold(IntegrationRef ref) {
+        public void hold(WorkspaceConnectionRef ref) {
             steps.add("hold " + name);
         }
 
         @Override
-        public void erase(IntegrationRef ref) {
+        public void erase(WorkspaceConnectionRef ref) {
             if (failure != null) throw failure;
             steps.add("erase " + name);
         }

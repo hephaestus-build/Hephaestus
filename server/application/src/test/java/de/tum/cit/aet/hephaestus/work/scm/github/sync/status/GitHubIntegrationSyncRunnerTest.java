@@ -13,8 +13,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.BackfillPageObserver;
@@ -54,7 +54,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
     private SyncJobHandle handle;
 
     private GitHubIntegrationSyncRunner runner;
-    private IntegrationRef ref;
+    private WorkspaceConnectionRef ref;
 
     @BeforeEach
     void setUp() {
@@ -66,7 +66,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
                 new BackfillProperties(true, 50, 100, 60),
                 new FilterProperties(Set.of(), Set.of()));
         runner = new GitHubIntegrationSyncRunner(scopeSync, syncTargetProvider, backfillService, properties);
-        ref = new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", 1L);
+        ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", 1L);
     }
 
     private static SyncTarget pendingTarget(long id, String repoName) {

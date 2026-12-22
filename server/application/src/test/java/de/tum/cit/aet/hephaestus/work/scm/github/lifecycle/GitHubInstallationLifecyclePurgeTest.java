@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.OrganizationWorkspace;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.OrganizationWorkspace;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -176,7 +176,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         assertThat(provisioning.lockForOrganization(99L)).contains(new OrganizationWorkspace(11L, false));
 
         assertThat(workspace.getClosingAt()).isNull();
-        assertThat(workspace.getPausedByAdminAt()).isNotNull();
+        assertThat(workspace.getSuspendedByAdminAt()).isNotNull();
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
@@ -269,8 +269,8 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         workspace.suspendByProvider();
 
         assertThatThrownBy(workspace::resume).isInstanceOf(WorkspaceResumeBlockedException.class);
-        assertThat(workspace.getPausedByAdminAt()).isNotNull();
-        assertThat(workspace.getPausedByProviderAt()).isNotNull();
+        assertThat(workspace.getSuspendedByAdminAt()).isNotNull();
+        assertThat(workspace.getSuspendedByProviderAt()).isNotNull();
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
@@ -283,7 +283,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         listener.resumeForInstallation(INSTALLATION_ID);
 
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-        assertThat(workspace.getPausedByAdminAt()).isNotNull();
+        assertThat(workspace.getSuspendedByAdminAt()).isNotNull();
     }
 
     @Test
@@ -306,7 +306,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         var inUse = new ConnectionQueries.ConnectionView(
                 1L,
                 IntegrationKind.GITHUB,
-                IntegrationState.ACTIVE,
+                ConnectionState.ACTIVE,
                 new GitHubAppConfig(INSTALLATION_ID, 1L, null),
                 Long.toString(INSTALLATION_ID),
                 null);

@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWorkspaceInstance;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -87,7 +87,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private WorkspaceCreationService workspaceCreation;
 
     @Autowired
-    private GitLabWorkspaceInstance gitLabWorkspaces;
+    private ConfiguredGitLabInstance gitLabWorkspaces;
 
     private final AtomicLong userIdGenerator = new AtomicLong(50_000);
 
@@ -101,9 +101,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             long installationId,
             long accountId,
             String login,
-            ProvisioningListener.AccountType accountType,
+            InstallationListener.AccountType accountType,
             @Nullable String avatarUrl) {
-        var installation = new ProvisioningListener.InstallationData(
+        var installation = new InstallationListener.InstallationData(
                 installationId, accountId, login, accountType, avatarUrl, List.of());
         var reported = installations.report(installation, RepositorySelection.ALL);
         return installedWorkspaces

@@ -1280,7 +1280,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A Slack disconnect erases the Slack store first and then the mentor rows (SlackWorkspaceContentEraser), and so
+     * A Slack disconnect erases the Slack store first and then the mentor rows (SlackDataEraser), and so
      * does a workspace purge (review of #5486 at 2daee75da5). Here the erasure has deleted the store row, and the fence
      * waits on that row. A fence that held the request and the attempt before it read the store deadlocked with the
      * erasure's next step, and Postgres aborted one of them. The fence now holds no mentor row while it waits.

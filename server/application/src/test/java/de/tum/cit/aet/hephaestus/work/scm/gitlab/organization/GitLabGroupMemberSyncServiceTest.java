@@ -35,7 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabAccessLevel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabMemberUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
@@ -88,7 +88,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
     private ErasedScmPeople erased;
 
     @Mock
-    private GitLabWorkspaceLinkService workspaceLinkService;
+    private GitLabOrganizationLinkService organizationLinkService;
 
     @Mock
     private WorkspaceActorSelector actorSelector;
@@ -127,7 +127,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
         // GitLabInheritedMembershipIntegrationTest).
         lenient().when(responseHandler.isWholePage(any(), anyString())).thenReturn(true);
         // Default: this scope's reading of the group is authoritative for it.
-        lenient().when(workspaceLinkService.mayWriteGroup(anyLong(), any())).thenReturn(true);
+        lenient().when(organizationLinkService.mayWriteGroup(anyLong(), any())).thenReturn(true);
         // Default: the database stores each membership row; it refuses only an erased person's.
         lenient()
                 .when(organizationMembershipRepository.upsertMembership(anyLong(), anyLong(), any()))
@@ -140,7 +140,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
                 organizationMembershipRepository,
                 userRepository,
                 erased,
-                workspaceLinkService,
+                organizationLinkService,
                 actorSelector,
                 gitLabProperties,
                 organizationMembershipListener,
@@ -225,7 +225,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
         @Test
         void groupThisScopeMayNotWrite_syncsNothing() {
-            when(workspaceLinkService.mayWriteGroup(SCOPE_ID, testOrg)).thenReturn(false);
+            when(organizationLinkService.mayWriteGroup(SCOPE_ID, testOrg)).thenReturn(false);
 
             assertThat(service.syncGroupMemberships(SCOPE_ID, GROUP_PATH, testOrg))
                     .isEqualTo(-1);
@@ -593,7 +593,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
                     organizationMembershipRepository,
                     userRepository,
                     erased,
-                    workspaceLinkService,
+                    organizationLinkService,
                     actorSelector,
                     gitLabProperties,
                     null,

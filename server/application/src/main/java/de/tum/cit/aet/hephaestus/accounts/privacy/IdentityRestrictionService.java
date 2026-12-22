@@ -92,10 +92,10 @@ public class IdentityRestrictionService
             throw new IllegalStateException("Provider controls require an exact valid origin");
         for (long alias : equivalentProviders(jdbc, providerId)) {
             jdbc.update("""
-                INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind,active_request_id)
-                SELECT gen_random_uuid(),?,provider_user_key,team_key,kind,active_request_id
+                INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind,active_request_id)
+                SELECT gen_random_uuid(),?,provider_user_key,provider_team_id,kind,active_request_id
                 FROM identity_restriction WHERE provider_id=?
-                ON CONFLICT(provider_id,provider_user_key,team_key,kind) DO NOTHING
+                ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO NOTHING
                 """, providerId, alias);
         }
         TeamPersonAddresses.inheritRestrictions(jdbc, providerId, provider.type());
@@ -144,16 +144,16 @@ public class IdentityRestrictionService
             providers.sort(null);
             for (long provider : providers) {
                 jdbc.update(
-                        "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key,"
+                        "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id,"
                                 + " kind) VALUES (?,?,?,?,'ERASED') ON"
-                                + " CONFLICT(provider_id,provider_user_key,team_key,kind) DO NOTHING",
+                                + " CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO NOTHING",
                         UUID.randomUUID(),
                         provider,
                         i.subject(),
                         team);
                 UUID owner = jdbc.queryForObject(
                         "SELECT active_request_id FROM identity_restriction WHERE provider_id=?"
-                                + " AND provider_user_key=? AND team_key=? AND kind='ERASED' FOR"
+                                + " AND provider_user_key=? AND provider_team_id=? AND kind='ERASED' FOR"
                                 + " UPDATE",
                         UUID.class,
                         provider,
@@ -164,7 +164,7 @@ public class IdentityRestrictionService
                             HttpStatus.CONFLICT, "An erasure request already owns an identity. Resume that request.");
                 jdbc.update(
                         "UPDATE identity_restriction SET active_request_id=? WHERE provider_id=? AND"
-                                + " provider_user_key=? AND team_key=? AND kind='ERASED'",
+                                + " provider_user_key=? AND provider_team_id=? AND kind='ERASED'",
                         requestId,
                         provider,
                         i.subject(),
@@ -284,7 +284,7 @@ public class IdentityRestrictionService
             FROM account a
             LEFT JOIN identity i ON i.account_id=a.id
             WHERE a.id IN (:accountIds) AND (a.status IN ('DELETING','DELETED')
-                OR public.person_identity_erased(i.provider_id, i.provider_user_key, i.team_key))
+                OR public.person_identity_erased(i.provider_id, i.provider_user_key, i.provider_team_id))
             """, Map.of("accountIds", accountIds), Long.class));
     }
 

@@ -6,11 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
+import de.tum.cit.aet.hephaestus.connections.Capability;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import de.tum.cit.aet.hephaestus.work.itemevent.DeclaredItemEventCoverage;
@@ -51,7 +51,7 @@ interface EventIntakeContract {
                     .contains(key);
         }
         var handler = FixtureIntegration.handler(key);
-        var registry = new IntegrationMessageHandlerRegistry(List.of(handler));
+        var registry = new ProviderEventHandlerRegistry(List.of(handler));
         var parser = delivery.parser();
         assertThat(StoredEventHandling.dispatcher(registry, List.of(parser)).dispatch(delivery.subject()))
                 .contains(handler);
@@ -67,7 +67,7 @@ interface EventIntakeContract {
         var manifest = manifest();
         var connections = mock(ConnectionQueries.class);
         var coverage = new DeclaredItemEventCoverage(new IntegrationManifestRegistry(List.of(manifest)), connections);
-        when(connections.hasConnectionInState(WORKSPACE, manifest.kind(), IntegrationState.ACTIVE))
+        when(connections.hasConnectionInState(WORKSPACE, manifest.kind(), ConnectionState.ACTIVE))
                 .thenReturn(true, false);
 
         var event = webhook().reviewEvent();

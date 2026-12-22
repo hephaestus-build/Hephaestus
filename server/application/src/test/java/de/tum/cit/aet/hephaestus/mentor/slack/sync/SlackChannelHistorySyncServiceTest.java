@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -70,7 +70,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     private SlackIngestService ingestService;
 
     @Mock
-    private SlackStoredBindings bindings;
+    private SlackStoredConnections slackStoredConnections;
 
     @Mock
     private SlackMessageRepository messageRepository;
@@ -80,8 +80,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 5, true, 10));
-        lenient().when(bindings.findActiveTeamId(WS)).thenReturn(Optional.of(TEAM));
-        lenient().when(bindings.retentionDays(WS)).thenReturn(30);
+        lenient().when(slackStoredConnections.findActiveTeamId(WS)).thenReturn(Optional.of(TEAM));
+        lenient().when(slackStoredConnections.retentionDays(WS)).thenReturn(30);
         lenient()
                 .when(monitoredChannelRepository.findConsentState(WS, TEAM, CHANNEL))
                 .thenReturn(Optional.of(ConsentState.ACTIVE));
@@ -100,7 +100,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                 threadRepository,
                 slackMessageService,
                 ingestService,
-                bindings,
+                slackStoredConnections,
                 new SlackHistoryReconciler(
                         messageRepository,
                         monitoredChannelRepository,
@@ -156,7 +156,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         stubChannels(replacement);
         assertThat(service.syncChannel(WS, 51L, () -> false).channels()).isZero();
 
-        when(bindings.findActiveTeamId(WS)).thenReturn(Optional.of("T2"));
+        when(slackStoredConnections.findActiveTeamId(WS)).thenReturn(Optional.of("T2"));
         assertThat(service.syncWorkspace(WS).channels()).isZero();
         verify(slackMessageService, never())
                 .fetchHistoryPage(anyLong(), anyString(), anyString(), anyString(), any(), anyInt());

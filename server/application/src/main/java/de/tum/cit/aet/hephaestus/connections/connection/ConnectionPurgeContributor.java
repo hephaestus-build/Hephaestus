@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import java.util.List;
@@ -25,36 +26,36 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
     private final ConnectionAuditRepository audits;
     private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionErasures erasures;
-    private final ObjectProvider<ProviderTeardown> providerTeardown;
+    private final ObjectProvider<ConnectionProviderRemoval> connectionProviderRemoval;
     private final ConnectionStrategies strategies;
-    private final ProviderNames providerNames;
+    private final IntegrationCatalog integrationCatalog;
 
     public ConnectionPurgeContributor(
             ConnectionRepository connectionRepository,
             ConnectionAuditRepository audits,
             ConnectionLifecycle connectionLifecycle,
             ConnectionErasures erasures,
-            ObjectProvider<ProviderTeardown> providerTeardown,
+            ObjectProvider<ConnectionProviderRemoval> connectionProviderRemoval,
             ConnectionStrategies strategies,
-            ProviderNames providerNames) {
+            IntegrationCatalog integrationCatalog) {
         this.connectionRepository = connectionRepository;
         this.audits = audits;
         this.connectionLifecycle = connectionLifecycle;
         this.erasures = erasures;
-        this.providerTeardown = providerTeardown;
-        this.providerNames = providerNames;
+        this.connectionProviderRemoval = connectionProviderRemoval;
+        this.integrationCatalog = integrationCatalog;
         this.strategies = strategies;
     }
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
         List<Connection> connections = connectionRepository.findByWorkspaceId(workspaceId);
-        // A pending teardown is removed first: a failure then blocks the purge before anything else changes.
+        // A pending removal is removed first: a failure then blocks the purge before anything else changes.
         connections.stream()
-                .filter(c -> c.getState() == IntegrationState.UNINSTALLED && c.getProviderTeardownRequestedAt() != null)
-                .forEach(this::tearDownPending);
+                .filter(c -> c.getState() == ConnectionState.DISCONNECTED && c.getProviderRemovalRequestedAt() != null)
+                .forEach(this::removePending);
         for (Connection c : connections) {
-            if (c.getState() == IntegrationState.UNINSTALLED && c.getEraseAfter() == null) {
+            if (c.getState() == ConnectionState.DISCONNECTED && c.getEraseAfter() == null) {
                 continue;
             }
             var cause = new Cause(
@@ -64,7 +65,7 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                     "workspace-" + workspaceId + "-purge-" + c.getId(),
                     "Cascade from workspace PURGE");
             if (strategies.kinds().contains(c.getKind())) {
-                var ref = new IntegrationRef(c.getKind(), workspaceId, c.getProviderAccountId(), c.getId());
+                var ref = new WorkspaceConnectionRef(c.getKind(), workspaceId, c.getProviderAccountId(), c.getId());
                 connectionLifecycle.disconnectForErasure(c, cause, () -> erasures.erase(ref));
             } else {
                 // The provider's purge contributor erases the data under this purge's fact.
@@ -77,20 +78,20 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
 
     /**
      * A disconnect that is still removing its footprint keeps a credential, which the erasure must not leave behind. A
-     * runtime role without the teardown must not purge, and any fault that is not the database's stays as it is.
+     * runtime role without the removal must not purge, and any fault that is not the database's stays as it is.
      */
-    private void tearDownPending(Connection connection) {
-        ProviderTeardown teardown = providerTeardown.getObject();
+    private void removePending(Connection connection) {
+        ConnectionProviderRemoval removal = connectionProviderRemoval.getObject();
         try {
-            teardown.tearDownForErasure(connection);
+            removal.removeForErasure(connection);
         } catch (DataAccessException | TransactionException e) {
             log.warn(
-                    "Pending provider teardown failed during workspace purge: kind={}, connectionId={}, error={}",
+                    "Pending provider removal failed during workspace purge: kind={}, connectionId={}, error={}",
                     connection.getKind(),
                     connection.getId(),
                     e.getClass().getSimpleName());
             throw new WorkspacePurgeBlockedException(
-                    "Hephaestus could not record the pending " + providerNames.displayName(connection.getKind())
+                    "Hephaestus could not record the pending " + integrationCatalog.displayName(connection.getKind())
                             + " removal, so it did not remove the workspace. Try again when the database is available.",
                     e);
         }

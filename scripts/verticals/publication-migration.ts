@@ -41,8 +41,8 @@ UPDATE event_publication p
 }
 
 // A replay of the move on a feature branch must produce the same path and ID. Each move has its own.
-const name = "connections-folders";
-const timestamp = Date.UTC(2026, 11, 22, 9, 0, 1);
+const name = "connections-final-names";
+const timestamp = Date.UTC(2026, 11, 22, 21, 0, 1);
 const stamp = new Date(timestamp).toISOString().replaceAll(/\D/gu, "").slice(0, 14);
 
 export function migration(pairs: Sources, fixed: ReadonlySet<string>) {

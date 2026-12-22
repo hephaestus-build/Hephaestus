@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -168,7 +168,7 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
         return new ItemSnapshot(
                 item,
                 DocumentEvents.version(title, hash, doc.getArchivedAt() != null, doc.getCreatedBySubject()),
-                new IntegrationRef(
+                new WorkspaceConnectionRef(
                         IntegrationKind.OUTLINE, item.workspaceId(), connection.teamId(), doc.getConnectionId()),
                 Map.of("state", doc.getArchivedAt() == null ? "ACTIVE" : "ARCHIVED"),
                 roles,

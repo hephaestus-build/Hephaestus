@@ -42,7 +42,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String HIDDEN_ACTORS = """
         hidden_actors AS MATERIALIZED (
             SELECT u.id FROM membership h
-            JOIN identity i ON i.account_id = h.account_id AND i.team_key = ''
+            JOIN identity i ON i.account_id = h.account_id AND i.provider_team_id = ''
             JOIN "user" u ON u.provider_id = i.provider_id AND CAST(u.native_id AS text) = i.provider_user_key
             WHERE h.workspace_id = :#{#scope.workspaceId()} AND h.hidden
         )
@@ -56,9 +56,9 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               AND NOT EXISTS (SELECT 1 FROM activity_automation a
                   WHERE a.workspace_id = :#{#scope.workspaceId()} AND a.user_id = u.id)
               AND NOT EXISTS (SELECT 1 FROM identity_restriction s
-                  WHERE s.kind = 'ERASED' AND s.provider_id = u.provider_id AND s.provider_user_key = CAST(u.native_id AS text) AND s.team_key = '')
+                  WHERE s.kind = 'ERASED' AND s.provider_id = u.provider_id AND s.provider_user_key = CAST(u.native_id AS text) AND s.provider_team_id = '')
               AND NOT EXISTS (SELECT 1 FROM identity_restriction o
-                  WHERE o.kind = 'HIDE_PUBLIC' AND o.team_key = '' AND o.provider_id = u.provider_id AND o.provider_user_key = CAST(u.native_id AS text))
+                  WHERE o.kind = 'HIDE_PUBLIC' AND o.provider_team_id = '' AND o.provider_id = u.provider_id AND o.provider_user_key = CAST(u.native_id AS text))
               AND NOT EXISTS (SELECT 1 FROM identity l JOIN account a ON a.id = l.account_id
                   WHERE l.provider_id = u.provider_id AND l.provider_user_key = CAST(u.native_id AS text)
                       AND (a.status IN ('DELETING', 'DELETED') OR (
@@ -313,11 +313,11 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         SELECT u.id, u.login, u.name, u.avatar_url, u.html_url,
             u.type = 'BOT' AS bot, a.user_id IS NOT NULL AS classified
         FROM "user" u
-        LEFT JOIN membership wm ON wm.workspace_id = :workspace AND wm.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.team_key = '')
+        LEFT JOIN membership wm ON wm.workspace_id = :workspace AND wm.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
         LEFT JOIN activity_automation a ON a.workspace_id = :workspace AND a.user_id = u.id
         WHERE u.id = :person AND u.type IN ('USER', 'BOT') AND (:own = true OR (NOT coalesce(wm.hidden, false)
           AND NOT EXISTS (SELECT 1 FROM membership h
-              WHERE h.workspace_id = :workspace AND h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.team_key = ''))))
+              WHERE h.workspace_id = :workspace AND h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = ''))))
           AND ((:own = true AND wm.account_id IS NOT NULL AND wm.left_at IS NULL) OR EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
               WHERE e.workspace_id = :workspace AND e.actor_id = u.id AND r.provider_id = u.provider_id
                   AND e.repository_id IN (:repositoryIds) AND EXISTS (
@@ -357,7 +357,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
     @Query(value = """
         SELECT u.id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
-        FROM "user" u JOIN membership h ON h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.team_key = '')
+        FROM "user" u JOIN membership h ON h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
         WHERE h.workspace_id = :workspace AND h.left_at IS NOT NULL AND u.type = 'USER'
         ORDER BY lower(coalesce(u.name, u.login)), u.id
         """, nativeQuery = true)
@@ -496,7 +496,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.actor_id = :person)
-            OR EXISTS (SELECT 1 FROM membership m WHERE m.workspace_id = :workspace AND m.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner JOIN "user" member_actor ON identity_owner.provider_id = member_actor.provider_id AND identity_owner.provider_user_key = CAST(member_actor.native_id AS text) AND identity_owner.team_key = '' WHERE member_actor.id = :person))
+            OR EXISTS (SELECT 1 FROM membership m WHERE m.workspace_id = :workspace AND m.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner JOIN "user" member_actor ON identity_owner.provider_id = member_actor.provider_id AND identity_owner.provider_user_key = CAST(member_actor.native_id AS text) AND identity_owner.provider_team_id = '' WHERE member_actor.id = :person))
         """, nativeQuery = true)
     boolean canClassify(@Param("workspace") long workspace, @Param("person") long userId);
 

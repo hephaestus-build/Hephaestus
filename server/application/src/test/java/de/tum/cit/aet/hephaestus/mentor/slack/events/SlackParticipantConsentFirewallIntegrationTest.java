@@ -25,8 +25,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -40,7 +40,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepo
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -135,9 +135,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private PersonDataWriteFence personWriteFence;
 
     @Autowired
-    private SlackWorkspaceContentEraser contentEraser;
+    private SlackDataEraser dataEraser;
 
-    private SlackStoredBindings workspaceResolver;
+    private SlackStoredConnections workspaceResolver;
     private SlackRosterIdentityResolver identityResolver;
     private SlackIngestService ingestService;
     private long workspaceId;
@@ -162,7 +162,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         monitoredChannelRepository.save(channel);
 
         // The two resolvers are pure lookups — mocked so the test exercises the REAL gates + REAL persistence.
-        workspaceResolver = mock(SlackStoredBindings.class);
+        workspaceResolver = mock(SlackStoredConnections.class);
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         identityResolver = mock(SlackRosterIdentityResolver.class);
         humanAccountId = Objects.requireNonNull(
@@ -271,7 +271,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 tx,
                 jdbcTemplate,
                 () -> assertThat(workspaceLocks.lock(workspaceId)).isPresent(),
-                () -> contentEraser.eraseWorkspace(workspaceId));
+                () -> dataEraser.eraseWorkspace(workspaceId));
         var late = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> {
             switch (write) {
                 case MESSAGE -> ingestService.ingestChannelMessage(TEAM, CHANNEL, "100.1", null, null, "late message");
@@ -298,7 +298,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private void erase(ChannelEnd end) {
         switch (end) {
             case CHANNEL_REMOVED -> ingestService.eraseChannel(workspaceId, CHANNEL, Instant.now());
-            case SLACK_DISCONNECTED -> contentEraser.eraseWorkspace(workspaceId);
+            case SLACK_DISCONNECTED -> dataEraser.eraseWorkspace(workspaceId);
         }
     }
 
@@ -431,7 +431,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.now());
         participantConsentRepository.decide(workspaceId, ALLOWED_USER, false, Instant.now());
 
-        contentEraser.eraseWorkspace(workspaceId);
+        dataEraser.eraseWorkspace(workspaceId);
 
         assertThat(new SlackParticipantConsentGate(participantConsentRepository)
                         .ingestionAllowed(workspaceId, OPTED_OUT_USER))
@@ -463,7 +463,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 .isFalse();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "200.1"))
                 .isTrue();
-        jdbcTemplate.update("UPDATE identity_restriction SET team_key=? WHERE id=?", "T-OTHER", suppressionId);
+        jdbcTemplate.update("UPDATE identity_restriction SET provider_team_id=? WHERE id=?", "T-OTHER", suppressionId);
         assertThat(participantConsentRepository.isPersonProcessingSuppressed(workspaceId, OPTED_OUT_USER))
                 .isFalse();
     }

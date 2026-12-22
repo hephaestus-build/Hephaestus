@@ -54,11 +54,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -648,7 +648,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         link.setAccount(accounts.findById(person).orElseThrow());
         link.setProviderId(former);
         link.setProviderUserKey(subject);
-        link.setTeamKey("team-moved");
+        link.setProviderTeamId("team-moved");
         beans.getBean(IdentityRepository.class).saveAndFlush(link);
         // The same address in a second spelling is a second row, which has no link.
         beans.getBean(IdentityProviderRepository.class)
@@ -668,7 +668,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(signedIn ? Account.Status.ACTIVE : Account.Status.DELETED);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
-                                + " AND team_key = 'team-moved' AND kind = 'ERASED' AND active_request_id IS NULL",
+                                + " AND provider_team_id = 'team-moved' AND kind = 'ERASED' AND active_request_id IS NULL",
                         Long.class,
                         former,
                         subject))
@@ -688,7 +688,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host))
                 .getId()));
         link.setProviderUserKey(subject);
-        link.setTeamKey("team-moved");
+        link.setProviderTeamId("team-moved");
         beans.getBean(IdentityRepository.class).saveAndFlush(link);
 
         Path manifest = factsManifest(-1, """
@@ -724,7 +724,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(jdbc.queryForList(
-                        "SELECT team_key FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
+                        "SELECT provider_team_id FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
                                 + " AND kind = 'ERASED' AND active_request_id IS NULL",
                         String.class,
                         former,
@@ -933,7 +933,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long provider = githubProvider();
         String subject = Long.toString(7_000_000 + person % 1_000_000);
         jdbc.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 person,
                 provider,
@@ -1257,7 +1257,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .containsOnly(tuple("FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR));
         var holders = jdbc.queryForList("""
                 SELECT provider_user_key, active_request_id FROM identity_restriction
-                WHERE provider_id = ? AND provider_user_key IN (?, ?) AND team_key = '' AND kind = 'ERASED'
+                WHERE provider_id = ? AND provider_user_key IN (?, ?) AND provider_team_id = '' AND kind = 'ERASED'
                 ORDER BY provider_user_key
                 """, provider, first, added);
         assertThat(holders)
@@ -1324,7 +1324,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         UUID holder = jdbc.queryForObject("""
                 SELECT active_request_id FROM identity_restriction
-                WHERE provider_id = ? AND provider_user_key = ? AND team_key = '' AND kind = 'ERASED'
+                WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
                 """, UUID.class, provider, added);
         assertThat(holder)
                 .as("the added identity stays held by its waiting request")
@@ -1549,7 +1549,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String subject = Long.toString(5_000_000 + person % 1_000_000);
         if (restricted)
             jdbc.update(
-                    "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                    "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind)"
                             + " VALUES (gen_random_uuid(), ?, ?, '', 'ERASED')",
                     provider,
                     subject);
@@ -1683,7 +1683,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         service.requestErasure(foreign, administratorId, false, false);
         String subject = Long.toString(6_000_000 + person % 1_000_000);
         jdbc.update(
-                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind, active_request_id)"
+                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind, active_request_id)"
                         + " VALUES (gen_random_uuid(), ?, ?, '', ?, ?)",
                 provider,
                 subject,
@@ -1724,7 +1724,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String subject = Long.toString(7_000_000 + person % 1_000_000);
         jdbc.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 other,
                 provider,
@@ -3124,7 +3124,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspace("recovery-team-wiki");
         var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(server, team));
 
-        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         long connectionId = Objects.requireNonNull(
                 beans.getBean(ConnectionRepository.class).saveAndFlush(outline).getId());
         var documents = beans.getBean(OutlineDocumentRepository.class);
@@ -3405,7 +3405,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long provider = githubProvider();
         String subject = Long.toString(8_000_000 + person % 1_000_000);
         jdbc.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 person,
                 provider,
@@ -3457,7 +3457,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(request.get("failure_code")).isEqualTo(failureCode);
         var holder = jdbc.queryForList("""
                 SELECT active_request_id FROM identity_restriction
-                WHERE provider_id = ? AND provider_user_key = ? AND team_key = '' AND kind = 'ERASED'
+                WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
                 """, UUID.class, stopped.provider(), stopped.subject());
         assertThat(holder).hasSize(1);
         if (holdsIdentity) assertThat(holder.getFirst()).isEqualTo(stopped.request());

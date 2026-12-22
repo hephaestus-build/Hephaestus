@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.event.EventIntake.Arrival;
+import de.tum.cit.aet.hephaestus.connections.event.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
-import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -55,7 +55,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore store;
 
     @Autowired
-    private IntegrationMessageDispatcher dispatcher;
+    private ProviderEventHandlerResolver resolver;
 
     @Autowired
     private ProviderEventRepository events;
@@ -110,7 +110,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private Optional<Claimed> claim() {
-        return StoredEventHandling.claim(store, dispatcher, LEASE);
+        return StoredEventHandling.claim(store, resolver, LEASE);
     }
 
     private static Arrival arrival(String subject, String delivery) {
@@ -128,7 +128,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Autowired
-    private IntegrationPoisonHandler poison;
+    private ProviderEventErrorHandler poison;
 
     private Claimed nextAttempt(long id) {
         assertThat(jdbc.update(
@@ -248,7 +248,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         var sampler = new ProviderEventBacklogSampler(events, meters);
         try {
             sampler.sample();
-            return meters.get(ConnectionMetrics.INTEGRATION_CONSUMER_OLDEST_LOCK_WAIT_SECONDS)
+            return meters.get(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS)
                     .tag("provider", "github")
                     .gauge()
                     .value();
@@ -553,7 +553,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private static long newestDead(SimpleMeterRegistry meters, String provider) {
-        return (long) meters.get(ConnectionMetrics.INTEGRATION_CONSUMER_NEWEST_DEAD_TIMESTAMP_SECONDS)
+        return (long) meters.get(ConnectionMetricNames.INTEGRATION_INBOX_NEWEST_DEAD_TIMESTAMP_SECONDS)
                 .tag("provider", provider)
                 .gauge()
                 .value();

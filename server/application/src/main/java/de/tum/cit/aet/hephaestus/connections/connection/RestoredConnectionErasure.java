@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationCatalog;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,14 +27,14 @@ class RestoredConnectionErasure implements RestoredDisconnects {
     private final ConnectionRepository connections;
     private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionErasures erasures;
-    private final ProviderNames.Registered tools;
+    private final IntegrationCatalog.Registered tools;
     private final Clock clock;
 
     RestoredConnectionErasure(
             ConnectionRepository connections,
             ConnectionLifecycle connectionLifecycle,
             ConnectionErasures erasures,
-            ProviderNames.Registered tools,
+            IntegrationCatalog.Registered tools,
             Clock clock) {
         this.connections = connections;
         this.connectionLifecycle = connectionLifecycle;
@@ -68,7 +68,7 @@ class RestoredConnectionErasure implements RestoredDisconnects {
         var connection =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
         if (connection == null
-                || (connection.getState() == IntegrationState.UNINSTALLED && connection.getEraseAfter() == null))
+                || (connection.getState() == ConnectionState.DISCONNECTED && connection.getEraseAfter() == null))
             return false;
         var cause = recovery(connectionId, "Disconnected again after a database restore");
         if (!tools.connectableKinds().contains(connection.getKind())) {
@@ -81,8 +81,8 @@ class RestoredConnectionErasure implements RestoredDisconnects {
         }
         // Without the owners of its rows nothing can erase the connection's data, so recovery stops rather than skip
         // it.
-        var ref =
-                new IntegrationRef(connection.getKind(), workspaceId, connection.getProviderAccountId(), connectionId);
+        var ref = new WorkspaceConnectionRef(
+                connection.getKind(), workspaceId, connection.getProviderAccountId(), connectionId);
         connectionLifecycle.disconnectForErasure(connection, cause, () -> erasures.erase(ref));
         return true;
     }

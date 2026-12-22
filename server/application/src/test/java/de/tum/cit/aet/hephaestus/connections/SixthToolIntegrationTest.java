@@ -5,19 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider;
-import de.tum.cit.aet.hephaestus.connections.api.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.api.CapabilitiesFixture;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
@@ -26,15 +15,22 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.event.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure.Rows;
+import de.tum.cit.aet.hephaestus.connections.provider.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionDataErasure.Rows;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.spi.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -152,11 +148,11 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
         assertThat(connections.findById(Objects.requireNonNull(connected.getId())))
                 .get()
                 .extracting(Connection::getState)
-                .isEqualTo(IntegrationState.UNINSTALLED);
+                .isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(received.erased()).as("the end commits before the erasure").isEmpty();
         sweeper.sweepNow();
         assertThat(received.erased())
-                .extracting(IntegrationRef::workspaceId)
+                .extracting(WorkspaceConnectionRef::workspaceId)
                 .containsExactly(connected.getWorkspaceId());
         deliver(post("/webhooks/figma").header("X-Sixth", "signed").content("{\"team\":\"team-a\"}"), 202);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event", Long.class))
@@ -170,7 +166,7 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
     private Connection connect(String slug, String team) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
         var connection = new Connection(Objects.requireNonNull(workspace.getId()), TOOL, new FigmaConfig(team));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
 
@@ -199,7 +195,7 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
     }
 
     /** What the adapter was asked to do. */
-    record Received(List<ProviderEvent> events, List<IntegrationRef> erased) {}
+    record Received(List<ProviderEvent> events, List<WorkspaceConnectionRef> erased) {}
 
     /** Everything that a tool adds: one bean for each question that the shared code asks. */
     @TestConfiguration
@@ -240,7 +236,7 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
             return erasure(Rows.SOURCE, received.erased()::add);
         }
 
-        private static ConnectionDataErasure erasure(Rows rows, Consumer<IntegrationRef> erase) {
+        private static ConnectionDataErasure erasure(Rows rows, Consumer<WorkspaceConnectionRef> erase) {
             return new ConnectionDataErasure() {
                 @Override
                 public boolean covers(IntegrationKind kind) {
@@ -263,7 +259,7 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
                 }
 
                 @Override
-                public void erase(IntegrationRef ref) {
+                public void erase(WorkspaceConnectionRef ref) {
                     erase.accept(ref);
                 }
             };
@@ -278,7 +274,7 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
                 }
 
                 @Override
-                public Optional<CredentialBundle> resolve(IntegrationRef ref) {
+                public Optional<CredentialBundle> resolve(WorkspaceConnectionRef ref) {
                     return Optional.empty();
                 }
             };
@@ -357,15 +353,15 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
 
                 @Override
                 public boolean matches(
-                        ConnectionConfig config, IntegrationRef connection, Map<String, String> headers) {
+                        ConnectionConfig config, WorkspaceConnectionRef connection, Map<String, String> headers) {
                     return true;
                 }
             };
         }
 
         @Bean
-        IntegrationMessageHandler sixthHandler(Received received) {
-            return new IntegrationMessageHandler() {
+        ProviderEventHandler sixthHandler(Received received) {
+            return new ProviderEventHandler() {
                 @Override
                 public EventTypeKey key() {
                     return new EventTypeKey(TOOL, "changed");

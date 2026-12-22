@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -36,20 +36,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class GitLabProjectAdmission {
     public record ConnectionRead(
-            ConnectionGrant grant,
+            ConnectionFencingToken fencingToken,
             long workspaceId,
             long providerId,
             String serverUrl,
             String groupPath,
             Map<String, Set<Long>> originalMonitors) {
         public long connectionId() {
-            return grant.connectionId();
+            return fencingToken.connectionId();
         }
     }
 
     public record ProjectRead(ConnectionRead connection, long repositoryId, long nativeId, long monitorId) {}
 
-    private final ConnectionGrants grants;
+    private final ConnectionLocks locks;
     private final ActiveGitLabStops stops;
     private final RepositoryRepository repositories;
     private final WorkspaceRepositoryMonitors monitors;
@@ -86,7 +86,7 @@ public class GitLabProjectAdmission {
                 .flatMap(connection -> providerAccounts
                         .providerAccount(workspaceId)
                         .map(policy -> new ConnectionRead(
-                                connection.grant(),
+                                connection.fencingToken(),
                                 workspaceId,
                                 provider.id(),
                                 provider.serverUrl(),
@@ -135,7 +135,7 @@ public class GitLabProjectAdmission {
     public Optional<ProjectRead> capture(ConnectionRead discovery, Repository repository) {
         Set<Long> expected = originalMonitors(discovery, repository.getNativeId());
         return captureProject(discovery.workspaceId(), repository)
-                .filter(read -> read.connection().grant().equals(discovery.grant()))
+                .filter(read -> read.connection().fencingToken().equals(discovery.fencingToken()))
                 .filter(read -> expected.isEmpty() || expected.contains(read.monitorId()));
     }
 
@@ -230,7 +230,7 @@ public class GitLabProjectAdmission {
 
     /** Holds the connection for the caller's transaction, unless it or the token of the read ended. */
     boolean held(ConnectionRead read) {
-        return grants.share(read.workspaceId(), read.grant());
+        return locks.share(read.workspaceId(), read.fencingToken());
     }
 
     private boolean allowed(ConnectionRead read, long nativeId, String path, String serverUrl) {

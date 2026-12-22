@@ -108,10 +108,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // it.
             "mentor_team_owner",
             // A pending provider repair keeps this authorization reference. It names no person or provider resource.
-            "connection_provider_repair",
+            "provider_resource_operation_owner",
             // The provider hooks of a connection: provider ids, a URL fingerprint and an Outline route key. No person.
-            "connection_hook",
-            "connection_hook_registration",
+            "connection_webhook",
+            "connection_webhook_registration",
             // The queue points at a commit and holds no email and no user.
             "commit_identity_resolution",
             // A connection id, credential generation and deadline. No credential value or person.
@@ -208,13 +208,13 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
     private static final Map<String, SecurityRetention> SECURITY_RETENTION = Map.of(
-            "provider_resource_repair",
+            "provider_resource_operation",
             new SecurityRetention(
                     "docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md",
                     "Protect the integrity of adopted resources against unresolved provider removals",
                     "Legitimate interest in integrity and security, GDPR Art. 6(1)(f)",
                     "Delete when the fence resolves or an instance admin releases it",
-                    "de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDeletionIntegrationTest"));
+                    "de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationDeletionIntegrationTest"));
 
     private record SecurityRetention(
             String adr, String purpose, String legalBasis, String deletionTrigger, String deletionProof) {}

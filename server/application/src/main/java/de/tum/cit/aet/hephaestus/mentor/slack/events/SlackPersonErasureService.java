@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -33,7 +33,7 @@ public class SlackPersonErasureService {
     private final SlackThreadRepository threadRepository;
     private final ConversationFeedbackErasure conversationFeedbackErasure;
     private final AgentActions actions;
-    private final SlackStoredBindings connections;
+    private final SlackStoredConnections connections;
     private final GitProviderRegistry providers;
     private final ConversationContextFence contextFence;
     private final ApplicationEventPublisher events;
@@ -44,7 +44,7 @@ public class SlackPersonErasureService {
             SlackThreadRepository threadRepository,
             ConversationFeedbackErasure conversationFeedbackErasure,
             AgentActions actions,
-            SlackStoredBindings connections,
+            SlackStoredConnections connections,
             GitProviderRegistry providers,
             ConversationContextFence contextFence,
             ApplicationEventPublisher events,

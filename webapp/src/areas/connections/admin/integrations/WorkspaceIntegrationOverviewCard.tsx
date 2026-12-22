@@ -15,7 +15,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { repairLinkLabel } from "./connection-problem-copy";
+import { removalLinkLabel } from "./connection-problem-copy";
 import { freshnessTone, neverSyncedLabel } from "./sync-format";
 import { WorkspaceActiveJobProgress } from "./WorkspaceActiveJobProgress";
 import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge";
@@ -86,9 +86,9 @@ export function WorkspaceIntegrationOverviewCard({
 	const isConnectionActive = entry.connectionState === "ACTIVE";
 	const offersSync = entry.nextAction === "SYNC";
 	const notEnabled = entry.noActionReason === "NOT_ENABLED";
-	// The page has no control for a repair while the integration is off.
-	const repairable = notEnabled ? undefined : entry.problem;
-	const repairLabel = repairLinkLabel(repairable, entry.kind, entry.displayName);
+	// The page has no control for a removal while the integration is off.
+	const removalable = notEnabled ? undefined : entry.problem;
+	const removalLabel = removalLinkLabel(removalable, entry.kind, entry.displayName);
 
 	return (
 		// `h-full` so a grid of these stretches to one row height and the footer controls line up
@@ -154,11 +154,11 @@ export function WorkspaceIntegrationOverviewCard({
 							params={{ workspaceSlug }}
 							className={buttonVariants({
 								size: "sm",
-								variant: repairLabel === undefined ? "ghost" : "default",
+								variant: removalLabel === undefined ? "ghost" : "default",
 							})}
 						>
-							{repairLabel ?? "View details"}
-							{repairable?.action !== "RECONNECT" && (
+							{removalLabel ?? "View details"}
+							{removalable?.action !== "RECONNECT" && (
 								<span className="sr-only"> for {entry.displayName}</span>
 							)}
 							<ArrowRightIcon className="size-3.5" />

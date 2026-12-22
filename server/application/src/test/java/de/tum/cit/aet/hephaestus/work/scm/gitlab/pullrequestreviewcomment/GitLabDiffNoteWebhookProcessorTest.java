@@ -211,7 +211,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
 
     /**
      * An erased person's new diff note is stored nowhere, and neither is its thread or merge request (#6188). A stored
-     * one of the hook's merge request is withheld (#6206); with no stored merge request, nothing is.
+     * one of the webhook's merge request is withheld (#6206); with no stored merge request, nothing is.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -251,7 +251,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
 
         assertThat(handedOver().author()).isNull();
         assertThat(handedOver().authorId()).isEqualTo(AUTHOR_NATIVE_ID);
-        // The writer stored nothing, so the thread that this hook found or created goes when it is empty.
+        // The writer stored nothing, so the thread that this webhook found or created goes when it is empty.
         verify(threadProcessor).deleteIfEmpty(any(PullRequestReviewThread.class), eq(pullRequest));
     }
 

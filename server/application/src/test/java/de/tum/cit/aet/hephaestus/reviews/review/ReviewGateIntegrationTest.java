@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -139,7 +139,7 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 null),
                         Map.of())
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, "Test", 1L))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "Test", 1L))
                 .label(ItemFixtures.label()
                         .itemId(scenario.item().getId())
                         .title("Item")

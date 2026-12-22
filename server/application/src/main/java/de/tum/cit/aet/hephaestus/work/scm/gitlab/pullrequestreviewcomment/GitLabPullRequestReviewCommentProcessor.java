@@ -161,7 +161,7 @@ public class GitLabPullRequestReviewCommentProcessor {
      * one keeps no author, no words and no review, as their erasure leaves a note: an earlier release stored some notes
      * under the person who edited them, where the erasure, which finds a person's notes by author, does not see them
      * (#6206). The stored row keeps its place in its thread, so a reply to it stays a reply on every path. Note ids are
-     * instance-wide, so only a note of the hook's merge request is withheld: a hook cannot reach another repository's.
+     * instance-wide, so only a note of the webhook's merge request is withheld: a webhook cannot reach another repository's.
      *
      * @return the stored row, or null when the merge request stores none
      */
@@ -226,7 +226,7 @@ public class GitLabPullRequestReviewCommentProcessor {
 
     private PullRequestReviewComment updateComment(
             PullRequestReviewComment existing, DiffNoteData data, CommentContext context) {
-        // An older hook would restore older words (sync-lifecycle.mdx).
+        // An older webhook would restore older words (sync-lifecycle.mdx).
         if (existing.getUpdatedAt() != null
                 && data.updatedAt() != null
                 && data.updatedAt().isBefore(existing.getUpdatedAt())) {

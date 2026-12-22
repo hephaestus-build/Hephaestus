@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.platform.web.CorsProperties;
 import io.micrometer.core.instrument.Gauge;
@@ -80,13 +80,13 @@ class PrometheusSecurityIntegrationTest {
                     .isEqualTo("::1");
             var registry = context.getBean(MeterRegistry.class);
             String listenerId = registerListenerProbe(registry);
-            registry.counter(ConnectionMetrics.INTEGRATION_CONSUMER_POISON, "kind", "github")
+            registry.counter(ConnectionMetricNames.INTEGRATION_INBOX_DEAD_LETTERS, "kind", "github")
                     .increment();
             registry.counter(AgentMetrics.LLM_BUDGET_EXHAUSTED).increment();
             registry.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "agent_job", "cap", "instance")
                     .increment();
             registry.counter(AgentMetrics.AGENT_JOB_TOTAL, "outcome", "failed").increment();
-            Gauge.builder(ConnectionMetrics.INTEGRATION_CONSUMER_OLDEST_DUE_SECONDS, () -> 0.0)
+            Gauge.builder(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS, () -> 0.0)
                     .tag("provider", "github")
                     .register(registry);
 
@@ -94,12 +94,12 @@ class PrometheusSecurityIntegrationTest {
             assertThat(scrape.statusCode()).isEqualTo(200);
             assertThat(scrape.body())
                     .contains(
-                            "integration_consumer_poison_total",
+                            "integration_inbox_dead_letters_total",
                             "kind=\"github\"",
                             "llm_budget_exhausted_total",
                             "llm_budget_blocked_total",
                             "agent_job_total",
-                            "integration_consumer_oldest_due_seconds",
+                            "integration_inbox_oldest_due_seconds",
                             listenerId);
             assertNoListenerProbe(client, "127.0.0.1", managementPort, listenerId);
             // Irrelevant or expired user credentials must not break a scraper.

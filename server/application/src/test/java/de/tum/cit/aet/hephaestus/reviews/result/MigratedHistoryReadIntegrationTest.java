@@ -337,7 +337,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                         scenario.workspace().getId(), result.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isTrue();
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind) VALUES (?,?,?,'','ERASED')",
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind) VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 providerId,
                 "history-" + copiedPerson.getId());

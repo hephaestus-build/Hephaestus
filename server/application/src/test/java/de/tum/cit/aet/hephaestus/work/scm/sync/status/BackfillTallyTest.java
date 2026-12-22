@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.sync.status;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
@@ -27,7 +27,7 @@ class BackfillTallyTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(id)
                 .scopeId(1L)
-                .authMode(AuthMode.PERSONAL_ACCESS_TOKEN)
+                .authMode(AuthMode.ACCESS_TOKEN)
                 .repositoryNameWithOwner("owner/repo" + id)
                 .issueBackfillHighWaterMark(issueHwm)
                 .issueBackfillCheckpoint(issueCheckpoint)

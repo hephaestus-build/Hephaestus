@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen.js";
 
 /**
- * Confirm that this installation moved to its configured address
+ * Confirm that this instance moved to its configured address
  *
  * Needs an instance admin with a recent sign-in. Hephaestus then changes webhooks and tokens at the providers again, and a hold ends.
  */

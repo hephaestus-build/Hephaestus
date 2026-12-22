@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.connection.EncryptionContext;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -118,7 +118,7 @@ class ConnectionNamesMigrationTest {
             INSERT INTO connection_hook (id, registration_id, workspace_id, target, native_id)
             VALUES ('00000000-0000-4000-8000-000000971904', '00000000-0000-4000-8000-000000971903', 971903, 'GROUP', '55');
             INSERT INTO event_publication (id, listener_id, event_type, serialized_event, publication_date, status)
-            VALUES ('00000000-0000-4000-8000-000000971905', 'l1', 'connections.repair.ProviderResourceRepairRequested',
+            VALUES ('00000000-0000-4000-8000-000000971905', 'l1', 'connections.repair.ProviderResourceRemovalRequested',
                     '{"repairId":"00000000-0000-4000-8000-000000971901"}', '2026-12-01Z', 'PUBLISHED'),
                    ('00000000-0000-4000-8000-000000971906', 'l1', 'connections.resource.ProviderResourceRemovalRequested',
                     '{"repairId":"00000000-0000-4000-8000-000000971901"}', '2026-12-01Z', 'PUBLISHED'),

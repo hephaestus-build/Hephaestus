@@ -443,7 +443,7 @@ Set `namespace` to its namespace.
    That revision runs the source release with every role stopped.
 6. If you took a final logical archive, [restore that archive on the host](./upgrade#restore-the-final-logical-archive).
 
-   Otherwise, restore the final backup with [Recover the live installation](./backup-restore#recover-the-live-installation).
+   Otherwise, restore the final backup with [Recover the live instance](./backup-restore#recover-the-live-installation).
    Use the verified source chart and the values of the phase-1 revision.
    Put the egress values of its step 3 in `/etc/hephaestus/chart.yaml`.
 
@@ -468,7 +468,7 @@ Set `namespace` to its namespace.
    For a backup, wait until step 9 of the restore procedure to verify authenticated reads.
 8. If you used the backup recovery path, stop the timer again when the selected release runs.
    Keep the public address limited to recovery operators through step 9 of the restore procedure.
-   Do steps 8 to 14 of [Recover the live installation](./backup-restore#recover-the-live-installation) with the verified chart of that release.
+   Do steps 8 to 14 of [Recover the live instance](./backup-restore#recover-the-live-installation) with the verified chart of that release.
    If you omitted its step 7, skip the steps that [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release) names.
    Keep `/etc/hephaestus/chart.yaml` in step with the values of each step, because the next tick applies that file.
 
@@ -515,7 +515,7 @@ Set `channel` to the `HEPHAESTUS_CHANNEL` of the host.
      Use the chart of the earlier commit.
      If `v1.0.0-rc.31` contains that commit, first read the conditions in [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release).
      If one of them is not true, do not return. Go forward instead.
-     Restore the backup with [Recover the live installation](./backup-restore#recover-the-live-installation).
+     Restore the backup with [Recover the live instance](./backup-restore#recover-the-live-installation).
      Then promote that commit with **allow-rollback** and **freeze**, and go to step 7.
      Without **freeze**, the next successful build of `main` applies the change to the restored database again.
      Clear **freeze** only when `main` has a repair or a revert.

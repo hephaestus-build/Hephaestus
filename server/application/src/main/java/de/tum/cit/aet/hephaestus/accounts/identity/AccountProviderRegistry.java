@@ -115,7 +115,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
         var providerIds = new HashSet<Long>();
         var nativeIds = new HashSet<Long>();
         for (var identity : identities) {
-            if (!identity.teamKey().isEmpty()) continue;
+            if (!identity.providerTeamId().isEmpty()) continue;
             nativeId(identity.providerUserKey())
                     .filter(id -> identity.providerUserKey().equals(id.toString()))
                     .ifPresent(id -> {

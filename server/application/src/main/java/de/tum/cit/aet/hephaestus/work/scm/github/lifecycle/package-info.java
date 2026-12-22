@@ -1,5 +1,5 @@
 /**
- * GitHub lifecycle entry points. {@code GitHubWorkspaceProvisioningAdapter} calls
+ * GitHub lifecycle entry points. {@code GitHubProvisioningAdapter} calls
  * {@code GitHubInstallationProvisioning} to create or shape an installation's workspace, and
  * {@code GitHubInstallationLifecycle} for later installation and repository-selection changes. Connections binds the
  * installation to the workspace.

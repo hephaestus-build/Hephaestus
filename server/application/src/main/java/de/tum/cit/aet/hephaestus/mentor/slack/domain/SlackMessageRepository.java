@@ -31,7 +31,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
           AND m.workspaceId=:workspaceId AND c.workspaceId=:workspaceId AND m.slackTeamId=c.slackTeamId
           AND EXISTS (SELECT 1 FROM Connection active WHERE active.workspaceId=:workspaceId
             AND active.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.SLACK
-            AND active.state=de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
+            AND active.state=de.tum.cit.aet.hephaestus.connections.ConnectionState.ACTIVE
             AND active.config.teamId=m.slackTeamId)
           AND c.consentState=de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE
           AND m.deletedAt IS NULL AND m.text IS NOT NULL AND NOT EXISTS
@@ -42,7 +42,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             WHERE s.kind=de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction.Kind.ERASED AND s.providerId=provider.id
               AND provider.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.SLACK
               AND provider.serverUrl='https://slack.com'
-              AND s.providerUserKey=m.authorSlackUserId AND s.teamKey=m.slackTeamId)
+              AND s.providerUserKey=m.authorSlackUserId AND s.providerTeamId=m.slackTeamId)
         """;
 
     /** Every read by or for AI also honours the author's AI choice. */
@@ -51,7 +51,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             SELECT 1 FROM Identity i, IdentityProvider p, Account a
             WHERE i.providerId=p.id AND i.account.id=a.id
               AND p.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.SLACK
-              AND p.serverUrl='https://slack.com' AND i.providerUserKey=m.authorSlackUserId AND i.teamKey=m.slackTeamId
+              AND p.serverUrl='https://slack.com' AND i.providerUserKey=m.authorSlackUserId AND i.providerTeamId=m.slackTeamId
               AND a.aiChoice=de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice.NO_AI)
         """;
 

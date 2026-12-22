@@ -56,7 +56,7 @@ import { listLinkedIdentities } from "@/api/sdk.gen";
 import type {
 	SessionView,
 	SlackUserPreferences,
-	SlackUserWorkspacePreferences,
+	WorkspaceSlackPreferences,
 	UpdateNotificationPreferences,
 	UpdateUserSettings,
 	UserSettings,
@@ -104,7 +104,7 @@ const SLACK_CONTEXT_WRITE_KEY = ["slackPersonalContext"];
 function withSlackChange(
 	current: SlackUserPreferences,
 	workspaceSlug: string,
-	change: Partial<SlackUserWorkspacePreferences>,
+	change: Partial<WorkspaceSlackPreferences>,
 ): SlackUserPreferences {
 	return {
 		workspaces: current.workspaces.map((workspace) =>

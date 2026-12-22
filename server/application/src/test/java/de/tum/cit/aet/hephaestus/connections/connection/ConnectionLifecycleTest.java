@@ -5,13 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -29,19 +30,19 @@ class ConnectionLifecycleTest extends BaseUnitTest {
         var connection = connection(kind);
 
         connection.connect(ConnectAuthority.NONE, FIRST);
-        assertState(connection, IntegrationState.ACTIVE, 1);
+        assertState(connection, ConnectionState.ACTIVE, 1);
         assertThat(connection.getActivatedAt()).isEqualTo(FIRST);
 
         connection.end();
-        assertState(connection, IntegrationState.UNINSTALLED, 2);
+        assertState(connection, ConnectionState.DISCONNECTED, 2);
 
         assertThatThrownBy(() -> connection.connect(ConnectAuthority.NONE, LATER))
                 .isInstanceOf(IllegalStateException.class);
-        assertState(connection, IntegrationState.UNINSTALLED, 2);
+        assertState(connection, ConnectionState.DISCONNECTED, 2);
         assertThat(connection.getActivatedAt()).isEqualTo(FIRST);
 
         connection.connect(ConnectAuthority.CHECKED_AT_PROVIDER, LATER);
-        assertState(connection, IntegrationState.ACTIVE, 3);
+        assertState(connection, ConnectionState.ACTIVE, 3);
         assertThat(connection.getActivatedAt()).isEqualTo(LATER);
     }
 
@@ -50,11 +51,11 @@ class ConnectionLifecycleTest extends BaseUnitTest {
     void shouldRefuseTheStateThatTheConnectionAlreadyHas(ConnectAuthority authority) {
         var connection = connection(IntegrationKind.GITHUB);
         assertThatThrownBy(() -> connection.end()).isInstanceOf(IllegalStateException.class);
-        assertState(connection, IntegrationState.UNINSTALLED, 0);
+        assertState(connection, ConnectionState.DISCONNECTED, 0);
 
         connection.connect(authority, FIRST);
         assertThatThrownBy(() -> connection.connect(authority, LATER)).isInstanceOf(IllegalStateException.class);
-        assertState(connection, IntegrationState.ACTIVE, 1);
+        assertState(connection, ConnectionState.ACTIVE, 1);
         assertThat(connection.getActivatedAt()).isEqualTo(FIRST);
     }
 
@@ -68,7 +69,7 @@ class ConnectionLifecycleTest extends BaseUnitTest {
         assertThat(figma.hasCredentials()).isFalse();
     }
 
-    private static void assertState(Connection connection, IntegrationState state, long generation) {
+    private static void assertState(Connection connection, ConnectionState state, long generation) {
         assertThat(connection.getState()).isEqualTo(state);
         assertThat(connection.getLifecycleGeneration()).isEqualTo(generation);
     }

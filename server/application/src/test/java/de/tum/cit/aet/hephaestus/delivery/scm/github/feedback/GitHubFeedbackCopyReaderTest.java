@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.FeedbackReadbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
@@ -123,7 +123,7 @@ class GitHubFeedbackCopyReaderTest {
         node.putNull("commentPullRequest");
         node.putObject("issue").put("id", "I_3");
         var target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L), "group/repo/issues/3", null);
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "group/repo/issues/3", null);
         var request = new CopyReadRequest(COPY, "IC_1", null, MARKER, null);
         assertThat(reader(data).read(target, List.of(request)).getFirst().body())
                 .isEqualTo("Actual issue note\n" + MARKER);
@@ -145,7 +145,7 @@ class GitHubFeedbackCopyReaderTest {
 
     private static FeedbackTarget target() {
         return ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L), "group/repo#3", "b".repeat(40));
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "group/repo#3", "b".repeat(40));
     }
 
     private static CopyReadRequest request(boolean thread) {

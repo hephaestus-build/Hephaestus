@@ -3,9 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -47,12 +48,12 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ensureAdminMembership(mine);
         Workspace other = createWorkspace("list-other", "List other", "list-other", AccountType.ORG, owner);
         ensureAdminMembership(other);
-        connection(other, "T-other", IntegrationState.ACTIVE);
+        connection(other, "T-other", ConnectionState.ACTIVE);
         var ids = new ArrayList<Long>();
-        ids.add(connection(mine, "T-0", IntegrationState.ACTIVE));
+        ids.add(connection(mine, "T-0", ConnectionState.ACTIVE));
 
         var one = list(mine, ids);
-        for (int index = 1; index < 20; index++) ids.add(connection(mine, "T-" + index, IntegrationState.UNINSTALLED));
+        for (int index = 1; index < 20; index++) ids.add(connection(mine, "T-" + index, ConnectionState.DISCONNECTED));
         var twenty = list(mine, ids);
 
         assertThat(twenty.statements()).isEqualTo(one.statements());
@@ -86,7 +87,7 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 .containsExactlyElementsOf(expected)));
     }
 
-    private long connection(Workspace workspace, String team, IntegrationState state) {
+    private long connection(Workspace workspace, String team, ConnectionState state) {
         var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, team, null));
         connection.setCredentials(new BearerToken("synthetic", null), converter);
         ConnectionFixtures.reachState(connection, state);

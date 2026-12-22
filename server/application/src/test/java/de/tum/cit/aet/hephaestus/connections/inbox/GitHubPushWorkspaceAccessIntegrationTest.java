@@ -13,19 +13,19 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProcessedEvents;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubDeliveryRoute;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.event.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.spi.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -38,8 +38,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubPushMessageHandler;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubPushEventHandler;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubGitAccess;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -148,7 +148,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder events;
 
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
-    private final InstallationTokenProvider appTokens = mock(InstallationTokenProvider.class);
+    private final GitHubInstallationTokens appTokens = mock(GitHubInstallationTokens.class);
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private ProviderEventConsumer consumer;
     private long repositoryId;
@@ -246,7 +246,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(workspace.getId()),
                 IntegrationKind.GITHUB,
                 new GitHubPatConfig("https://github.com"));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(token, converter);
         connections.saveAndFlush(connection);
         return monitoring(workspace);
@@ -262,9 +262,9 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProviderEventConsumer consumer() {
-        var handler = new GitHubPushMessageHandler(
+        var handler = new GitHubPushEventHandler(
                 git,
-                new GitHubWorkspaceAccess(credentials, appTokens),
+                new GitHubGitAccess(credentials, appTokens),
                 repositories,
                 identityProviders,
                 commits,
@@ -275,18 +275,18 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
                 sourceWrites,
                 deserializer,
                 transactions);
-        var dispatcher = new IntegrationMessageDispatcher(
-                new IntegrationMessageHandlerRegistry(List.of(handler)),
+        var dispatcher = new ProviderEventHandlerResolver(
+                new ProviderEventHandlerRegistry(List.of(handler)),
                 new ProviderEventSubjects(List.of(new GitHubSubjectParser())));
         return new ProviderEventConsumer(
                 store,
                 dispatcher,
                 List.of(),
                 inbox,
-                new IntegrationPoisonHandler(properties, registry, store, clock),
+                new ProviderEventErrorHandler(properties, registry, store, clock),
                 traceContext,
-                new IntegrationMessageMeters(registry, clock),
-                mock(ProcessedEvents.class),
+                new ProviderEventMetrics(registry, clock),
+                mock(ProcessedEventListener.class),
                 new ProviderEventNotifications(null),
                 properties,
                 publisher,

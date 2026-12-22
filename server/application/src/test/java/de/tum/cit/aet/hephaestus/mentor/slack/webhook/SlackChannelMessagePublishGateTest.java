@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -23,7 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 class SlackChannelMessagePublishGateTest extends BaseUnitTest {
 
     @Mock
-    private SlackBindings connections;
+    private SlackConnections connections;
 
     @Mock
     private SlackMonitoredChannelRepository channels;

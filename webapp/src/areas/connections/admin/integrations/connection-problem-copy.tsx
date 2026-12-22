@@ -27,11 +27,11 @@ interface NamedTool extends ToolWords {
 interface ProblemCopy {
 	title: string;
 	happened: string;
-	/** How to repair it, when the words of the action are not enough. */
-	repair?: string;
-	/** What the operator does, when no admin can repair it. It replaces every other repair text. */
-	operatorRepair?: ReactNode;
-	/** What to know once the repair is done, or the other way to repair it. */
+	/** How to removal it, when the words of the action are not enough. */
+	removal?: string;
+	/** What the operator does, when no admin can removal it. It replaces every other removal text. */
+	operatorRemoval?: ReactNode;
+	/** What to know once the removal is done, or the other way to removal it. */
 	afterwards?: ReactNode;
 }
 
@@ -53,7 +53,7 @@ export const PROBLEM_COPY = {
 	CREDENTIAL_UNREADABLE: ({ name, credential }) => ({
 		title: `The stored ${credential} cannot be read`,
 		happened: `This server’s current keys cannot decrypt the stored ${name} ${credential}. That usually happens after a key change or after you restore the database under another key. Nothing that needs the ${credential} can run.`,
-		operatorRepair: (
+		operatorRemoval: (
 			<>
 				Ask your instance operator to{" "}
 				<DocLink doc="unreadableCredential">
@@ -92,7 +92,7 @@ export const PROBLEM_COPY = {
 	WEBHOOK_AT_OTHER_ADDRESS: ({ name }) => ({
 		title: "New work shows only after a sync",
 		happened: `The webhook in ${name} sends its events to another address of Hephaestus, so Hephaestus does not change or replace it.`,
-		repair: `If Hephaestus moved to this address, ask an instance admin to confirm the move. If it did not move and no other Hephaestus uses the webhook, delete it in ${name}.`,
+		removal: `If Hephaestus moved to this address, ask an instance admin to confirm the move. If it did not move and no other Hephaestus uses the webhook, delete it in ${name}.`,
 	}),
 	WEBHOOK_CONNECTION_ERROR: ({ name }) => ({
 		title: `${name} reported a failed webhook delivery`,
@@ -106,7 +106,7 @@ export const PROBLEM_COPY = {
 	}),
 } as const satisfies Record<ProblemType, (tool: NamedTool) => ProblemCopy>;
 
-export const REPAIR_COPY = {
+export const REMOVAL_COPY = {
 	REPLACE_TOKEN: ({ replace }) => replace,
 	RECONNECT: ({ name, credential }) => `Reconnect ${name} to get a new ${credential}.`,
 	RESTORE_AT_PROVIDER: ({ name }) => `Unsuspend the app in ${name}.`,
@@ -133,23 +133,23 @@ export function connectionProblemCopy(
 		problem.type,
 		unknownProblem,
 	);
-	const { operatorRepair, ...copy } = describe(tool);
+	const { operatorRemoval, ...copy } = describe(tool);
 	if (notEnabled) {
 		return {
 			...copy,
-			repair: `The connection can be repaired after ${name} is enabled on this instance.`,
+			removal: `The connection can be repaired after ${name} is enabled on this instance.`,
 			afterwards: undefined,
 		};
 	}
-	const repair = definitionFor(REPAIR_COPY, problem.action, REPAIR_COPY.ASK_OPERATOR);
-	if (repair === REPAIR_COPY.ASK_OPERATOR && operatorRepair !== undefined) {
-		return { ...copy, repair: operatorRepair, afterwards: undefined };
+	const removal = definitionFor(REMOVAL_COPY, problem.action, REMOVAL_COPY.ASK_OPERATOR);
+	if (removal === REMOVAL_COPY.ASK_OPERATOR && operatorRemoval !== undefined) {
+		return { ...copy, removal: operatorRemoval, afterwards: undefined };
 	}
-	return { repair: repair(tool), ...copy };
+	return { removal: removal(tool), ...copy };
 }
 
-/** The label of the link from a card to the page that has the control for the repair. */
-export function repairLinkLabel(
+/** The label of the link from a card to the page that has the control for the removal. */
+export function removalLinkLabel(
 	problem: ConnectionProblem | undefined,
 	kind: IntegrationKind,
 	name: string,

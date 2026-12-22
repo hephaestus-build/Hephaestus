@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,8 +13,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.access.SourceCredentials;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -111,7 +111,7 @@ class ScmDeliveryMarkersTest {
                 new SourceAccess(kind == IntegrationKind.GITHUB ? gitHubApp(1L, 1L) : gitLab(1L, 41L, origin), null);
         var connections = mock(SourceCredentials.class);
         when(connections.withReadOnlyToken(42L)).thenReturn(Optional.of(credential));
-        when(connections.isCurrent(42L, credential.source().grant())).thenReturn(true);
+        when(connections.isCurrent(42L, credential.source().fencingToken())).thenReturn(true);
         var providers = mock(IdentityProviderLookup.class);
         when(providers.findId(IdentityProviderType.from(kind), origin)).thenReturn(Optional.of(17L));
         var repositories = mock(RepositoryRepository.class);

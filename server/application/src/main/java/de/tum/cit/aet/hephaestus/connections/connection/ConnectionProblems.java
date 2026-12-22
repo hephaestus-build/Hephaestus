@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblem;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.CredentialUse;
 import java.time.Instant;
@@ -26,7 +26,7 @@ final class ConnectionProblems {
      * @param reported what the provider or a check reported, at most once for each type
      */
     record Facts(
-            IntegrationState state,
+            ConnectionState state,
             CredentialUse credential,
             @Nullable Instant unreadableSince,
             Map<ConnectionProblemType, ReportedProblem> reported) {}
@@ -34,7 +34,7 @@ final class ConnectionProblems {
     /** Everything that is wrong with the connection, in the order of {@link ConnectionProblemType}. */
     static List<ConnectionProblem> of(Facts facts) {
         // Nothing runs on the connection, and a server refuses a new token for it. The state says what to do first.
-        if (facts.state() != IntegrationState.ACTIVE) return List.of();
+        if (facts.state() != ConnectionState.ACTIVE) return List.of();
         var problems = new ArrayList<ConnectionProblem>();
         for (var type : ConnectionProblemType.values()) {
             if (type == ConnectionProblemType.CREDENTIAL_UNREADABLE) {

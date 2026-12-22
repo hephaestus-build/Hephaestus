@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
-import static de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi.BASE_URL;
+import static de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi.BASE_URL;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.array;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.body;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.bool;
@@ -9,9 +9,9 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitH
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.number;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.text;
 
-import de.tum.cit.aet.hephaestus.connections.api.AppInstallations;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
@@ -86,7 +86,7 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
     private volatile @Nullable String appLogin;
 
     public GitHubProductFeedbackIssues(
-            InstallationTokenProvider tokens,
+            GitHubInstallationTokens tokens,
             InstallationSuspensionTracker suspensions,
             AppInstallations installations,
             OutboundEgressGuard egress,

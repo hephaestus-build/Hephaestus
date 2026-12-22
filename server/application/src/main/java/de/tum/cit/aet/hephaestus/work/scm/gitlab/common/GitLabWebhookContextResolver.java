@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import java.util.Objects;
 import java.util.Optional;
@@ -52,7 +52,7 @@ public class GitLabWebhookContextResolver {
     @Nullable
     public ProcessingContext resolve(String pathWithNamespace, String action, String eventLabel) {
         String safePath = sanitizeForLog(pathWithNamespace);
-        Optional<GitLabRouteAdmission.AdmittedRoute> route = GitLabRouteAdmission.current();
+        Optional<GitLabEventInterceptor.AdmittedRoute> route = GitLabEventInterceptor.current();
         if (route.isEmpty()) {
             log.warn("Skipped {} event: reason=noAdmittedRoute, repoName={}", eventLabel, safePath);
             return null;
@@ -85,7 +85,7 @@ public class GitLabWebhookContextResolver {
 
     public boolean mayStillWrite(ProcessingContext context, GitLabProjectAdmission.ProjectRead read) {
         Repository resolved = context.repository();
-        Optional<GitLabRouteAdmission.AdmittedRoute> route = GitLabRouteAdmission.current();
+        Optional<GitLabEventInterceptor.AdmittedRoute> route = GitLabEventInterceptor.current();
         if (resolved == null || route.isEmpty()) {
             return false;
         }

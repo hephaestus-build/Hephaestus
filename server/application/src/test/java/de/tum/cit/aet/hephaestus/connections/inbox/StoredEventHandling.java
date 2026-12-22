@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.event.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import java.sql.Timestamp;
 import java.sql.Types;
@@ -24,9 +25,9 @@ public final class StoredEventHandling {
 
     private StoredEventHandling() {}
 
-    public static IntegrationMessageDispatcher dispatcher(
-            IntegrationMessageHandlerRegistry registry, List<SubjectParser> parsers) {
-        return new IntegrationMessageDispatcher(registry, new ProviderEventSubjects(parsers));
+    public static ProviderEventHandlerResolver dispatcher(
+            ProviderEventHandlerRegistry registry, List<SubjectParser> parsers) {
+        return new ProviderEventHandlerResolver(registry, new ProviderEventSubjects(parsers));
     }
 
     /** Runs the claim query with a share of two leases for each workspace, and returns its measured plan. */
@@ -57,8 +58,8 @@ public final class StoredEventHandling {
 
     /** Claims once on a fresh server. The caller controls the lifetime of the lease. */
     public static Optional<ProviderEventStore.Claimed> claim(
-            ProviderEventStore store, IntegrationMessageDispatcher dispatcher, Duration lease) {
-        return new ProviderEventClaimers.Slots(1, dispatcher)
+            ProviderEventStore store, ProviderEventHandlerResolver resolver, Duration lease) {
+        return new ProviderEventClaimers.Slots(1, resolver)
                 .claim(store, lease)
                 .map(ProviderEventStore.Assignment::event);
     }

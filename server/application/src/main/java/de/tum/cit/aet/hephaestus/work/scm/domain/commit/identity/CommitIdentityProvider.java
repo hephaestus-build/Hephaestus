@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.access.SourceAccess;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
@@ -63,8 +63,8 @@ public interface CommitIdentityProvider {
     }
 
     record CredentialGeneration(long connectionId, long generation) {
-        public static CredentialGeneration of(ConnectionGrant grant) {
-            return new CredentialGeneration(grant.connectionId(), grant.credentialGeneration());
+        public static CredentialGeneration of(ConnectionFencingToken fencingToken) {
+            return new CredentialGeneration(fencingToken.connectionId(), fencingToken.credentialGeneration());
         }
     }
 }

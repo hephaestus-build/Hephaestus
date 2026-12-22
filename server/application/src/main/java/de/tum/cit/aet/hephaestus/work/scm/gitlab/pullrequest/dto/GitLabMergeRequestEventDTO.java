@@ -28,20 +28,20 @@ public record GitLabMergeRequestEventDTO(
         @Nullable List<GitLabMergeRequestReviewerDTO> reviewers) {
 
     /**
-     * The assignees now. GitLab leaves the key out of every merge request hook when there are none, so an absent
+     * The assignees now. GitLab leaves the key out of every merge request webhook when there are none, so an absent
      * list is an empty one.
      *
-     * @see <a href="https://gitlab.com/gitlab-org/gitlab/-/blob/v18.4.0-ee/lib/gitlab/data_builder/issuable.rb#L28">GitLab's issuable hook data builder</a>
+     * @see <a href="https://gitlab.com/gitlab-org/gitlab/-/blob/v18.4.0-ee/lib/gitlab/data_builder/issuable.rb#L28">GitLab's issuable webhook data builder</a>
      */
     public List<GitLabWebhookUser> currentAssignees() {
         return assignees == null ? List.of() : assignees;
     }
 
     /**
-     * The reviewers now, each with their review state. GitLab leaves the key out of every merge request hook when
+     * The reviewers now, each with their review state. GitLab leaves the key out of every merge request webhook when
      * there are none, so an absent list is an empty one: the last reviewer was removed.
      *
-     * @see <a href="https://gitlab.com/gitlab-org/gitlab/-/blob/v18.4.0-ee/lib/gitlab/data_builder/issuable.rb#L30-31">GitLab's issuable hook data builder</a>
+     * @see <a href="https://gitlab.com/gitlab-org/gitlab/-/blob/v18.4.0-ee/lib/gitlab/data_builder/issuable.rb#L30-31">GitLab's issuable webhook data builder</a>
      */
     public List<GitLabMergeRequestReviewerDTO> currentReviewers() {
         return reviewers == null ? List.of() : reviewers;
@@ -70,13 +70,13 @@ public record GitLabMergeRequestEventDTO(
             @JsonProperty("merge_commit_sha") @Nullable String mergeCommitSha,
             // The head before this update; GitLab sends it only when the update pushed commits.
             @Nullable String oldrev,
-            // True when GitLab itself acted, such as resetting approvals after a push; the hook's user did not.
+            // True when GitLab itself acted, such as resetting approvals after a push; the webhook's user did not.
             @Nullable Boolean system,
             // What GitLab did, sent only with system: approvals_reset_on_push or code_owner_approvals_reset_on_push.
             @JsonProperty("system_action") @Nullable String systemAction) {
 
         /**
-         * Whether GitLab sent this hook for its own act rather than its user's.
+         * Whether GitLab sent this webhook for its own act rather than its user's.
          *
          * @see <a href="https://docs.gitlab.com/user/project/integrations/webhook_events/#system-initiated-merge-request-events">GitLab
          *     system-initiated merge request events</a>

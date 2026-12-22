@@ -6,7 +6,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.access.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHan
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
@@ -77,7 +77,7 @@ public class GitLabCollaboratorSyncService {
     private final GitLabUserService userService;
     private final GitLabProperties gitLabProperties;
     private final TransactionTemplate transactionTemplate;
-    private final GitLabWorkspaceLinkService workspaceLinkService;
+    private final GitLabOrganizationLinkService organizationLinkService;
     private final GitLabProjectAdmission admission;
     private final GitLabProjectUsersClient projectUsers;
 
@@ -89,7 +89,7 @@ public class GitLabCollaboratorSyncService {
             GitLabUserService userService,
             GitLabProperties gitLabProperties,
             TransactionTemplate transactionTemplate,
-            GitLabWorkspaceLinkService workspaceLinkService,
+            GitLabOrganizationLinkService organizationLinkService,
             GitLabProjectAdmission admission,
             GitLabProjectUsersClient projectUsers) {
         this.collaboratorRepository = collaboratorRepository;
@@ -99,7 +99,7 @@ public class GitLabCollaboratorSyncService {
         this.userService = userService;
         this.gitLabProperties = gitLabProperties;
         this.transactionTemplate = transactionTemplate;
-        this.workspaceLinkService = workspaceLinkService;
+        this.organizationLinkService = organizationLinkService;
         this.admission = admission;
         this.projectUsers = projectUsers;
     }
@@ -107,7 +107,7 @@ public class GitLabCollaboratorSyncService {
     /**
      * Syncs all collaborators for a repository from GitLab.
      * <p>
-     * Only the scope that owns the project per {@link GitLabWorkspaceLinkService#mayWriteRepository} syncs it.
+     * Only the scope that owns the project per {@link GitLabOrganizationLinkService#mayWriteRepository} syncs it.
      * Every page is read before anything is written, outside a transaction. Only a complete listing, whose pages
      * are whole and error-free and whose entries all name a user and an access level, is applied, in one short
      * transaction that also removes the collaborators it no longer lists and records the listing as proof of who may
@@ -135,7 +135,7 @@ public class GitLabCollaboratorSyncService {
         Long providerId = repository.getProviderId();
         // Collaborator rows are shared by every workspace monitoring the project and decide project-only team
         // membership, so only the scope whose reading of the project is authoritative replaces them.
-        if (providerId == null || !workspaceLinkService.mayWriteRepository(scopeId, repository)) {
+        if (providerId == null || !organizationLinkService.mayWriteRepository(scopeId, repository)) {
             log.warn("Skipped collaborator sync: reason=repositoryNotThisScopes, projectPath={}", safeProjectPath);
             return SyncResult.abortedError(0);
         }
@@ -170,7 +170,7 @@ public class GitLabCollaboratorSyncService {
         Collection<ListedCollaborator> listed = listing.get().members();
         Integer synced = transactionTemplate.execute(status -> {
             // The monitor, the connection or the group link may have changed while GitLab was being read.
-            if (!admission.hold(read) || !workspaceLinkService.mayWriteRepository(scopeId, repository)) {
+            if (!admission.hold(read) || !organizationLinkService.mayWriteRepository(scopeId, repository)) {
                 return null;
             }
             // Claim the generation before writing any user or collaborator.

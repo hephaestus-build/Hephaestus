@@ -11,9 +11,10 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
+import de.tum.cit.aet.hephaestus.connections.event.DeliveryInboxes;
+import de.tum.cit.aet.hephaestus.connections.event.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
@@ -66,9 +67,9 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         }
         var failure = new DataAccessResourceFailureException(CANARY, sql);
         var store = mock(ProviderEventStore.class);
-        var failures = mock(IntegrationPoisonHandler.class);
-        var dispatcher = mock(IntegrationMessageDispatcher.class);
-        var handler = mock(IntegrationMessageHandler.class);
+        var failures = mock(ProviderEventErrorHandler.class);
+        var dispatcher = mock(ProviderEventHandlerResolver.class);
+        var handler = mock(ProviderEventHandler.class);
         String subject = "github.private.repository.message";
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         doThrow(failure).when(handler).onMessage(any(ProviderEvent.class));
@@ -106,7 +107,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         assertThat(record.getThrowableProxy()).isNull();
         var fields = record.getKeyValuePairs().stream().collect(Collectors.toMap(pair -> pair.key, pair -> pair.value));
         assertThat(fields)
-                .containsEntry("event.name", "integration.message.failed")
+                .containsEntry("event.name", "integration.event.failed")
                 .containsEntry("integration.operation", "handle")
                 .containsEntry("integration.event.id", claimed.id())
                 .containsEntry("workspace.id", claimed.workspaceId());
@@ -141,11 +142,11 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         when(store.dead(claimed.id(), claimed.leaseEpoch(), SQLException.class.getName(), Duration.ZERO))
                 .thenReturn(true);
         var registry = new SimpleMeterRegistry();
-        try (var logs = new LogCapture(IntegrationPoisonHandler.class)) {
-            var handler = new IntegrationPoisonHandler(
+        try (var logs = new LogCapture(ProviderEventErrorHandler.class)) {
+            var handler = new ProviderEventErrorHandler(
                     ProviderEventConsumerPropertiesFixture.defaults(), registry, store, Clock.systemUTC());
             handler.handleFailure(claimed, new SQLException(CANARY, "23505"));
-            var records = logs.events("integration.message.captured");
+            var records = logs.events("integration.event.captured");
             assertThat(records).hasSize(1);
             assertThat(records.getFirst())
                     .containsEntry("integration.event.id", "2345")
@@ -169,10 +170,10 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var registry = new SimpleMeterRegistry();
         var consumer = new ProviderEventConsumer(
                 store,
-                mock(IntegrationMessageDispatcher.class),
+                mock(ProviderEventHandlerResolver.class),
                 List.of(),
                 mock(ProviderEventDispatch.class),
-                new IntegrationPoisonHandler(properties, registry, store, Clock.systemUTC()),
+                new ProviderEventErrorHandler(properties, registry, store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 mock(ConnectionActivityRecorder.class),
@@ -180,10 +181,10 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 properties,
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC());
-        try (var logs = new LogCapture(IntegrationPoisonHandler.class)) {
+        try (var logs = new LogCapture(ProviderEventErrorHandler.class)) {
             consumer.reap();
 
-            var records = logs.events("integration.message.captured");
+            var records = logs.events("integration.event.captured");
             assertThat(records).hasSize(1);
             assertThat(records.getFirst())
                     .containsEntry("integration.event.id", "2")
@@ -194,7 +195,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         } finally {
             consumer.close();
         }
-        assertThat(registry.get(ConnectionMetrics.INTEGRATION_CONSUMER_POISON)
+        assertThat(registry.get(ConnectionMetricNames.INTEGRATION_INBOX_DEAD_LETTERS)
                         .tag("kind", "github")
                         .counter()
                         .count())
@@ -214,7 +215,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         }
         var failure = new SQLException(CANARY);
         failure.setStackTrace(frames);
-        var trace = IntegrationPoisonHandler.diagnosticFrames(failure);
+        var trace = ProviderEventErrorHandler.diagnosticFrames(failure);
         assertThat(trace).hasSizeLessThanOrEqualTo(32).noneMatch(frame -> frame.contains(CANARY));
         if (size == 0) {
             assertThat(trace).isEmpty();
@@ -237,6 +238,6 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
     void shouldUseTheFirstValidSqlStateInTheCauseChain() {
         var driver = new SQLException(CANARY, "08006", new SocketException(CANARY));
         var pool = new SQLException(CANARY, CANARY, driver);
-        assertThat(IntegrationPoisonHandler.sqlState(pool)).isEqualTo("08006");
+        assertThat(ProviderEventErrorHandler.sqlState(pool)).isEqualTo("08006");
     }
 }

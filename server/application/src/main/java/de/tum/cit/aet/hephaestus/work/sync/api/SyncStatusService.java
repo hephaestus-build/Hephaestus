@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
@@ -98,7 +98,7 @@ public class SyncStatusService {
     public ConnectionSyncStatusDTO getStatus(long workspaceId, long connectionId) {
         var connection = requireSource(workspaceId, connectionId);
         ConnectionSyncStateProvider provider = providerFor(connection.kind());
-        IntegrationRef ref = connection.toRef();
+        WorkspaceConnectionRef ref = connection.toRef();
         // Same predicate triggerSync guards BACKFILL with, so the UI offers the action exactly when the
         // request would be accepted. No runner registered for this kind → no backfill.
         IntegrationSyncRunner runner = runnerFor(connection.kind());
@@ -200,7 +200,7 @@ public class SyncStatusService {
     public TriggerOutcome triggerSync(
             long workspaceId, long connectionId, SyncJobType type, @Nullable Long triggeredByAccountId) {
         var connection = requireSource(workspaceId, connectionId);
-        if (connection.state() != IntegrationState.ACTIVE) {
+        if (connection.state() != ConnectionState.ACTIVE) {
             throw new SyncStateConflictException("Cannot trigger a sync. Connection " + connectionId
                     + " is not ACTIVE. Its state is "
                     + connection.state()
@@ -221,7 +221,7 @@ public class SyncStatusService {
             throw new SyncNotSupportedException(connection.kind());
         }
 
-        IntegrationRef ref = connection.toRef();
+        WorkspaceConnectionRef ref = connection.toRef();
         try {
             SyncJobService.Started started = syncJobService.beginJob(new SyncJobRequest(
                     workspaceId, connectionId, connection.kind(), type, SyncJobTrigger.MANUAL, triggeredByAccountId));
@@ -285,14 +285,14 @@ public class SyncStatusService {
     }
 
     /**
-     * Connection health derivation: UNINSTALLED maps directly;
+     * Connection health derivation: DISCONNECTED maps directly;
      * ACTIVE folds in the last finished job's outcome, errored resources, and what needs attention. Every connection
      * problem degrades and none fails: a failure is the outcome of a job, and a job can still succeed beside each one.
      */
     private static ConnectionHealth deriveHealth(
-            IntegrationState state, Optional<SyncJob> lastFinishedJob, long erroredResources, boolean needsAttention) {
+            ConnectionState state, Optional<SyncJob> lastFinishedJob, long erroredResources, boolean needsAttention) {
         return switch (state) {
-            case UNINSTALLED -> ConnectionHealth.DISCONNECTED;
+            case DISCONNECTED -> ConnectionHealth.DISCONNECTED;
             case ACTIVE -> {
                 if (lastFinishedJob
                         .map(SyncJob::getStatus)

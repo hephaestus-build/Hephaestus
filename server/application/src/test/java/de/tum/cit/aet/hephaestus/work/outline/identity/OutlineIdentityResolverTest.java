@@ -101,7 +101,7 @@ class OutlineIdentityResolverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldResolveAnExactDefaultTeamIdentityWhenTheProviderHasNoTeamKey() {
+    void shouldResolveAnExactDefaultTeamIdentityWhenTheProviderHasNoProviderTeamId() {
         when(accountIdentityQuery.resolveAccountId(PROVIDER_ID, SUBJECT, null)).thenReturn(Optional.of(ACCOUNT_ID));
         when(workspaceMembershipQuery.membershipsForAccount(ACCOUNT_ID)).thenReturn(List.of(membership(WORKSPACE_ID)));
         assertThat(resolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, null, SUBJECT))

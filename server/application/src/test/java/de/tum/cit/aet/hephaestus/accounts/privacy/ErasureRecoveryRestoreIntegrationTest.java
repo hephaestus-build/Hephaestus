@@ -33,20 +33,20 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.AppInstallationCredential;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -269,8 +269,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long installationId = System.nanoTime();
         var github =
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
-        github.setCredentials(new InstallationCredential(installationId, "app"), credentials);
-        ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
+        github.setCredentials(new AppInstallationCredential(installationId, "app"), credentials);
+        ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
         connection = connections.save(github);
         var monitor = new RepositoryToMonitor();
         monitor.setNativeId(1L);
@@ -297,7 +297,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(monitors.findByWorkspaceId(workspace.getId())).isEmpty();
 
         backup.restore();
-        assertThat(state()).as("the restore brought the connection back").isEqualTo(IntegrationState.ACTIVE);
+        assertThat(state()).as("the restore brought the connection back").isEqualTo(ConnectionState.ACTIVE);
         assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);
 
         String manifest = """
@@ -306,23 +306,23 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """.formatted(workspace.getId(), connection.getId());
         recover(manifest);
 
-        assertThat(state()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connections.findById(connection.getId()).orElseThrow().getCredentialsEncrypted())
                 .as("erasure releases the credential at once")
                 .isNull();
         assertThat(monitors.findByWorkspaceId(workspace.getId())).isEmpty();
         // The same manifest is safe after a restart.
         recover(manifest);
-        assertThat(state()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
 
         // A later backup holds the connection reconnected on the same row, beside this recovery's audit history.
         var history = jdbc.queryForList("SELECT * FROM connection_audit WHERE workspace_id = ?", workspace.getId());
         backup.with("connection_audit", history).restore();
-        assertThat(state()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(state()).isEqualTo(ConnectionState.ACTIVE);
         recover(manifest);
         assertThat(state())
                 .as("an earlier recovery's audit row does not make the disconnect look recorded")
-                .isEqualTo(IntegrationState.UNINSTALLED);
+                .isEqualTo(ConnectionState.DISCONNECTED);
     }
 
     /** A removal closes the connection and keeps the data; its erasure comes later, on the date. */
@@ -330,7 +330,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldEndAgainARemovedConnectionAndKeepTheDateAndTheErasureThatFollowed() throws Exception {
         var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
         slack.setCredentials(new BearerToken("xoxb-restored", null), credentials);
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
         long message = slackMessage("1700000201.000100", "Words that wait for the date");
         var beforeRemoval = Backup.of(jdbc, workspace.getId());
@@ -346,7 +346,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest.formatted(removed));
 
         var waiting = connections.findById(slackId).orElseThrow();
-        assertThat(waiting.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(waiting.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(waiting.hasCredentials()).isFalse();
         assertThat(waiting.getEraseAfter()).isEqualTo(eraseAfter);
         assertThat(slackText(message)).isEqualTo("Words that wait for the date");
@@ -363,10 +363,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackRows("C-restore")).isZero();
 
         beforeRemoval.restore();
-        assertThat(connections.findById(slackId).orElseThrow().getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(connections.findById(slackId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
         recover(manifest.formatted(erased + "," + removed));
         var ended = connections.findById(slackId).orElseThrow();
-        assertThat(ended.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(ended.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(ended.getEraseAfter()).isNull();
         assertThat(slackRows("C-restore")).isZero();
     }
@@ -376,7 +376,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldLeaveAConnectionThatAnAdminConnectedAgainBeforeTheDate() throws Exception {
         var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
         slack.setCredentials(new BearerToken("xoxb-kept", null), credentials);
-        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
         long message = slackMessage("1700000202.000100", "Words that an admin kept");
         Instant removedAt = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
@@ -396,7 +396,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         removedAt.plus(7, ChronoUnit.DAYS)));
 
         var kept = connections.findById(slackId).orElseThrow();
-        assertThat(kept.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(kept.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(kept.hasCredentials()).isTrue();
         assertThat(kept.getEraseAfter()).isNull();
         assertThat(slackText(message)).isEqualTo("Words that an admin kept");
@@ -450,7 +450,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(status()).isEqualTo("PURGED");
         assertThat(monitors.findByWorkspaceId(workspace.getId())).isEmpty();
         assertThat(memberships()).isZero();
-        assertThat(state()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
         recover(manifest);
         assertThat(status()).isEqualTo("PURGED");
     }
@@ -1320,7 +1320,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldWithdrawAgainASlackParticipantWhoDisconnectedSlackBeforeTheOptOut() throws Exception {
         long linked = slackAccount("U-disconnected");
         jdbc.update("UPDATE identity SET disabled_at = now() WHERE provider_user_key = 'U-disconnected'"
-                + " AND team_key = 'T-restore'");
+                + " AND provider_team_id = 'T-restore'");
         long thread = slackThread("1700000303." + System.nanoTime() % 1_000_000, linked);
         var conversation = SlackThreadTestSupport.seedBoundConversation(
                 reviews,
@@ -1808,7 +1808,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long journal = journalMark();
         recover(manifest);
         var once = erasedRows(message);
-        assertThat(state()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(words(message)).doesNotContain("Words to take back");
         assertThat(slackText(edited)).isNull();
         assertThat(slackRows("C-erased")).isZero();
@@ -1860,7 +1860,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 IntegrationKind.OUTLINE,
                 new OutlineConfig("https://outline.example.test", "team-" + workspace.getId()));
         outline.setCredentials(new BearerToken("outline-token", null), credentials);
-        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         return Objects.requireNonNull(connections.save(outline).getId());
     }
 
@@ -2055,7 +2055,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         identity.setAccount(accounts.getReferenceById(member));
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(slackUserId);
-        identity.setTeamKey("T-restore");
+        identity.setProviderTeamId("T-restore");
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
         identities.saveAndFlush(identity);
         return member;
@@ -2270,7 +2270,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         }
     }
 
-    private IntegrationState state() {
+    private ConnectionState state() {
         return connections.findById(connection.getId()).orElseThrow().getState();
     }
 
@@ -2327,8 +2327,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         }
 
         void restore() throws SQLException {
-            var held = Objects.requireNonNull(rows.get("connection_provider_repair")).stream()
-                    .map(row -> row.get("repair_id"))
+            var held = Objects.requireNonNull(rows.get("provider_resource_operation_owner")).stream()
+                    .map(row -> row.get("operation_id"))
                     .toList();
             var administrator = PostgreSQLTestContainer.administrator();
             try (var session = DriverManager.getConnection(
@@ -2340,14 +2340,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         "SET LOCAL search_path TO " + jdbc.queryForObject("SELECT current_schema()", String.class));
                 for (UUID recorded : restore
                         .queryForList(
-                                "SELECT repair_id FROM connection_provider_repair WHERE workspace_id = ?",
+                                "SELECT operation_id FROM provider_resource_operation_owner WHERE workspace_id = ?",
                                 UUID.class,
                                 workspaceId)
                         .stream()
                         .map(Objects::requireNonNull)
                         .toList()) {
                     if (!held.contains(recorded))
-                        restore.update("DELETE FROM provider_resource_repair WHERE id = ?", recorded);
+                        restore.update("DELETE FROM provider_resource_operation WHERE id = ?", recorded);
                 }
                 restore.update("DELETE FROM privacy_journal WHERE id > ?", journalThrough);
                 for (var table : rows.entrySet()) {

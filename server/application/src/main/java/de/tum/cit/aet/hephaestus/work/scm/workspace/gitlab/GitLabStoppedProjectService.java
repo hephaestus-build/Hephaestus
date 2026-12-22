@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionChangeLog;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.ConnectionChangeLog;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
@@ -38,7 +38,7 @@ public class GitLabStoppedProjectService {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabStoppedProjectService.class);
 
-    private final ConnectionGrants grants;
+    private final ConnectionLocks locks;
     private final ActiveGitLabStops stops;
     private final ConnectionChangeLog changes;
     private final ScmItemQueryRepository items;
@@ -59,7 +59,7 @@ public class GitLabStoppedProjectService {
     @Transactional
     public void removeStoppedProject(long workspaceId, long repositoryItemId, UUID stopReceipt, long actorAccountId) {
         // Taking the lock first: Stop rotates and Add clears the receipt while they hold it.
-        var current = grants.holdActive(workspaceId, IntegrationKind.GITLAB).flatMap(held -> stops.find(workspaceId));
+        var current = locks.holdActive(workspaceId, IntegrationKind.GITLAB).flatMap(held -> stops.find(workspaceId));
         if (journal.confirmIfRecorded(
                 stopReceipt,
                 PrivacyJournalKind.REPOSITORY_REMOVED,

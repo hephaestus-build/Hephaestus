@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponseException;
 
 /**
- * Something must change at a provider, and this installation may not change anything there until an instance admin
+ * Something must change at a provider, and this instance may not change anything there until an instance admin
  * confirms its public address ({@code connections.egress.ProviderChangesQuery}). Nothing was sent.
  */
 public final class PublicAddressNotConfirmedException extends ErrorResponseException {

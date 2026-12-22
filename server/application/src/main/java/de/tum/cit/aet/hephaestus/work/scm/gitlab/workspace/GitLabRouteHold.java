@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.access.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 class GitLabRouteHold {
-    private final ConnectionGrants grants;
+    private final ConnectionLocks locks;
     private final SourceConnections sources;
     private final WorkspaceLookup workspaces;
     private final WorkspaceScopeFilter workspaceScopeFilter;
@@ -31,8 +31,8 @@ class GitLabRouteHold {
     /** Why the held connection is not the active GitLab connection of group {@code groupId} at {@code groupPath}. */
     @Nullable
     String mismatch(long workspaceId, long connectionId, long groupId, String groupPath) {
-        SourceConnection source = grants.holdActive(workspaceId, IntegrationKind.GITLAB)
-                .filter(held -> held.grant().connectionId() == connectionId)
+        SourceConnection source = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
+                .filter(held -> held.fencingToken().connectionId() == connectionId)
                 .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITLAB))
                 .orElse(null);
         if (source == null) {

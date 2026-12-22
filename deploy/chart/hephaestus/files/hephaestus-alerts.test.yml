@@ -46,13 +46,13 @@ tests:
   - name: a refused credential fires after an hour and clears when it is replaced, an expiring one does not
     interval: 1m
     input_series:
-      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_refused",instance="server-a:9090"}'
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_refused",instance="server-a:9090"}'
         values: "0x4 2x70 0x20"
-      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_refused",instance="server-b:9090"}'
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_refused",instance="server-b:9090"}'
         values: "0x4 2x70 0x20"
-      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_expiring",instance="server-a:9090"}'
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_expiring",instance="server-a:9090"}'
         values: "1x95"
-      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="github",problem="credential_refused",instance="server-a:9090"}'
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="github",problem="credential_refused",instance="server-a:9090"}'
         values: "1x40 0x55"
     alert_rule_test:
       - eval_time: 60m
@@ -75,13 +75,13 @@ tests:
   - name: unresolved removal stays overdue through a retry and clears after resolution
     interval: 1m
     input_series:
-      - series: 'integration_provider_repair_open{job="hephaestus",kind="outline",state="confirmation_required",instance="server-a:9090"}'
+      - series: 'integration_provider_removal_open{job="hephaestus",kind="outline",state="confirmation_required",instance="server-a:9090"}'
         values: "1x70 0x20"
-      - series: 'integration_provider_repair_open{job="hephaestus",kind="outline",state="confirmation_required",instance="server-b:9090"}'
+      - series: 'integration_provider_removal_open{job="hephaestus",kind="outline",state="confirmation_required",instance="server-b:9090"}'
         values: "1x70 0x20"
-      - series: 'integration_provider_repair_open{job="hephaestus",kind="gitlab",state="awaiting_confirmation",instance="server-a:9090"}'
+      - series: 'integration_provider_removal_open{job="hephaestus",kind="gitlab",state="awaiting_confirmation",instance="server-a:9090"}'
         values: "1x29 0 1x39 0x20"
-      - series: 'integration_provider_repair_open{job="hephaestus",kind="gitlab",state="checking",instance="server-a:9090"}'
+      - series: 'integration_provider_removal_open{job="hephaestus",kind="gitlab",state="checking",instance="server-a:9090"}'
         values: "0x29 1 0x60"
     alert_rule_test:
       - eval_time: 59m
@@ -109,11 +109,11 @@ tests:
   - name: a removal that keeps failing in Hephaestus fires, one failure and an unconfirmed removal stay quiet
     interval: 30m
     input_series:
-      - series: 'integration_provider_repair_attempts_total{job="hephaestus",kind="gitlab",outcome="internal_error"}'
+      - series: 'integration_provider_removal_attempts_total{job="hephaestus",kind="gitlab",outcome="internal_error"}'
         values: "0 0 1 1 2 2 3 3 3 3 3 3 3 3"
-      - series: 'integration_provider_repair_attempts_total{job="hephaestus",kind="slack",outcome="internal_error"}'
+      - series: 'integration_provider_removal_attempts_total{job="hephaestus",kind="slack",outcome="internal_error"}'
         values: "0 0 1 1 1 1 1 1 1 1 1 1 1 1"
-      - series: 'integration_provider_repair_attempts_total{job="hephaestus",kind="outline",outcome="awaiting_confirmation"}'
+      - series: 'integration_provider_removal_attempts_total{job="hephaestus",kind="outline",outcome="awaiting_confirmation"}'
         values: "0+1x13"
     alert_rule_test:
       - eval_time: 90m
@@ -589,16 +589,16 @@ tests:
   - name: the first dead letter of a provider fires for 6 hours
     interval: 1m
     input_series:
-      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "0x12 770x380"
-      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="gitlab"}'
+      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="gitlab"}'
         values: "0x393"
     alert_rule_test:
       - eval_time: 12m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts: []
       - eval_time: 14m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts:
           - exp_labels:
               severity: warning
@@ -607,7 +607,7 @@ tests:
               summary: An integration event became a dead letter for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 370m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts:
           - exp_labels:
               severity: warning
@@ -616,20 +616,20 @@ tests:
               summary: An integration event became a dead letter for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 375m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts: []
 
   - name: a dead letter around a restart that keeps the labels fires
     interval: 1m
     input_series:
-      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "60x400 0 24100x20"
     alert_rule_test:
       - eval_time: 380m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts: []
       - eval_time: 403m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts:
           - exp_labels:
               severity: warning
@@ -641,14 +641,14 @@ tests:
   - name: a dead letter from just before a two-hour outage fires after it
     interval: 1m
     input_series:
-      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "0 _x120 0 60x20"
     alert_rule_test:
       - eval_time: 1m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts: []
       - eval_time: 123m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts:
           - exp_labels:
               severity: warning
@@ -660,11 +660,11 @@ tests:
   - name: a scrape gap does not repeat the alert of an old dead letter
     interval: 1m
     input_series:
-      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "60x370 _x8 60x30"
     alert_rule_test:
       - eval_time: 20m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts:
           - exp_labels:
               severity: warning
@@ -673,23 +673,23 @@ tests:
               summary: An integration event became a dead letter for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 365m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts: []
       - eval_time: 380m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts: []
       - eval_time: 390m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts: []
 
   - name: a replay ends the alert after the short range
     interval: 1m
     input_series:
-      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "0 60x2 0x20"
     alert_rule_test:
       - eval_time: 2m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts:
           - exp_labels:
               severity: warning
@@ -698,7 +698,7 @@ tests:
               summary: An integration event became a dead letter for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 7m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts:
           - exp_labels:
               severity: warning
@@ -707,19 +707,19 @@ tests:
               summary: An integration event became a dead letter for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 8m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts: []
 
   - name: two servers that read the same dead letter raise one alert
     interval: 1m
     input_series:
-      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server-a:9090",provider="github"}'
+      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server-a:9090",provider="github"}'
         values: "0x12 770x30"
-      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server-b:9090",provider="github"}'
+      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server-b:9090",provider="github"}'
         values: "0x12 770x30"
     alert_rule_test:
       - eval_time: 14m
-        alertname: HephaestusConsumerPoison
+        alertname: HephaestusInboxDeadLetter
         exp_alerts:
           - exp_labels:
               severity: warning
@@ -731,16 +731,16 @@ tests:
   - name: a timed-out handler fires, completed and failed handling does not
     interval: 1m
     input_series:
-      - series: 'integration_message_process_duration_seconds_count{job="hephaestus",instance="server:9090",kind="github",outcome="timed_out"}'
+      - series: 'integration_event_process_duration_seconds_count{job="hephaestus",instance="server:9090",kind="github",outcome="timed_out"}'
         values: "0 0 1 1 1"
-      - series: 'integration_message_process_duration_seconds_count{job="hephaestus",instance="server:9090",kind="gitlab",outcome="failed"}'
+      - series: 'integration_event_process_duration_seconds_count{job="hephaestus",instance="server:9090",kind="gitlab",outcome="failed"}'
         values: "0 1 2 3 4"
     alert_rule_test:
       - eval_time: 1m
-        alertname: HephaestusConsumerHandlerTimedOut
+        alertname: HephaestusInboxHandlerTimedOut
         exp_alerts: []
       - eval_time: 4m
-        alertname: HephaestusConsumerHandlerTimedOut
+        alertname: HephaestusInboxHandlerTimedOut
         exp_alerts:
           - exp_labels:
               severity: warning
@@ -752,16 +752,16 @@ tests:
   - name: sustained retries fire while a brief failure stays quiet
     interval: 1m
     input_series:
-      - series: 'integration_consumer_retry_total{job="hephaestus",kind="github"}'
+      - series: 'integration_inbox_retry_total{job="hephaestus",kind="github"}'
         values: "0+1x30"
-      - series: 'integration_consumer_retry_total{job="hephaestus",kind="gitlab"}'
+      - series: 'integration_inbox_retry_total{job="hephaestus",kind="gitlab"}'
         values: "0 1+0x29"
     alert_rule_test:
       - eval_time: 10m
-        alertname: HephaestusConsumerRetryStalled
+        alertname: HephaestusInboxRetryStalled
         exp_alerts: []
       - eval_time: 20m
-        alertname: HephaestusConsumerRetryStalled
+        alertname: HephaestusInboxRetryStalled
         exp_alerts:
           - exp_labels:
               severity: warning
@@ -773,7 +773,7 @@ tests:
   - name: a lock wait fires after 15 minutes and clears when the wait ends
     interval: 1m
     input_series:
-      - series: 'integration_consumer_oldest_lock_wait_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_oldest_lock_wait_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "0+60x16 0"
     alert_rule_test:
       - eval_time: 15m
@@ -795,11 +795,11 @@ tests:
   - name: a due event that keeps waiting fires, a short wait does not
     interval: 1m
     input_series:
-      - series: 'integration_consumer_oldest_due_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_oldest_due_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "400x20"
-      - series: 'integration_consumer_oldest_due_seconds{job="hephaestus",instance="server:9090",provider="gitlab"}'
+      - series: 'integration_inbox_oldest_due_seconds{job="hephaestus",instance="server:9090",provider="gitlab"}'
         values: "400x5 0 400x14"
-      - series: 'integration_consumer_oldest_due_seconds{job="hephaestus",instance="server:9090",provider="slack"}'
+      - series: 'integration_inbox_oldest_due_seconds{job="hephaestus",instance="server:9090",provider="slack"}'
         values: "100x20"
     alert_rule_test:
       - eval_time: 10m
@@ -818,9 +818,9 @@ tests:
   - name: a backlog sampler that keeps failing fires, a single failure does not
     interval: 1m
     input_series:
-      - series: 'integration_consumer_backlog_sampler_failures_total{job="hephaestus",instance="server-a:9090"}'
+      - series: 'integration_inbox_backlog_sampler_failures_total{job="hephaestus",instance="server-a:9090"}'
         values: "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0+2x20"
-      - series: 'integration_consumer_backlog_sampler_failures_total{job="hephaestus",instance="server-b:9090"}'
+      - series: 'integration_inbox_backlog_sampler_failures_total{job="hephaestus",instance="server-b:9090"}'
         values: "0 1+0x40"
     alert_rule_test:
       - eval_time: 15m
@@ -1161,13 +1161,13 @@ tests:
   - name: a consumer that stays behind fires, a short catch-up and short waits do not
     interval: 1m
     input_series:
-      - series: 'integration_message_lag_seconds_bucket{job="hephaestus",instance="server:9090",kind="github",le="300.0"}'
+      - series: 'integration_event_lag_seconds_bucket{job="hephaestus",instance="server:9090",kind="github",le="300.0"}'
         values: "0+3x60"
-      - series: 'integration_message_lag_seconds_count{job="hephaestus",instance="server:9090",kind="github"}'
+      - series: 'integration_event_lag_seconds_count{job="hephaestus",instance="server:9090",kind="github"}'
         values: "0+6x60"
-      - series: 'integration_message_lag_seconds_bucket{job="hephaestus",instance="server:9090",kind="gitlab",le="300.0"}'
+      - series: 'integration_event_lag_seconds_bucket{job="hephaestus",instance="server:9090",kind="gitlab",le="300.0"}'
         values: "0+6x60"
-      - series: 'integration_message_lag_seconds_count{job="hephaestus",instance="server:9090",kind="gitlab"}'
+      - series: 'integration_event_lag_seconds_count{job="hephaestus",instance="server:9090",kind="gitlab"}'
         values: "0+6x60"
     alert_rule_test:
       - eval_time: 10m
@@ -1209,9 +1209,9 @@ tests:
   - name: a catch-up after a restart does not fire
     interval: 1m
     input_series:
-      - series: 'integration_message_lag_seconds_bucket{job="hephaestus",instance="server:9090",kind="github",le="300.0"}'
+      - series: 'integration_event_lag_seconds_bucket{job="hephaestus",instance="server:9090",kind="github",le="300.0"}'
         values: "0x4 0 0 0 0 0+6x40"
-      - series: 'integration_message_lag_seconds_count{job="hephaestus",instance="server:9090",kind="github"}'
+      - series: 'integration_event_lag_seconds_count{job="hephaestus",instance="server:9090",kind="github"}'
         values: "0x4 30 60 90 120 120+6x40"
     alert_rule_test:
       - eval_time: 12m
@@ -5533,7 +5533,7 @@ tests:
   - name: repeated inbox cleanup failures fire while one failure stays quiet
     interval: 1h
     input_series:
-      - series: 'integration_consumer_inbox_retention_failures_total{job="hephaestus"}'
+      - series: 'integration_inbox_retention_failures_total{job="hephaestus"}'
         values: "0 0 1 1 1 1 1 1 2 2"
     alert_rule_test:
       - eval_time: 4h

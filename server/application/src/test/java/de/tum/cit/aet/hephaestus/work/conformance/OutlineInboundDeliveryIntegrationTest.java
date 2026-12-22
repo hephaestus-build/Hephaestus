@@ -3,14 +3,14 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.HookSet;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.access.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -32,7 +32,7 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
             {"id":"private-document","text":"private work"}""";
 
     @Autowired
-    private OutlineRouteCredential routes;
+    private OutlineWebhookSigningSecret routes;
 
     @Autowired
     private CredentialBundleConverter credentials;
@@ -57,8 +57,8 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Override
-    HookSet hooks() {
-        return ConnectionHookFixtures.subscription(
+    WebhookSet hooks() {
+        return ConnectionWebhookFixtures.subscription(
                 UUID.randomUUID().toString(), routes.issue().route());
     }
 
@@ -141,13 +141,15 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     void shouldStoreTheEventForTheWorkspaceOfTheRouteWhenTwoConnectionsHoldTheSameSubscriptionId() {
         String subscription = UUID.randomUUID().toString();
         var first = connect(
-                IntegrationState.ACTIVE,
+                ConnectionState.ACTIVE,
                 this::connection,
-                ConnectionHookFixtures.subscription(subscription, routes.issue().route()));
+                ConnectionWebhookFixtures.subscription(
+                        subscription, routes.issue().route()));
         var second = connect(
-                IntegrationState.ACTIVE,
+                ConnectionState.ACTIVE,
                 workspace -> connection(workspace, OTHER_ORIGIN),
-                ConnectionHookFixtures.subscription(subscription, routes.issue().route()));
+                ConnectionWebhookFixtures.subscription(
+                        subscription, routes.issue().route()));
 
         var forFirst = delivery(first, handledEvent(), UUID.randomUUID().toString());
         assertThat(post(forFirst)).isEqualTo(HttpStatus.ACCEPTED);
@@ -162,7 +164,7 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Test
     void shouldStoreNothingWhenAnotherValidRouteNamesTheSubscription() {
-        var connection = connect(IntegrationState.ACTIVE);
+        var connection = connect(ConnectionState.ACTIVE);
         double before = rejected("no-subscription");
         var foreign = signed(
                 connection,

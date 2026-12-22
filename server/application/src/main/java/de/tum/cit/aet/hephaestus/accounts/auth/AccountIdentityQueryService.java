@@ -105,7 +105,10 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
                         IdentityRepository.ActiveLink::accountId,
                         Collectors.mapping(
                                 link -> new IdentityView(
-                                        link.identityId(), link.providerId(), link.providerUserKey(), link.teamKey()),
+                                        link.identityId(),
+                                        link.providerId(),
+                                        link.providerUserKey(),
+                                        link.providerTeamId()),
                                 Collectors.toList())));
     }
 
@@ -153,6 +156,9 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
 
     private IdentityView toView(Identity identity) {
         return new IdentityView(
-                identity.getId(), identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
+                identity.getId(),
+                identity.getProviderId(),
+                identity.getProviderUserKey(),
+                identity.getProviderTeamId());
     }
 }
