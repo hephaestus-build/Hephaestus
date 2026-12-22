@@ -126,9 +126,8 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
                 ? null
                 : organizationRepository
                         .findById(linked)
-                        .filter(organization ->
-                                Objects.equals(organization.getProvider().getId(), providerId)
-                                        && organization.getLogin().equalsIgnoreCase(root))
+                        .filter(organization -> Objects.equals(organization.getProviderId(), providerId)
+                                && organization.getLogin().equalsIgnoreCase(root))
                         .orElse(null);
         boolean ownsGroup = linked == null ? root.equalsIgnoreCase(workspace.getAccountLogin()) : linkedGroup != null;
         Long linkedGroupId = linkedGroup != null ? linkedGroup.getNativeId() : null;
@@ -155,8 +154,8 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     private boolean mayApplyGroupGrants(ProviderSync sync, Organization organization) {
         return mayApplyGroupGrants(
                 sync,
-                organization.getProvider().getType(),
-                Objects.requireNonNull(organization.getProvider().getId()),
+                IdentityProviderType.valueOf(providers.providerTypeName(organization.getProviderId())),
+                organization.getProviderId(),
                 organization.getLogin(),
                 organization.getNativeId());
     }
@@ -272,7 +271,8 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
      * the full roster sync counts it.
      */
     private boolean anotherLinkListed(Organization organization, long userId) {
-        var actor = providers.actor(userId).filter(GitProviderRegistry.ActorProfile::human);
+        var actor = Optional.ofNullable(providers.actors(List.of(userId)).get(userId))
+                .filter(GitProviderRegistry.ActorProfile::human);
         if (actor.isEmpty()) return false;
         long providerId = actor.get().providerId();
         String subject = actor.get().providerUserKey();
@@ -310,16 +310,13 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
 
     private Set<Long> teamMembers(Organization organization) {
         return teamMembershipRepository.findDistinctUserIdsOfTeams(
-                organization.getLogin(),
-                Objects.requireNonNull(organization.getProvider().getId()));
+                organization.getLogin(), organization.getProviderId());
     }
 
     // Disconnected or re-bound organization events cannot grant workspace membership.
     private Optional<Workspace> findWorkspace(Long organizationId, String organizationLogin) {
-        Optional<Long> organizationProvider = organizationRepository
-                .findById(organizationId)
-                .map(organization ->
-                        Objects.requireNonNull(organization.getProvider().getId()));
+        Optional<Long> organizationProvider =
+                organizationRepository.findById(organizationId).map(organization -> organization.getProviderId());
         if (organizationProvider.isEmpty()) {
             return Optional.empty();
         }
@@ -378,8 +375,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         }
         organizationRepository.findById(organizationId).ifPresent(organization -> {
             for (Long userId : teamMembershipRepository.findDistinctUserIdsOfTeams(
-                    organization.getLogin(),
-                    Objects.requireNonNull(organization.getProvider().getId()))) {
+                    organization.getLogin(), organization.getProviderId())) {
                 desiredRoles.putIfAbsent(userId, Membership.WorkspaceRole.MEMBER);
             }
         });

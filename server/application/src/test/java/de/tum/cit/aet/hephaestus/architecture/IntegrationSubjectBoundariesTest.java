@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
  * scoping) MUST NOT be reintroduced — it fuses same-named orgs across providers
  * (e.g. {@code HephaestusTest} on github.com vs {@code hephaestustest} on gitlab.lrz.de)
  * into one row. Use {@code findByLoginIgnoreCaseAndProviderId} or
- * {@code findByLoginIgnoreCaseAndProvider_Type}. See ADR-0012.
+ * {@code findByLoginIgnoreCaseAndProviderIdIn}. See ADR-0012.
  */
 class IntegrationSubjectBoundariesTest extends HephaestusArchitectureTest {
 
@@ -27,7 +27,7 @@ class IntegrationSubjectBoundariesTest extends HephaestusArchitectureTest {
                 .because("ADR-0012 — provider-scoped lookups only. Unscoped findByLogin*(String) "
                         + "creates cross-instance identity-fusion (HephaestusTest on github.com "
                         + "vs hephaestustest on gitlab.lrz.de get merged into one row). Use "
-                        + "findByLoginIgnoreCaseAndProviderId or findByLoginIgnoreCaseAndProvider_Type.");
+                        + "findByLoginIgnoreCaseAndProviderId or findByLoginIgnoreCaseAndProviderIdIn.");
         rule.check(classes);
     }
 }

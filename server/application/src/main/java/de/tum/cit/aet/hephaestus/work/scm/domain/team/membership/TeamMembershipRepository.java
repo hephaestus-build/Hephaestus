@@ -53,7 +53,7 @@ public interface TeamMembershipRepository extends JpaRepository<TeamMembership, 
             SELECT DISTINCT tm.user.id
             FROM TeamMembership tm
             WHERE LOWER(tm.team.organization) = LOWER(:organization)
-            AND tm.team.provider.id = :providerId
+            AND tm.team.providerId = :providerId
         """)
     @WorkspaceAgnostic(
             "Reconciles a workspace's members from the shared teams of the organization that the workspace is bound to")

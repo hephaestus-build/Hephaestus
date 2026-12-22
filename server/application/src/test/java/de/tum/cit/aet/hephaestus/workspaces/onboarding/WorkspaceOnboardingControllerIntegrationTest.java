@@ -172,7 +172,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
         var repository = new Repository();
         var now = Instant.now();
         repository.setNativeId(workspace.getId());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("example");
         repository.setNameWithOwner(workspace.getAccountLogin() + "/example");
         repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());

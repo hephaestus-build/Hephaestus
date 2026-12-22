@@ -291,12 +291,13 @@ public class ScmItemService implements ItemSource {
         if (pull.getAuthor() != null) copied.add(pull.getAuthor());
         if (pull.getMergedBy() != null) copied.add(pull.getMergedBy());
         if (review != null && review.getAuthor() != null) copied.add(review.getAuthor());
+        var contributor = workCapture.contributorsFor(copied);
         var participants = copied.stream()
                 .collect(Collectors.toMap(User::getId, user -> user, (first, second) -> first, LinkedHashMap::new))
                 .values()
                 .stream()
                 .sorted(Comparator.comparing(User::getId))
-                .map(ScmOccasionEvidence.Participant::of)
+                .map(user -> ScmOccasionEvidence.Participant.of(user, contributor.apply(user)))
                 .toList();
         Instant observedAt = clock.instant();
         var work = ScmCapturedWork.of(pull, review);
@@ -621,10 +622,7 @@ public class ScmItemService implements ItemSource {
         }
         var record = mapper.createObjectNode();
         record.put("repositoryId", Long.toString(repository.getId()));
-        record.put(
-                "providerId",
-                Long.toString(Objects.requireNonNull(
-                        repository.getProvider().getId(), "Persisted SCM provider requires an id")));
+        record.put("providerId", Long.toString(repository.getProviderId()));
         if (pinned.item().path() != null) {
             var entry = inventory.stream()
                     .filter(e -> e.path().equals(pinned.item().path()))
@@ -672,10 +670,7 @@ public class ScmItemService implements ItemSource {
         if (user != null)
             roles.add(new RoleHolder(
                     role,
-                    new PersonIdentity(
-                            Objects.requireNonNull(user.getProvider().getId(), "Persisted SCM provider requires an id"),
-                            Long.toString(user.getNativeId()),
-                            null),
+                    new PersonIdentity(user.getProviderId(), Long.toString(user.getNativeId()), null),
                     user.getType() == User.Type.USER,
                     user.getType() == User.Type.BOT));
     }

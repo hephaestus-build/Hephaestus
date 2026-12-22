@@ -166,7 +166,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         var repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("retained-work");
         repository.setNameWithOwner(workspace.getAccountLogin() + "/retained-work");
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
@@ -180,7 +180,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         monitors.saveAndFlush(monitor);
         var pull = new PullRequest();
         pull.setNativeId(nativeId);
-        pull.setProvider(provider);
+        pull.setProviderId(Objects.requireNonNull(provider.getId()));
         pull.setRepository(repository);
         pull.setNumber(1);
         pull.setTitle("Retained reviewed work");

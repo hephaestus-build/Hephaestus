@@ -110,8 +110,8 @@ class GitLabRouteAdmissionTest {
     private final List<RepositoryToMonitor> originalMonitors = new ArrayList<>();
     private GitLabRouteAdmission admission;
     private GitLabRouteWrites routeWrites;
-    private GitLabProjectAdmission.ConnectionRead originalConnection =
-            new GitLabProjectAdmission.ConnectionRead(CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP, Map.of());
+    private GitLabProjectAdmission.ConnectionRead originalConnection = new GitLabProjectAdmission.ConnectionRead(
+            CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, ORIGIN + "/", GROUP, Map.of());
 
     @BeforeEach
     void setUp() {
@@ -543,7 +543,7 @@ class GitLabRouteAdmissionTest {
             Repository elsewhere = repository(PROJECT_A, GROUP + "/sub/unmonitored");
             IdentityProvider github = new IdentityProvider();
             github.setId(PROVIDER_ID + 1);
-            elsewhere.setProvider(github);
+            elsewhere.setProviderId(Objects.requireNonNull(github.getId()));
             assertThat(routeWrites.admitRepository(route, elsewhere)).isFalse();
             // Monitoring starts only where GitLab has just reported the project, never at the handler.
             assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, GROUP + "/sub/unmonitored")))
@@ -621,7 +621,7 @@ class GitLabRouteAdmissionTest {
                                 : "path:" + monitor.getNameWithOwner().toLowerCase(Locale.ROOT),
                         Collectors.mapping(RepositoryToMonitor::getId, Collectors.toUnmodifiableSet())));
         originalConnection = new GitLabProjectAdmission.ConnectionRead(
-                CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP, Map.copyOf(originalIds));
+                CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, ORIGIN + "/", GROUP, Map.copyOf(originalIds));
         for (GitLabProjectResponse project : reportedProjects) {
             GitLabAdmissionTestFixtures.discovery(
                     projectAdmission,
@@ -678,7 +678,7 @@ class GitLabRouteAdmissionTest {
         repository.setId(nativeId);
         repository.setNativeId(nativeId);
         repository.setNameWithOwner(nameWithOwner);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         if (route.contains(nameWithOwner)) permittedRepositories.add(repository);
         return repository;
     }

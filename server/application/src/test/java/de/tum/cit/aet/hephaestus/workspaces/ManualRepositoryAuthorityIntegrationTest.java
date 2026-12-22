@@ -505,7 +505,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
         Repository repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setNameWithOwner(path);
         repository.setName(path.substring(path.lastIndexOf('/') + 1));
@@ -521,7 +521,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     private Issue issue(Repository repository) {
         Issue issue = new Issue();
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNativeId(repository.getNativeId() + 1);
         issue.setNumber(1);
@@ -533,7 +533,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     private PullRequest pullRequest(Repository repository) {
         PullRequest pull = new PullRequest();
-        pull.setProvider(repository.getProvider());
+        pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
         pull.setNativeId(repository.getNativeId() + 2);
         pull.setNumber(2);

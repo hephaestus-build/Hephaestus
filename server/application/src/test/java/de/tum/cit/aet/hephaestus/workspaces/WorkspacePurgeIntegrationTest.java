@@ -243,7 +243,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         IdentityProvider provider = ensureGitLabProvider();
         Organization org = new Organization();
         org.setNativeId(42L);
-        org.setProvider(provider);
+        org.setProviderId(Objects.requireNonNull(provider.getId()));
         org.setLogin(slug + "-group");
         org.setName("Test Org " + slug);
         org.setCreatedAt(Instant.now());

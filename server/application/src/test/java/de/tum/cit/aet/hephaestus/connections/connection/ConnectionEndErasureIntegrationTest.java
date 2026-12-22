@@ -152,7 +152,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         project.setPushedAt(Instant.now());
         project.setCreatedAt(Instant.now());
         project.setUpdatedAt(Instant.now());
-        project.setProvider(provider);
+        project.setProviderId(Objects.requireNonNull(provider.getId()));
         var saved = repositories.save(project);
         monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, "group/project", 9001L));
         return Objects.requireNonNull(saved.getId());

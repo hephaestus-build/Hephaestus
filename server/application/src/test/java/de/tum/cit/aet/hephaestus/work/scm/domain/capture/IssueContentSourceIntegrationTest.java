@@ -95,7 +95,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         var provider = providers.saveAndFlush(
                 new IdentityProvider(providerType, "https://" + UUID.randomUUID() + ".example.com"));
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(1L);
         repository.setName("repo");
         repository.setNameWithOwner("example/repo");
@@ -138,7 +138,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         int number = 2;
         for (Issue excluded : List.of(new PullRequest(), new Issue())) {
-            excluded.setProvider(provider);
+            excluded.setProviderId(Objects.requireNonNull(provider.getId()));
             excluded.setRepository(repository);
             excluded.setNativeId((long) number);
             excluded.setNumber(number++);
@@ -177,7 +177,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
 
         for (long nativeId : List.of(1L, 2L)) {
             var comment = new IssueComment();
-            comment.setProvider(provider);
+            comment.setProviderId(Objects.requireNonNull(provider.getId()));
             comment.setNativeId(nativeId);
             comment.setIssue(positive);
             comment.setBody("A captured comment");
@@ -206,7 +206,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
     private void upsert(Repository repository, @Nullable Integer count, Instant updatedAt) {
         issues.upsertCore(
                 1L,
-                Objects.requireNonNull(repository.getProvider().getId()),
+                repository.getProviderId(),
                 1,
                 "Work",
                 null,

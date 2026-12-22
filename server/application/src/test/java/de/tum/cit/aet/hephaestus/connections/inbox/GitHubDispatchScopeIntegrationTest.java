@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -99,7 +100,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         organization.setUpdatedAt(Instant.now());
         organization.setAvatarUrl("https://example.invalid/avatar");
         organization.setHtmlUrl("https://example.invalid/org");
-        organization.setProvider(provider);
+        organization.setProviderId(Objects.requireNonNull(provider.getId()));
         organization = organizations.save(organization);
         var row = new Repository();
         row.setNativeId(REPOSITORY_NATIVE_ID);
@@ -111,7 +112,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         row.setCreatedAt(Instant.now());
         row.setUpdatedAt(Instant.now());
         row.setPushedAt(Instant.now());
-        row.setProvider(provider);
+        row.setProviderId(Objects.requireNonNull(provider.getId()));
         row.setOrganization(organization);
         repository = repositories.save(row);
     }
@@ -147,7 +148,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         var target = workspace("dispatch-a", LOGIN);
         workspace("dispatch-b", LOGIN);
         Team team = new Team();
-        team.setProvider(repository.getProvider());
+        team.setProviderId(repository.getProviderId());
         team.setNativeId(14170707L);
         team.setOrganization(LOGIN);
         team.setName("Moved");
@@ -236,7 +237,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         related.setVisibility(Repository.Visibility.PUBLIC);
         related.setCreatedAt(Instant.now());
         related.setUpdatedAt(Instant.now());
-        related.setProvider(repository.getProvider());
+        related.setProviderId(repository.getProviderId());
         related = repositories.save(related);
         monitor(target);
         monitors.save(

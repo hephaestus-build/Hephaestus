@@ -122,7 +122,7 @@ public class GitLabRouteWrites {
             return false;
         }
         String path = repository.getNameWithOwner();
-        if (!Objects.equals(repository.getProvider().getId(), route.providerId()) || !route.contains(path)) {
+        if (!Objects.equals(repository.getProviderId(), route.providerId()) || !route.contains(path)) {
             log.warn(
                     "Skipped GitLab delivery: reason=outsideConnectedGroup, connectionId={}, repoId={}",
                     route.connectionId(),

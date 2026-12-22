@@ -182,7 +182,7 @@ public class GitLabNoteMessageHandler extends AbstractIntegrationMessageHandler<
                 pullRequest,
                 author,
                 new GitLabReviewReconciler.SystemNote(body, at, "gid://gitlab/Note/" + note.id(), true),
-                pullRequest.getProvider())) {
+                pullRequest.getProviderId())) {
             mergeRequestReadiness.forgetReviewReadiness(pullRequest);
         }
     }

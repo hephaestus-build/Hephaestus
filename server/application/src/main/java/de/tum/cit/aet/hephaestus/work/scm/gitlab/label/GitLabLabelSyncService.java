@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.label;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -146,7 +147,7 @@ public class GitLabLabelSyncService {
                     break;
                 }
 
-                ProcessingContext context = ProcessingContext.forSync(scopeId, repository);
+                ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB);
                 for (Map<String, Object> node : nodes) {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> typedNode = node;
@@ -187,7 +188,10 @@ public class GitLabLabelSyncService {
         // Remove stale labels only if sync completed fully
         if (syncComplete) {
             int removedCount = removeStaleLabels(
-                    repository.getId(), syncedNames, ProcessingContext.forSync(scopeId, repository), read);
+                    repository.getId(),
+                    syncedNames,
+                    ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB),
+                    read);
             if (removedCount > 0) {
                 log.info("Removed stale labels: removedCount={}, projectPath={}", removedCount, safeProjectPath);
             }

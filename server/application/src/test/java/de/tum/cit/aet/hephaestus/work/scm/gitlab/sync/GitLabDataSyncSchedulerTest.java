@@ -23,13 +23,11 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -556,7 +554,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         sibling.setId(100L);
         sibling.setNativeId(124L);
         sibling.setNameWithOwner("course/sibling");
-        sibling.setProvider(stopped.getProvider());
+        sibling.setProviderId(stopped.getProviderId());
         GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, sibling, 78L);
         var siblingTarget = SyncTargetTestBuilder.syncTarget()
                 .id(78L)
@@ -1089,7 +1087,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(session));
         when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID)).thenReturn(List.of(target));
-        project.setProvider(TestEntities.gitProvider(1L, IdentityProviderType.GITLAB));
+        project.setProviderId(1L);
         var metadata = mock(GitLabProjectResponse.class);
         lenient()
                 .when(projectSyncService.fetchProjectById(WORKSPACE_ID, PROJECT_NATIVE_ID))

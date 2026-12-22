@@ -688,12 +688,12 @@ erDiagram
     Milestone ||--o{ Issue : has
     IssueType ||--o{ Issue : has
     Issue ||--o{ Issue : has
-    IdentityProvider ||--o{ Issue : references
     User ||--o{ Issue : merged_by
     User ||--o{ Issue : authored_by
+    IdentityProvider ||--o{ Issue : references
     Issue ||--o{ IssueComment : commented_on
-    IdentityProvider ||--o{ IssueComment : commented_on
     User ||--o{ IssueComment : commented_on
+    IdentityProvider ||--o{ IssueComment : commented_on
     Organization ||--o{ IssueType : has
     Item ||--o{ Item : references
     Workspace ||--o{ Item : has
@@ -703,9 +703,9 @@ erDiagram
     Workspace ||--o{ ItemEvent : has
     Repository ||--o{ Label : labeled
     IdentityProvider ||--o{ Label : labeled
-    IdentityProvider ||--o{ Milestone : references
     Repository ||--o{ Milestone : has
     User ||--o{ Milestone : created_by
+    IdentityProvider ||--o{ Milestone : references
     IdentityProvider ||--o{ Organization : references
     Connection ||--o{ OutlineCollection : connection_id
     Connection ||--o{ OutlineCollection : connection_id
@@ -713,18 +713,18 @@ erDiagram
     Connection ||--o{ OutlineDocument : connection_id
     Connection ||--o{ OutlineDocument : connection_id
     Workspace ||--o{ OutlineDocument : has
-    IdentityProvider ||--o{ PullRequestReview : reviewed
     User ||--o{ PullRequestReview : reviewed
     Issue ||--o{ PullRequestReview : reviewed
-    IdentityProvider ||--o{ PullRequestReviewComment : commented_on
+    IdentityProvider ||--o{ PullRequestReview : reviewed
     PullRequestReviewComment ||--o{ PullRequestReviewComment : commented_on
     PullRequestReviewThread ||--o{ PullRequestReviewComment : commented_on
     PullRequestReview ||--o{ PullRequestReviewComment : commented_on
     Issue ||--o{ PullRequestReviewComment : commented_on
     User ||--o{ PullRequestReviewComment : commented_on
-    IdentityProvider ||--o{ PullRequestReviewThread : reviewed
+    IdentityProvider ||--o{ PullRequestReviewComment : commented_on
     Issue ||--o{ PullRequestReviewThread : reviewed
     User ||--o{ PullRequestReviewThread : reviewed
+    IdentityProvider ||--o{ PullRequestReviewThread : reviewed
     Organization ||--o{ Repository : has
     IdentityProvider ||--o{ Repository : references
     Connection ||--o{ SyncJob : connection_id

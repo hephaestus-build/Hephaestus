@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -105,7 +106,7 @@ final class LiveWorkRecords {
         repository.setId(REPOSITORY_ID);
         var provider = new IdentityProvider();
         provider.setId(1L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("fixture");
         repository.setNameWithOwner(REPOSITORY);
         repository.setHtmlUrl("https://github.com/" + REPOSITORY);

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,11 +67,11 @@ class GitLabWorkspaceLinkServiceTest extends BaseUnitTest {
         group = new Organization();
         group.setId(5L);
         group.setLogin(GROUP);
-        group.setProvider(gitLab);
+        group.setProviderId(Objects.requireNonNull(gitLab.getId()));
         project = new Repository();
         project.setNativeId(700L);
         project.setNameWithOwner(PROJECT);
-        project.setProvider(gitLab);
+        project.setProviderId(Objects.requireNonNull(gitLab.getId()));
 
         Workspace owner = workspace(OWNER);
         owner.setOrganizationId(group.getId());
@@ -109,7 +110,7 @@ class GitLabWorkspaceLinkServiceTest extends BaseUnitTest {
         Organization onOtherInstance = new Organization();
         onOtherInstance.setId(6L);
         onOtherInstance.setLogin(GROUP);
-        onOtherInstance.setProvider(TestEntities.gitProvider(PROVIDER_ID + 1, IdentityProviderType.GITLAB));
+        onOtherInstance.setProviderId(PROVIDER_ID + 1);
         when(actorSelector.connectedProviderId(SECOND)).thenReturn(Optional.of(PROVIDER_ID + 1));
         when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP, PROVIDER_ID + 1))
                 .thenReturn(Optional.of(onOtherInstance));

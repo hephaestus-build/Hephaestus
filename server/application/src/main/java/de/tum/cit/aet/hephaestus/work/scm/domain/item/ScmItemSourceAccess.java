@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
@@ -122,7 +123,8 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                 var repository = facts.repository(source);
                 if (repository.isEmpty()) return false;
                 // Monitoring or the connection can change between checks in the same batch.
-                access.authorize(item.workspaceId(), repository.orElseThrow());
+                var row = repository.orElseThrow();
+                access.authorize(item.workspaceId(), row, facts.provider(row));
                 return true;
             }
             if (item.kind().equals(ScmItemEvents.FILE)) {
@@ -179,6 +181,8 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         abstract Optional<Repository> repository(long id);
 
+        abstract IdentityProviderLookup.Provider provider(Repository repository);
+
         abstract List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source);
 
         abstract boolean personSuppressed(PersonIdentity identity);
@@ -213,6 +217,11 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         }
 
         @Override
+        public IdentityProviderLookup.Provider provider(Repository repository) {
+            return access.provider(repository);
+        }
+
+        @Override
         public List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source) {
             return contributors.identitiesForSource(workspaceId, kind.value(), source);
         }
@@ -240,7 +249,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
     /**
      * The same lookups for many items of one workspace. Items, their parents, source suppression and contributors
-     * are each read for all items of a kind at once; a repository, a person and an account are each read
+     * are each read for all items of a kind at once; a repository, its provider, a person and an account are each read
      * once, however many items share them. A lookup that fails fails again for each item that asks, as it would alone.
      */
     private final class Read extends Facts {
@@ -250,6 +259,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         private final BySource<Boolean> suppressedSources;
         private final BySource<List<PersonIdentity>> people;
         private final Map<Long, Optional<Repository>> repositoryRows = new HashMap<>();
+        private final Map<Long, IdentityProviderLookup.Provider> providerRows = new HashMap<>();
         private final Map<PersonIdentity, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonIdentity, Outcome<Optional<Long>>> owners = new HashMap<>();
         private final Map<Long, Optional<AccountDirectory.AccountView>> accountRows = new HashMap<>();
@@ -315,6 +325,11 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         @Override
         public Optional<Repository> repository(long id) {
             return repositoryRows.computeIfAbsent(id, repositories::findById);
+        }
+
+        @Override
+        public IdentityProviderLookup.Provider provider(Repository repository) {
+            return providerRows.computeIfAbsent(repository.getProviderId(), id -> access.provider(repository));
         }
 
         @Override

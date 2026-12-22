@@ -317,10 +317,7 @@ public class GitHubInstallationProvisioning {
         if (owner.getType() != User.Type.USER) {
             return null;
         }
-        var identity = new PersonIdentity(
-                Objects.requireNonNull(owner.getProvider().getId(), "Persisted SCM provider requires an id"),
-                Long.toString(owner.getNativeId()),
-                null);
+        var identity = new PersonIdentity(owner.getProviderId(), Long.toString(owner.getNativeId()), null);
         return people.ensureHuman(identity, owner.getName() == null ? owner.getLogin() : owner.getName())
                 .account()
                 .orElse(null);

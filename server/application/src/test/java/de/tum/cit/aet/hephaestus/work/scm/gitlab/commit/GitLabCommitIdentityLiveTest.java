@@ -236,7 +236,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         var monitor = monitors.saveAndFlush(
                 WorkspaceTestFixtures.repositoryMonitor(workspace, repository.getNameWithOwner(), fixture.projectId()));
         var wrong = new User();
-        wrong.setProvider(provider);
+        wrong.setProviderId(Objects.requireNonNull(provider.getId()));
         wrong.setNativeId(1_000_000_000L + fixture.userId());
         wrong.setLogin("wrong-" + fixture.groupPath());
         wrong.setType(User.Type.USER);

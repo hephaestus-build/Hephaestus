@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.O
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -147,7 +148,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
         testOrg = new Organization();
         testOrg.setId(42L);
         testOrg.setLogin("my-org");
-        testOrg.setProvider(gitLabProvider);
+        testOrg.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
     }
 
     /**

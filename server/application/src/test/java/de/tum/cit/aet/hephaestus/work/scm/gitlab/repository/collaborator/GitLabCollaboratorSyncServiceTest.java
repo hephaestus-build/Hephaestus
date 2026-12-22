@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
@@ -123,7 +122,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         Repository project = new Repository();
         project.setId(11L);
         project.setNameWithOwner("course/intro/team-1/demo");
-        project.setProvider(TestEntities.gitProvider(10L, IdentityProviderType.GITLAB));
+        project.setProviderId(10L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 2L, project, 7L);
         when(workspaceLinkService.mayWriteRepository(2L, project)).thenReturn(false);
 
@@ -495,7 +494,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         Repository project = new Repository();
         project.setId(11L);
         project.setNameWithOwner("course/intro/team-1/demo");
-        project.setProvider(TestEntities.gitProvider(10L, IdentityProviderType.GITLAB));
+        project.setProviderId(10L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 2L, project, 7L);
         when(workspaceLinkService.mayWriteRepository(2L, project)).thenReturn(true);
         return project;

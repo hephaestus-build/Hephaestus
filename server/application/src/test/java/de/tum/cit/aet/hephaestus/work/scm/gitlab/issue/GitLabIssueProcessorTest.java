@@ -126,7 +126,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         testRepo = new Repository();
         testRepo.setId(REPO_ID);
         testRepo.setNameWithOwner("hephaestustest/demo-repository");
-        testRepo.setProvider(gitLabProvider);
+        testRepo.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
 
         // Default: upsertCore succeeds
         lenient()
@@ -284,7 +284,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null);
-            var result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            var result = processor.processFromSync(
+                    syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
             verify(issueRepository)
@@ -469,7 +470,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
             Issue result = processor.process(event, createContext());
 
             assertThat(result).isNotNull();
-            assertThat(result.getProvider()).isEqualTo(gitLabProvider);
+            assertThat(result.getProviderId()).isEqualTo(gitLabProvider.getId());
 
             ArgumentCaptor<ScmDomainEvent.IssueCreated> eventCaptor =
                     ArgumentCaptor.forClass(ScmDomainEvent.IssueCreated.class);
@@ -750,7 +751,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     .thenReturn(Optional.of(anotherIssue()));
 
             var result = processor.processFromSync(
-                    syncData(STORED_VERSION.plusSeconds(secondsNewer)), ProcessingContext.forSync(1L, testRepo));
+                    syncData(STORED_VERSION.plusSeconds(secondsNewer)),
+                    ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
             verifyNoCoreWrite();
@@ -777,7 +779,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     .thenReturn(Optional.of(anotherIssue()));
             whenTheGuardedWriteIsRefused();
 
-            var result = processor.processFromSync(syncData(STORED_VERSION), ProcessingContext.forSync(1L, testRepo));
+            var result = processor.processFromSync(
+                    syncData(STORED_VERSION), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
             verifyNoInteractions(eventPublisher);
@@ -789,7 +792,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     .thenReturn(Optional.empty())
                     .thenReturn(Optional.of(createIssueEntity()));
 
-            processor.processFromSync(syncData(STORED_VERSION), ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(
+                    syncData(STORED_VERSION), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
             processor.process(createEvent("open", "opened", false), createContext());
 
             verify(issueRepository, times(2))
@@ -912,11 +916,11 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null);
             Issue result = processor
-                    .processFromSync(syncData, ProcessingContext.forSync(1L, testRepo))
+                    .processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB))
                     .item();
 
             assertThat(result).isNotNull();
-            assertThat(result.getProvider()).isEqualTo(gitLabProvider);
+            assertThat(result.getProviderId()).isEqualTo(gitLabProvider.getId());
 
             verify(issueRepository)
                     .upsertCore(
@@ -971,7 +975,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null);
-            var result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            var result = processor.processFromSync(
+                    syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
         }
@@ -1006,7 +1011,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             ArgumentCaptor<ScmDomainEvent.IssueCreated> eventCaptor =
                     ArgumentCaptor.forClass(ScmDomainEvent.IssueCreated.class);
@@ -1048,7 +1053,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     3,
                     null,
                     null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(issueRepository)
                     .upsertCore(
@@ -1109,7 +1114,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     99,
                     null,
                     null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(issueRepository)
                     .upsertCore(
@@ -1168,7 +1173,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(milestoneRepository, never()).findByNumberAndRepositoryId(anyInt(), anyLong());
         }
@@ -1208,7 +1213,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null,
                     null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.IssueUpdated.class));
         }
@@ -1251,7 +1256,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null);
 
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             var event = ArgumentCaptor.forClass(ScmDomainEvent.IssueUpdated.class);
             verify(eventPublisher).publishEvent(event.capture());
@@ -1286,7 +1291,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     null);
 
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(issueRepository)
                     .upsertCore(
@@ -1341,7 +1346,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     null,
                     "gid://gitlab/Issue/999");
 
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(issueRepository)
                     .upsertCore(
@@ -1407,7 +1412,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     "TASK",
                     null);
 
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(issueRepository)
                     .upsertCore(
@@ -1449,7 +1454,9 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
             when(issueTypeRepository.findByOrganizationIdAndNameIgnoreCase(42L, "Test Case"))
                     .thenReturn(Optional.of(testCaseType));
 
-            processor.processFromSync(syncDataWithType("TEST_CASE"), ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(
+                    syncDataWithType("TEST_CASE"),
+                    ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(issueTypeRepository).findByOrganizationIdAndNameIgnoreCase(42L, "Test Case");
             verify(issueRepository)
@@ -1495,7 +1502,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
             when(issueTypeRepository.findInNearestParentGroupByName(99L, "Task"))
                     .thenReturn(Optional.of(parentGroups));
 
-            processor.processFromSync(syncDataWithType("TASK"), ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(
+                    syncDataWithType("TASK"), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(issueTypeRepository).findInNearestParentGroupByName(99L, "Task");
             verify(issueRepository)
@@ -1529,7 +1537,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         void shouldResolveNullIssueTypeWhenOrganizationMissing() {
             testRepo.setOrganization(null);
 
-            processor.processFromSync(syncDataWithType("TASK"), ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(
+                    syncDataWithType("TASK"), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(issueRepository)
                     .upsertCore(
@@ -1586,7 +1595,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     }
 
     private ProcessingContext createContext() {
-        return ProcessingContext.forWebhook(1L, testRepo, "open");
+        return ProcessingContext.forWebhook(1L, testRepo, "open", IdentityProviderType.GITLAB);
     }
 
     private Issue createIssueEntity() {

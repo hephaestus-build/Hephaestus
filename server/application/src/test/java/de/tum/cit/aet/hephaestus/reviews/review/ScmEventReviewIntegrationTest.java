@@ -1087,7 +1087,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
         long repositoryId = Objects.requireNonNull(pull.getRepository()).getId();
         var context = Objects.requireNonNull(transactions.execute(status -> ProcessingContext.forWebhook(
-                item.workspaceId(), repositories.findById(repositoryId).orElseThrow(), "completed")));
+                item.workspaceId(),
+                repositories.findById(repositoryId).orElseThrow(),
+                "completed",
+                IdentityProviderType.GITHUB)));
         String head = Objects.requireNonNull(pull.getHeadRefOid());
         Instant readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var running = new HeadCheckRuns(
@@ -2192,7 +2195,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
         long repositoryId = Objects.requireNonNull(pull.getRepository()).getId();
         var context = Objects.requireNonNull(transactions.execute(status -> ProcessingContext.forWebhook(
-                item.workspaceId(), repositories.findById(repositoryId).orElseThrow(), "completed")));
+                item.workspaceId(),
+                repositories.findById(repositoryId).orElseThrow(),
+                "completed",
+                IdentityProviderType.GITHUB)));
         String head = Objects.requireNonNull(pull.getHeadRefOid());
         Instant readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         checkRuns.observe(
@@ -3703,8 +3709,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         long provider = Objects.requireNonNull(transactions.execute(
                 ignored -> pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
                         .orElseThrow()
-                        .getProvider()
-                        .getId()));
+                        .getProviderId()));
         String login = Objects.requireNonNull(payload.author()).login();
         var held = new CountDownLatch(1);
         try (var holder =
@@ -3926,7 +3931,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var repository = Objects.requireNonNull(original.getRepository());
             var pull = new PullRequest();
             pull.setNativeId(nativeId());
-            pull.setProvider(original.getProvider());
+            pull.setProviderId(original.getProviderId());
             pull.setRepository(repository);
             pull.setNumber(number);
             pull.setTitle("A bounded change");
@@ -4017,7 +4022,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                     .getRepository())
                             .getId())
                     .orElseThrow();
-            var context = ProcessingContext.forWebhook(prepared.item().workspaceId(), repository, action);
+            var context = ProcessingContext.forWebhook(
+                    prepared.item().workspaceId(), repository, action, IdentityProviderType.GITHUB);
             if (observedAt != null) context = context.withObservedAt(observedAt);
             if (action.equals("ready_for_review")) pullRequestProcessor.processReadyForReview(payload, context);
             else if (action.equals("closed")) pullRequestProcessor.processClosed(payload, context);
@@ -4847,7 +4853,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(facts.updatedAt()).isBefore(pull.getUpdatedAt());
         assertThat(facts.diffRefs()).isNotNull();
         mergeRequestReadiness.applyReadiness(
-                repository, pull.getNumber(), facts, Instant.now(), ProcessingContext.forSync(workspaceId, repository));
+                repository,
+                pull.getNumber(),
+                facts,
+                Instant.now(),
+                ProcessingContext.forSync(workspaceId, repository, IdentityProviderType.GITLAB));
 
         var resolved = events.findById(pending.getId()).orElseThrow();
         assertThat(resolved.getItemVersion()).isEqualTo(prepared.version().value());
@@ -5153,7 +5163,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var pull = pulls.findById(pullId).orElseThrow();
             var issue = new Issue();
             issue.setNativeId(nativeId());
-            issue.setProvider(pull.getProvider());
+            issue.setProviderId(pull.getProviderId());
             issue.setRepository(pull.getRepository());
             issue.setNumber(4);
             issue.setTitle("The problem");
@@ -5298,7 +5308,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 pull.getNumber(),
                 facts,
                 Instant.now(),
-                ProcessingContext.forWebhook(repository.getId(), repository, "update"));
+                ProcessingContext.forWebhook(repository.getId(), repository, "update", IdentityProviderType.GITLAB));
     }
 
     private void command(Prepared prepared, User commenter, long noteId) {
@@ -5417,7 +5427,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 workspace.getId(), "event-test", kind, definition, null, 0, account));
         var pull = new PullRequest();
         pull.setNativeId(nativeId());
-        pull.setProvider(fixture.provider());
+        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         pull.setRepository(fixture.repository());
         pull.setNumber(3);
         pull.setTitle("A bounded change");
@@ -5454,7 +5464,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         ScmDomainEvent.Event event;
         if (reviewed) {
             var review = new PullRequestReview();
-            review.setProvider(fixture.provider());
+            review.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
             review.setNativeId(nativeId());
             review.setPullRequest(pull);
             review.setAuthor(fixture.author());
@@ -5520,7 +5530,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         Instant mergedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
         var pull = new PullRequest();
         pull.setNativeId(nativeId());
-        pull.setProvider(fixture.provider());
+        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         pull.setRepository(fixture.repository());
         pull.setNumber(3);
         pull.setTitle("A bounded change");
@@ -5579,7 +5589,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return Objects.requireNonNull(transactions.execute(ignored -> {
             var pull = pulls.findById(pullId).orElseThrow();
             var review = new PullRequestReview();
-            review.setProvider(pull.getProvider());
+            review.setProviderId(pull.getProviderId());
             review.setNativeId(nativeId());
             review.setPullRequest(pull);
             review.setAuthor(users.findById(approver.getId()).orElseThrow());
@@ -6400,7 +6410,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
         long repositoryId = Objects.requireNonNull(pull.getRepository()).getId();
         var context = Objects.requireNonNull(transactions.execute(status -> ProcessingContext.forWebhook(
-                item.workspaceId(), repositories.findById(repositoryId).orElseThrow(), "completed")));
+                item.workspaceId(),
+                repositories.findById(repositoryId).orElseThrow(),
+                "completed",
+                IdentityProviderType.GITHUB)));
         String head = Objects.requireNonNull(pull.getHeadRefOid());
         Instant readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         checkRuns.observe(repositoryId, settled(head, List.of(checkRun("build", "success", readAt)), readAt), context);
@@ -6447,7 +6460,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         url);
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("source");
         repository.setNameWithOwner(slug + "/source");
         repository.setHtmlUrl(url + "/" + slug + "/source");

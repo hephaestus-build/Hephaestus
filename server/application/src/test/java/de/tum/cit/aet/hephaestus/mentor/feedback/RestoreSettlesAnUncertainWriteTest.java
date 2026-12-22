@@ -292,7 +292,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         String project = owner + "/" + name;
         var repository = new Repository();
         repository.setNativeId((long) number);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(name);
         repository.setNameWithOwner(project);
         repository.setHtmlUrl(origin + "/" + project);

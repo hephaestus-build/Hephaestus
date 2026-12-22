@@ -271,7 +271,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     /** The item source and its fingerprint reader on {@code git}, with this test's provider double. */
     private Pipeline pipeline(GitRepositoryManager git) {
-        var access = new ScmRepositoryAccess(activeSources, items, repositories, List.of(tokens), git);
+        var access = new ScmRepositoryAccess(activeSources, items, repositories, List.of(tokens), git, providerLookup);
         var preparer =
                 new ReviewRepositoryPreparer(git, pulls, activeSources, List.of(tokens), repositories, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
@@ -551,7 +551,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ItemRef issueItem(Fixture fixture) {
         var root = repositoryItem(fixture);
         var issue = new Issue();
-        issue.setProvider(fixture.repository().getProvider());
+        issue.setProviderId(fixture.repository().getProviderId());
         issue.setRepository(fixture.repository());
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         issue.setNumber(9);
@@ -988,7 +988,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 URL);
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("source");
         repository.setNameWithOwner(slug + "/source");
         repository.setHtmlUrl(URL + "/" + slug + "/source");
@@ -1009,10 +1009,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var author = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "author-" + UUID.randomUUID(),
-                repository.getProvider()));
+                providers.findById(repository.getProviderId()).orElseThrow()));
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(repository.getProvider());
+        pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
         pull.setNumber(7);
         pull.setTitle("A pull request");

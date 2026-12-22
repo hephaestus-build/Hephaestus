@@ -140,8 +140,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         ScmEventPayload.@Nullable IssueData previous = stored == null ? null : ScmEventPayload.IssueData.from(stored);
 
         User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
-        Long providerId = Objects.requireNonNull(
-                Objects.requireNonNull(context.repository()).getProvider().getId());
+        Long providerId = Objects.requireNonNull(context.repository()).getProviderId();
         Long milestoneId = resolveWebhookMilestoneId(
                 attrs.milestoneId(), providerId, Objects.requireNonNull(context.repository()));
         Issue.State issueState = convertState(attrs.state());
@@ -342,7 +341,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             return new GitLabItemWrite.Skipped<>();
         }
 
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
 
         // Serialize the version check with webhook writes of this issue.
         var locked = issueRepository.lockByRepositoryIdAndNumber(repository.getId(), issueNumber);
@@ -458,7 +457,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                     ? new GitLabItemWrite.Skipped<>()
                     : new GitLabItemWrite.Stored<>(issue);
         }
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
 
         // Resolve and persist labels/assignees within this transaction
         boolean changed = updateSyncLabels(data.syncLabels(), issue.getLabels(), repository);
@@ -602,7 +601,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
         long nativeId = rawId;
         int issueNumber = iid;
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
 
         Instant now = Instant.now();
         var write = issueWriter.writeReusableNumber(new IssueWriter.Snapshot(
@@ -638,7 +637,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                         nativeId);
                 return null;
             }
-            issue.setProvider(repository.getProvider());
+            issue.setProviderId(repository.getProviderId());
 
             if (isNew) {
                 eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(

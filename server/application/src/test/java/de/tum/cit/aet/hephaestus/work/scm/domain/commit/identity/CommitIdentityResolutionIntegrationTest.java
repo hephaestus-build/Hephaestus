@@ -862,8 +862,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long queued = commit(project, null, null, EMAIL);
         seed();
         long alternate = workspace();
-        when(scopes.getActiveScopesForRepository(
-                        eq(project.getNativeId()), eq(project.getProvider().getId())))
+        when(scopes.getActiveScopesForRepository(eq(project.getNativeId()), eq(project.getProviderId())))
                 .thenReturn(List.of(scope, alternate));
         var first = activeScm.withToken(scope).orElseThrow();
         var second = activeScm.withToken(alternate).orElseThrow();
@@ -1384,7 +1383,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProvider(github);
+        user.setProviderId(Objects.requireNonNull(github.getId()));
         return users.save(user);
     }
 
@@ -1416,7 +1415,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         created.setNameWithOwner("identity/" + name);
         created.setHtmlUrl("https://example.com/identity/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProvider(provider);
+        created.setProviderId(Objects.requireNonNull(provider.getId()));
         return repositories.save(created);
     }
 

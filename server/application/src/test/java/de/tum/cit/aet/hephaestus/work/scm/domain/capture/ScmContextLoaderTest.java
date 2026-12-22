@@ -95,7 +95,8 @@ class ScmContextLoaderTest extends BaseUnitTest {
         Repository zeta = repository(3, "acme/zeta", "main");
         workspace(List.of(zeta, api, web));
         when(work.actors(WS, ACCOUNT))
-                .thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(9, List.of(7L), Set.of())));
+                .thenReturn(Optional.of(
+                        new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
         when(authored.findRecentAuthoredPullRequests(eq(WS), eq(9L), eq(List.of(7L)), any()))
                 .thenReturn(List.of(
                         pullRequest(web, 12, Issue.State.OPEN),

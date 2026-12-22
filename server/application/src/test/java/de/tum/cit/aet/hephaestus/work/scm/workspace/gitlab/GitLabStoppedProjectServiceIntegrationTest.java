@@ -622,7 +622,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB_URL)));
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(nameWithOwner.substring(nameWithOwner.lastIndexOf('/') + 1));
         repository.setNameWithOwner(nameWithOwner);
         repository.setHtmlUrl(GITLAB_URL + "/" + nameWithOwner);
@@ -636,7 +636,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     private long pull(Repository repository) {
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(repository.getProvider());
+        pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
         pull.setNumber(1);
         pull.setTitle("Kept pull request");

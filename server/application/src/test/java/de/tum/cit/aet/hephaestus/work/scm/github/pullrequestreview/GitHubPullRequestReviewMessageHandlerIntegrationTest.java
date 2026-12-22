@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,7 +77,7 @@ class GitHubPullRequestReviewMessageHandlerIntegrationTest extends BaseIntegrati
         // Create organization
         Organization org = new Organization();
         org.setNativeId(215361191L);
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org.setLogin("HephaestusTest");
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
@@ -87,7 +88,7 @@ class GitHubPullRequestReviewMessageHandlerIntegrationTest extends BaseIntegrati
         // Create repository
         testRepository = new Repository();
         testRepository.setNativeId(998279771L);
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository.setName("TestRepository");
         testRepository.setNameWithOwner("HephaestusTest/TestRepository");
         testRepository.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
@@ -114,7 +115,7 @@ class GitHubPullRequestReviewMessageHandlerIntegrationTest extends BaseIntegrati
     private void createTestPullRequest(Long prId, int number) {
         testPullRequest = new PullRequest();
         testPullRequest.setNativeId(prId);
-        testPullRequest.setProvider(gitProvider);
+        testPullRequest.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testPullRequest.setNumber(number);
         testPullRequest.setTitle("Test Pull Request");
         testPullRequest.setState(PullRequest.State.OPEN);
@@ -166,7 +167,7 @@ class GitHubPullRequestReviewMessageHandlerIntegrationTest extends BaseIntegrati
                 event.pullRequest().number());
         var pending = new PullRequestReview();
         pending.setNativeId(required(event.review().id()));
-        pending.setProvider(gitProvider);
+        pending.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         pending.setPullRequest(testPullRequest);
         pending.setState(PullRequestReview.State.PENDING);
         pending.setDismissed(false);
@@ -215,7 +216,7 @@ class GitHubPullRequestReviewMessageHandlerIntegrationTest extends BaseIntegrati
         PullRequest pr = testPullRequest;
         PullRequestReview existingReview = new PullRequestReview();
         existingReview.setNativeId(required(dismissEvent.review().id()));
-        existingReview.setProvider(gitProvider);
+        existingReview.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         existingReview.setState(PullRequestReview.State.APPROVED);
         existingReview.setPullRequest(pr);
         existingReview.setDismissed(false);
@@ -241,7 +242,7 @@ class GitHubPullRequestReviewMessageHandlerIntegrationTest extends BaseIntegrati
                 dismissEvent.pullRequest().number());
         PullRequestReview existingReview = new PullRequestReview();
         existingReview.setNativeId(required(dismissEvent.review().id()));
-        existingReview.setProvider(gitProvider);
+        existingReview.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         existingReview.setState(PullRequestReview.State.APPROVED);
         existingReview.setPullRequest(testPullRequest);
         reviewRepository.save(existingReview);

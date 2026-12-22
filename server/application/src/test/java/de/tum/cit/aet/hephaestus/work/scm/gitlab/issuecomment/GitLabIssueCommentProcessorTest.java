@@ -135,8 +135,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         repository.setId(REPO_ID);
         repository.setNativeId(246765L);
         repository.setNameWithOwner("hephaestustest/demo-repository");
-        repository.setProvider(provider);
-        context = ProcessingContext.forWebhook(SCOPE_ID, repository, "update");
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        context = ProcessingContext.forWebhook(SCOPE_ID, repository, "update", IdentityProviderType.GITLAB);
     }
 
     @ParameterizedTest
@@ -253,7 +253,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     void shouldStoreEmptyWordsWhenASyncedNewNoteCarriesNone() {
         Issue parent = new Issue();
         parent.setId(100L);
-        parent.setProvider(Objects.requireNonNull(context.provider()));
+        parent.setProviderId(Objects.requireNonNull(context.providerId()));
         parent.setRepository(Objects.requireNonNull(context.repository()));
         when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
         when(commentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
@@ -631,7 +631,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     private Issue syncParent() {
         Issue parent = new Issue();
         parent.setId(100L);
-        parent.setProvider(Objects.requireNonNull(context.provider()));
+        parent.setProviderId(Objects.requireNonNull(context.providerId()));
         parent.setRepository(Objects.requireNonNull(context.repository()));
         when(issueRepository.findById(100L)).thenReturn(Optional.of(parent));
         return parent;
@@ -681,7 +681,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         if (mergeRequest) {
             PullRequest pullRequest = new PullRequest();
             pullRequest.setId(101L);
-            pullRequest.setProvider(Objects.requireNonNull(context.provider()));
+            pullRequest.setProviderId(Objects.requireNonNull(context.providerId()));
             pullRequest.setNativeId(334_047L);
             when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.of(pullRequest));
@@ -689,7 +689,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         }
         Issue issue = new Issue();
         issue.setId(100L);
-        issue.setProvider(Objects.requireNonNull(context.provider()));
+        issue.setProviderId(Objects.requireNonNull(context.providerId()));
         issue.setNativeId(422_296L);
         when(issueRepository.lockByRepositoryIdAndNumber(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(100L));
         when(issueRepository.findById(100L)).thenReturn(Optional.of(issue));

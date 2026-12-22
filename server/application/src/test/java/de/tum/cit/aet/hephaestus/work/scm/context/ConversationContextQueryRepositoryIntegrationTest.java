@@ -125,7 +125,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProvider(gitProvider);
+        user.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         user = userRepository.save(user);
     }
 
@@ -155,7 +155,8 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
 
         @BeforeEach
         void seedRepositories() {
-            gitLab = side(user.getProvider(), "https://gitlab.com", user);
+            gitLab = side(
+                    gitProviderRepository.findById(user.getProviderId()).orElseThrow(), "https://gitlab.com", user);
             IdentityProvider gitHubProvider = gitProviderRepository
                     .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                     .orElseGet(() -> gitProviderRepository.save(
@@ -164,7 +165,15 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             connectSource(
                     gitLab.scope(),
                     IntegrationKind.GITLAB,
-                    new ConnectionConfig.GitLabConfig(user.getProvider().getServerUrl(), 42L, null, Set.of(), null));
+                    new ConnectionConfig.GitLabConfig(
+                            gitProviderRepository
+                                    .findById(user.getProviderId())
+                                    .orElseThrow()
+                                    .getServerUrl(),
+                            42L,
+                            null,
+                            Set.of(),
+                            null));
             connectSource(
                     gitHub.scope(),
                     IntegrationKind.GITHUB,
@@ -243,7 +252,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             var issue = new Issue();
             long nativeId = nativeIds.incrementAndGet();
             issue.setNativeId(nativeId);
-            issue.setProvider(gitLab.repository().getProvider());
+            issue.setProviderId(gitLab.repository().getProviderId());
             issue.setNumber((int) (nativeId % 100_000));
             issue.setTitle("Resolve the assigned issue");
             issue.setState(Issue.State.OPEN);
@@ -307,7 +316,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
         private Side side(IdentityProvider provider, String serverUrl, User reader) {
             Repository repository = new Repository();
             repository.setNativeId(nativeIds.incrementAndGet());
-            repository.setProvider(provider);
+            repository.setProviderId(Objects.requireNonNull(provider.getId()));
             repository.setName("widgets");
             repository.setNameWithOwner("conversation-context-org/widgets-"
                     + provider.getType().name().toLowerCase(Locale.ROOT));
@@ -344,7 +353,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             person.setAvatarUrl("https://example.com/" + login + ".png");
             person.setHtmlUrl(serverUrl + "/" + login);
             person.setType(User.Type.USER);
-            person.setProvider(provider);
+            person.setProviderId(Objects.requireNonNull(provider.getId()));
             return userRepository.save(person);
         }
 
@@ -354,12 +363,17 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             long nativeId = nativeIds.incrementAndGet();
             PullRequest work = new PullRequest();
             work.setNativeId(nativeId);
-            work.setProvider(repository.getProvider());
+            work.setProviderId(repository.getProviderId());
             work.setNumber((int) (nativeId % 100_000));
             work.setTitle("Pull request " + nativeId);
             work.setState(Issue.State.OPEN);
-            String path =
-                    repository.getProvider().getType() == IdentityProviderType.GITLAB ? "/-/merge_requests/" : "/pull/";
+            String path = gitProviderRepository
+                                    .findById(repository.getProviderId())
+                                    .orElseThrow()
+                                    .getType()
+                            == IdentityProviderType.GITLAB
+                    ? "/-/merge_requests/"
+                    : "/pull/";
             work.setHtmlUrl(repository.getHtmlUrl() + path + nativeId);
             work.setRepository(repository);
             work.setAuthor(side.author());
@@ -374,7 +388,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
         private void review(Side side, PullRequest pullRequest, PullRequestReview.State state, boolean dismissed) {
             PullRequestReview review = new PullRequestReview();
             review.setNativeId(nativeIds.incrementAndGet());
-            review.setProvider(pullRequest.getProvider());
+            review.setProviderId(pullRequest.getProviderId());
             review.setState(state);
             review.setDismissed(dismissed);
             review.setPullRequest(pullRequest);

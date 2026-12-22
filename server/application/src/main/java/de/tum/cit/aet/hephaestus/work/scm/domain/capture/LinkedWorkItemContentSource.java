@@ -171,6 +171,7 @@ public class LinkedWorkItemContentSource {
             ArrayNode items = objectMapper.createArrayNode();
             List<Integer> unresolved = new ArrayList<>();
             Map<String, byte[]> files = new LinkedHashMap<>();
+            List<Issue> linked = new ArrayList<>();
             for (int number : numbers) {
                 Optional<Issue> resolved = closing.containsKey(number)
                         ? Optional.of(closing.get(number))
@@ -181,10 +182,16 @@ public class LinkedWorkItemContentSource {
                     unresolved.add(number);
                     continue;
                 }
-                if (resolved.get().getAuthor() != null)
-                    consent.require(List.of(resolved.get().getAuthor()));
-                items.add(toItem(resolved.get(), closing.containsKey(number) ? "closesOnMerge" : "mentions"));
-                files.put(ITEMS_PREFIX + number + ".md", asText(resolved.get()));
+                linked.add(resolved.get());
+            }
+            consent.require(linked.stream()
+                    .map(Issue::getAuthor)
+                    .filter(Objects::nonNull)
+                    .toList());
+            for (Issue issue : linked) {
+                int number = issue.getNumber();
+                items.add(toItem(issue, closing.containsKey(number) ? "closesOnMerge" : "mentions"));
+                files.put(ITEMS_PREFIX + number + ".md", asText(issue));
             }
 
             ObjectNode root = objectMapper.createObjectNode();

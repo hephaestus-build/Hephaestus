@@ -136,7 +136,7 @@ public class GitHubIssueCommentMessageHandler extends AbstractIntegrationMessage
         var author = comment.author();
         Long scopeId = context.scopeId();
         var repository = context.repository();
-        Long providerId = context.provider() == null ? null : context.provider().getId();
+        Long providerId = context.providerId();
         if (author == null
                 || author.type() == User.Type.BOT
                 || author.id() == null

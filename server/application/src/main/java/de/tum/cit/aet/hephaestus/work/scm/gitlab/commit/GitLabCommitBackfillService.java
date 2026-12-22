@@ -26,7 +26,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -118,13 +117,13 @@ public class GitLabCommitBackfillService {
             String cloneUrl = GitCloneUrl.require(serverUrl, repository.getNameWithOwner());
             gitRepositoryManager.ensureRepository(key, cloneUrl, token);
 
-            Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+            Long providerId = repository.getProviderId();
             var origin = new CommitDetailsPersister.Origin(
                     scopeId,
                     DataSource.GRAPHQL_SYNC,
                     IdentityProviderType.GITLAB,
                     sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, repository.getNameWithOwner(), sha),
-                    email -> authorResolver.resolveByEmail(email, providerId),
+                    email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB),
                     (commit, details, authorId, committerId) -> {
                         persistParents(repoId, details);
                         upsertContributors(commit.getId(), details, authorId, committerId, providerId);
@@ -209,7 +208,7 @@ public class GitLabCommitBackfillService {
         List<CoAuthor> coAuthors = parseCoAuthors(info.messageBody(), info.authorEmail());
         for (int i = 0; i < coAuthors.size(); i++) {
             CoAuthor ca = coAuthors.get(i);
-            Long coAuthorUserId = authorResolver.resolveByEmail(ca.email(), providerId);
+            Long coAuthorUserId = authorResolver.resolveByEmail(ca.email(), providerId, IdentityProviderType.GITLAB);
             contributorRepository.upsertContributor(
                     commitId, coAuthorUserId, CommitContributor.Role.CO_AUTHOR.name(), ca.name(), ca.email(), i + 1);
         }

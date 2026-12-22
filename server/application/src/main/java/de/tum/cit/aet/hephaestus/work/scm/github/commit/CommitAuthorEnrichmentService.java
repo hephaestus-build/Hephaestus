@@ -250,7 +250,7 @@ public class CommitAuthorEnrichmentService {
         int enriched = 0;
 
         for (String email : unresolvedAuthorEmails) {
-            Long userId = authorResolver.resolveByEmail(email, providerId);
+            Long userId = authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB);
             if (userId != null) {
                 int updated = commitRepository.bulkUpdateAuthorIdFromStoredEmail(email, repositoryId, userId);
                 enriched += updated;
@@ -259,7 +259,7 @@ public class CommitAuthorEnrichmentService {
         }
 
         for (String email : unresolvedCommitterEmails) {
-            Long userId = authorResolver.resolveByEmail(email, providerId);
+            Long userId = authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB);
             if (userId != null) {
                 int updated = commitRepository.bulkUpdateCommitterIdFromStoredEmail(email, repositoryId, userId);
                 enriched += updated;

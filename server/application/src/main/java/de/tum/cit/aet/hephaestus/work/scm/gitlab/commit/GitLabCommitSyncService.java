@@ -116,10 +116,7 @@ public class GitLabCommitSyncService {
             return SyncResult.completed(0);
         }
 
-        Long providerId = Objects.requireNonNull(
-                repository.getProvider() != null
-                        ? Objects.requireNonNull(repository.getProvider().getId())
-                        : null);
+        Long providerId = Objects.requireNonNull(repository.getProviderId());
         String serverUrl = tokenService.resolveServerUrl(scopeId);
         String token = tokenService.getAccessToken(scopeId);
         long nativeId = repository.getNativeId();
@@ -226,8 +223,8 @@ public class GitLabCommitSyncService {
         Instant committedAt = parseInstant(committedDateStr);
 
         // Resolve author and committer
-        Long authorId = authorResolver.resolveByEmail(authorEmail, providerId);
-        Long committerId = authorResolver.resolveByEmail(committerEmail, providerId);
+        Long authorId = authorResolver.resolveByEmail(authorEmail, providerId, IdentityProviderType.GITLAB);
+        Long committerId = authorResolver.resolveByEmail(committerEmail, providerId, IdentityProviderType.GITLAB);
 
         // The REST list supplies email addresses but no account IDs or statistics.
         var observation = new CommitObservation(
