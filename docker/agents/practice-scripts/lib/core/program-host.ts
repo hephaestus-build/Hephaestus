@@ -161,12 +161,14 @@ export async function runPracticeProgram(
 	const started = Date.now();
 	/** The coverage each review of this practice returned: the only host coverage its candidate may carry. */
 	const returned = new Set<string>();
+	let scopeRequired = false;
 	const sessionReadReceipts: ReadReceipt[] = [];
 	const hosted: ProgramServices = {
 		...services,
 		review: async (options, signal) => {
 			const candidate = await services.review(options, signal);
 			returned.add(JSON.stringify(candidate.coverage));
+			scopeRequired ||= candidate.coverage.scopeRequired === true;
 			sessionReadReceipts.push(...candidate.coverage.receipts);
 			return candidate;
 		},
@@ -276,6 +278,7 @@ export async function runPracticeProgram(
 	);
 	const coverage = hostCoverage(
 		decided,
+		scopeRequired,
 		decided === null
 			? unreadSources(citations, services.requiredSources, readReceipts, job.files?.change != null)
 			: [],
@@ -425,6 +428,7 @@ function unreadSources(
 /** The coverage the host attaches: the review's, or none, with the script's own reads added to it. */
 function hostCoverage(
 	reviewed: Coverage | null,
+	scopeRequired: boolean,
 	unread: readonly Omission[],
 	script: Receipts,
 	receipts: readonly ReadReceipt[],
@@ -449,6 +453,8 @@ function hostCoverage(
 	}
 	const base = {
 		source: "host" as const,
+		...(scopeRequired && { scopeRequired }),
+		...(reviewed?.scope && { scope: reviewed.scope }),
 		reads: (reviewed?.reads ?? 0) + script.reads,
 		truncatedReads: (reviewed?.truncatedReads ?? 0) + script.truncatedReads,
 		failedReads: (reviewed?.failedReads ?? 0) + script.failedReads,

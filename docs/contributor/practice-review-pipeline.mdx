@@ -929,7 +929,38 @@ Thus, a session that uses only these tools reads and cites only its declared sou
 Admission refuses an undeclared citation. Freshness records only the sources that decide the practice's result.
 [ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-11-17-freshness-reads-a-practices-own-sources) accepts this gap and names its residual risk.
 
-An omitted source requires continuous reads from line 1 through EOF.
+For a practice that reads the diff, the runner estimates how many model calls a full read needs.
+It reserves five calls for the opening and recording, then adds one call per 200 lines or part thereof.
+The estimate allows 256 bytes per annotated line under the read tool's 50 KiB and 2,000-line limits.
+If the estimate fits the configured limit, Met requires the whole diff.
+
+If the full diff does not fit, the first tool call must be `scope_review`.
+The session uses the criteria and the diff index to select the [review scope for a practice](./practice-review-glossary.mdx).
+The host refuses an empty selection, unknown paths and unknown hunk numbers.
+It records the selected ranges, file and line counts inside and outside the scope, and the session's explanation.
+It also records up to 50 excluded paths.
+
+Every practice keeps its full `PI_PRACTICE_MODEL_CALLS` budget.
+The runner also estimates how many calls the selected lines need.
+If the estimate exceeds the limit, the runner tells the session once how many lines fit.
+The session can still submit confirmed problems.
+
+If the remaining calls cannot cover the unread ranges and submission, a Met attempt ends the practice.
+A second Met attempt with unread ranges has the same effect.
+The session must submit or retract drafted problems before it can end without a result.
+
+The coverage ledger records `NOT_REACHED`.
+The script report records the stop reason `too-large`.
+The server records `EVIDENCE_TOO_LARGE` on the assignment.
+If this is the only reason for missing results, the completed run closes the review as Partial with the same reason.
+
+If the host required a scope, admission refuses Met without the stored scope.
+A Met applies only to the selected changes.
+The scope stays in the evidence and does not appear in feedback.
+
+Admission checks that complete read receipts cover every selected range of the same patch.
+A citation outside the scope also requires a read of the cited file.
+Every other omitted source requires continuous reads from line 1 through EOF.
 A failed read or an unread range of a required or cited source prevents complete coverage.
 A later complete read can close the gap.
 

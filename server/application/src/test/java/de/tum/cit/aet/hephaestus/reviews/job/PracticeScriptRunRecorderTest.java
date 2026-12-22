@@ -1,22 +1,27 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class PracticeScriptRunRecorderTest extends BaseUnitTest {
@@ -53,8 +58,9 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.OK);
     }
 
-    @Test
-    void shouldKeepTheRunnersReviewSessionCountsBesideTheHostCallsWhenTheReportNamesThem() {
+    @ParameterizedTest
+    @CsvSource({"off-format,failed", "too-large,too_large"})
+    void shouldKeepTheSessionCountsAndCountSizeLimitsSeparately(String stopReason, String meterStatus) {
         var runs = mock(ScriptRunRepository.class);
         var assignments = mock(ReviewJobAssignments.class);
         var job = RuntimeReviewTestData.job();
@@ -71,19 +77,46 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         var meters = new SimpleMeterRegistry();
         byte[] report = """
             {"schemaVersion":3,"truncated":false,"practices":[
-             {"practiceSlug":"clear-names","program":{"kind":"builtin","digest":null},"status":"failed","stopReason":"off-format",
+             {"practiceSlug":"clear-names","program":{"kind":"builtin","digest":null},"status":"failed","stopReason":"%s",
               "calls":{"review":1},
               "reviewSessions":{"modelCalls":6,"evidenceRefusals":4,"formatRefusals":1},
               "coverageReached":{"reads":0,"truncatedReads":0,"failedReads":0},"durationMs":1}]}
-            """.getBytes(StandardCharsets.UTF_8);
+            """.formatted(stopReason).getBytes(StandardCharsets.UTF_8);
         new PracticeScriptRunRecorder(new PiResultParser(mapper, meters), runs, meters, mapper, assignments)
                 .record(job, report, Instant.EPOCH);
 
         assertThat(recorded).hasSize(1);
+        assertThat(meters.get(AgentMetrics.AGENT_REVIEW_PRACTICE_SCRIPTS)
+                        .tag("status", meterStatus)
+                        .counter()
+                        .count())
+                .isEqualTo(1);
         assertThat(recorded.getFirst().getCalls()).isEqualTo(mapper.readTree("""
-                    {"review":1,
-                     "reviewSessions":{"modelCalls":6,"evidenceRefusals":4,"formatRefusals":1}}
-                    """));
+            {"review":1,
+             "reviewSessions":{"modelCalls":6,"evidenceRefusals":4,"formatRefusals":1}}
+            """));
+    }
+
+    @Test
+    void shouldRegisterEveryStatusAtZeroBeforeTheFirstReport() {
+        var mapper = new JsonMapper();
+        var meters = new SimpleMeterRegistry();
+        var _ = new PracticeScriptRunRecorder(
+                new PiResultParser(mapper, meters),
+                mock(ScriptRunRepository.class),
+                meters,
+                mapper,
+                mock(ReviewJobAssignments.class));
+
+        assertThat(meters.get(AgentMetrics.AGENT_REVIEW_PRACTICE_SCRIPTS).counters())
+                .extracting(counter -> counter.getId().getTag("status"), Counter::count)
+                .containsExactlyInAnyOrder(
+                        tuple("ok", 0.0),
+                        tuple("withheld", 0.0),
+                        tuple("failed", 0.0),
+                        tuple("not_reached", 0.0),
+                        tuple("not_finished", 0.0),
+                        tuple("too_large", 0.0));
     }
 
     @Test

@@ -9,6 +9,13 @@ import {
 import { startPractice } from "./pi-admitted-results.ts";
 import { CHANGE_ROOT, readChange } from "./pi-change.ts";
 import { type DiagnosticValue, diagnose, errorKind } from "./pi-diagnostics.ts";
+import {
+	type DiffIndex,
+	callsNeeded,
+	scopeOpening,
+	scopeTool,
+	SCOPE_TOOL,
+} from "./pi-diff-scope.ts";
 import { errorText } from "./pi-error-text.ts";
 import type { CitableText } from "./pi-folder-index.ts";
 import type { PracticeCoverage } from "./pi-practice-coverage.ts";
@@ -88,6 +95,7 @@ export interface ScopeJob {
 	proxy: { url: string; token: string; claim: Readonly<Record<string, string>> };
 	practiceIndex: readonly PracticeIndexEntry[];
 	evidenceSources: EvidenceSources;
+	diff?: DiffIndex;
 	sourceFileSources: ReadonlyMap<string, string>;
 	completeSourceKinds: ReadonlySet<string>;
 	capturedTexts: CitableText[];
@@ -482,6 +490,9 @@ export async function runScope(
 		if (signal.aborted) {
 			return abortReasonOf(signal);
 		}
+		if (blockedPractices.get(slug) === "too-large") {
+			return "too-large";
+		}
 		const stop = stoppedBy();
 		if (stop !== null) {
 			return UNRATED_BY_STOP[stop];
@@ -633,6 +644,51 @@ export async function runScope(
 		return review.draft;
 	}
 
+	function prepareDiff(
+		review: ActiveReview,
+		isScan: boolean,
+		readSources: Set<string>,
+		resultTools: CustomTools,
+	) {
+		const { slug } = review;
+		const diff =
+			!isScan && questionsOf(slug) === undefined && readSources.has(DIFF_SOURCE)
+				? context.job.diff
+				: undefined;
+		const cap = perPracticeWork.modelCalls;
+		const logScope = (lines: number, files: number) => {
+			diagnose("practice.scope", {
+				practice: practiceAt(slug),
+				diff_lines: diff?.lines,
+				scope_lines: lines,
+				scope_files: files,
+				call_budget: budget.modelCalls,
+			});
+		};
+		let index = "";
+		if (diff !== undefined) {
+			if (callsNeeded(diff.lines) <= cap) {
+				logScope(diff.lines, diff.files.size);
+			} else {
+				review.reads.requireScope(diff);
+				review.forcedTool = SCOPE_TOOL;
+				index = `\n\n${scopeOpening(diff)}`;
+				resultTools.push(
+					scopeTool(diff, cap, (scope) => {
+						if (sessionState().activeReview !== review || review.forcedTool !== SCOPE_TOOL) {
+							throw new Error("The review scope is already fixed.");
+						}
+						review.reads.setScope(scope);
+						review.forcedTool = undefined;
+						index = "";
+						logScope(scope.linesIn, scope.filesIn);
+					}),
+				);
+			}
+		}
+		return () => index;
+	}
+
 	async function reviewPractice(
 		slug: string,
 		practiceHeading: string,
@@ -724,6 +780,7 @@ export async function runScope(
 		};
 		sessionState().activeReview = review;
 		const resultTools = buildReviewResultTools(review);
+		const scopeText = prepareDiff(review, isScan, readSources, resultTools);
 		sessionState().activePractice = slug;
 		sessionState().currentTurnSlugs = [slug];
 		trace.askedToRecord = false;
@@ -764,7 +821,9 @@ export async function runScope(
 		try {
 			trace.step = "session_open";
 			opened = await openSession(
-				isScan ? ["read", ...RESULT_TOOL_NAMES] : [...PRACTICE_TOOLS, ...RESULT_TOOL_NAMES],
+				isScan
+					? ["read", ...RESULT_TOOL_NAMES]
+					: [...PRACTICE_TOOLS, ...resultTools.map((tool) => tool.name)],
 				reader === undefined ? resultTools : [...resultTools, governedScanRead(reader)],
 			);
 		} catch (error) {
@@ -839,7 +898,8 @@ export async function runScope(
 			void abortSession(opened.session);
 		};
 		signal.addEventListener("abort", stop, { once: true });
-		const text = () => `${practiceTurnText(practiceHeading, slug, brief, prepared)}${assignedText}`;
+		const text = () =>
+			`${practiceTurnText(practiceHeading, slug, brief, prepared)}${assignedText}${scopeText()}`;
 		try {
 			signal.throwIfAborted();
 			await Promise.race([

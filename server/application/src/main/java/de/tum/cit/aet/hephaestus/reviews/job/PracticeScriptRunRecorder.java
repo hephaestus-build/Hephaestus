@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser.PracticeScriptRu
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ScriptStopReason;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Tags;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -29,14 +29,39 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnAgentRuntime
-@RequiredArgsConstructor
 class PracticeScriptRunRecorder {
+
+    /** A size limit is not an execution fault, so it has its own status. */
+    private static final String TOO_LARGE = "too_large";
 
     private final PiResultParser parser;
     private final ScriptRunRepository runs;
-    private final MeterRegistry meterRegistry;
     private final ObjectMapper objectMapper;
     private final ReviewJobAssignments assignments;
+    private final Map<String, Counter> scripts;
+
+    PracticeScriptRunRecorder(
+            PiResultParser parser,
+            ScriptRunRepository runs,
+            MeterRegistry meterRegistry,
+            ObjectMapper objectMapper,
+            ReviewJobAssignments assignments) {
+        this.parser = parser;
+        this.runs = runs;
+        this.objectMapper = objectMapper;
+        this.assignments = assignments;
+        // Every status registers at start, so a rate over it has a zero sample before the first report.
+        this.scripts = Stream.concat(
+                        Stream.of(ScriptRunStatus.values())
+                                .map(status -> status.name().toLowerCase(Locale.ROOT)),
+                        Stream.of(TOO_LARGE))
+                .collect(Collectors.toUnmodifiableMap(
+                        status -> status,
+                        status -> Counter.builder(AgentMetrics.AGENT_REVIEW_PRACTICE_SCRIPTS)
+                                .description("Practices in the report of a review attempt, by status")
+                                .tag("status", status)
+                                .register(meterRegistry)));
+    }
 
     /**
      * Runs inside the attempt's terminal transaction, after the attempt kept its ownership fence, so each attempt
@@ -75,7 +100,7 @@ class PracticeScriptRunRecorder {
                             run.durationMs());
                 })
                 .toList());
-        afterCommit(() -> reported.forEach(run -> scripts(run.status()).increment()));
+        afterCommit(() -> reported.forEach(run -> scripts(run).increment()));
     }
 
     // The column has no schema of its own; the runner's review-session counts sit beside the host's calls.
@@ -88,9 +113,11 @@ class PracticeScriptRunRecorder {
         return calls;
     }
 
-    private Counter scripts(ScriptRunStatus status) {
-        return meterRegistry.counter(
-                AgentMetrics.AGENT_REVIEW_PRACTICE_SCRIPTS,
-                Tags.of("status", status.name().toLowerCase(Locale.ROOT)));
+    private Counter scripts(PracticeScriptRunReport run) {
+        // A started script keeps its stop reason in the trace.
+        String status = run.stopReason() == ScriptStopReason.TOO_LARGE
+                ? TOO_LARGE
+                : run.status().name().toLowerCase(Locale.ROOT);
+        return Objects.requireNonNull(scripts.get(status));
     }
 }

@@ -37,8 +37,8 @@ public enum ReviewStopReason {
      */
     PROVIDER_UNAVAILABLE,
     /**
-     * The work's captured evidence was larger than a review's sandbox can hold. It describes the evidence's size, never
-     * the work.
+     * The evidence exceeded a sandbox limit or a practice could not read the required evidence within its limits.
+     * It describes the evidence's size, never the work.
      */
     EVIDENCE_TOO_LARGE,
     /**

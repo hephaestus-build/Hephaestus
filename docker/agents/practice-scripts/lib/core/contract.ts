@@ -1,5 +1,7 @@
 /** The contract of a practice script, as the host parses it, and of the result it returns. */
 import { z } from "zod";
+import { DIFF_SOURCE } from "../../kits/scm/sources.ts";
+import { mergeRanges, rangeLines } from "./read-ranges.ts";
 
 export const NOT_A_DEFINITION_ERROR =
 	"The script's default export is not a practice script. Write it with definePracticeScript.";
@@ -379,6 +381,19 @@ const omissionShape = z.strictObject({
 		.optional(),
 });
 const omitted = listOf(omissionShape, CANDIDATE_LIMITS.omissions).readonly().optional();
+export const DIFF_PATCH = "work/change/diff.patch";
+const reviewScope = z.strictObject({
+	chosenBy: z.literal("session"),
+	filesIn: count.min(1),
+	filesOut: count,
+	linesIn: count.min(1),
+	linesOut: count,
+	leftOut: line(CANDIDATE_LIMITS.warrantFieldChars).refine((text) => text.trim() !== ""),
+	excludedPaths: listOf(warrantField, CANDIDATE_LIMITS.omissionItems),
+	version,
+	ranges: z.array(z.strictObject({ start: lineNumber, end: lineNumber })).min(1),
+});
+export type DiffReviewScope = z.infer<typeof reviewScope>;
 const coverageShape = z.strictObject({
 	source: z.literal("host"),
 	reads: count,
@@ -386,6 +401,8 @@ const coverageShape = z.strictObject({
 	failedReads: count,
 	receipts: z.array(readReceiptSchema).max(CANDIDATE_LIMITS.receipts).readonly(),
 	complete: z.boolean(),
+	scopeRequired: z.boolean().optional(),
+	scope: reviewScope.optional(),
 	omitted,
 });
 
@@ -429,7 +446,39 @@ function readCoverage(coverage: Superset["coverage"]): Coverage | string {
 			? "complete coverage lists no omission"
 			: "incomplete coverage lists what it omitted";
 	}
-	const { reads, truncatedReads, failedReads, receipts } = coverage;
+	const { reads, truncatedReads, failedReads, receipts, scope } = coverage;
+	if (scope !== undefined) {
+		const { ranges, linesIn, filesOut, excludedPaths } = scope;
+		if (
+			ranges.some(
+				({ start, end }, i) =>
+					start <= (ranges[i - 1]?.end ?? 0) || end < start || end > linesIn + scope.linesOut,
+			) ||
+			rangeLines(ranges) !== linesIn ||
+			excludedPaths.length > filesOut
+		) {
+			return "review scope counts disagree with its ranges or paths";
+		}
+		const read = mergeRanges(
+			receipts.flatMap((r) =>
+				r.sourceKind === DIFF_SOURCE &&
+				r.sourcePath === DIFF_PATCH &&
+				r.path === DIFF_PATCH &&
+				r.version === scope.version &&
+				r.status === "COMPLETE" &&
+				r.startLine !== undefined &&
+				r.endLine !== undefined
+					? [{ start: r.startLine, end: r.endLine }]
+					: [],
+			),
+		);
+		if (
+			coverage.complete &&
+			ranges.some((range) => !read.some((r) => r.start <= range.start && r.end >= range.end))
+		) {
+			return "complete coverage needs read receipts for every review scope range";
+		}
+	}
 	if (coverage.complete && (truncatedReads > 0 || failedReads > 0)) {
 		return "complete host coverage cannot have truncated or failed reads";
 	}
@@ -460,14 +509,19 @@ function readCoverage(coverage: Superset["coverage"]): Coverage | string {
 		return "complete host coverage cannot contain an unsettled truncated receipt";
 	}
 
+	const base = {
+		source: "host" as const,
+		reads,
+		truncatedReads,
+		failedReads,
+		receipts,
+		...(coverage.scopeRequired !== undefined && { scopeRequired: coverage.scopeRequired }),
+		...(scope && { scope }),
+	};
 	return omissions === undefined
-		? { source: "host", reads, truncatedReads, failedReads, receipts, complete: true }
+		? { ...base, complete: true }
 		: {
-				source: "host",
-				reads,
-				truncatedReads,
-				failedReads,
-				receipts,
+				...base,
 				complete: false,
 				omitted: omissions,
 			};
@@ -673,7 +727,10 @@ export function parseCandidate(
 	if (before !== undefined) {
 		return before;
 	}
-	if (sent.outcome === "MET" && !sent.coverage.complete) {
+	if (
+		sent.outcome === "MET" &&
+		(!sent.coverage.complete || (sent.coverage.scopeRequired === true && !sent.coverage.scope))
+	) {
 		return refuse("met_coverage_incomplete", "a MET result needs complete coverage");
 	}
 	const coverage = readCoverage(sent.coverage);

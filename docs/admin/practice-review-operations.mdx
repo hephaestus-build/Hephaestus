@@ -50,12 +50,16 @@ Each one explains a review that starts late, is refused, or stops early.
 | Setting | Fixed value |
 | --- | --- |
 | Reviews that one person can request by hand | 5 for each workspace in one hour |
-| Model calls for each practice | 36 |
+| Maximum model calls for each practice | 36 |
 | Output tokens for each practice | 48,000 |
 | Input tokens for each practice | 342,000 |
 | Model use of one review attempt | Twice the sum of its practices' budgets. Past it, the model proxy refuses the next call with `403`. |
 | Attempts of a review after a retryable failure | 5 |
 | Time from submission that a review waits through a provider outage or rate limit, without spending a retry | 2 hours (`hephaestus.agent.capacity.model-outage-window`). After it, the review closes as Partial with Provider unavailable. |
+
+Every practice keeps the same model call limit.
+If the runner estimates that a full diff needs more calls, the session selects the files or hunks that the practice concerns.
+The [coverage rules](../contributor/practice-review-pipeline.mdx#scripts-and-coverage) give the calculation.
 
 Input tokens count what each of the practice's model calls reads anew: its uncached prompt and its cache writes.
 A cache read of a prompt that an earlier call already sent does not count. So a practice that rereads large files spends the budget, and a practice that makes many calls over the same opening does not.
@@ -67,6 +71,7 @@ One large call can spend the rest of a budget before this request.
 
 If the review confirmed no problem and what it did not read could change the outcome, it records no result.
 It then ends as `NOT_REACHED` with reason `BUDGET`, as does a practice that spends its budget with no result.
+If the runner stops a Met attempt because the selected lines remain unread, it withholds the practice with reason `EVIDENCE_TOO_LARGE`.
 The other practices continue.
 
 The timeout of the workspace's **Practice reviews** model assignment limits the whole review run.
@@ -158,7 +163,8 @@ The server exports these meters.
 | `agent.job.retention.stripped`, `agent.job.retention.deleted` | Rows that the retention sweep pruned. |
 | `llm.budget.exhausted`, `llm.budget.blocked` | A crossed budget cap, and work that a cap refused. `surface="model_call"` counts model calls of a running job that the model proxy refused. |
 | `practice.review.refused` | Refused reviews, by `phase` (`submission` or `execution`) and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. |
-| `agent.review.practice_scripts` | One count for each practice in the report of a review attempt, by `status`: `ok`, `withheld`, `failed`, `not_reached` or `not_finished`. |
+| `practice_review_items_ended_total{state="withheld",reason="evidence_too_large"}` | The evidence exceeded a capture or read limit. Check the script report for `too-large`. For a scoped diff, compare `scope_lines` with `diff_lines` and `call_budget` in `practice.scope`. Check the practice criteria if this recurs on small changes. The next readiness edge selects the practice again. |
+| `agent.review.practice_scripts` | One count for each practice in the report of a review attempt, by `status`: `ok`, `withheld`, `failed`, `too_large`, `not_reached` or `not_finished`. The counter separates `too-large` stops from failures. |
 
 A growing share of `failed`, `not_reached` or `not_finished` in `agent.review.practice_scripts` means that scripts stop before they return a result.
 

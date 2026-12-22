@@ -58,7 +58,7 @@ public final class ReviewWithholdings {
     /**
      * Reasons of a practice that was never measured and is still owed: it waits for the item's checks, a newer
      * occasion replaced its review, its own sources moved, it was not ready, it never ran, or the work's evidence was
-     * larger than a sandbox holds. Not ready covers sources that could not be verified at practice start or seal and too
+     * too large to capture or read. Not ready covers sources that could not be verified at practice start or seal and too
      * little captured evidence. None of them says that the practice does not apply. The item's next readiness edge
      * selects it again, whatever that edge's occasions select. The one exception: occasions that all continue leave out a
      * practice in feedback mode Off that reviews at a milestone, unless its own version still owes it.

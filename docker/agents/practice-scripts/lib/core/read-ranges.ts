@@ -1,11 +1,38 @@
+export interface LineRange {
+	start: number;
+	end: number;
+}
+
+export function mergeRanges(ranges: readonly LineRange[]): LineRange[] {
+	const merged: LineRange[] = [];
+	for (const range of ranges.toSorted((a, b) => a.start - b.start)) {
+		const previous = merged.at(-1);
+		if (previous !== undefined && range.start <= previous.end + 1) {
+			previous.end = Math.max(previous.end, range.end);
+		} else {
+			merged.push({ start: range.start, end: range.end });
+		}
+	}
+	return merged;
+}
+
+export const rangeLines = (ranges: readonly LineRange[]) =>
+	ranges.reduce((total, range) => total + range.end - range.start + 1, 0);
+
 /** Continuous line coverage, shared by governed evidence reads and native review tools. */
 export class ReadRanges {
-	readonly #files = new Map<string, { last?: number; extents: { start: number; end: number }[] }>();
+	readonly #files = new Map<
+		string,
+		{ last?: number; required?: LineRange[]; extents: LineRange[] }
+	>();
 
-	expect(key: string): void {
-		if (!this.#files.has(key)) {
-			this.#files.set(key, { extents: [] });
+	expect(key: string, ranges?: readonly LineRange[]): void {
+		const file = this.#files.get(key) ?? { extents: [] };
+		// Observing a read registers the file again, without changing what the review requires.
+		if (ranges !== undefined) {
+			file.required = mergeRanges(ranges);
 		}
+		this.#files.set(key, file);
 	}
 
 	add(key: string, start: number, end: number, last?: number): void {
@@ -18,46 +45,45 @@ export class ReadRanges {
 			file.last = last;
 		}
 		if (start >= 1 && end >= start) {
-			file.extents.push({ start, end });
+			file.extents = mergeRanges([...file.extents, { start, end }]);
 		}
-		file.extents.sort((a, b) => a.start - b.start);
-		const merged: { start: number; end: number }[] = [];
-		for (const range of file.extents) {
-			const previous = merged.at(-1);
-			if (previous !== undefined && range.start <= previous.end + 1) {
-				previous.end = Math.max(previous.end, range.end);
-			} else {
-				merged.push({ ...range });
-			}
-		}
-		file.extents = merged;
+	}
+
+	observed(key: string): readonly LineRange[] {
+		return this.#files.get(key)?.extents ?? [];
 	}
 
 	complete(key: string): boolean {
-		const file = this.#files.get(key);
-		const first = file?.extents[0];
-		return file?.last !== undefined && first?.start === 1 && first.end >= file.last;
+		return this.gaps(key)?.length === 0;
 	}
 
-	/** Unread lines in `1..last`, or undefined while the file length is unknown. */
-	gaps(key: string): { start: number; end: number }[] | undefined {
+	/** Unread required lines, or undefined while the whole file is required and its length is unknown. */
+	gaps(key: string): LineRange[] | undefined {
 		const file = this.#files.get(key);
-		if (file?.last === undefined) {
+		if (file === undefined || (file.required === undefined && file.last === undefined)) {
 			return undefined;
 		}
-		const gaps: { start: number; end: number }[] = [];
-		let next = 1;
-		for (const range of file.extents) {
-			if (next > file.last) {
-				break;
+		const gaps: LineRange[] = [];
+		let i = 0;
+		for (const { start, end } of file.required ?? [{ start: 1, end: file.last ?? 0 }]) {
+			let next = start;
+			while (i < file.extents.length) {
+				const range = file.extents[i];
+				if (range === undefined || range.start > end) {
+					break;
+				}
+				if (range.start > next) {
+					gaps.push({ start: next, end: range.start - 1 });
+				}
+				next = Math.max(next, range.end + 1);
+				if (next > end) {
+					break;
+				}
+				i += 1;
 			}
-			if (range.start > next) {
-				gaps.push({ start: next, end: Math.min(range.start - 1, file.last) });
+			if (next <= end) {
+				gaps.push({ start: next, end });
 			}
-			next = Math.max(next, range.end + 1);
-		}
-		if (next <= file.last) {
-			gaps.push({ start: next, end: file.last });
 		}
 		return gaps;
 	}

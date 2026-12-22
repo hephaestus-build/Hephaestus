@@ -37,6 +37,7 @@ export interface BriefPaths {
  */
 export interface BriefScope {
 	declared: ReadonlySet<string>;
+	scopeDiff?: boolean;
 	fileKinds: ReadonlyMap<string, string>;
 	available: ReadonlySet<string>;
 	/**
@@ -107,7 +108,9 @@ function candidates(
 	return [
 		change("files.json", "json", DIFF_SOURCE),
 		change("diff_stat.txt", "text", DIFF_SOURCE),
-		change("diff.patch", "diff", DIFF_SOURCE, limits.diffChars),
+		...(scope.scopeDiff === true
+			? []
+			: [change("diff.patch", "diff", DIFF_SOURCE, limits.diffChars)]),
 		context("metadata.json"),
 		context("description.md", "markdown"),
 		change("description.authored.md", "markdown", description),
