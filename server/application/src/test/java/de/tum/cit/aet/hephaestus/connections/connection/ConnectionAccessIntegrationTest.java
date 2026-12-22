@@ -203,6 +203,9 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Without this token a write stops at the CSRF check, before the sign-in check.
         var signedOut = TestAuthUtils.withCsrf(TestAuthUtils.fetchCsrfToken(webTestClient));
 
+        // The sign-in check answers before the operation, so no operation of the specification names this status.
+        webTestClient = webTestClient.mutate().filters(List::clear).build();
+
         assertThat(Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, SIGNED_IN, OWN_CHOICE))
                 .allSatisfy(operations ->
                         assertThat(answersOtherThan(401, signedOut, operations)).isEmpty());

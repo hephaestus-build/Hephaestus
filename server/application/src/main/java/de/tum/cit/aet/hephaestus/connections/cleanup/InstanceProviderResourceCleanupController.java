@@ -60,6 +60,10 @@ public class InstanceProviderResourceCleanupController {
             description = "The account is not an instance admin, or must sign in again",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
+            responseCode = "404",
+            description = "No removal at a provider has this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
             responseCode = "409",
             description = "The confirmation does not match, or an earlier step at the provider is not finished",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))

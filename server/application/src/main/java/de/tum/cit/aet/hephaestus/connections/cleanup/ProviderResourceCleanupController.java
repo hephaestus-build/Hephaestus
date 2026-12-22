@@ -72,7 +72,8 @@ public class ProviderResourceCleanupController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "The workspace does not exist, or the account cannot open it",
+            description =
+                    "The workspace or the removal at the provider does not exist, or the account cannot open the workspace",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
