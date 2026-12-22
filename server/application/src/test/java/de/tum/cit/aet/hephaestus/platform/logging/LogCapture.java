@@ -61,7 +61,9 @@ public final class LogCapture implements AutoCloseable {
 
     /** The records as the shipped configuration writes them, in their order. */
     public List<String> encoded() {
-        return List.copyOf(appender.list).stream().map(ShippedLogEncoder::encode).toList();
+        return List.copyOf(appender.list).stream()
+                .map(ShippedLogEncoder::encode)
+                .toList();
     }
 
     @Override

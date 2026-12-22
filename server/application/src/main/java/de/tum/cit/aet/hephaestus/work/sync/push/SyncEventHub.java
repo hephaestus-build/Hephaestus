@@ -194,11 +194,11 @@ public class SyncEventHub implements SmartLifecycle {
                 CompletableFuture.delayedExecutor(coalesceWindow.toMillis(), TimeUnit.MILLISECONDS, writerExecutor);
         CompletableFuture.runAsync(LoggingUtils.inWorkspace(key.workspaceId(), () -> flush(key)), afterWindow)
                 .exceptionally(failure -> {
-            log.atWarn()
-                    .addKeyValue(StructuredLogKeys.WORKSPACE_ID, key.workspaceId())
-                    .log("Sync SSE flush failed: {}", failure.toString());
-            return null;
-        });
+                    log.atWarn()
+                            .addKeyValue(StructuredLogKeys.WORKSPACE_ID, key.workspaceId())
+                            .log("Sync SSE flush failed: {}", failure.toString());
+                    return null;
+                });
     }
 
     private void flush(CoalesceKey key) {

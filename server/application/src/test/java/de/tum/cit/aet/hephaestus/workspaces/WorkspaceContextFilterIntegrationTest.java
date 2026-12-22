@@ -333,17 +333,21 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
         workspace.setWorkspaceSlug("new-space");
         workspaceRepository.save(workspace);
 
-        webTestClient
-                .get()
-                .uri("/workspaces/{workspaceSlug}/context-echo?foo=bar", "old-space")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isPermanentRedirect()
-                .expectHeader()
-                .valueEquals(HttpHeaders.LOCATION, "/api/workspaces/new-space/context-echo?foo=bar")
-                .expectBody()
-                .isEmpty();
+        try (var records = new LogCapture(WorkspaceContextFilter.class, Level.DEBUG)) {
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{workspaceSlug}/context-echo?foo=bar", "old-space")
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isPermanentRedirect()
+                    .expectHeader()
+                    .valueEquals(HttpHeaders.LOCATION, "/api/workspaces/new-space/context-echo?foo=bar")
+                    .expectBody()
+                    .isEmpty();
+
+            assertNamesOnlyTheWorkspaceId(records.encoded(), workspace, "old-space");
+        }
     }
 
     @Test
@@ -507,8 +511,7 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
                             .at("/context/workspace/id")
                             .asString())
                     .isEqualTo(String.valueOf(workspace.getId()));
-            assertThat(record)
-                    .doesNotContain(workspace.getWorkspaceSlug(), workspace.getDisplayName(), privateText);
+            assertThat(record).doesNotContain(workspace.getWorkspaceSlug(), workspace.getDisplayName(), privateText);
         });
     }
 

@@ -67,7 +67,7 @@ Two customizers in `observability/` complete the format:
 Put a scope identifier in MDC. Use the key names in the
 [log record contract](/admin/log-records#fields) and `StructuredLogKeys` where the module boundary permits it.
 Set context at the boundary that knows the scope: an HTTP request, an inbox handler, a claimed run, or an outbox attempt.
-A live stream writes on a thread of its own, so it wraps each task in `LoggingUtils.inWorkspace`.
+The hub of a live stream works on its own threads, so it wraps the tasks that it gives them in `LoggingUtils.inWorkspace`.
 Keep the agent run ID and its lease epoch distinct from the attempt count.
 
 Put a fact of one event in its key-value pairs: `event.name`, an outcome, a duration.

@@ -288,17 +288,19 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         long workspaceId = change.workspaceId();
         long accountId = change.accountId();
         if (isWatched(workspaceId, accountId)) {
-            read(workspaceId, () -> readFor(
-                    new Developer(workspaceId, accountId),
-                    null,
-                    () -> owned(accountId, () -> timeline.liveTurn(workspaceId, accountId, change.turnId()))
-                            .map(turn -> new Event(
-                                    event(TURN, turn, turn.scopeEpoch()).data(),
-                                    turn.scopeEpoch(),
-                                    turn.partial() == null
-                                            ? null
-                                            : () -> timeline.keepsPartial(turn, workspaceId, accountId),
-                                    false))));
+            read(
+                    workspaceId,
+                    () -> readFor(
+                            new Developer(workspaceId, accountId),
+                            null,
+                            () -> owned(accountId, () -> timeline.liveTurn(workspaceId, accountId, change.turnId()))
+                                    .map(turn -> new Event(
+                                            event(TURN, turn, turn.scopeEpoch()).data(),
+                                            turn.scopeEpoch(),
+                                            turn.partial() == null
+                                                    ? null
+                                                    : () -> timeline.keepsPartial(turn, workspaceId, accountId),
+                                            false))));
         }
     }
 
@@ -308,14 +310,16 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         long accountId = change.accountId();
         if (isWatched(workspaceId, accountId)) {
             change.entryIds()
-                    .forEach(entryId -> read(workspaceId, () -> readFor(
-                            new Developer(workspaceId, accountId),
-                            null,
-                            () -> owned(accountId, () -> {
-                                long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
-                                return timeline.liveEntry(workspaceId, accountId, entryId)
-                                        .map(entry -> event(ENTRY, entry, scopeEpoch));
-                            }))));
+                    .forEach(entryId -> read(
+                            workspaceId,
+                            () -> readFor(
+                                    new Developer(workspaceId, accountId),
+                                    null,
+                                    () -> owned(accountId, () -> {
+                                        long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
+                                        return timeline.liveEntry(workspaceId, accountId, entryId)
+                                                .map(entry -> event(ENTRY, entry, scopeEpoch));
+                                    }))));
         }
     }
 
@@ -323,10 +327,12 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     @Override
     public void readChanged(ConversationLedgerEvents.ReadChanged change) {
         if (isWatched(change.workspaceId(), change.accountId())) {
-            read(change.workspaceId(), () -> readFor(
-                    new Developer(change.workspaceId(), change.accountId()),
-                    null,
-                    () -> Optional.of(event(READ, new ConversationReadDTO(change.lastReadAt()), null))));
+            read(
+                    change.workspaceId(),
+                    () -> readFor(
+                            new Developer(change.workspaceId(), change.accountId()),
+                            null,
+                            () -> Optional.of(event(READ, new ConversationReadDTO(change.lastReadAt()), null))));
         }
     }
 

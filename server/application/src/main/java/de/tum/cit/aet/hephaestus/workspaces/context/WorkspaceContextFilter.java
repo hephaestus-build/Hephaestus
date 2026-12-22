@@ -174,8 +174,8 @@ public class WorkspaceContextFilter implements Filter {
             }
 
             var workspace = workspaceOpt.get();
-            // Each record from here on names the workspace, a refusal's too. Only the operator reads it: the answer to a
-            // refused caller stays the one for a workspace that does not exist.
+            // The filter's own records name the workspace too, such as a refusal. Only the operator reads them: the
+            // answer to a caller who is neither a member nor an instance admin stays the one for an unknown workspace.
             MDC.put(StructuredLogKeys.WORKSPACE_ID, String.valueOf(workspace.getId()));
 
             boolean isReadRequest = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
@@ -327,6 +327,9 @@ public class WorkspaceContextFilter implements Filter {
         }
 
         var history = historyOpt.get();
+        MDC.put(
+                StructuredLogKeys.WORKSPACE_ID,
+                String.valueOf(history.getWorkspace().getId()));
         var workspace =
                 workspaceRepository.findById(history.getWorkspace().getId()).orElse(null);
 
