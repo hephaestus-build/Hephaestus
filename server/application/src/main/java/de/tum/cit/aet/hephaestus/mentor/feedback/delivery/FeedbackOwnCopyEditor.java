@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
@@ -112,7 +113,21 @@ public class FeedbackOwnCopyEditor {
             }
             if (!writes.begin(() -> transactions.fenceEdit(workspace, feedbackId, owner, copy.getId(), comment)))
                 continue;
-            var update = update(attempt, target, copy, prior);
+            CopyUpdateReceipt update;
+            try {
+                update = update(attempt, target, copy, prior);
+            } catch (OutboundEgressSuppressedException held) {
+                // The lost post that an adopted copy edits is still on the work, so that copy stays unconfirmed.
+                if (adopted)
+                    transactions.unconfirmed(
+                            workspace,
+                            feedbackId,
+                            owner,
+                            copy.getId(),
+                            "Hephaestus held back the edit of the copy found on the work.");
+                else transactions.editHeld(workspace, feedbackId, owner, copy.getId());
+                continue;
+            }
             if (!copy.getId().equals(update.copyId())
                     || (update.externalRef() != null && !prior.nativeRef().equals(update.externalRef())))
                 throw new IllegalArgumentException("A quiet edit must keep its original provider reference.");

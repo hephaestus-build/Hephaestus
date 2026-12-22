@@ -341,6 +341,20 @@ public class FeedbackSendTransactions {
     }
 
     /**
+     * Withholds a started edit that was stopped before it left the server, so the comment keeps its earlier words. The
+     * gate names the reason. A started edit is never sent again, and a read cannot tell that it never left.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void editHeld(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+        var row = store.lock(workspaceId, feedbackId);
+        if (!owns(owner)) return;
+        var refusal = store.check(row).reason();
+        var reason = refusal == null ? FeedbackStopReason.DELIVERY_UNCONFIRMED : refusal;
+        copies.withholdAbsent(workspaceId, feedbackId, copyId, reason.name());
+        if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, reason));
+    }
+
+    /**
      * Ends a started write that readback cannot confirm: the copy keeps its write evidence, and it is neither posted
      * nor absent. {@code error} says why.
      */

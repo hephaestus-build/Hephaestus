@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
@@ -37,6 +39,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -55,6 +60,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -205,6 +211,45 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isInstanceOf(OnWorkFeedback.Refused.class);
         assertThat(provider.updates).isZero();
         assertThat(repairs.status(workspace.getId(), reviewId).edits()).isZero();
+    }
+
+    /** Silent Mode engages after the edit's own check and before its request. Nothing leaves, so the send ends. */
+    @Test
+    void shouldWithholdAnEditThatSilentModeStopsBetweenItsCheckAndItsRequest() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var onTheWork = Map.copyOf(provider.physical);
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "silenced")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.duringWrite = () -> {
+            doReturn(new FeedbackCheck(
+                            FeedbackCheckStage.EGRESS,
+                            false,
+                            FeedbackStopReason.INSTANCE_SILENCED,
+                            Instant.now(),
+                            new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false)))
+                    .when(gate)
+                    .evaluate(any(), any());
+            throw new OutboundEgressSuppressedException("test");
+        };
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .hasSize(2)
+                .allSatisfy(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.INSTANCE_SILENCED);
+                });
+        var row = feedback.findById(revision).orElseThrow();
+        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.INSTANCE_SILENCED);
+        assertThat(sends.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(feedback.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(provider.physical).isEqualTo(onTheWork);
     }
 
     /** The next review cites its own result and the exact history that includes the earlier comment. */
