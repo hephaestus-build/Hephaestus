@@ -162,7 +162,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<Proposal> proposals(long workspaceId, long accountId);
 
     /**
-     * Whether a trial of the practice ran a version with this review digest to the end (ADR 0118 decision 5). A trial
+     * Whether a trial of the practice ran a version with one of these review digests to the end (ADR 0118 decision 5). A trial
      * whose run produced a candidate is done and counts, also when admission refused that candidate. A trial that is
      * still running, failed, or was withheld before it produced a candidate tried nothing.
      */
@@ -172,7 +172,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
                         JOIN review_practice rp ON rp.workspace_id = r.workspace_id AND rp.review_id = r.id
                         JOIN practice_version v ON v.workspace_id = rp.workspace_id AND v.id = rp.practice_version_id
                         WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND rp.practice_id = :practiceId
-                          AND rp.status = 'DONE' AND v.review_digest = :reviewDigest)
+                          AND rp.status = 'DONE' AND v.review_digest IN (:reviewDigests))
                     """, nativeQuery = true)
-    boolean existsTrialWithDigest(long workspaceId, long practiceId, String reviewDigest);
+    boolean existsTrialWithDigest(long workspaceId, long practiceId, Collection<String> reviewDigests);
 }

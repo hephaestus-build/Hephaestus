@@ -7,13 +7,17 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeFiles;
+import de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeRepositoryDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeRepositorySyncDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeSyncResultDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeSyncStatus;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -45,6 +49,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.util.FileSystemUtils;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Sync now through the controller (ADR 0118), with a checkout of a fixture tree. The checkout is the one place where
@@ -71,6 +76,15 @@ class PracticeRepositorySyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeFiles files;
+
+    @Autowired
+    PracticeVersionRepository versionRows;
+
+    @Autowired
+    PracticeReviewDigest digest;
+
+    @Autowired
+    JsonMapper mapper;
 
     @Autowired
     ReviewAdmissionData admissions;
@@ -180,6 +194,57 @@ class PracticeRepositorySyncIntegrationTest extends BaseIntegrationTest {
         assertThat(auditRows("explain-why")).isEqualTo(audits);
         assertThat(lastSync()).isEqualTo(second);
         assertThat(second.syncedAt()).isAfterOrEqualTo(first.syncedAt());
+    }
+
+    /** An earlier release saved a tried folder at the current contract, and the merge keeps the predecessor pin. */
+    @Test
+    void shouldNotReportAnUpdateAsUntriedWhenItsTrialWasStoredWithAnotherAcceptedPin() throws IOException {
+        var practice = scenario.practice();
+        var slug = practice.getSlug();
+        var merged = document("Say what the change does.").definition();
+        var tried = version(2, merged, true);
+        practice.setCurrentVersion(tried);
+        admissions.pending(
+                scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        jdbc.update(
+                "UPDATE review_practice SET status = 'DONE' WHERE workspace_id = ? AND practice_id = ?",
+                workspaceId(),
+                practice.getId());
+        var current = version(
+                3,
+                DefinitionTestFixtures.onPredecessorContract(
+                        document("Explain why the change is needed.").definition()),
+                false);
+        jdbc.update(
+                "UPDATE practice SET current_version_id = ?, edited_in = 'REPOSITORY' WHERE id = ?",
+                current.getId(),
+                practice.getId());
+        folder(slug, "Say what the change does.");
+
+        var report = sync();
+        AuditedRequestCheck.acceptBulk(PracticeRepositoryController.class, "sync", 1);
+
+        assertThat(statuses(report)).containsExactly(Map.entry(slug, PracticeSyncStatus.UPDATED));
+        var saved = versionRows.findById(currentVersionId(slug)).orElseThrow();
+        assertThat(saved.getReviewDigest())
+                .isNotEqualTo(versionRows
+                        .findById(Objects.requireNonNull(tried.getId()))
+                        .orElseThrow()
+                        .getReviewDigest());
+        assertThat(report.practices()).noneMatch(PracticeSyncResultDTO::untried);
+    }
+
+    private PracticeVersion version(int number, PracticeDefinition definition, boolean tried) {
+        var original = scenario.practice().getCurrentVersion();
+        return versionRows.saveAndFlush(new PracticeVersion(
+                scenario.practice(),
+                number,
+                mapper.valueToTree(definition),
+                null,
+                tried,
+                null,
+                Objects.requireNonNull(original.getIdentityKey()),
+                digest.of(definition)));
     }
 
     /** The folder's removal keeps the practice and its history; its return adds a version from the file again. */

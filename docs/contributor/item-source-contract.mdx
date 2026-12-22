@@ -489,6 +489,7 @@ Version 3.1.0 declares 3.0.0.
 - A new version keeps the accepted pin of the current version if the sources and needs are unchanged.
   Edits, proposals, resets, accepted catalog releases and syncs follow this rule, whatever pin they send.
   `reads` and `scan.reads` each keep their own pin.
+- A sync does not report a version as untried if a trial of it finished with the other accepted pin.
 - Changed sources pin the current version, unless the definition equals a bundled one.
   A reset or an accepted release takes the pin of the catalog instead.
 - A copy that an earlier release moved to the current version keeps that pin, also after a reset.

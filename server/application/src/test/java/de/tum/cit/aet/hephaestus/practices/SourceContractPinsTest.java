@@ -103,6 +103,17 @@ class SourceContractPinsTest extends BaseUnitTest {
                 .containsExactly(PracticeDefinitionField.SCAN);
     }
 
+    @Test
+    void shouldGiveEachFormOfADefinitionWithAnAcceptedPin() {
+        var mixed = pins.forEdit(OLD, practice(READS, OTHER_READS));
+        assertThat(pins.acceptedForms(NEW)).hasSize(4).contains(OLD, NEW).allMatch(form -> pins.same(form, NEW));
+        assertThat(pins.acceptedForms(mixed)).contains(mixed);
+
+        var changed = pins(SourceCatalogTestRegistries.withChangedSource("scm.pull-request.core"));
+        assertThat(changed.acceptedForms(NEW)).hasSize(2).allMatch(form -> form.reads().equals(NEW.reads()));
+        assertThat(changed.acceptedForms(OLD)).allMatch(form -> form.reads().equals(OLD.reads()));
+    }
+
     /** A save reads the pins once to choose between a version and a proposal, and once more under the lock. */
     @Test
     void shouldGiveTheSameResultAgainWhenABundledDefinitionKeepsOnePin() {

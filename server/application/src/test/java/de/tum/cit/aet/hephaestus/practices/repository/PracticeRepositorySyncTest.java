@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
 import de.tum.cit.aet.hephaestus.practices.SourceContractPins;
@@ -91,7 +90,6 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
     private final PracticeDrafts drafts = mock(PracticeDrafts.class);
     private final PracticeGroupRepository groups = mock(PracticeGroupRepository.class);
     private final PracticeVersionService versions = mock(PracticeVersionService.class);
-    private final PracticeVersionRepository versionRows = mock(PracticeVersionRepository.class);
     /** A test stubs the check of a save. */
     private final SourceContractPins pins = mock(SourceContractPins.class);
 
@@ -110,7 +108,6 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
                 drafts,
                 groups,
                 versions,
-                versionRows,
                 pins,
                 WorkspacePortFixtures.queries(workspaces),
                 MAPPER,
@@ -143,7 +140,7 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
         var report = apply(Map.of("explain", valid(DEFINITION)));
 
         verify(practices).createFromRepository(CONTEXT, "explain", document(DEFINITION), COMMIT);
-        // No trial ran the new version's review digest.
+        // No trial ran the review of the new version.
         assertThat(report.practices()).containsExactly(untried("explain", PracticeSyncStatus.CREATED));
     }
 
@@ -154,14 +151,12 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
 
         when(practices.takeOverDraft(CONTEXT, draft, document(DEFINITION), COMMIT))
                 .thenReturn(draft);
-        when(versionRows.existsTrialWithDigest(
-                        7L, draft.getId(), draft.getCurrentVersion().getReviewDigest()))
-                .thenReturn(true);
+        when(versions.wasTried(draft)).thenReturn(true);
 
         var report = apply(Map.of("explain", valid(DEFINITION)));
 
         verify(practices).takeOverDraft(CONTEXT, draft, document(DEFINITION), COMMIT);
-        // A trial of the draft ran this review digest.
+        // A trial of the draft ran this review.
         assertThat(report.practices()).containsExactly(result("explain", PracticeSyncStatus.TAKEN_OVER));
     }
 

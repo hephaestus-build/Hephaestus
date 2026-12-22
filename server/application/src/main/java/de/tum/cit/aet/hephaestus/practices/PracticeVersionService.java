@@ -55,6 +55,18 @@ public class PracticeVersionService {
     }
 
     /**
+     * Whether any trial of the practice ran the review of its current version to the end (ADR 0118 decision 5). A tried
+     * version can be stored with another accepted pin than the version that a merge saves, and it ran the same review.
+     */
+    @Transactional(readOnly = true)
+    public boolean wasTried(Practice practice) {
+        var tried = pins.acceptedForms(definitionOf(practice.getCurrentVersion())).stream()
+                .map(digests::of)
+                .toList();
+        return versions.existsTrialWithDigest(practice.getWorkspace().getId(), practice.getId(), tried);
+    }
+
+    /**
      * As {@link #append(Practice, PracticeDefinition, Long)}, for a definition that the catalog holds: a reset and an
      * accepted release. Sources that differ from the current version keep the catalog's pin.
      */

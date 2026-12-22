@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
 import de.tum.cit.aet.hephaestus.practices.SourceContractPins;
@@ -60,7 +59,6 @@ class PracticeRepositorySync {
     private final PracticeDrafts drafts;
     private final PracticeGroupRepository groups;
     private final PracticeVersionService versions;
-    private final PracticeVersionRepository versionRows;
     private final SourceContractPins pins;
     private final WorkspaceQueries workspaces;
     private final JsonMapper mapper;
@@ -139,10 +137,10 @@ class PracticeRepositorySync {
         if (problem != null) return invalid(slug, List.of(problem));
         if (practice == null)
             return changed(
-                    ctx, slug, PracticeSyncStatus.CREATED, practices.createFromRepository(ctx, slug, document, commit));
+                    slug, PracticeSyncStatus.CREATED, practices.createFromRepository(ctx, slug, document, commit));
         if (practice.getState() == PracticeState.DRAFT)
             return changed(
-                    ctx, slug, PracticeSyncStatus.TAKEN_OVER, practices.takeOverDraft(ctx, practice, document, commit));
+                    slug, PracticeSyncStatus.TAKEN_OVER, practices.takeOverDraft(ctx, practice, document, commit));
         // The definition compares as moveToRepository compares it, so an equal folder adds no version.
         var group = practice.getGroup();
         if (versions.isCurrent(practice, document.definition())
@@ -153,18 +151,15 @@ class PracticeRepositorySync {
         // A change of the group alone adds no version, so no definition was merged.
         if (Objects.equals(before, updated.getCurrentVersion().getId()))
             return result(slug, PracticeSyncStatus.UPDATED);
-        return changed(ctx, slug, PracticeSyncStatus.UPDATED, updated);
+        return changed(slug, PracticeSyncStatus.UPDATED, updated);
     }
 
     /**
-     * A sync that made a new current version reports whether any trial of the practice ran its review digest (ADR 0118
+     * A sync that made a new current version reports whether any trial of the practice ran its review (ADR 0118
      * decision 5): a merged definition that nobody tried goes live as it is.
      */
-    private PracticeSyncResultDTO changed(
-            WorkspaceContext ctx, String slug, PracticeSyncStatus status, Practice practice) {
-        var untried = !versionRows.existsTrialWithDigest(
-                ctx.id(), practice.getId(), practice.getCurrentVersion().getReviewDigest());
-        return new PracticeSyncResultDTO(slug, status, List.of(), untried);
+    private PracticeSyncResultDTO changed(String slug, PracticeSyncStatus status, Practice practice) {
+        return new PracticeSyncResultDTO(slug, status, List.of(), !versions.wasTried(practice));
     }
 
     /**

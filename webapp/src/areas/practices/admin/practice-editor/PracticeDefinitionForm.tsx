@@ -393,7 +393,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 									value={draft.whyItMatters}
 									onChange={(whyItMatters) => update({ whyItMatters })}
 									placeholder="Explain why this practice is worth caring about…"
-									description="Shown to developers. The review also reads it, so a change here makes earlier observations historical."
+									description="Shown to developers. The review also reads it."
 								/>
 								<GuidanceField
 									id="practice-good"
