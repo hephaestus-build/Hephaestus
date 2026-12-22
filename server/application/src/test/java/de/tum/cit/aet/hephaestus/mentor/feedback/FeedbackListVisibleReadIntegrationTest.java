@@ -150,7 +150,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
             assertThat(hidden.bodyTruncated()).isFalse();
         }
         assertThat(Objects.requireNonNull(byId.get(mixedId)).resultCount())
-                .as("the withheld personal result hides the text, and staff do not learn that it is there")
+                .as("the withheld personal result hides the text and is not counted")
                 .isEqualTo(1);
         assertThat(Objects.requireNonNull(byId.get(copyOnlyId)).copyCounts().planned())
                 .isEqualTo(1);

@@ -150,14 +150,17 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Only feedback that rests on migrated history carries the earlier-reviews label. Feedback without a basis counts no
-     * result and shows no text, and it costs the list no other read.
+     * Only feedback that rests on migrated history that staff read carries the earlier-reviews label. Feedback without a
+     * basis counts no result and shows no text, and it costs the list no other read.
      */
     @Test
     void shouldLabelMigratedSupportAndReadAnEmptyBasisWithTheSameStatements() {
         long workspaceId = scenario.workspace().getId();
         var migrated = ids.getFirst();
         migrate(basisResult(migrated));
+        var personal =
+                recordedFeedback(data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(40)));
+        migrate(basisResult(personal));
         var before = reads.measure(() -> feedback.list(workspaceId, ALL, PageRequest.of(0, 32)));
         var unbound = feedbackOn(data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(50)));
 
@@ -166,6 +169,8 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         for (var page : List.of(before.value(), after.value())) {
             assertThat(row(page, migrated).unverifiedHistory()).isTrue();
             assertThat(row(page, ids.getLast()).unverifiedHistory()).isFalse();
+            assertThat(row(page, personal).resultCount()).isZero();
+            assertThat(row(page, personal).unverifiedHistory()).isFalse();
         }
         assertThat(row(after.value(), unbound)).satisfies(row -> {
             assertThat(row.resultCount()).isZero();
@@ -237,7 +242,11 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID recordedFeedback(ReviewIntegrationData.Scenario owner, int index) {
-        var result = data.operationalResult(data.onOtherWork(owner), ResultOutcome.NOT_MET, AT.plusSeconds(index));
+        return recordedFeedback(
+                data.operationalResult(data.onOtherWork(owner), ResultOutcome.NOT_MET, AT.plusSeconds(index)));
+    }
+
+    private UUID recordedFeedback(Result result) {
         var id = feedbackOn(result);
         jdbc.sql("""
             INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
