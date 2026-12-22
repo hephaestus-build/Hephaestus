@@ -25,7 +25,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -93,13 +95,33 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldPermitOnlyTheMonitoredRepositoriesOfTheConnectedServer() {
+        var own = mock(RepositoryRepository.MonitoredRepositoryRow.class);
+        when(own.getProviderId()).thenReturn(4L);
+        when(own.getNameWithOwner()).thenReturn("owner/repo");
+        var foreign = mock(RepositoryRepository.MonitoredRepositoryRow.class);
+        when(foreign.getProviderId()).thenReturn(5L);
+        when(connections.findActiveProviderKind(1L)).thenReturn(Optional.of(IntegrationKind.GITHUB));
+        when(repositories.findMonitoredRepositories(1L)).thenReturn(List.of(own, foreign));
+        when(providers.requireByIds(Set.of(4L, 5L)))
+                .thenReturn(Map.of(
+                        4L,
+                        new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example"),
+                        5L,
+                        new IdentityProviderLookup.Provider(5L, IdentityProviderType.GITHUB, "https://other.example")));
+
+        assertThat(preparer.permittedRepositories(1L).orElseThrow().repositories())
+                .extracting(ReviewRepositoryPreparer.CheckoutRepository::path)
+                .containsExactly("owner/repo");
+    }
+
+    @Test
     void shouldRefuseTheCredentialWhenTheServerChangesAfterListingRepositories() {
         var permitted = new ReviewRepositoryPreparer.PermittedRepositories(
                 IntegrationKind.GITHUB, "https://other.example", List.of());
         when(connections.findActiveProviderKind(1L)).thenReturn(Optional.of(IntegrationKind.GITHUB));
 
         assertThat(preparer.currentSource(1L, permitted)).isEmpty();
-        verify(tokens, never()).accessToken(anyLong());
     }
 
     @Test
@@ -109,7 +131,6 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
-        verify(tokens, never()).accessToken(anyLong());
     }
 
     @Test

@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-If the connected Git server changes while Hephaestus prepares a checkout, Hephaestus stops before it requests credentials for that checkout.
+Before Hephaestus requests credentials for a checkout, it checks that the connected Git server is still the one for which it permitted the repository. If the server changed, the checkout stops.

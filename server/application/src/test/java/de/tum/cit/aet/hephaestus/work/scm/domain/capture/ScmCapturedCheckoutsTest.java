@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -131,6 +132,30 @@ class ScmCapturedCheckoutsTest {
 
     @Test
     void shouldNotFetchForARepositoryThatTheWorkspaceNoLongerMonitors() {
+        var source = mock(ScmTokenSource.class);
+        permit(12L, Optional.of(source));
+
+        assertUnavailable("The workspace no longer monitors the repository");
+        verifyNoInteractions(source);
+    }
+
+    @Test
+    void shouldNotFetchWhenTheConnectedServerChangedAfterTheRepositoryWasPermitted() {
+        permit(KEY.repositoryId(), Optional.empty());
+
+        assertUnavailable("SCM connection is unavailable");
+    }
+
+    private void permit(long repositoryId, Optional<ScmTokenSource> currentSource) {
+        var permitted = new ReviewRepositoryPreparer.PermittedRepositories(
+                IntegrationKind.GITHUB,
+                temporary.resolve("srv").toUri().toString(),
+                List.of(new ReviewRepositoryPreparer.CheckoutRepository(repositoryId, "owner/repo", null)));
+        when(preparer.permittedRepositories(WORKSPACE)).thenReturn(Optional.of(permitted));
+        when(preparer.currentSource(WORKSPACE, permitted)).thenReturn(currentSource);
+    }
+
+    private void assertUnavailable(String message) {
         var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, meters);
 
         assertThatThrownBy(() -> checkouts.copy(
@@ -141,7 +166,8 @@ class ScmCapturedCheckoutsTest {
                 .isInstanceOfSatisfying(
                         CheckoutUnverifiedException.class,
                         unverified -> assertThat(unverified.reason())
-                                .isEqualTo(CheckoutUnverifiedException.Reason.UNAVAILABLE));
+                                .isEqualTo(CheckoutUnverifiedException.Reason.UNAVAILABLE))
+                .hasMessage(message);
         assertThat(git.isRepositoryCloned(KEY)).isFalse();
         assertThat(count("unavailable")).isEqualTo(1);
     }

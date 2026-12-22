@@ -143,6 +143,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private Git upstream;
     private Path source;
     private GitRepositoryManager git;
+    private ScmTokenSource tokens;
     private ScmRepositoryCheckouts checkouts;
     private ScmContextLoader loader;
     private User readerUser;
@@ -175,7 +176,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 .call();
         GitTestFixtures.disableSigning(upstream.getRepository());
 
-        var tokens = mock(ScmTokenSource.class);
+        tokens = mock(ScmTokenSource.class);
         when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
         when(tokens.serverUrl(anyLong())).thenReturn(Optional.of(SERVER_URL));
         when(tokens.accessToken(anyLong())).thenReturn(Optional.of(TOKEN));
@@ -219,6 +220,18 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                                     .isEqualTo(RepositoryCheckoutException.Code.REPOSITORY_NOT_VISIBLE))
                     .hasMessage("Repository is not visible to this workspace");
         }
+        verify(git, never()).ensureRepository(any(), anyString(), any(), any());
+    }
+
+    @Test
+    void shouldStopBeforeTheCredentialWhenTheConnectedServerChangesDuringACheckout() {
+        when(tokens.serverUrl(anyLong()))
+                .thenReturn(Optional.of(SERVER_URL), Optional.of("https://gitlab.moved.example"));
+
+        assertThatThrownBy(() -> checkouts.checkout(workspace.getId(), "owner/repo", "main", null))
+                .isInstanceOf(RepositoryCheckoutException.class)
+                .hasMessage("SCM connection is unavailable");
+        verify(tokens, never()).accessToken(anyLong());
         verify(git, never()).ensureRepository(any(), anyString(), any(), any());
     }
 
