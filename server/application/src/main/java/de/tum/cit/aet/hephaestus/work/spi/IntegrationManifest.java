@@ -32,6 +32,15 @@ public interface IntegrationManifest {
         return true;
     }
 
+    /**
+     * The addresses that the provider posts to, each {@code /webhooks/<kind>} or a path below it. {@code
+     * SecurityConfig} opens them without a sign-in, so the receiver behind each one checks the signature or credential
+     * of a delivery before it stores anything. The same for a disabled provider.
+     */
+    default Set<String> webhookPaths() {
+        return Set.of();
+    }
+
     /** Every integration declares its review contribution, including {@link ReviewContribution#none()}. */
     ReviewContribution reviewContribution();
 

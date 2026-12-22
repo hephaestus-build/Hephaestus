@@ -200,6 +200,8 @@ The pipeline selects that adapter's `WebhookSignatureVerifier` and `SubjectKeyDe
 It stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
 
+An adapter names its paths in `IntegrationManifest.webhookPaths()`. `SecurityConfig` opens those paths without a sign-in, and no other webhook path.
+
 Configuration binds to
 `hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
 `work/scm/gitlab/workspace/GitLabWebhookService`.

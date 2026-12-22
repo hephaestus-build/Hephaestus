@@ -52,6 +52,11 @@ public class GitLabManifest implements IntegrationManifest {
     }
 
     @Override
+    public Set<String> webhookPaths() {
+        return Set.of("/webhooks/gitlab/connections/**");
+    }
+
+    @Override
     public ReviewContribution reviewContribution() {
         return new ReviewContribution(
                 Set.of(

@@ -46,6 +46,11 @@ public class GitHubManifest implements IntegrationManifest {
     }
 
     @Override
+    public Set<String> webhookPaths() {
+        return Set.of("/webhooks/github");
+    }
+
+    @Override
     public ReviewContribution reviewContribution() {
         return new ReviewContribution(
                 Set.of(

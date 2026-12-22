@@ -48,6 +48,11 @@ public class SlackManifest implements IntegrationManifest {
                         "A Slack message has no lines to comment on."));
     }
 
+    @Override
+    public Set<String> webhookPaths() {
+        return Set.of("/webhooks/slack", "/webhooks/slack/interactivity");
+    }
+
     /**
      * Conversations do get reviewed, but the descriptor lives with the agent module that projects the
      * thread, and the review is triggered by a scheduler reading quiescence, not by any ingested Slack

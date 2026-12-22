@@ -50,6 +50,11 @@ public class OutlineManifest implements IntegrationManifest {
                         "Outline has no conversations."));
     }
 
+    @Override
+    public Set<String> webhookPaths() {
+        return Set.of("/webhooks/outline/**");
+    }
+
     /**
      * No delivery lanes: Outline's API could take a document comment, but no {@code SummaryChannel}
      * implements it, so feedback lands on the Hephaestus surface instead.
