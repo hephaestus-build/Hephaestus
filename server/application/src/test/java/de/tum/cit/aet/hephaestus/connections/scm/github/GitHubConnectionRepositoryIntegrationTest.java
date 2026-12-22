@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
 import java.util.Set;
@@ -20,6 +19,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
@@ -38,6 +38,9 @@ class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private Environment environment;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void shouldReadOnlyTheActiveInstallationFenceWithAnIndexedGenericPlan() {
@@ -81,8 +84,7 @@ class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
         assertThat(activeInstallations.findActiveInstallationSnapshot(installationId))
                 .isPresent();
 
-        workspace.setStatus(WorkspaceStatus.SUSPENDED);
-        workspaces.saveAndFlush(workspace);
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace.getId());
 
         assertThat(activeInstallations.findActiveInstallationSnapshot(installationId))
                 .isEmpty();
