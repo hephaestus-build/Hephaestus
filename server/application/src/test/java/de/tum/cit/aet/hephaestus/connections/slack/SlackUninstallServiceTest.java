@@ -299,7 +299,8 @@ class SlackUninstallServiceTest extends BaseUnitTest {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
         when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
         when(metadata.latestActivation(WORKSPACE, 7L))
-                .thenReturn(Optional.of(NOW.plusSeconds(connectedAfterTheHold)), Optional.empty());
+                .thenReturn(Optional.of(NOW.plusSeconds(connectedAfterTheHold)))
+                .thenReturn(Optional.empty());
 
         service().onEndedToken(WORKSPACE, TOKEN);
         service().onEndedToken(WORKSPACE, TOKEN);
