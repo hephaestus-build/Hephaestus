@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
@@ -104,28 +105,17 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     }
 
     private SlackUninstallService service() {
-        return service(List.of(connectionStrategy));
-    }
-
-    private SlackUninstallService service(List<ConnectionStrategy> strategies) {
         return new SlackUninstallService(
                 connectionService,
                 connectionLifecycle,
                 connectionCommands,
                 credentials,
                 tokens,
-                strategies,
+                new ConnectionStrategies(List.of(connectionStrategy)),
                 attention,
                 journal,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
-    }
-
-    @Test
-    void shouldRequireExactlyOneSlackStrategy() {
-        assertThatThrownBy(() -> service(List.of())).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> service(List.of(connectionStrategy, connectionStrategy)))
-                .isInstanceOf(IllegalStateException.class);
     }
 
     @ParameterizedTest

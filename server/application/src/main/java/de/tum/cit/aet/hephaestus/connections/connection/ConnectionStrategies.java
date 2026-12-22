@@ -1,49 +1,41 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-@ConditionalOnServerRole
+/**
+ * The one strategy of each tool that this process has. A tool that the instance turned off, and each tool in a process
+ * without the server role, has none; each caller decides what that means for it.
+ */
 @Component
-final class ConnectionStrategies {
-
+public class ConnectionStrategies {
     private final Map<IntegrationKind, ConnectionStrategy> strategies;
-    private final Set<IntegrationKind> connectable;
 
-    ConnectionStrategies(List<ConnectionStrategy> strategyBeans, List<WorkspaceProviderAvailability> providers) {
-        this.strategies = strategyBeans.stream()
-                .collect(Collectors.toUnmodifiableMap(ConnectionStrategy::kind, s -> s, (a, b) -> {
-                    throw new IllegalStateException("Duplicate ConnectionStrategy for kind=" + a.kind()
-                            + ": "
-                            + a.getClass()
-                            + " vs "
-                            + b.getClass());
+    public ConnectionStrategies(List<ConnectionStrategy> strategies) {
+        this.strategies = strategies.stream()
+                .collect(Collectors.toUnmodifiableMap(ConnectionStrategy::kind, Function.identity(), (a, b) -> {
+                    throw new IllegalStateException(
+                            "Two connection strategies for " + a.kind() + ": " + a.getClass() + " and " + b.getClass());
                 }));
-        // A disabled source still needs its lifecycle strategy to erase a previous installation.
-        var enabledSources = providers.stream()
-                .filter(provider -> provider.hintUrl().isPresent())
-                .map(WorkspaceProviderAvailability::kind)
-                .collect(Collectors.toSet());
-        this.connectable = strategies.keySet().stream()
-                .filter(kind -> kind.family() != IntegrationFamily.SCM || enabledSources.contains(kind))
-                .collect(Collectors.toUnmodifiableSet());
     }
 
-    @Nullable
-    ConnectionStrategy forKind(IntegrationKind kind) {
-        return strategies.get(kind);
+    public Optional<ConnectionStrategy> find(IntegrationKind kind) {
+        return Optional.ofNullable(strategies.get(kind));
     }
 
-    Set<IntegrationKind> connectable() {
-        return connectable;
+    public ConnectionStrategy require(IntegrationKind kind) {
+        return find(kind)
+                .orElseThrow(() -> new IllegalStateException("This process has no connection strategy for " + kind));
+    }
+
+    public Set<IntegrationKind> kinds() {
+        return strategies.keySet();
     }
 }

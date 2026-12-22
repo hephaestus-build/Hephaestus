@@ -37,7 +37,6 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>{@link #initiate} validates the token by calling {@code auth.info} through the SSRF-guarded
  * client and returns {@link ConnectInitiation.Install} immediately — the resolved team id
  * becomes the Connection's instance key. The database lets a workspace hold one Outline connection at a time.
- * There is no vendor redirect, so {@link #finalizeConnect} is not applicable.
  *
  * <p>Disconnect is a GDPR erase, not just a state flip: {@link #eraseLocalData} removes the workspace's
  * mirrored documents so no cached bodies outlive the connection (the workspace-purge path erases the
@@ -90,11 +89,6 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
         // The token is held in memory only for this call; the caller encrypts and persists it.
         var config = new ConnectionConfig.OutlineConfig(serverUrl, null, null, new HashSet<>());
         return new ConnectInitiation.Install(new BearerToken(token, null), identity.teamId(), config);
-    }
-
-    @Override
-    public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
-        return new ConnectFinalization.Failed("Outline connects with an API token. It has no vendor callback.");
     }
 
     @Override

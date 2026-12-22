@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
+import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -14,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.connection.StoreCredential;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
@@ -83,7 +83,7 @@ public class OAuthCallbackService {
     private final StoreCredential storedCredentials;
     private final AccountMembershipQuery membershipQuery;
     private final TransactionTemplate transactionTemplate;
-    private final List<ConnectionStrategy> strategies;
+    private final List<RedirectConnectionStrategy> strategies;
 
     public String workspaceSlug(long workspaceId) {
         return workspaces
@@ -103,7 +103,7 @@ public class OAuthCallbackService {
             ProviderResourceRegistrations registrations,
             OAuthExchangeRepair exchangeRepairs,
             SourceProviderNamespaces sourceNamespaces,
-            List<ConnectionStrategy> strategies) {
+            List<RedirectConnectionStrategy> strategies) {
         this.strategies = strategies;
         this.registrations = registrations;
         this.sourceNamespaces = sourceNamespaces;

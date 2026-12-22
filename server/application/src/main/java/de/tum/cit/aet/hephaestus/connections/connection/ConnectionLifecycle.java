@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
@@ -46,6 +47,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private final ApplicationEventPublisher eventPublisher;
     private final ActiveSyncJobFence activeSyncJobs;
     private final SourceProviderNamespaces sourceNamespaces;
+    private final ProviderNames.Registered tools;
     private final Clock clock;
     private final ProviderResourceRepairs resourceRepairs;
     private final ProviderResourceRegistrations resourceRegistrations;
@@ -65,7 +67,8 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             Clock clock,
             ProviderResourceRepairs resourceRepairs,
             ProviderResourceRegistrations resourceRegistrations,
-            PrivacyJournal journal) {
+            PrivacyJournal journal,
+            ProviderNames.Registered tools) {
         this.connectionRepository = connectionRepository;
         this.auditRepository = auditRepository;
         this.credentialConverter = credentialConverter;
@@ -76,6 +79,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         this.resourceRepairs = resourceRepairs;
         this.resourceRegistrations = resourceRegistrations;
         this.journal = journal;
+        this.tools = tools;
         this.lifecycleEffects = new ConnectionLifecycleEffects(eventPublisher);
     }
 
@@ -187,7 +191,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
                     admit,
                     locked -> eraseAndRecord(locked, () -> strategy.eraseLocalData(locked.toRef())));
         }
-        if (!connection.getKind().readerOnly()) {
+        if (tools.connectableKinds().contains(connection.getKind())) {
             throw new ConnectionModeConflictException(
                     "We could not disconnect this integration because it is turned off on this instance. "
                             + "Ask your instance operator to turn it on, then disconnect again.");

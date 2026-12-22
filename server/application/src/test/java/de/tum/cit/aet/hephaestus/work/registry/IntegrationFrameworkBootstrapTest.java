@@ -4,41 +4,24 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.api.Capabilities;
 import de.tum.cit.aet.hephaestus.connections.api.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import tools.jackson.databind.JsonNode;
 
 class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
 
     @Test
     void manifestWithNoCapabilitiesValidatesCleanly() {
-        // Regression: an outbound-only kind declares zero capabilities. The universal
-        // credential-provider bean is still required, but the per-capability
-        // checks must be a no-op — and must not trip EnumSet.copyOf on the empty declared set.
+        // EnumSet.copyOf refuses an empty collection, so an empty declaration needs its own case.
         IntegrationManifestRegistry registry =
                 new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.SLACK, Set.of())));
-        IntegrationFrameworkBootstrap bootstrap =
-                bootstrap(registry, List.of(credentialProvider(IntegrationKind.SLACK)));
+        IntegrationFrameworkBootstrap bootstrap = bootstrap(registry, List.of());
 
         assertThatCode(bootstrap::validate).doesNotThrowAnyException();
     }
@@ -47,14 +30,11 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
     void declaredCapabilityWithoutItsBeanFailsLoud() {
         IntegrationManifestRegistry registry = new IntegrationManifestRegistry(
                 List.of(manifest(IntegrationKind.GITHUB, Set.of(Capability.WEBHOOK_INGEST))));
-        // Universal beans present, but no WebhookSignatureVerifier backing the WEBHOOK_INGEST
-        // claim.
-        IntegrationFrameworkBootstrap bootstrap =
-                bootstrap(registry, List.of(credentialProvider(IntegrationKind.GITHUB)));
+        IntegrationFrameworkBootstrap bootstrap = bootstrap(registry, List.of());
 
         assertThatThrownBy(bootstrap::validate)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("WebhookSignatureVerifier");
+                .hasMessageContaining("GITHUB declares WEBHOOK_INGEST, but 0 beans implement it, not one");
     }
 
     @Test
@@ -62,7 +42,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         var registry =
                 new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.MESSAGING))));
 
-        assertThatThrownBy(bootstrap(registry, List.of(credentialProvider(IntegrationKind.SLACK)))::validate)
+        assertThatThrownBy(bootstrap(registry, List.of())::validate)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("SLACK declares MESSAGING, but 0 beans implement it, not one");
     }
@@ -73,105 +53,32 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 List.of(manifest(IntegrationKind.GITLAB, Set.of(Capability.TOKEN_REFRESH))));
         var bootstrap = bootstrap(
                 registry,
-                List.of(renewsTokens(IntegrationKind.GITLAB), renewsTokens(IntegrationKind.GITLAB)),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(credentialProvider(IntegrationKind.GITLAB)));
+                List.of(
+                        implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH),
+                        implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH)));
 
         assertThatThrownBy(bootstrap::validate)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("GITLAB declares TOKEN_REFRESH, but 2 beans implement it, not one");
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldRefuseIncomingEventsThatNoParserReads(IntegrationKind kind) {
-        var registry = new IntegrationManifestRegistry(List.of(manifest(kind, Set.of(Capability.WEBHOOK_INGEST))));
-
-        assertThatThrownBy(bootstrap(registry, List.of(credentialProvider(kind)))::validate)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining(kind + " receives deliveries, but has no SubjectParser bean");
-    }
-
     @Test
     void shouldRefuseAnImplementationThatItsAdapterDoesNotDeclare() {
         var registry = new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.GITLAB, Set.of())));
-        var bootstrap = bootstrap(
-                registry,
-                List.of(renewsTokens(IntegrationKind.GITLAB)),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(credentialProvider(IntegrationKind.GITLAB)));
+        var bootstrap = bootstrap(registry, List.of(implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH)));
 
         assertThatThrownBy(bootstrap::validate)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("GITLAB does not declare TOKEN_REFRESH");
     }
 
-    @Test
-    void webhookIngestDoesNotRequireASeparateSecretSourceBean() {
-        IntegrationManifestRegistry registry = new IntegrationManifestRegistry(
-                List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.WEBHOOK_INGEST))));
-        IntegrationFrameworkBootstrap bootstrap = bootstrap(
-                registry,
-                List.of(),
-                List.of(subjectParser(IntegrationKind.SLACK)),
-                List.of(webhookSignatureVerifier(IntegrationKind.SLACK)),
-                List.of(subjectKeyDeriver(IntegrationKind.SLACK)),
-                List.of(credentialProvider(IntegrationKind.SLACK)));
-
-        assertThatCode(bootstrap::validate).doesNotThrowAnyException();
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void aKindWithItsOwnReceiverEndpointNeedsNoSharedPathVerifierOrDeriver(IntegrationKind kind) {
-        // GitLab and Outline post to their connection's route endpoint, not to /webhooks/{kind}.
-        IntegrationManifestRegistry registry =
-                new IntegrationManifestRegistry(List.of(manifest(kind, Set.of(Capability.WEBHOOK_INGEST))));
-        IntegrationFrameworkBootstrap bootstrap = bootstrap(
-                registry,
-                List.of(),
-                List.of(subjectParser(kind)),
-                List.of(),
-                List.of(),
-                List.of(credentialProvider(kind)));
-
-        assertThatCode(bootstrap::validate).doesNotThrowAnyException();
-    }
-
     private static IntegrationFrameworkBootstrap bootstrap(
-            IntegrationManifestRegistry registry, List<ApiCredentialProvider> credentialProviders) {
-        return bootstrap(registry, List.of(), List.of(), List.of(), List.of(), credentialProviders);
-    }
-
-    private static IntegrationFrameworkBootstrap bootstrap(
-            IntegrationManifestRegistry registry,
-            List<CapabilityImplementation> implementations,
-            List<SubjectParser> subjectParsers,
-            List<WebhookSignatureVerifier> signatureVerifiers,
-            List<SubjectKeyDeriver> subjectKeyDerivers,
-            List<ApiCredentialProvider> credentialProviders) {
+            IntegrationManifestRegistry registry, List<CapabilityImplementation> implementations) {
+        // These tests are about capabilities: no manifest below contributes to a review.
         return new IntegrationFrameworkBootstrap(
                 registry,
                 implementations,
-                subjectParsers,
-                signatureVerifiers,
-                subjectKeyDerivers,
-                credentialProviders,
-                // A validator over an empty world: these tests are about capability wiring, and
-                // every manifest
-                // below contributes nothing to review, so the review contract has nothing to say
-                // about them.
-                new ReviewContractValidator(
-                        new ItemDescriptorRegistry(List.of()), new IntegrationMessageHandlerRegistry(List.of())),
-                new IntegrationKindRouting());
+                new ReviewContractValidator(new ItemDescriptorRegistry(List.of()), List.of()));
     }
 
     private static IntegrationManifest manifest(IntegrationKind kind, Set<Capability> capabilities) {
@@ -198,54 +105,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         };
     }
 
-    private static ApiCredentialProvider credentialProvider(IntegrationKind kind) {
-        return new ApiCredentialProvider() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
-
-            @Override
-            public Optional<CredentialBundle> resolve(IntegrationRef ref) {
-                return Optional.empty();
-            }
-        };
-    }
-
-    private static WebhookSignatureVerifier webhookSignatureVerifier(IntegrationKind kind) {
-        return new WebhookSignatureVerifier() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
-
-            @Override
-            public VerificationResult verify(WebhookRequest request) {
-                return new VerificationResult.Verified();
-            }
-        };
-    }
-
-    private static SubjectKeyDeriver subjectKeyDeriver(IntegrationKind kind) {
-        return new SubjectKeyDeriver() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
-
-            @Override
-            public String deriveSubject(JsonNode payload, Map<String, String> headers) {
-                return kind.name().toLowerCase(Locale.ROOT) + ".test";
-            }
-
-            @Override
-            public String deriveDedupKey(byte[] body, Map<String, String> headers) {
-                return "test";
-            }
-        };
-    }
-
-    private static CapabilityImplementation renewsTokens(IntegrationKind kind) {
+    private static CapabilityImplementation implementation(IntegrationKind kind, Capability capability) {
         return new CapabilityImplementation() {
             @Override
             public IntegrationKind kind() {
@@ -254,21 +114,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
 
             @Override
             public Capability capability() {
-                return Capability.TOKEN_REFRESH;
-            }
-        };
-    }
-
-    private static SubjectParser subjectParser(IntegrationKind kind) {
-        return new SubjectParser() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
-
-            @Override
-            public EventTypeKey parse(String fullSubject) {
-                return new EventTypeKey(kind, "test");
+                return capability;
             }
         };
     }

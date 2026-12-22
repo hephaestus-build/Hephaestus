@@ -226,7 +226,6 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallsInFlight is a Spring bean
 de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer is a Spring bean
 de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry is a Spring bean
 de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker is a Spring bean
-de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting is a Spring bean
 de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline is a Spring bean
 de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler is a Spring bean

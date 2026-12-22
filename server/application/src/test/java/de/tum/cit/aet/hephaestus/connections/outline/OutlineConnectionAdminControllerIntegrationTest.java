@@ -215,7 +215,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo(
-                        "This workspace already has an Outline connection. Disconnect it before you connect another one.");
+                        "This workspace already has a connection to Outline. Disconnect it before you connect another one.");
 
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(Connection::getInstanceKey, Connection::getState)
@@ -236,7 +236,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo(
-                        "This workspace already has an Outline connection. Disconnect it before you connect another one.");
+                        "This workspace already has a connection to Outline. Disconnect it before you connect another one.");
 
         assertThat(connectionRepository.findById(former)).hasValueSatisfying(row -> {
             assertThat(row.getState()).isEqualTo(IntegrationState.UNINSTALLED);

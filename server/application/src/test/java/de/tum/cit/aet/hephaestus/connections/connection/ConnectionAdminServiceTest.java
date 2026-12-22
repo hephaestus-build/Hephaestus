@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -68,6 +70,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Mock
     private SourceProviderNamespaces namespaces;
 
+    @Mock
+    private ConnectableKinds connectable;
+
     private CredentialBundleConverter credentialConverter;
     private ConnectionAdminService service;
 
@@ -84,15 +89,18 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 ConnectionFixtures.storeCredential(connectionRepository, credentialConverter),
                 repairs,
                 registrations,
-                namespaces);
+                namespaces,
+                connectable);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
+        lenient()
+                .when(providerNames.connectableKinds())
+                .thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
     }
 
     @Test
     void catalogShowsTheLiveBindingWithItsOwnCredentialAndHidesTheOtherScm() {
-        when(providerNames.registeredKinds())
-                .thenReturn(Set.of(
-                        IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.FIGMA, IntegrationKind.SLACK));
+        when(providerNames.connectableKinds())
+                .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK));
         when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
         when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
         var live = new SummaryRow(
@@ -121,7 +129,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 2L);
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(removed, live));
 
-        assertThat(service.catalog(1L, Set.of(IntegrationKind.GITHUB)))
+        when(connectable.all()).thenReturn(Set.of(IntegrationKind.GITHUB));
+        assertThat(service.catalog(1L))
                 .containsExactly(
                         new IntegrationCatalogEntryDTO(
                                 IntegrationKind.GITHUB,
@@ -151,7 +160,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void disabledGitLabKeepsTheRemovedGroupVisibleWithoutOfferingReconnect() {
-        when(providerNames.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
+        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
         var removed = new SummaryRow(
                 8,
@@ -167,7 +176,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 2L);
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(removed));
 
-        assertThat(service.catalog(1L, Set.of()))
+        when(connectable.all()).thenReturn(Set.of());
+        assertThat(service.catalog(1L))
                 .containsExactly(new IntegrationCatalogEntryDTO(
                         IntegrationKind.GITLAB,
                         "GitLab",
@@ -184,7 +194,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void catalogKeepsTheLastRemovedInstallationForRepairAndAllowsAnotherScm() {
-        when(providerNames.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
+        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
         when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
         var older = new SummaryRow(
@@ -214,7 +224,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 6L);
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(older, latest));
 
-        assertThat(service.catalog(1L, Set.of(IntegrationKind.GITLAB)))
+        when(connectable.all()).thenReturn(Set.of(IntegrationKind.GITLAB));
+        assertThat(service.catalog(1L))
                 .containsExactly(
                         new IntegrationCatalogEntryDTO(
                                 IntegrationKind.GITHUB,

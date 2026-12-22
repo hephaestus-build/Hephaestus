@@ -2,25 +2,23 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SourceAccess;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Turns the stored row of a GitHub or GitLab connection into the one record that the rest of the server reads. It reads
+ * Turns the stored row of a source-control connection into the one record that the rest of the server reads. It reads
  * columns and no entity, so a caller that waited for the row sees what was committed meanwhile.
  */
 @Service
@@ -73,51 +71,25 @@ class SourceConnectionReader implements SourceConnections {
 
     /** Empty for a row whose settings belong to another provider: it grants no source. */
     private static Optional<SourceConnection> toSource(SourceConnectionRow row) {
-        if (Connection.kindOf(row.config()) != row.kind()) return Optional.empty();
-        return switch (row.config()) {
-            // The provider registers the webhook with the installation.
-            case ConnectionConfig.GitHubAppConfig app ->
-                Optional.of(source(
-                        row, AuthMode.INSTALLATION_APP, app.serverUrl(), app.installationId(), null, true, false));
-            // A person can register a webhook for a token connection, and Hephaestus does not hear of it.
-            case ConnectionConfig.GitHubPatConfig pat ->
-                Optional.of(source(row, AuthMode.PERSONAL_ACCESS_TOKEN, pat.serverUrl(), null, null, null, false));
-            case ConnectionConfig.GitLabConfig group ->
-                Optional.of(source(
-                        row,
-                        AuthMode.PERSONAL_ACCESS_TOKEN,
-                        group.serverUrl(),
-                        null,
-                        group.gitlabGroupId(),
-                        group.gitlabWebhookId() != null || !group.projectHooks().isEmpty(),
-                        group.webhookFailure() != null));
-            default -> Optional.empty();
-        };
+        if (row.config().kind() != row.kind()) return Optional.empty();
+        return row.config().sourceAccess().map(access -> source(row, access));
     }
 
-    private static SourceConnection source(
-            SourceConnectionRow row,
-            AuthMode authMode,
-            @Nullable String configuredUrl,
-            @Nullable Long installationId,
-            @Nullable Long groupId,
-            @Nullable Boolean webhookRegistered,
-            boolean webhookFailed) {
-        String serverUrl = Objects.requireNonNull(configuredUrl, "A source connection names its server");
+    private static SourceConnection source(SourceConnectionRow row, SourceAccess access) {
         return new SourceConnection(
                 new ConnectionGrant(row.id(), row.kind(), row.lifecycleGeneration(), row.credentialsGeneration()),
                 row.state(),
                 row.version(),
-                authMode,
-                serverUrl,
-                ScmOrigin.of(serverUrl).orElse(null),
-                installationId,
-                groupId,
+                access.mode(),
+                access.serverUrl(),
+                ScmOrigin.of(access.serverUrl()).orElse(null),
+                access.installationId(),
+                row.config().followedGroupId(),
                 row.instanceKey(),
                 new Health(
                         row.attentionProblem() == Problem.CREDENTIAL_REVOKED,
                         row.attentionProblem() == Problem.PROVIDER_SUSPENDED,
-                        webhookRegistered,
-                        webhookFailed));
+                        access.webhookRegistered(),
+                        row.config().webhookFailure() != null));
     }
 }

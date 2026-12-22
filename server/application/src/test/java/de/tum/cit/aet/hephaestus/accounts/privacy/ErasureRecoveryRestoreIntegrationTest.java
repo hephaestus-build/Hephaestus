@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -161,7 +162,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private CredentialBundleConverter credentials;
 
     @Autowired
-    private List<ConnectionStrategy> strategies;
+    private ConnectionStrategies strategies;
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
@@ -2119,10 +2120,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private ConnectionStrategy strategy(IntegrationKind kind) {
-        return strategies.stream()
-                .filter(candidate -> candidate.kind() == kind)
-                .findFirst()
-                .orElseThrow();
+        return strategies.require(kind);
     }
 
     /**

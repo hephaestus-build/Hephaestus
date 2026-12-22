@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Installat
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairAdminService;
@@ -73,6 +74,9 @@ import org.springframework.web.server.ResponseStatusException;
 class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
+    private ProviderNames.Registered providerNames;
+
+    @Autowired
     private ProviderResourceRepairAdminService repairAdmin;
 
     private static final String BLOCK = "test_block_disconnect";
@@ -111,7 +115,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private ObjectProvider<ProviderTeardown> teardowns;
 
     @Autowired
-    private List<ConnectionStrategy> strategies;
+    private ConnectionStrategies strategies;
 
     @Autowired
     private ProviderResourceRepairs resourceRepairs;
@@ -387,7 +391,12 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldEraseLocallyAndRetainTheFenceWhenTheProviderCannotConfirmRemoval() {
         var purge = new ConnectionPurgeContributor(
-                connectionRepository, connectionAuditRepository, connectionLifecycle, teardowns, strategies);
+                connectionRepository,
+                connectionAuditRepository,
+                connectionLifecycle,
+                teardowns,
+                strategies,
+                providerNames);
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
         Connection erased = connectionRepository.findById(connection.getId()).orElseThrow();
@@ -593,10 +602,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private ConnectionStrategy strategy(IntegrationKind kind) {
-        return strategies.stream()
-                .filter(candidate -> candidate.kind() == kind)
-                .findFirst()
-                .orElseThrow();
+        return strategies.require(kind);
     }
 
     private List<ILoggingEvent> captureProviderWarnings(Runnable disconnect) {

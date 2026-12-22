@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.scm.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute.Origin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
@@ -14,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
 
@@ -91,8 +94,28 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
         String event =
                 file.startsWith("installation_target") ? "installation_target" : file.substring(0, file.indexOf('.'));
         assertThat(deriver.deriveSubject(fixture(file), Map.of("X-GitHub-Event", event)))
-                .startsWith("github.")
-                .endsWith("." + event);
+                .isEqualTo("github.?.?." + event);
+    }
+
+    @Test
+    void shouldKeepAnInstallationEventInTheOneOrderWhenItsPayloadNamesTheOrganization() throws Exception {
+        ObjectNode payload = (ObjectNode) fixture("installation_target.json");
+        payload.putObject("organization").put("login", "acme");
+
+        assertThat(deriver.deriveSubject(payload, Map.of("X-GitHub-Event", "installation_target")))
+                .isEqualTo("github.?.?.installation_target");
+    }
+
+    @Test
+    void shouldStoreOnlyTheInstallationThatTheSignedPayloadNames() throws Exception {
+        assertThat(deriver.storedHeaders(objectMapper.readTree("{\"installation\":{\"id\":17}}")))
+                .containsExactly(Map.entry(GitHubDeliveryRoute.INSTALLATION_ID, "17"));
+        for (String id : new String[] {"0", "-1", "1.5", "\"17\"", "null", "99999999999999999999"}) {
+            assertThat(deriver.storedHeaders(objectMapper.readTree("{\"installation\":{\"id\":" + id + "}}")))
+                    .as(id)
+                    .isEmpty();
+        }
+        assertThat(deriver.storedHeaders(objectMapper.readTree("{}"))).isEmpty();
     }
 
     @ParameterizedTest
@@ -110,7 +133,8 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
         String subject = deriver.deriveSubject(fixture("issues.opened.json"), Map.of("X-GitHub-Event", "Installation"));
 
         assertThat(subject).endsWith(".Installation");
-        assertThat(ConsumerSubjectMath.isInstallationControlSubject(subject)).isFalse();
+        assertThat(new GitHubDeliveryRoute(mock(WorkspaceEventScope.class)).origin(subject, Map.of()))
+                .isEqualTo(new Origin.Refused("work-event-without-source"));
     }
 
     private JsonNode fixture(String file) throws Exception {

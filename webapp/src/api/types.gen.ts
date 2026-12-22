@@ -20818,7 +20818,7 @@ export type CreateConnectionErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * An earlier connection to the same place is not cleaned up yet, or the workspace already has an Outline connection
+	 * An earlier connection to the same place is not cleaned up yet, or the workspace already has a connection of this kind
 	 */
 	409: ProblemDetail;
 	/**

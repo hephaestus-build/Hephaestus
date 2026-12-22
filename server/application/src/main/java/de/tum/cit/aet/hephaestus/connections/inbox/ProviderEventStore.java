@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
@@ -12,7 +13,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -40,13 +43,22 @@ public class ProviderEventStore implements StoredEvents {
     private final PersonDataCopyFence copyFence;
     private final ProviderEventSubjects subjects;
 
+    /** The removal notices of every tool that is on, as one expression, or null without any. */
+    private final @Nullable String removalNotices;
+
     public ProviderEventStore(
             ProviderEventRepository events,
             ObjectMapper mapper,
             ProviderEventNotifications notifications,
             PersonDataCopyFence copyFence,
-            ProviderEventSubjects subjects) {
+            ProviderEventSubjects subjects,
+            List<DeliveryRoute> routes) {
         this.subjects = subjects;
+        this.removalNotices = routes.stream()
+                .map(DeliveryRoute::removalNotice)
+                .filter(Objects::nonNull)
+                .reduce((one, other) -> one + "|" + other)
+                .orElse(null);
         this.events = events;
         this.mapper = mapper;
         this.notifications = notifications;
@@ -101,7 +113,7 @@ public class ProviderEventStore implements StoredEvents {
         int stored = 0;
         for (Arrival arrival : arrivals) {
             var key = subjects.parse(arrival.subject()).map(EventTypeKey::handlerKey);
-            stored += events.store(ProviderEventIntake.row(arrival, mapper, key.orElse(null)));
+            stored += events.store(row(arrival, key.orElse(null)));
         }
         if (stored > 0) {
             notifications.queuedAfterCommit();
@@ -162,11 +174,11 @@ public class ProviderEventStore implements StoredEvents {
         var providers = handlers.stream()
                 .map(EventTypeKey::kind)
                 .distinct()
-                .flatMap(kind -> ConsumerSubjectMath.streamNameFor(kind).stream())
+                .map(kind -> kind.name().toLowerCase(Locale.ROOT))
                 .toList();
         if (providers.isEmpty()) return Optional.empty();
         var keys = handlers.stream().map(EventTypeKey::handlerKey).toList();
-        var selection = new Selection(events, mapper, lease.toSeconds(), allowance, subjects, keys, scan);
+        var selection = new Selection(events, mapper, lease.toSeconds(), allowance, subjects, keys, removalNotices, scan);
         if (previous.isEmpty()) {
             var turns = served.values().stream().flatMap(Set::stream).toArray(String[]::new);
             return selection.pick(providers, fullProvider, turns);
@@ -192,6 +204,7 @@ public class ProviderEventStore implements StoredEvents {
             int allowance,
             ProviderEventSubjects subjects,
             List<String> keys,
+            @Nullable String removalNotices,
             Scan scan) {
         private Optional<Assignment> pick(List<String> providers, String fullProvider, String[] served) {
             if (served.length > 0) {
@@ -217,7 +230,8 @@ public class ProviderEventStore implements StoredEvents {
                         keys,
                         scan.skipped.toArray(Long[]::new),
                         scan.afterTime,
-                        scan.afterId);
+                        scan.afterId,
+                        removalNotices);
                 if (next.isEmpty()) return Optional.empty();
                 var row = next.orElseThrow();
                 if (!resolveHandler(row)) {
@@ -440,18 +454,29 @@ public class ProviderEventStore implements StoredEvents {
         return replayed;
     }
 
+    ProviderEventRepository.NewEvent row(Arrival arrival, @Nullable String handlerKey) {
+        return new ProviderEventRepository.NewEvent(
+                arrival.workspaceId(),
+                ProviderEventIntake.stored(arrival.provider()),
+                arrival.subject(),
+                handlerKey,
+                scopeKey(arrival.workspaceId(), arrival.subject()),
+                arrival.deliveryKey(),
+                mapper.writeValueAsString(arrival.headers()),
+                arrival.payload());
+    }
+
     /**
      * One workspace and one subject without its event token. Removal notices have a scope of their own: an older event of
      * the same subject, such as a channel rename, waits for the resume of a suspended workspace and must not hold them.
+     * The events about the installations of a tool share one scope, because one of them can name several accounts.
      */
-    static String scopeKey(@Nullable Long workspaceId, String subject) {
-        if (workspaceId == null && ConsumerSubjectMath.isInstallationControlSubject(subject)) {
-            return "installation:github.?.?";
-        }
+    private String scopeKey(@Nullable Long workspaceId, String subject) {
+        if (workspaceId == null) return "installation:" + subject.substring(0, subject.indexOf('.')) + ".?.?";
         int lastDot = subject.lastIndexOf('.');
         String resource = lastDot > 0 ? subject.substring(0, lastDot) : subject;
-        if (ConsumerSubjectMath.isRemovalNotice(subject)) resource += ".removal";
-        return (workspaceId == null ? "installation" : workspaceId.toString()) + ":" + resource;
+        if (removalNotices != null && subject.matches(removalNotices)) resource += ".removal";
+        return workspaceId + ":" + resource;
     }
 
     private static DeadLetter deadLetter(ProviderEventRepository.DeadRow row) {

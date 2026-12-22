@@ -114,7 +114,7 @@ public class ConnectionTokenReplacement {
         Connection connection = connections
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Connection", Long.toString(connectionId)));
-        if (!connection.getConfig().takesPastedToken()) {
+        if (connection.getConfig().credentialUse() != ConnectionConfig.CredentialUse.PASTED) {
             throw new ConnectionModeConflictException(
                     "This connection gets its access from the provider. It has no token that you can replace.");
         }

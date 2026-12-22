@@ -2,12 +2,15 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -29,6 +32,12 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Autowired
     private WebhookProperties webhookProperties;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private IdentityProviderRepository providers;
 
     @Override
     IntegrationKind kind() {
@@ -65,10 +74,32 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Delivery delivery(Connection connection, String event, String id) {
-        String body =
-                """
+        return signed(event, id, """
                 {"action":"opened","installation":{"id":%s},"repository":{"name":"app","owner":{"login":"%s"}},"private":"%s"}
-                """.formatted(connection.getInstanceKey(), workspace(connection).getAccountLogin(), id);
+                """.formatted(
+                        connection.getInstanceKey(), workspace(connection).getAccountLogin(), id));
+    }
+
+    @Override
+    Change change(Connection connection) {
+        String owner = Objects.requireNonNull(workspace(connection).getAccountLogin());
+        long nativeId = Long.parseLong(Objects.requireNonNull(connection.getInstanceKey()));
+        return MilestoneChange.inRepository(
+                jdbc,
+                repositories,
+                IdentityProviderFixtures.gitHub(providers),
+                nativeId,
+                owner + "/app",
+                (title, updatedAt, id) -> signed("milestone", id, """
+                        {"action":"edited","installation":{"id":%d},
+                         "repository":{"id":%d,"name":"app","full_name":"%s/app","owner":{"login":"%s"},"private":true},
+                         "milestone":{"id":801,"number":1,"title":"%s","state":"open",
+                          "created_at":"2026-01-01T00:00:00Z","updated_at":"%s",
+                          "html_url":"https://github.com/%s/app/milestone/1","open_issues":0,"closed_issues":0}}
+                        """.formatted(nativeId, nativeId, owner, owner, title, updatedAt, owner)));
+    }
+
+    private Delivery signed(String event, String id, String body) {
         return new Delivery(
                 "/webhooks/github",
                 Map.of(

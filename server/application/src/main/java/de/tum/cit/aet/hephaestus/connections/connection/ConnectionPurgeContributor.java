@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 
 @Component
 public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
@@ -26,24 +26,22 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
     private final ConnectionAuditRepository audits;
     private final ConnectionLifecycle connectionLifecycle;
     private final ObjectProvider<ProviderTeardown> providerTeardown;
-    private final Map<IntegrationKind, ConnectionStrategy> strategies;
+    private final ConnectionStrategies strategies;
+    private final ProviderNames providerNames;
 
     public ConnectionPurgeContributor(
             ConnectionRepository connectionRepository,
             ConnectionAuditRepository audits,
             ConnectionLifecycle connectionLifecycle,
             ObjectProvider<ProviderTeardown> providerTeardown,
-            List<ConnectionStrategy> strategyBeans) {
+            ConnectionStrategies strategies,
+            ProviderNames providerNames) {
         this.connectionRepository = connectionRepository;
         this.audits = audits;
         this.connectionLifecycle = connectionLifecycle;
         this.providerTeardown = providerTeardown;
-        this.strategies = new EnumMap<>(IntegrationKind.class);
-        for (ConnectionStrategy strategy : strategyBeans) {
-            if (strategies.put(strategy.kind(), strategy) != null) {
-                throw new IllegalStateException("Duplicate ConnectionStrategy for kind=" + strategy.kind());
-            }
-        }
+        this.providerNames = providerNames;
+        this.strategies = strategies;
     }
 
     @Override
@@ -57,7 +55,7 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
             if (c.getState() == IntegrationState.UNINSTALLED) {
                 continue;
             }
-            ConnectionStrategy strategy = strategies.get(c.getKind());
+            ConnectionStrategy strategy = strategies.find(c.getKind()).orElse(null);
             var cause = new Cause(
                     "WORKSPACE_PURGED",
                     "SYSTEM",
@@ -76,35 +74,25 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
         audits.deleteAllByWorkspaceId(workspaceId);
     }
 
-    /** A disconnect that is still removing its footprint keeps a credential, which the erasure must not leave behind. */
+    /**
+     * A disconnect that is still removing its footprint keeps a credential, which the erasure must not leave behind. A
+     * runtime role without the teardown must not purge, and any fault that is not the database's stays as it is.
+     */
     private void tearDownPending(Connection connection) {
-        ProviderTeardown teardown = providerTeardown.getIfAvailable();
+        ProviderTeardown teardown = providerTeardown.getObject();
         try {
-            if (teardown == null) {
-                throw new IllegalStateException("Provider teardown is unavailable in this runtime role");
-            }
             teardown.tearDownForErasure(connection);
-        } catch (RuntimeException e) {
+        } catch (DataAccessException | TransactionException e) {
             log.warn(
                     "Pending provider teardown failed during workspace purge: kind={}, connectionId={}, error={}",
                     connection.getKind(),
                     connection.getId(),
                     e.getClass().getSimpleName());
             throw new WorkspacePurgeBlockedException(
-                    "Hephaestus could not record the pending " + providerName(connection.getKind())
+                    "Hephaestus could not record the pending " + providerNames.displayName(connection.getKind())
                             + " removal, so it did not remove the workspace. Try again when the database is available.",
                     e);
         }
-    }
-
-    private static String providerName(IntegrationKind kind) {
-        return switch (kind) {
-            case GITHUB -> "GitHub";
-            case GITLAB -> "GitLab";
-            case SLACK -> "Slack";
-            case OUTLINE -> "Outline";
-            case FIGMA -> "Figma";
-        };
     }
 
     @Override

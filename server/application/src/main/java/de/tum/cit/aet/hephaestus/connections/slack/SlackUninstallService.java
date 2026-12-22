@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
@@ -23,7 +24,6 @@ import java.io.Serial;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -65,7 +65,7 @@ class SlackUninstallService implements SlackRemoval {
             ConnectionCommands connectionCommands,
             CredentialReader credentials,
             SlackTokenCheck tokens,
-            List<ConnectionStrategy> strategies,
+            ConnectionStrategies strategies,
             IntegrationAttention attention,
             PrivacyJournal journal,
             TransactionTemplate transactions,
@@ -75,11 +75,7 @@ class SlackUninstallService implements SlackRemoval {
         this.connectionCommands = connectionCommands;
         this.credentials = credentials;
         this.tokens = tokens;
-        var slack = strategies.stream()
-                .filter(strategy -> strategy.kind() == IntegrationKind.SLACK)
-                .toList();
-        if (slack.size() != 1) throw new IllegalStateException("Slack requires exactly one connection strategy");
-        this.connectionStrategy = slack.getFirst();
+        this.connectionStrategy = strategies.require(IntegrationKind.SLACK);
         this.attention = attention;
         this.journal = journal;
         this.transactions = transactions;

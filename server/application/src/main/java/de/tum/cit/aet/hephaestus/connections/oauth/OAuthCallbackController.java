@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -109,24 +109,22 @@ public class OAuthCallbackController {
 
     private static final Logger log = LoggerFactory.getLogger(OAuthCallbackController.class);
 
-    private final IntegrationKindRouting kindRouting;
     private final OAuthStateService oauthStateService;
     private final OAuthCallbackService callbackService;
-    private final Map<IntegrationKind, ConnectionStrategy> strategies;
+    /** By the last segment of the callback address. Anyone can write that segment, so it is only looked up here. */
+    private final Map<String, RedirectConnectionStrategy> strategies;
     private final OAuthCallbackProperties properties;
 
     public OAuthCallbackController(
-            IntegrationKindRouting kindRouting,
             OAuthStateService oauthStateService,
             OAuthCallbackService callbackService,
-            List<ConnectionStrategy> strategyBeans,
+            List<RedirectConnectionStrategy> strategyBeans,
             OAuthCallbackProperties properties) {
-        this.kindRouting = kindRouting;
         this.oauthStateService = oauthStateService;
         this.callbackService = callbackService;
         this.strategies = strategyBeans.stream()
-                .collect(Collectors.toUnmodifiableMap(ConnectionStrategy::kind, s -> s, (a, b) -> {
-                    throw new IllegalStateException("Duplicate ConnectionStrategy for kind=" + a.kind()
+                .collect(Collectors.toUnmodifiableMap(s -> s.kind().name().toLowerCase(Locale.ROOT), s -> s, (a, b) -> {
+                    throw new IllegalStateException("Duplicate RedirectConnectionStrategy for kind=" + a.kind()
                             + ": "
                             + a.getClass()
                             + " vs "
@@ -168,8 +166,8 @@ public class OAuthCallbackController {
             // A state is used once, whatever happens next.
             OAuthBrowserBinding.release(response, state);
         }
-        Optional<IntegrationKind> kindOpt = kindRouting.resolve(kindPathSegment);
-        if (kindOpt.isEmpty()) {
+        RedirectConnectionStrategy strategy = strategies.get(kindPathSegment.toLowerCase(Locale.ROOT));
+        if (strategy == null) {
             log.info("OAuth callback for unknown kind path segment: {}", sanitize(kindPathSegment));
             return failure(
                     kindPathSegment,
@@ -178,7 +176,7 @@ public class OAuthCallbackController {
                     HttpStatus.NOT_FOUND,
                     wantsJson);
         }
-        IntegrationKind kind = kindOpt.get();
+        IntegrationKind kind = strategy.kind();
 
         if (vendorError != null && !vendorError.isBlank()) {
             // The provider's error and its description arrive in the query, so anyone can write them into a link.
@@ -212,10 +210,7 @@ public class OAuthCallbackController {
         }
 
         if (state == null || state.isBlank()) {
-            ConnectionStrategy strategy = strategies.get(kind);
-            Optional<String> landing = strategy == null
-                    ? Optional.empty()
-                    : strategy.providerInitiatedLanding(allParams == null ? Map.of() : allParams);
+            Optional<String> landing = strategy.providerInitiatedLanding(allParams == null ? Map.of() : allParams);
             if (landing.isPresent()) {
                 return redirect(properties.applicationUrl(landing.get()));
             }
@@ -268,17 +263,6 @@ public class OAuthCallbackController {
                     "This connection link belongs to another integration. Start the connection again.",
                     HttpStatus.BAD_REQUEST,
                     wantsJson);
-        }
-
-        ConnectionStrategy strategy = strategies.get(kind);
-        if (strategy == null) {
-            log.error("No ConnectionStrategy bean for kind={} but routing accepted it — wiring bug", kind);
-            // 500 is a server-side wiring bug — always problem+json, no point redirecting the user
-            // to a broken flow they'll just retry.
-            return problemDetail(
-                    "no_strategy",
-                    "This integration is not available on this instance.",
-                    HttpStatus.INTERNAL_SERVER_ERROR);
         }
 
         @Nullable Connection connection;

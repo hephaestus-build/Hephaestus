@@ -89,7 +89,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
             dispatcher = new IntegrationMessageDispatcher(
                     new IntegrationMessageHandlerRegistry(List.of(handlers)), subjects);
             var notifications = new ProviderEventNotifications(null);
-            var target = new ProviderEventStore(events, mapper, notifications, copyFence, subjects);
+            var target = new ProviderEventStore(events, mapper, notifications, copyFence, subjects, List.of());
             store = (ProviderEventStore) context.getAutowireCapableBeanFactory()
                     .initializeBean(target, "routeStore" + System.identityHashCode(target));
             var properties = ProviderEventConsumerPropertiesFixture.defaults();

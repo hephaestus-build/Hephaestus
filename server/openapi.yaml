@@ -10445,7 +10445,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "An earlier connection to the same place is not cleaned up\
-            \ yet, or the workspace already has an Outline connection"
+            \ yet, or the workspace already has a connection of this kind"
         "422":
           content:
             application/problem+json:

@@ -67,7 +67,7 @@ class ConnectionLifecycleTest extends BaseUnitTest {
 
     private static Connection connection(IntegrationKind kind) {
         ConnectionConfig config = switch (kind) {
-            case GITHUB -> new ConnectionConfig.GitHubPatConfig("course", null, Set.of());
+            case GITHUB -> new ConnectionConfig.GitHubAppConfig(100L, null, "course", null, Set.of());
             case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null);
             case SLACK -> new ConnectionConfig.SlackConfig("T1", "Course", null, Set.of());
             case FIGMA -> new ConnectionConfig.FigmaConfig();

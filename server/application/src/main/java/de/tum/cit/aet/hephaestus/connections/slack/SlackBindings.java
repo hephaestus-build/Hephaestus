@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.slack;
 
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SlackConfig;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -29,4 +31,21 @@ public interface SlackBindings {
      * @return what {@code work} returned; empty when the connection ended
      */
     <T> Optional<T> whileConnected(long workspaceId, String teamId, Supplier<T> work);
+
+    /**
+     * {@code verified}, with the retention and the streams of {@code current} if both are of one team. Slack does not
+     * know these two: the workspace sets them.
+     */
+    static ConnectionConfig keepingSettings(ConnectionConfig current, ConnectionConfig verified) {
+        var held = (SlackConfig) current;
+        var fresh = (SlackConfig) verified;
+        if (fresh.teamId() == null || !fresh.teamId().equals(held.teamId())) return fresh;
+        return new SlackConfig(
+                fresh.teamId(),
+                fresh.botUserId(),
+                fresh.botTokenFingerprint(),
+                fresh.teamName(),
+                held.retentionDays(),
+                held.enabledStreams());
+    }
 }

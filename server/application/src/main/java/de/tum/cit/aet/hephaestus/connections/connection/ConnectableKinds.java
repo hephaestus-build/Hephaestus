@@ -1,0 +1,32 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+
+/** The tools that an administrator can connect on this instance now. */
+@ConditionalOnServerRole
+@Component
+final class ConnectableKinds {
+    private final Set<IntegrationKind> kinds;
+
+    ConnectableKinds(ConnectionStrategies strategies, List<WorkspaceProviderAvailability> providers) {
+        // A disabled source still needs its lifecycle strategy to erase a previous installation.
+        var enabledSources = providers.stream()
+                .filter(provider -> provider.hintUrl().isPresent())
+                .map(WorkspaceProviderAvailability::kind)
+                .collect(Collectors.toSet());
+        this.kinds = strategies.kinds().stream()
+                .filter(kind -> kind.family() != IntegrationFamily.SCM || enabledSources.contains(kind))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    Set<IntegrationKind> all() {
+        return kinds;
+    }
+}

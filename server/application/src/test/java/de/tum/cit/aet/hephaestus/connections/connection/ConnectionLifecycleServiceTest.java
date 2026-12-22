@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
@@ -36,6 +37,7 @@ import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -87,6 +89,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private CredentialBundleConverter credentialConverter;
     private ConnectionLifecycle connectionLifecycle;
+    private final ProviderNames.Registered tools = mock(ProviderNames.Registered.class);
     private Workspace workspace;
 
     @BeforeEach
@@ -112,7 +115,10 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 Clock.fixed(Instant.parse("2026-11-03T12:00:00Z"), ZoneOffset.UTC),
                 resourceRepairs,
                 resourceRegistrations,
-                journal);
+                journal,
+                tools);
+        // This build cannot connect Figma. A stored connection of it can still end.
+        lenient().when(tools.connectableKinds()).thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
         // Default: the connection is free. Only the disconnect fence ever asks.
         lenient()
                 .when(activeSyncJobs.requestCancelForTeardown(anyLong(), anyLong()))
@@ -333,12 +339,14 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     @ExtendWith(OutputCaptureExtension.class)
-    void recoveryRecordsWhyItSkipsAStoredFigmaConnection(CapturedOutput output) {
+    void shouldEndARestoredConnectionOfAToolThatNoWorkspaceCanConnectAndSayThatNothingWasErased(CapturedOutput output) {
         var stored = connection(55L, IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
-        var recovery = new RestoredConnectionErasure(connectionRepository, connectionLifecycle, List.of());
-        assertThat(recovery.disconnectAgain(7L, 55L)).isFalse();
-        assertThat(output).contains("reason=readerOnly", "kind=FIGMA", "connectionId=55");
-        assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
+        var recovery = new RestoredConnectionErasure(
+                connectionRepository, connectionLifecycle, new ConnectionStrategies(List.of()), tools);
+        assertThat(recovery.disconnectAgain(7L, 55L)).isTrue();
+        assertThat(output).contains("ends without an erasure", "kind=FIGMA", "connectionId=55");
+        assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(journal.facts()).isEmpty();
     }
 
     @Test
@@ -646,7 +654,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> replaceToken.replace(
                         7L, IntegrationKind.GITHUB, new BearerToken("ghp-new", null), app.grant(), cause("new-token")))
                 .isInstanceOf(ConnectionModeConflictException.class)
-                .hasMessageContaining("App installation");
+                .hasMessageContaining("uses no stored token");
         verify(connectionRepository, never()).saveAndFlush(any());
     }
 }

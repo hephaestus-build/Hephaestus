@@ -194,9 +194,9 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 ## Webhook receiver
 
 `connections/webhook/` is the receive-side substrate.
-One `POST /webhooks/{kind}` entry point serves GitHub and the Slack Events API.
-It resolves the kind through `IntegrationKindRouting` and hands it to `WebhookIngestPipeline`.
-The pipeline selects that adapter's `WebhookSignatureVerifier` and `SubjectKeyDeriver`.
+One `POST /webhooks/{kind}` entry point serves each adapter that has a `WebhookSignatureVerifier`: GitHub and the Slack Events API.
+A new path must also be in the ingress chain of `SecurityConfig`.
+`WebhookIngestPipeline` selects that adapter's verifier and `SubjectKeyDeriver`.
 It stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
 

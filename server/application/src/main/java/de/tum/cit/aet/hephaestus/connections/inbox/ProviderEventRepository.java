@@ -19,8 +19,11 @@ import org.springframework.data.repository.query.Param;
  */
 interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
-    /** True for an event {@code e} that ends a connection, which a paused workspace still handles. */
-    String IS_REMOVAL_NOTICE = "e.subject ~ '" + ConsumerSubjectMath.REMOVAL_NOTICE + "'";
+    /**
+     * True for an event {@code e} that ends a connection, which a paused workspace still handles. Null {@code
+     * :removalNotices} means that no tool sends one.
+     */
+    String IS_REMOVAL_NOTICE = "e.subject ~ CAST(:removalNotices AS text)";
 
     /** A claimed event as the claim returns it. */
     interface ClaimedRow {
@@ -237,7 +240,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             @Param("keys") List<String> keys,
             @Param("skipped") Long[] skipped,
             @Param("afterTime") Instant afterTime,
-            @Param("afterId") long afterId);
+            @Param("afterId") long afterId,
+            @Param("removalNotices") @Nullable String removalNotices);
 
     @WorkspaceAgnostic("Only the event locked by this claim, at its lease epoch and without a handler key")
     @Modifying

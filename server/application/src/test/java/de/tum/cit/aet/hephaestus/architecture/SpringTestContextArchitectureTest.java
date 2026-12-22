@@ -47,6 +47,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("workspaces.GitLabWorkspaceCreationIntegrationTest", "gitlab-workspace-creation"),
             assignment("workspaces.WorkspacePurgeIntegrationTest", "gitlab-workspace-creation"),
             assignment("StartupBudgetIntegrationTest", "startup"),
+            assignment("connections.SixthToolIntegrationTest", "sixth-tool"),
             assignment("AgentRuntimeOffIntegrationTest", "agent-off-e2e"),
             assignment("mentor.feedback.FeedbackRecipientRowSecurityIntegrationTest", "recipient-row-security"),
             assignment("accounts.privacy.PersonDataRecoveryStartupIntegrationTest", "erasure-recovery"),
@@ -93,7 +94,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("work.sync.api.SyncControllerIntegrationTest", "sync-controller-focused"),
             assignment("practices.repository.PracticeRepositorySyncIntegrationTest", "practice-repository-checkout"),
             assignment("work.registry.DeclaredWebhookRoutesIntegrationTest", "outline-enabled"),
-            assignment("work.conformance.InboundDeliveryContract", "outline-enabled"),
+            assignment("work.conformance.InboundDeliveryContract", "outline-origin"),
             assignment("work.outline.OutlineFrameworkRegistrationIntegrationTest", "outline-enabled"),
             assignment("work.outline.collection.OutlineCollectionAdminControllerIntegrationTest", "outline-enabled"),
             assignment("connections.outline.OutlineConnectionAdminControllerIntegrationTest", "outline-origin"),
@@ -283,6 +284,9 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "real credential storage, lifecycle locks and attention with only"
                             + " irreversible upstream token rotation mocked"),
             Map.entry("outline-enabled", "enabled Outline integration wiring"),
+            Map.entry(
+                    "sixth-tool",
+                    "the adapter beans of a tool that shared code does not know, to prove that it needs no edit there"),
             Map.entry(
                     "github-installation-adoption",
                     "the default admin-only workspace creation policy, with the GitHub App's own installation read stubbed"),

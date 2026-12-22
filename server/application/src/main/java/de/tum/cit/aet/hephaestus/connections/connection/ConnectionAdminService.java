@@ -23,7 +23,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,9 +51,6 @@ public class ConnectionAdminService {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionAdminService.class);
 
-    /** Decides which connect wins, also for two at once, so nothing checks for another connection before the write. */
-    private static final String ONE_OUTLINE_INDEX = "uq_connection_one_outline_per_workspace";
-
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
@@ -66,6 +62,7 @@ public class ConnectionAdminService {
     private final ProviderNames.Registered providerNames;
     private final StoreCredential storedCredentials;
     private final SourceProviderNamespaces sourceNamespaces;
+    private final ConnectableKinds connectable;
 
     public ConnectionAdminService(
             ConnectionRepository connectionRepository,
@@ -75,7 +72,9 @@ public class ConnectionAdminService {
             StoreCredential storedCredentials,
             ProviderResourceRepairs repairs,
             ProviderResourceRegistrations registrations,
-            SourceProviderNamespaces sourceNamespaces) {
+            SourceProviderNamespaces sourceNamespaces,
+            ConnectableKinds connectable) {
+        this.connectable = connectable;
         this.sourceNamespaces = sourceNamespaces;
         this.repairs = repairs;
         this.registrations = registrations;
@@ -87,7 +86,7 @@ public class ConnectionAdminService {
     }
 
     @Transactional(readOnly = true)
-    public List<IntegrationCatalogEntryDTO> catalog(long workspaceId, Set<IntegrationKind> connectable) {
+    public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
         var selected = new EnumMap<IntegrationKind, SummaryRow>(IntegrationKind.class);
         for (var row : connectionRepository.findSummaryRows(workspaceId)) {
             selected.merge(row.kind(), row, ConnectionAdminService::preferred);
@@ -99,11 +98,10 @@ public class ConnectionAdminService {
                 .map(SummaryRow::kind)
                 .findFirst()
                 .orElse(null);
-        return providerNames.registeredKinds().stream()
-                .filter(kind -> !kind.readerOnly())
+        return providerNames.connectableKinds().stream()
                 .filter(kind -> scm == null || kind.family() != IntegrationFamily.SCM || kind == scm)
                 .sorted()
-                .map(kind -> catalogEntry(kind, connectable.contains(kind), selected.get(kind)))
+                .map(kind -> catalogEntry(kind, connectable.all().contains(kind), selected.get(kind)))
                 .toList();
     }
 
@@ -175,10 +173,13 @@ public class ConnectionAdminService {
             connectionRepository.flush();
             return connected;
         } catch (DataIntegrityViolationException violation) {
-            if (!DataIntegrityViolationConstraints.hasName(violation, ONE_OUTLINE_INDEX)) throw violation;
+            // The indexes decide which connect wins, also for two at once, so nothing checks for another
+            // connection before the write.
+            if (!DataIntegrityViolationConstraints.isDuplicateIn(violation, "connection")) throw violation;
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "This workspace already has an Outline connection. Disconnect it before you connect another one.",
+                    "This workspace already has a connection to " + providerNames.displayName(kind)
+                            + ". Disconnect it before you connect another one.",
                     violation);
         }
     }
@@ -194,7 +195,8 @@ public class ConnectionAdminService {
                         : workspaces.findState(workspaceId))
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
 
-        if (kind.readerOnly() || (kind.family() == IntegrationFamily.SCM) != reconnectSource) {
+        if (!providerNames.connectableKinds().contains(kind)
+                || (kind.family() == IntegrationFamily.SCM) != reconnectSource) {
             throw new IllegalStateException(kind + " cannot use this inline connection flow");
         }
         String instanceKey = inline.instanceKey();

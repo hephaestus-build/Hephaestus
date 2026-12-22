@@ -4,8 +4,10 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -13,6 +15,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -44,32 +47,94 @@ public sealed interface ConnectionConfig
                 ConnectionConfig.SlackConfig,
                 ConnectionConfig.OutlineConfig,
                 ConnectionConfig.FigmaConfig {
+    /** The one kind of connection that can store these settings. */
+    IntegrationKind kind();
+
+    /** The address of the server that this connection uses, or null when the tool has only one. */
     default @Nullable String configuredUrl() {
-        return switch (this) {
-            case ConnectionConfig.GitHubAppConfig c -> c.serverUrl();
-            case ConnectionConfig.GitHubPatConfig c -> c.serverUrl();
-            case ConnectionConfig.GitLabConfig c -> c.serverUrl();
-            case ConnectionConfig.SlackConfig ignored -> null;
-            case ConnectionConfig.FigmaConfig ignored -> null;
-            case ConnectionConfig.OutlineConfig c -> c.serverUrl();
-        };
+        return null;
     }
 
     /** The provider's own ID of the one group that the connection follows, or null for a kind without one. */
     default @Nullable Long followedGroupId() {
-        return this instanceof ConnectionConfig.GitLabConfig c ? c.gitlabGroupId() : null;
+        return null;
     }
 
-    /** Whether an admin enters the token of this connection. The others get their access from the provider. */
-    default boolean takesPastedToken() {
-        return switch (this) {
-            case GitHubPatConfig ignored -> true;
-            case GitLabConfig ignored -> true;
-            case OutlineConfig ignored -> true;
-            case GitHubAppConfig ignored -> false;
-            case SlackConfig ignored -> false;
-            case FigmaConfig ignored -> false;
-        };
+    /** What the stored credential of a connection is for. */
+    enum CredentialUse {
+        /** A person enters it, and the requests of the workspace use it. */
+        PASTED,
+        /** The provider gives it, and the requests of the workspace use it. */
+        ISSUED,
+        /** It only identifies the installation. The requests use another key. */
+        IDENTITY,
+        /** The connection never stores one. */
+        NONE;
+
+        /** Whether a request fails when the stored credential cannot be read. */
+        boolean carriesRequests() {
+            return this == PASTED || this == ISSUED;
+        }
+
+        /** Whether a return from the provider's consent page proves the connection. */
+        boolean provedByConsent() {
+            return this == ISSUED || this == IDENTITY;
+        }
+    }
+
+    CredentialUse credentialUse();
+
+    /** How the requests for the work of the workspace sign in, for a tool that holds its source code. */
+    default Optional<SourceAccess> sourceAccess() {
+        return Optional.empty();
+    }
+
+    /**
+     * @param installationId    the installation that the requests act for, for {@link AuthMode#INSTALLATION_APP}
+     * @param webhookRegistered whether the provider sends events to this connection; null when Hephaestus cannot know
+     */
+    record SourceAccess(
+            AuthMode mode,
+            String serverUrl,
+            @Nullable Long installationId,
+            @Nullable Boolean webhookRegistered) {}
+
+    /** Where a person can link their own account, for a tool whose accounts Hephaestus links. */
+    default Optional<AccountLink> accountLink(@Nullable String instanceKey) {
+        return Optional.empty();
+    }
+
+    /** @param teamId the team or workspace at the provider that the account must belong to */
+    record AccountLink(
+            @Nullable String serverUrl,
+            @Nullable String teamId,
+            @Nullable String teamName) {}
+
+    /** What the provider said about the stored token, or null when it says nothing. */
+    default @Nullable GitLabTokenMetadata tokenMetadata() {
+        return null;
+    }
+
+    /** The last failure of the webhook, or null without one. */
+    default @Nullable WebhookFailure webhookFailure() {
+        return null;
+    }
+
+    /** The settings for a new token on the same connection. What the provider said about the old token goes. */
+    default ConnectionConfig withNewToken() {
+        return this;
+    }
+
+    /** The hosts that a link to this provider may name. A leading dot admits each subdomain. */
+    default Set<String> linkHosts() {
+        var url = configuredUrl();
+        if (url == null || url.isBlank()) return Set.of();
+        try {
+            var host = URI.create(url.trim()).getHost();
+            return host == null ? Set.of() : Set.of(host.toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return Set.of();
+        }
     }
 
     default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
@@ -84,6 +149,16 @@ public sealed interface ConnectionConfig
     /** Figma has no provider installation or workspace sync streams. */
     record FigmaConfig() implements ConnectionConfig {
         @Override
+        public IntegrationKind kind() {
+            return IntegrationKind.FIGMA;
+        }
+
+        @Override
+        public CredentialUse credentialUse() {
+            return CredentialUse.NONE;
+        }
+
+        @Override
         public Set<String> enabledStreams() {
             return Set.of();
         }
@@ -96,11 +171,7 @@ public sealed interface ConnectionConfig
 
     /** Forgets what was registered at the provider. An activation starts from this, and an ending leaves this. */
     default ConnectionConfig withoutRegistrations() {
-        return switch (this) {
-            case GitLabConfig gitlab -> gitlab.withoutWebhooks();
-            case OutlineConfig outline -> outline.withWebhookSubscription(null, null);
-            case GitHubAppConfig _, GitHubPatConfig _, SlackConfig _, FigmaConfig _ -> this;
-        };
+        return this;
     }
 
     default ConnectionConfig updatedBy(UnaryOperator<ConnectionConfig> mutator) {
@@ -128,6 +199,29 @@ public sealed interface ConnectionConfig
             this(installationId, null, orgLogin, serverUrl, enabledStreams);
         }
 
+        @Override
+        public IntegrationKind kind() {
+            return IntegrationKind.GITHUB;
+        }
+
+        @Override
+        public @Nullable String configuredUrl() {
+            return serverUrl;
+        }
+
+        /** The App signs in with its own key. */
+        @Override
+        public CredentialUse credentialUse() {
+            return CredentialUse.IDENTITY;
+        }
+
+        @Override
+        public Optional<SourceAccess> sourceAccess() {
+            // The provider registers the webhook with the installation.
+            return Optional.of(new SourceAccess(
+                    AuthMode.INSTALLATION_APP, Objects.requireNonNull(serverUrl), installationId, true));
+        }
+
         public GitHubAppConfig {
             serverUrl = Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL);
         }
@@ -138,6 +232,28 @@ public sealed interface ConnectionConfig
             implements ConnectionConfig {
         public GitHubPatConfig {
             serverUrl = Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL);
+        }
+
+        @Override
+        public IntegrationKind kind() {
+            return IntegrationKind.GITHUB;
+        }
+
+        @Override
+        public @Nullable String configuredUrl() {
+            return serverUrl;
+        }
+
+        @Override
+        public CredentialUse credentialUse() {
+            return CredentialUse.PASTED;
+        }
+
+        @Override
+        public Optional<SourceAccess> sourceAccess() {
+            // A person can register a webhook for a token connection, and Hephaestus does not hear of it.
+            return Optional.of(new SourceAccess(
+                    AuthMode.PERSONAL_ACCESS_TOKEN, Objects.requireNonNull(serverUrl), null, null));
         }
     }
 
@@ -209,6 +325,42 @@ public sealed interface ConnectionConfig
                     enabledStreams,
                     tokenMetadata,
                     GitLabProjectExclusions.empty());
+        }
+
+        @Override
+        public IntegrationKind kind() {
+            return IntegrationKind.GITLAB;
+        }
+
+        @Override
+        public String configuredUrl() {
+            return serverUrl;
+        }
+
+        @Override
+        public Long followedGroupId() {
+            return gitlabGroupId;
+        }
+
+        @Override
+        public CredentialUse credentialUse() {
+            return CredentialUse.PASTED;
+        }
+
+        @Override
+        public Optional<SourceAccess> sourceAccess() {
+            boolean registered = gitlabWebhookId != null || !projectHooks.isEmpty();
+            return Optional.of(new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, serverUrl, null, registered));
+        }
+
+        @Override
+        public GitLabConfig withoutRegistrations() {
+            return withoutWebhooks();
+        }
+
+        @Override
+        public GitLabConfig withNewToken() {
+            return withTokenMetadata(null);
         }
 
         /** The group hook and its ownership. Adopt it through {@code ProviderResourceRegistrations.completeRegistration}. */
@@ -488,6 +640,27 @@ public sealed interface ConnectionConfig
         /** Default bounded-retention window for ingested Slack messages, in days. */
         public static final int DEFAULT_RETENTION_DAYS = 30;
 
+        @Override
+        public IntegrationKind kind() {
+            return IntegrationKind.SLACK;
+        }
+
+        @Override
+        public CredentialUse credentialUse() {
+            return CredentialUse.ISSUED;
+        }
+
+        @Override
+        public Optional<AccountLink> accountLink(@Nullable String instanceKey) {
+            return Optional.of(new AccountLink("https://slack.com", teamId, teamName));
+        }
+
+        /** Slack gives each team a subdomain. */
+        @Override
+        public Set<String> linkHosts() {
+            return Set.of("slack.com", ".slack.com");
+        }
+
         /** The configured retention window, or {@link #DEFAULT_RETENTION_DAYS} when unset. */
         public int retentionDaysOrDefault() {
             return retentionDays != null ? retentionDays : DEFAULT_RETENTION_DAYS;
@@ -509,12 +682,37 @@ public sealed interface ConnectionConfig
             @Nullable String webhookRoute,
             Set<String> enabledStreams)
             implements ConnectionConfig {
+        @Override
+        public IntegrationKind kind() {
+            return IntegrationKind.OUTLINE;
+        }
+
+        @Override
+        public @Nullable String configuredUrl() {
+            return serverUrl;
+        }
+
+        @Override
+        public CredentialUse credentialUse() {
+            return CredentialUse.PASTED;
+        }
+
+        @Override
+        public Optional<AccountLink> accountLink(@Nullable String instanceKey) {
+            return Optional.of(new AccountLink(serverUrl, instanceKey, null));
+        }
+
         /**
          * Returns a copy with the change-notification subscription id and route
          * replaced, stamped after the subscription is registered. Adopt the result through {@code ProviderResourceRegistrations.completeRegistration}, which checks its lifecycle.
          */
         public OutlineConfig withWebhookSubscription(@Nullable String subscriptionId, @Nullable String route) {
             return new OutlineConfig(serverUrl, subscriptionId, route, enabledStreams);
+        }
+
+        @Override
+        public OutlineConfig withoutRegistrations() {
+            return withWebhookSubscription(null, null);
         }
     }
 }

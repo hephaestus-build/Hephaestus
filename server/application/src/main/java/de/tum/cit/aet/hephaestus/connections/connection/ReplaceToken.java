@@ -28,9 +28,8 @@ public class ReplaceToken {
 
     /**
      * Replaces the token of the connection that {@code expected} names. The provider answered for that connection as it
-     * was before the request, so the answer is empty when the connection ended or its token changed since then. A GitHub
-     * App connection runs on its installation, not on a stored token, so it refuses one here, inside the write, rather
-     * than in a caller's earlier look at a row that may since have changed mode. {@code cause} is the entry in the
+     * was before the request, so the answer is empty when the connection ended or its token changed since then. A connection
+     * that runs on its installation, not on a stored token, refuses one here, inside the write, rather than in a caller's earlier look at a row that may since have changed mode. {@code cause} is the entry in the
      * history of the connection.
      */
     @Transactional
@@ -39,16 +38,18 @@ public class ReplaceToken {
         return connectionRepository
                 .findByIdAndWorkspaceId(expected.connectionId(), workspaceId)
                 .flatMap(c -> {
-                    if (c.getConfig() instanceof ConnectionConfig.GitHubAppConfig) {
-                        throw new ConnectionModeConflictException("The GitHub connection of workspace "
+                    if (!c.getConfig().credentialUse().carriesRequests()) {
+                        throw new ConnectionModeConflictException("The connection "
+                                + c.getId()
+                                + " of workspace "
                                 + workspaceId
-                                + " is an App installation. It uses no stored token, so there is nothing to replace.");
+                                + " uses no stored token, so there is nothing to replace.");
                     }
                     resourceRepairs.requireAdoptableChange(c, c.getConfig(), bundle);
                     connectionRepository.acquireLifecycleLock(c.getId(), workspaceId);
                     Objects.requireNonNull(entityManager).refresh(c);
                     if (c.getState() != IntegrationState.ACTIVE
-                            || c.getConfig() instanceof ConnectionConfig.GitHubAppConfig
+                            || !c.getConfig().credentialUse().carriesRequests()
                             || !expected.equals(c.grant())) {
                         return Optional.empty();
                     }

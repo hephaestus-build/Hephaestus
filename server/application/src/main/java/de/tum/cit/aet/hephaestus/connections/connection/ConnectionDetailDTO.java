@@ -31,8 +31,7 @@ public record ConnectionDetailDTO(
         @Schema(description = "Names the state of the connection. Send it in `If-Match` to disconnect the connection")
         String etag) {
     public static ConnectionDetailDTO from(Connection c) {
-        var gitlab = c.getConfig() instanceof ConnectionConfig.GitLabConfig config ? config : null;
-        var tokenMetadata = gitlab == null ? null : gitlab.tokenMetadata();
+        var tokenMetadata = c.getConfig().tokenMetadata();
         return new ConnectionDetailDTO(
                 c.getId(),
                 c.getKind(),
@@ -44,7 +43,7 @@ public record ConnectionDetailDTO(
                 c.credentialsUnreadableSince(),
                 tokenMetadata == null ? null : tokenMetadata.expiresAt(),
                 tokenMetadata == null ? null : tokenMetadata.checkedAt(),
-                gitlab == null ? null : gitlab.webhookFailure(),
+                c.getConfig().webhookFailure(),
                 c.getAttentionProblem(),
                 EntityTagPrecondition.format(Long.toString(c.getLifecycleGeneration())));
     }

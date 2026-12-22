@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
@@ -387,7 +388,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 admitting, scheduler, JsonMapper.builder().build());
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
-                Map.of(ProviderEvent.OUTLINE_ROUTE, "key/route"),
+                Map.of(OutlineDeliveryRoute.ROUTE, "key/route"),
                 "{\"webhookSubscriptionId\":\"sub\",\"event\":\"documents.delete\",\"payload\":{\"id\":\"%s\"}}"
                         .formatted(DOC_ONE)
                         .getBytes(StandardCharsets.UTF_8),

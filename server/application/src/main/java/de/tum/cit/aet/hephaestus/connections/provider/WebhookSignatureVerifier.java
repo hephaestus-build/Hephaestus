@@ -1,11 +1,18 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import java.util.Map;
 
-/** Per-kind webhook signature verification. */
-public interface WebhookSignatureVerifier {
-    IntegrationKind kind();
+/**
+ * Verifies the deliveries that a provider sends to the shared address {@code /webhooks/{kind}}. Its controller serves
+ * exactly the providers whose adapter has this bean, and the ingress chain in {@code SecurityConfig} must let the path
+ * through. An adapter with its own address implements {@link CapabilityImplementation} on the controller instead.
+ */
+public interface WebhookSignatureVerifier extends CapabilityImplementation {
+    @Override
+    default Capability capability() {
+        return Capability.WEBHOOK_INGEST;
+    }
 
     VerificationResult verify(WebhookRequest request);
 

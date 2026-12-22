@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
@@ -147,6 +149,9 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ProviderEventSubscriptions subscriptions;
 
     @Autowired
+    private List<DeliveryRoute> routes;
+
+    @Autowired
     private EventTraceContext traceContext;
 
     @Autowired
@@ -200,7 +205,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         });
         var handoff = new SlackMentorHandoff(intake, connectionMetadata, identityResolver, mentor, mapper);
         receiver = new ProviderEventReceiver(
-                store, subscriptions, connections, meters, traceContext, transactions, List.of(handoff));
+                store, subscriptions, connections, meters, traceContext, transactions, List.of(handoff), routes);
         ReflectionTestUtils.setField(receiver, "entityManager", entityManager);
     }
 
@@ -571,11 +576,10 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         accept(delivery("EvHeaderLinked", message(linked)));
         accept(delivery("EvHeaderUnlinked", message(unlinked).put("user", "UUNLINKED")));
 
-        assertThat(header("EvHeaderLinked", ProviderEvent.SLACK_SOURCE)).isEqualTo(CHANNEL + "/" + linked);
-        assertThat(header("EvHeaderLinked", ProviderEvent.SLACK_SOURCE_AUTHOR)).isEqualTo(ACTOR);
-        assertThat(header("EvHeaderUnlinked", ProviderEvent.SLACK_SOURCE)).isNull();
-        assertThat(header("EvHeaderUnlinked", ProviderEvent.SLACK_SOURCE_AUTHOR))
-                .isNull();
+        assertThat(header("EvHeaderLinked", SlackDeliveryRoute.SOURCE)).isEqualTo(CHANNEL + "/" + linked);
+        assertThat(header("EvHeaderLinked", SlackDeliveryRoute.SOURCE_AUTHOR)).isEqualTo(ACTOR);
+        assertThat(header("EvHeaderUnlinked", SlackDeliveryRoute.SOURCE)).isNull();
+        assertThat(header("EvHeaderUnlinked", SlackDeliveryRoute.SOURCE_AUTHOR)).isNull();
     }
 
     private ObjectNode message(String ts) {
@@ -665,8 +669,8 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private Map<String, String> receiptHeaders(String source, boolean producer) {
         var headers = new LinkedHashMap<String, String>();
         if (producer) headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
-        headers.put(ProviderEvent.SLACK_SOURCE, CHANNEL + "/" + source);
-        headers.put(ProviderEvent.SLACK_SOURCE_AUTHOR, ACTOR);
+        headers.put(SlackDeliveryRoute.SOURCE, CHANNEL + "/" + source);
+        headers.put(SlackDeliveryRoute.SOURCE_AUTHOR, ACTOR);
         return headers;
     }
 

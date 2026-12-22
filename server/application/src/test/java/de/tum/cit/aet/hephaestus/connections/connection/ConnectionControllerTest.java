@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,8 +14,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
@@ -34,15 +31,12 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -93,35 +87,11 @@ class ConnectionControllerTest extends BaseUnitTest {
         githubStrategy = new FakeStrategy(IntegrationKind.GITHUB);
         gitlabStrategy = new FakeStrategy(IntegrationKind.GITLAB);
         controller = new ConnectionController(
-                admin,
-                connectionLifecycle,
-                new ConnectionStrategies(List.of(githubStrategy, gitlabStrategy), List.of()),
-                BROWSER_BINDING,
-                PUBLIC_URLS);
+                admin, connectionLifecycle, strategies(githubStrategy, gitlabStrategy), BROWSER_BINDING, PUBLIC_URLS);
     }
 
-    @Test
-    void registeredStrategiesAloneCannotOfferAReconnectForDisabledSources() {
-        controller.getIntegrationCatalog(ctx(42L));
-        verify(admin).catalog(42L, Set.of());
-    }
-
-    @Test
-    void theCatalogOffersOnlyConfiguredSourcesAndEnabledNonSourceStrategies() {
-        var provider = mock(WorkspaceProviderAvailability.class);
-        when(provider.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(provider.hintUrl()).thenReturn(Optional.of("https://gitlab.example.org"));
-        var configured = new ConnectionController(
-                admin,
-                connectionLifecycle,
-                new ConnectionStrategies(
-                        List.of(githubStrategy, gitlabStrategy, new FakeStrategy(IntegrationKind.SLACK)),
-                        List.of(provider)),
-                BROWSER_BINDING,
-                PUBLIC_URLS);
-
-        configured.getIntegrationCatalog(ctx(42L));
-        verify(admin).catalog(42L, Set.of(IntegrationKind.GITLAB, IntegrationKind.SLACK));
+    private static ConnectionStrategies strategies(ConnectionStrategy... strategies) {
+        return new ConnectionStrategies(List.of(strategies));
     }
 
     @Test
@@ -197,12 +167,8 @@ class ConnectionControllerTest extends BaseUnitTest {
         Connection saved = newConnection(99L, 17L, IntegrationKind.OUTLINE, "team-1", IntegrationState.ACTIVE);
         when(admin.createInlineConnection(17L, IntegrationKind.OUTLINE, install, 42L))
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, true));
-        var withOutline = new ConnectionController(
-                admin,
-                connectionLifecycle,
-                new ConnectionStrategies(List.of(outline), List.of()),
-                BROWSER_BINDING,
-                PUBLIC_URLS);
+        var withOutline =
+                new ConnectionController(admin, connectionLifecycle, strategies(outline), BROWSER_BINDING, PUBLIC_URLS);
         var workspace = ctx(17L);
 
         var response = withOutline.createConnection(
@@ -331,12 +297,6 @@ class ConnectionControllerTest extends BaseUnitTest {
                 throw new IllegalStateException("test forgot to set nextInitiation for " + kind);
             }
             return nextInitiation;
-        }
-
-        @Override
-        public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
-            return new ConnectFinalization.Completed(
-                    "unused-instance-key", new InstallationCredential(0L, "unused"), null);
         }
 
         @Override

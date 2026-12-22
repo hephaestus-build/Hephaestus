@@ -19,23 +19,29 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.lang.reflect.Field;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
@@ -64,6 +70,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private CredentialBundleConverter credentialConverter;
     private ConnectionLifecycle connectionLifecycle;
+    private final ProviderNames.Registered tools = mock(ProviderNames.Registered.class);
+    private final StaticListableBeanFactory teardowns = new StaticListableBeanFactory();
     private final ProviderResourceRepairs resourceRepairs = mock(ProviderResourceRepairs.class);
     private final ProviderResourceRegistrations resourceRegistrations = mock(ProviderResourceRegistrations.class);
     private Workspace workspace;
@@ -81,7 +89,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 Clock.systemUTC(),
                 resourceRepairs,
                 resourceRegistrations,
-                journal);
+                journal,
+                tools);
         lenient().when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         lenient().when(connectionStrategy.kind()).thenReturn(IntegrationKind.GITHUB);
@@ -158,13 +167,56 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         verify(connectionStrategy, never()).eraseLocalDataForPurge(any());
     }
 
+    @Test
+    void shouldAskToTryAgainWhenTheDatabaseFailsDuringAPendingRemoval() throws Exception {
+        pendingRemoval(new CannotAcquireLockException("lock timeout"));
+        when(tools.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
+
+        assertThatThrownBy(() -> contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID))
+                .isInstanceOf(WorkspacePurgeBlockedException.class)
+                .hasMessage(
+                        "Hephaestus could not record the pending GitHub removal, so it did not remove the workspace."
+                                + " Try again when the database is available.");
+    }
+
+    @Test
+    void shouldNotBlameTheDatabaseForAFaultOfOurs() throws Exception {
+        var fault = new IllegalStateException("a fault in the code");
+        pendingRemoval(fault);
+
+        assertThatThrownBy(() -> contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID))
+                .isSameAs(fault);
+    }
+
+    @Test
+    void shouldStopThePurgeInARoleThatCannotRemoveAtTheProvider() throws Exception {
+        pendingRemoval(null);
+
+        assertThatThrownBy(() -> contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID))
+                .isInstanceOf(NoSuchBeanDefinitionException.class);
+        verify(auditRepository, never()).deleteAllByWorkspaceId(anyLong());
+    }
+
+    /** A disconnected connection that keeps its credential, and a teardown that fails with {@code fault}. */
+    private void pendingRemoval(@Nullable RuntimeException fault) throws Exception {
+        Connection connection = activeConnectionWithCredentials();
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        connection.requestProviderTeardown(Instant.EPOCH);
+        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
+        if (fault == null) return;
+        var teardown = mock(ProviderTeardown.class);
+        doThrow(fault).when(teardown).tearDownForErasure(connection);
+        teardowns.addBean("providerTeardown", teardown);
+    }
+
     private ConnectionPurgeContributor contributor(List<ConnectionStrategy> strategies) {
         return new ConnectionPurgeContributor(
                 connectionRepository,
                 auditRepository,
                 connectionLifecycle,
-                new StaticListableBeanFactory().getBeanProvider(ProviderTeardown.class),
-                strategies);
+                teardowns.getBeanProvider(ProviderTeardown.class),
+                new ConnectionStrategies(strategies),
+                tools);
     }
 
     private static IntegrationRef erasureRef(Connection connection) {

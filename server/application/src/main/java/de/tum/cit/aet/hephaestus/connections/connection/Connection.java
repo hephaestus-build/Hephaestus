@@ -257,13 +257,13 @@ public class Connection {
 
     /**
      * When the credential this connection runs on was first found unreadable, or null while it reads
-     * or while nothing runs on it. A GitHub App connection runs on its installation id and the app's
-     * own key; the blob it stores is installation identity that the rotation job may quarantine but
-     * that no request needs, so it is never reported as a state of the connection.
+     * or while nothing runs on it. A connection that stores its credential only as an identity runs on
+     * another key. The rotation job may quarantine that credential, but no request needs it, so it is
+     * never reported as a state of the connection.
      */
     @Nullable
     public Instant credentialsUnreadableSince() {
-        return config instanceof ConnectionConfig.GitHubAppConfig ? null : credentialsRotationFailedAt;
+        return config.credentialUse().carriesRequests() ? credentialsRotationFailedAt : null;
     }
 
     public Instant getCreatedAt() {
@@ -337,8 +337,8 @@ public class Connection {
 
     /** Encrypts or clears this connection's credentials. */
     public void setCredentials(@Nullable CredentialBundle bundle, CredentialBundleConverter converter) {
-        if (bundle != null && config instanceof ConnectionConfig.FigmaConfig)
-            throw new IllegalArgumentException("A Figma connection cannot hold a workspace credential");
+        if (bundle != null && config.credentialUse() == ConnectionConfig.CredentialUse.NONE)
+            throw new IllegalArgumentException("A connection of kind " + kind + " cannot hold a workspace credential");
         this.credentialsGeneration++;
         if (bundle == null) {
             this.credentialsEncrypted = null;
@@ -434,9 +434,7 @@ public class Connection {
 
     /**
      * Guards against {@code (kind, config)} drift — e.g. a {@code kind=GITLAB} row pointing
-     * at a {@code GitHubAppConfig} payload after a buggy mutator path. Pattern-matches on
-     * the sealed {@link ConnectionConfig} hierarchy so adding a new subtype is a compile
-     * error here, not a silent runtime mismatch.
+     * at a {@code GitHubAppConfig} payload after a buggy mutator path.
      */
     @PrePersist
     @PreUpdate
@@ -444,7 +442,7 @@ public class Connection {
         if (kind == null || config == null) {
             return;
         }
-        IntegrationKind expected = kindOf(config);
+        IntegrationKind expected = config.kind();
         if (kind != expected) {
             throw new IllegalStateException("Connection kind=" + kind
                     + " incompatible with config="
@@ -453,17 +451,5 @@ public class Connection {
                     + expected
                     + ")");
         }
-    }
-
-    /** The provider that these settings belong to. */
-    static IntegrationKind kindOf(ConnectionConfig config) {
-        return switch (config) {
-            case ConnectionConfig.GitHubAppConfig ignored -> IntegrationKind.GITHUB;
-            case ConnectionConfig.GitHubPatConfig ignored -> IntegrationKind.GITHUB;
-            case ConnectionConfig.GitLabConfig ignored -> IntegrationKind.GITLAB;
-            case ConnectionConfig.SlackConfig ignored -> IntegrationKind.SLACK;
-            case ConnectionConfig.OutlineConfig ignored -> IntegrationKind.OUTLINE;
-            case ConnectionConfig.FigmaConfig ignored -> IntegrationKind.FIGMA;
-        };
     }
 }

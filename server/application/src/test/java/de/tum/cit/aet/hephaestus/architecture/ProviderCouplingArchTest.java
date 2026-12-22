@@ -4,21 +4,35 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.P
 import static de.tum.cit.aet.hephaestus.architecture.JavaSources.parse;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sun.source.tree.AnnotationTree;
+import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.IdentifierTree;
+import com.sun.source.tree.ImportTree;
 import com.sun.source.tree.LiteralTree;
+import com.sun.source.tree.MemberReferenceTree;
 import com.sun.source.tree.MemberSelectTree;
+import com.sun.source.tree.MethodTree;
+import com.sun.source.tree.PackageTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreeScanner;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -27,11 +41,14 @@ import org.junit.jupiter.api.Test;
  * class that branches on {@code "scm.pull_request"} or on {@code GITHUB} serves one provider family, so a new
  * integration needs an edit there. The adapter declares what its kinds can do, and the core reads that declaration.
  *
- * <p>The baseline {@code provider-coupling.txt} lists each name and its exact count per file.
- * The architecture debt gate requires a reason for a new name or a higher count.
+ * <p>The baseline {@code provider-coupling.txt} lists each name and its exact count per file. Two lists have a stricter
+ * rule: {@code provider-coupling-connections.txt} for the shared code of Connections, and {@code
+ * provider-coupling-scm.txt} for the source-control code that GitHub and GitLab share. There a provider counts in any
+ * case and inside a longer name, so {@code GitLabConfig}, {@code findActiveGitLab} and {@code "github"} count too.
+ * The architecture debt gate lets the lists only shrink.
  *
  * <p>javac inlines string constants, so this reads the source, not the bytecode. It counts string literals, including
- * SQL in text blocks, and identifiers. Comments do not count.
+ * SQL in text blocks, and names. Comments do not count.
  */
 @Tag("architecture")
 class ProviderCouplingArchTest {
@@ -39,36 +56,126 @@ class ProviderCouplingArchTest {
 
     /**
      * The eight families that may name a provider, in any owner. Submission holds work a team submits itself (ADR 0165).
-     * Figma and Apollon read the documents their hosts capture.
+     * Figma and Apollon read the documents their hosts capture. Source control has two providers, so only its packages
+     * in {@link #SCM_ADAPTERS} are an adapter.
      */
     private static final Set<String> FAMILIES =
             Set.of("scm", "slack", "outline", "figma", "apollon", "chat", "docs", "submission");
 
+    private static final String SCM = "scm";
+    private static final Set<String> SCM_ADAPTERS = Set.of("github", "gitlab");
+
     private static final Path ROOT = Path.of(ArchitectureTestConstants.BASE_PACKAGE.replace('.', '/'));
 
-    private static final Set<String> PROVIDERS = Set.of("GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA", "APOLLON");
+    private static final String CONNECTIONS = "connections";
+
+    /** Each connected tool, so a new one counts from its first day, and Apollon, which has no connection. */
+    private static final Set<String> PROVIDERS = Stream.concat(
+                    Arrays.stream(IntegrationKind.values()).map(Enum::name), Stream.of("APOLLON"))
+            .collect(Collectors.toUnmodifiableSet());
+
     private static final Pattern KIND = Pattern.compile("\\bscm\\.[a-z_]+");
     private static final Pattern PROVIDER = Pattern.compile("\\b(?:" + String.join("|", PROVIDERS) + ")\\b");
+    private static final Pattern INSIDE = Pattern.compile(String.join("|", PROVIDERS), Pattern.CASE_INSENSITIVE);
 
     @Test
     void shouldAddNoProviderNameOutsideTheAdapters() throws IOException {
-        var counts = new TreeMap<String, Integer>();
-        for (Path sources : PRODUCTION_SOURCES) {
-            Path root = sources.toAbsolutePath();
-            for (CompilationUnitTree unit : parse(coreSources(sources))) {
-                String file = root.relativize(Path.of(unit.getSourceFile().toUri()))
-                        .toString()
-                        .replace('\\', '/');
-                names(unit).forEach((name, count) -> counts.put(file + " " + name, count));
-            }
-        }
         LegacyBoundaryBaseline.assertMatches(
                 "provider-coupling",
-                counts.entrySet().stream()
-                        .map(entry -> entry.getKey() + " x" + entry.getValue())
-                        .toList(),
+                counted(path -> !inFamily(path) && !path.startsWith(ROOT.resolve(CONNECTIONS)), PROVIDER),
                 "Provider names outside the adapters. Read the trait from the item descriptor or the adapter's port"
                         + " instead of naming a kind or a provider, and lower or remove the line of a name you removed");
+    }
+
+    @Test
+    void shouldAddNoToolNameToTheSharedCodeOfConnections() throws IOException {
+        LegacyBoundaryBaseline.assertMatches(
+                "provider-coupling-connections",
+                counted(ProviderCouplingArchTest::inSharedConnections, INSIDE),
+                "Tool names in the shared code of Connections. Ask the tool's adapter, or let the tool declare what it"
+                        + " can do, and lower or remove the line of a name you removed");
+    }
+
+    @Test
+    void shouldAddNoProviderNameToTheCodeThatSourceControlProvidersShare() throws IOException {
+        LegacyBoundaryBaseline.assertMatches(
+                "provider-coupling-scm",
+                counted(ProviderCouplingArchTest::inSharedScm, INSIDE).stream()
+                        .filter(entry -> !entry.contains(" scm."))
+                        .toList(),
+                "Provider names in shared source-control code. Move the difference to a class in a github or gitlab"
+                        + " package, behind a port, and lower or remove the line of a name you removed");
+    }
+
+    /** The rule finds a settings type by its tool's name. The type of a tool also stays out of all other shared code. */
+    @Test
+    void shouldReadTheSettingsOfOneToolOnlyInItsFolder() throws IOException {
+        Set<String> settings = Arrays.stream(ConnectionConfig.class.getPermittedSubclasses())
+                .map(Class::getSimpleName)
+                .collect(Collectors.toUnmodifiableSet());
+        assertThat(settings).isNotEmpty().allMatch(name -> INSIDE.matcher(name).find());
+        assertThat(counted(
+                        path -> !inFamily(path) && !path.startsWith(ROOT.resolve(CONNECTIONS)),
+                        Pattern.compile("\\b(?:" + String.join("|", settings) + ")\\b")))
+                .filteredOn(entry -> !entry.contains(" scm."))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldTreatOnlyTheFoldersOfOneToolAsAdaptersInConnections() {
+        var connections = ROOT.resolve(CONNECTIONS);
+        assertThat(inSharedConnections(connections.resolve("Probe.java"))).isTrue();
+        assertThat(inSharedConnections(connections.resolve("connection").resolve("Probe.java")))
+                .isTrue();
+        assertThat(inSharedConnections(connections.resolve(SCM).resolve("Probe.java")))
+                .isTrue();
+        assertThat(inSharedConnections(
+                        connections.resolve(SCM).resolve("github").resolve("Probe.java")))
+                .isFalse();
+        assertThat(inSharedConnections(connections.resolve("slack").resolve("Probe.java")))
+                .isFalse();
+        assertThat(inSharedConnections(
+                        connections.resolve("webhook").resolve("slack").resolve("Probe.java")))
+                .isTrue();
+        assertThat(inSharedConnections(ROOT.resolve("work").resolve("Probe.java")))
+                .isFalse();
+    }
+
+    @Test
+    void shouldFindAToolInsideANameAndInAnyCase() throws IOException {
+        var unit = parse("""
+                package de.tum.cit.aet.hephaestus.connections.slack;
+                import com.github.library.Cache;
+                import de.tum.cit.aet.hephaestus.connections.outline.Subscriptions;
+                /** Only a comment names Figma. */
+                class Fixture {
+                    boolean settings(Object config) {
+                        return config instanceof ConnectionConfig.GitLabConfig;
+                    }
+                    Object findActiveGitLabConfig(Fixture reader) {
+                        return reader.findActiveGitLabConfig(null);
+                    }
+                    java.util.function.Supplier<Object> later = this::slackTeam;
+                    String route = "github" + "https://GitHub.com and github.?.?.>";
+                    @WorkspaceAgnostic("GitLab sync reads it")
+                    interface GitHubPort {}
+                }
+                """);
+        assertThat(names(unit, INSIDE)).isEqualTo(Map.of("GITLAB", 3, "GITHUB", 4, "SLACK", 1, "OUTLINE", 1));
+    }
+
+    @Test
+    void shouldTreatOnlyTheProviderPackagesOfSourceControlAsAdapters() {
+        var work = ROOT.resolve("work").resolve(SCM);
+        assertThat(inSharedScm(work.resolve("Probe.java"))).isTrue();
+        assertThat(inSharedScm(work.resolve("domain").resolve("Probe.java"))).isTrue();
+        assertThat(inSharedScm(work.resolve("github").resolve("Probe.java"))).isFalse();
+        assertThat(inSharedScm(work.resolve("sync").resolve("gitlab").resolve("Probe.java")))
+                .isFalse();
+        assertThat(inSharedScm(ROOT.resolve("work").resolve("slack").resolve("Probe.java")))
+                .isFalse();
+        assertThat(inSharedScm(ROOT.resolve("work").resolve("api").resolve("Probe.java")))
+                .isFalse();
     }
 
     @Test
@@ -90,29 +197,29 @@ class ProviderCouplingArchTest {
                     static final Object SLACKER = null;
                 }
                 """);
-        assertThat(names(unit)).isEqualTo(Map.of("scm.pull_request", 2, "GITHUB", 2, "GITLAB", 1, "SLACK", 1));
+        assertThat(names(unit, PROVIDER))
+                .isEqualTo(Map.of("scm.pull_request", 2, "GITHUB", 2, "GITLAB", 1, "SLACK", 1));
     }
 
     @Test
-    void shouldExcludeOnlyAdapterSources() throws IOException {
-        var checked = coreSources(SOURCES);
+    void shouldExcludeOnlyTheFamilies() throws IOException {
+        var checked = sources(SOURCES, path -> !inFamily(path));
         for (String family : FAMILIES) {
             try (var files = Files.walk(SOURCES)) {
-                assertThat(files.map(SOURCES::relativize).filter(ProviderCouplingArchTest::inAdapter))
+                assertThat(files.map(SOURCES::relativize).filter(ProviderCouplingArchTest::inFamily))
                         .as("adapter sources of %s", family)
                         .anyMatch(path -> path.toString().endsWith(".java")
                                 && path.getName(ROOT.getNameCount() + 1)
                                         .toString()
                                         .equals(family));
             }
-            assertThat(inAdapter(ROOT.resolve("work").resolve(family).resolve("Probe.java")))
+            assertThat(inFamily(ROOT.resolve("work").resolve(family).resolve("Probe.java")))
                     .isTrue();
-            assertThat(inAdapter(ROOT.resolve("work").resolve(family + "Extra").resolve("Probe.java")))
+            assertThat(inFamily(ROOT.resolve("work").resolve(family + "Extra").resolve("Probe.java")))
                     .isFalse();
-            assertThat(inAdapter(ROOT.resolve(family).resolve("work").resolve("Probe.java")))
+            assertThat(inFamily(ROOT.resolve(family).resolve("work").resolve("Probe.java")))
                     .isFalse();
-            assertThat(inAdapter(Path.of("other", "work", family, "Probe.java")))
-                    .isFalse();
+            assertThat(inFamily(Path.of("other", "work", family, "Probe.java"))).isFalse();
         }
         for (String neutral : Set.of("connections/connection", "work/api", "delivery/spi", "workspaces/spi")) {
             assertThat(checked)
@@ -121,54 +228,132 @@ class ProviderCouplingArchTest {
         }
     }
 
-    private static List<Path> coreSources(Path sources) throws IOException {
+    /** One entry for each name in each selected file, with its count. */
+    private static List<String> counted(Predicate<Path> selected, Pattern provider) throws IOException {
+        var entries = new ArrayList<String>();
+        for (Path sources : PRODUCTION_SOURCES) {
+            List<Path> files = sources(sources, selected);
+            // A module can have no such file, and the compiler refuses an empty list.
+            if (files.isEmpty()) continue;
+            Path root = sources.toAbsolutePath();
+            for (CompilationUnitTree unit : parse(files)) {
+                String file = root.relativize(Path.of(unit.getSourceFile().toUri()))
+                        .toString()
+                        .replace('\\', '/');
+                names(unit, provider).forEach((name, count) -> entries.add(file + " " + name + " x" + count));
+            }
+        }
+        return entries;
+    }
+
+    private static List<Path> sources(Path sources, Predicate<Path> selected) throws IOException {
         try (Stream<Path> files = Files.walk(sources)) {
             return files.filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> !inAdapter(sources.relativize(path)))
+                    .filter(path -> selected.test(sources.relativize(path)))
                     .sorted()
                     .toList();
         }
     }
 
-    private static boolean inAdapter(Path source) {
+    /** The folder of a tool lies directly in Connections, or in its folder for source control. */
+    private static boolean inSharedConnections(Path source) {
+        Path connections = ROOT.resolve(CONNECTIONS);
+        if (!source.startsWith(connections)) return false;
+        Path inside = connections.relativize(source);
+        int folder = inside.startsWith(SCM) ? 1 : 0;
+        return inside.getNameCount() < folder + 2
+                || !PROVIDERS.contains(inside.getName(folder).toString().toUpperCase(Locale.ROOT));
+    }
+
+    private static boolean inSharedScm(Path source) {
+        return inFamily(source)
+                && !source.startsWith(ROOT.resolve(CONNECTIONS))
+                && source.getName(ROOT.getNameCount() + 1).toString().equals(SCM)
+                && StreamSupport.stream(source.spliterator(), false)
+                        .map(Path::toString)
+                        .noneMatch(SCM_ADAPTERS::contains);
+    }
+
+    private static boolean inFamily(Path source) {
         return source.startsWith(ROOT)
                 && source.getNameCount() > ROOT.getNameCount() + 2
                 && FAMILIES.contains(source.getName(ROOT.getNameCount() + 1).toString());
     }
 
-    /** Each kind or provider that the unit names, with how often. */
-    private static Map<String, Integer> names(CompilationUnitTree unit) {
+    /** Each kind, and each match of {@code provider} in upper case, that the unit names, with how often. */
+    private static Map<String, Integer> names(CompilationUnitTree unit, Pattern provider) {
         var counts = new TreeMap<String, Integer>();
         new TreeScanner<Void, Void>() {
+            // The package of a file is its folder, which decides whether the file is checked.
+            @Override
+            public Void visitPackage(PackageTree node, Void unused) {
+                return null;
+            }
+
+            // Libraries come from com.github and io.github.
+            @Override
+            public Void visitImport(ImportTree node, Void unused) {
+                boolean ours =
+                        node.getQualifiedIdentifier().toString().startsWith(ArchitectureTestConstants.BASE_PACKAGE);
+                return ours ? super.visitImport(node, null) : null;
+            }
+
+            // Its text explains a query to the reader, as a comment does.
+            @Override
+            public Void visitAnnotation(AnnotationTree node, Void unused) {
+                boolean explains = node.getAnnotationType().toString().equals("WorkspaceAgnostic");
+                return explains ? null : super.visitAnnotation(node, null);
+            }
+
             @Override
             public Void visitLiteral(LiteralTree node, Void unused) {
                 if (node.getValue() instanceof String text) {
                     KIND.matcher(text).results().forEach(match -> counts.merge(match.group(), 1, Integer::sum));
-                    PROVIDER.matcher(text).results().forEach(match -> counts.merge(match.group(), 1, Integer::sum));
+                    count(text);
                 }
                 return super.visitLiteral(node, null);
             }
 
             @Override
             public Void visitIdentifier(IdentifierTree node, Void unused) {
-                count(node.getName().toString());
+                count(node.getName());
                 return super.visitIdentifier(node, null);
             }
 
             @Override
             public Void visitMemberSelect(MemberSelectTree node, Void unused) {
-                count(node.getIdentifier().toString());
+                count(node.getIdentifier());
                 return super.visitMemberSelect(node, null);
             }
 
             @Override
+            public Void visitMemberReference(MemberReferenceTree node, Void unused) {
+                count(node.getName());
+                return super.visitMemberReference(node, null);
+            }
+
+            @Override
             public Void visitVariable(VariableTree node, Void unused) {
-                count(node.getName().toString());
+                count(node.getName());
                 return super.visitVariable(node, null);
             }
 
-            private void count(String name) {
-                if (PROVIDERS.contains(name)) counts.merge(name, 1, Integer::sum);
+            @Override
+            public Void visitMethod(MethodTree node, Void unused) {
+                count(node.getName());
+                return super.visitMethod(node, null);
+            }
+
+            @Override
+            public Void visitClass(ClassTree node, Void unused) {
+                count(node.getSimpleName());
+                return super.visitClass(node, null);
+            }
+
+            private void count(CharSequence name) {
+                provider.matcher(name)
+                        .results()
+                        .forEach(match -> counts.merge(match.group().toUpperCase(Locale.ROOT), 1, Integer::sum));
             }
         }.scan(unit, null);
         return counts;

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
@@ -51,7 +50,6 @@ class ReviewContractViolationTest extends BaseUnitTest {
 
     private ReviewContractValidator validator() {
         return new ReviewContractValidator(
-                new ItemDescriptorRegistry(List.of(FixtureIntegration.descriptor())),
-                new IntegrationMessageHandlerRegistry(List.of()));
+                new ItemDescriptorRegistry(List.of(FixtureIntegration.descriptor())), List.of());
     }
 }

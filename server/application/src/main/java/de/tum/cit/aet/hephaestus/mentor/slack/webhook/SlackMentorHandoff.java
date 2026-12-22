@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
@@ -123,9 +124,9 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
                         Map.of(
                                 ProviderEvent.PRODUCER,
                                 Producer.MENTOR.name(),
-                                ProviderEvent.SLACK_SOURCE,
+                                SlackDeliveryRoute.SOURCE,
                                 source(event)),
-                        ProviderEvent.SLACK_SOURCE_AUTHOR)
+                        SlackDeliveryRoute.SOURCE_AUTHOR)
                 .orElse(null);
     }
 
@@ -166,8 +167,8 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
         var headers = new LinkedHashMap<>(arrival.headers());
         headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
         if (linked) {
-            headers.put(ProviderEvent.SLACK_SOURCE, source(event));
-            headers.put(ProviderEvent.SLACK_SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
+            headers.put(SlackDeliveryRoute.SOURCE, source(event));
+            headers.put(SlackDeliveryRoute.SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
         }
         return new Arrival(
                 arrival.workspaceId(),

@@ -358,7 +358,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         store.store(List.of(
                 arrival("github.?.?.installation", "global-install"),
                 arrival("github.?.?.installation_repositories", "global-repositories"),
-                arrival("github.org.?.installation_target", "global-target")));
+                arrival("github.?.?.installation_target", "global-target")));
 
         Claimed first = claim().orElseThrow();
         assertThat(claim()).isEmpty();

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubDeliveryRoute;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -105,7 +106,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     }
 
     private long measureReceipts(SqlStatementCounter statements, int workspaces) {
-        var headers = Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20001");
+        var headers = Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20001");
         String prefix = "receipt-" + workspaces + "-";
         assertThat(receiver.receive(IntegrationKind.GITHUB, SUBJECT, prefix + "warmup", headers, BODY))
                 .isOne();
@@ -146,7 +147,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 ProviderEvent.SOURCE_SERVER_URL,
                                 "https://untrusted.example.test",
-                                ProviderEvent.GITHUB_INSTALLATION_ID,
+                                GitHubDeliveryRoute.INSTALLATION_ID,
                                 "20001"),
                         BODY))
                 .isEqualTo(2);
@@ -154,7 +155,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         IntegrationKind.GITHUB,
                         SUBJECT,
                         "github-d-1",
-                        Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20001"),
+                        Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20001"),
                         BODY))
                 .as("GitHub keeps X-GitHub-Delivery on a redelivery")
                 .isZero();
@@ -223,7 +224,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITHUB,
                 SUBJECT,
                 "disconnect-race",
-                Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20003"),
+                Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20003"),
                 BODY));
         disconnecting.commitAfter(receiving);
 
@@ -261,7 +262,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         IntegrationKind.GITHUB,
                         SUBJECT,
                         "inactive-app-fanout",
-                        Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20004"),
+                        Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20004"),
                         BODY))
                 .isZero();
         assertThat(jdbc.queryForObject(
@@ -281,7 +282,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         IntegrationKind.GITHUB,
                         SUBJECT,
                         "github-origin-fence",
-                        Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20006"),
+                        Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20006"),
                         BODY))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject(
@@ -320,7 +321,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITHUB,
                 SUBJECT,
                 "deleted-recipient",
-                Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20009"),
+                Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20009"),
                 BODY));
         deleting.commitAfter(receiving);
 
@@ -351,7 +352,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITHUB,
                 SUBJECT,
                 "deleted-app-source",
-                Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20011"),
+                Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20011"),
                 BODY));
         deleting.commitAfter(receiving);
 

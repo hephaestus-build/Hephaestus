@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
@@ -28,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
  * body's event name, while the specific event still travels on the subject and dedup key for observability.
  *
  * <p>The workspace is resolved from the subscription id in the (HMAC-covered) body, never from the subject. The
- * receiver verified the delivery against the route it was posted to ({@link ProviderEvent#OUTLINE_ROUTE}), and
+ * receiver verified the delivery against the route it was posted to ({@link OutlineDeliveryRoute#ROUTE}), and
  * {@link OutlineAccess#forDelivery} drops it if that subscription registered another route.
  * Throwing propagates to the consumer's poison handler rather than being swallowed.
  */
@@ -58,7 +60,7 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
     @Override
     public void onMessage(ProviderEvent stored) {
         Delivery delivery = parse(stored.payload());
-        var grant = access.forDelivery(delivery.subscriptionId(), stored.header(ProviderEvent.OUTLINE_ROUTE))
+        var grant = access.forDelivery(delivery.subscriptionId(), stored.header(OutlineDeliveryRoute.ROUTE))
                 .orElse(null);
         if (grant == null) {
             // There is nothing to refresh. Return normally, so the inbox does not try the delivery again.

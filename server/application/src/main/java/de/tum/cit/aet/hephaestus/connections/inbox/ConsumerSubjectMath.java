@@ -3,10 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Arrays;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,47 +12,10 @@ import org.jspecify.annotations.Nullable;
  * {@code slack.<team>.>} (Slack interactivity/button postbacks stay on the separate signed HTTP
  * endpoint); Outline change notifications use per-subscription filters {@code outline.<subscriptionId>.>}.
  *
- * <p>{@link #kindFromSubjectPrefix(String)} is the single source of truth for provider inbox-subject routing. It
- * lists the kinds that publish to provider inbox (GitHub, GitLab, Slack, Outline) and never calls
- * {@link IntegrationKind#valueOf(String)} on subject-derived input.
- *
- * @see de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting the HTTP-path router
+ * <p>{@link #kindFromSubjectPrefix(String)} is the single source of truth for provider inbox-subject routing. The first
+ * token of a subject is the lower-case name of its {@link IntegrationKind}.
  */
 public final class ConsumerSubjectMath {
-
-    private static final Set<String> INSTALLATION_CONTROL_EVENTS =
-            Set.of("installation", "installation_repositories", "installation_target");
-
-    /** Control events can create or repair a connection; work events must pass its ACTIVE admission fence. */
-    public static boolean isInstallationControlSubject(String subject) {
-        int event = subject.lastIndexOf('.');
-        return subject.startsWith("github.")
-                && event >= 0
-                && INSTALLATION_CONTROL_EVENTS.contains(subject.substring(event + 1));
-    }
-
-    /**
-     * The subject of a provider's notice that its app was removed or its token revoked, as a regular expression that Java
-     * and PostgreSQL read alike. A pause must not hold it back: the notice erases data and never adds any.
-     */
-    static final String REMOVAL_NOTICE = "^slack[.][^.]+[.]workspace[.](app_uninstalled|tokens_revoked)$";
-
-    private static final Pattern REMOVAL_NOTICE_SUBJECT = Pattern.compile(REMOVAL_NOTICE);
-
-    public static boolean isRemovalNotice(String subject) {
-        return REMOVAL_NOTICE_SUBJECT.matcher(subject).matches();
-    }
-
-    /** Subject-prefix allow-list — the kinds that publish to provider inbox. */
-    private static final Map<String, IntegrationKind> PREFIX_TO_KIND = Map.of(
-            "github",
-            IntegrationKind.GITHUB,
-            "gitlab",
-            IntegrationKind.GITLAB,
-            "slack",
-            IntegrationKind.SLACK,
-            "outline",
-            IntegrationKind.OUTLINE);
 
     private ConsumerSubjectMath() {}
 
@@ -137,43 +97,6 @@ public final class ConsumerSubjectMath {
     }
 
     /**
-     * Wildcard subject filter that matches every installation-level event for the given
-     * {@link IntegrationKind}. Only GitHub publishes installation events today; the kind
-     * stays a parameter so the SPI signature remains vendor-neutral.
-     *
-     * @return the subject e.g. {@code github.?.?.>}
-     * @throws UnsupportedOperationException if {@code kind} has no installation semantics
-     */
-    public static String installationAwareSubjectFilter(@Nullable IntegrationKind kind) {
-        if (kind == null) {
-            throw new IllegalArgumentException("kind must not be null");
-        }
-        return switch (kind) {
-            case GITHUB -> buildSubjectPrefix("github", "?/?") + ".>";
-            case GITLAB, SLACK, OUTLINE, FIGMA ->
-                throw new UnsupportedOperationException("Installation-aware subject filter not yet supported for kind="
-                        + kind + " (only GITHUB publishes installation events today)");
-        };
-    }
-
-    /**
-     * Resolves the provider inbox name for an {@link IntegrationKind}; a null kind returns
-     * {@link Optional#empty()} so callers can short-circuit on the path.
-     */
-    public static Optional<String> streamNameFor(@Nullable IntegrationKind kind) {
-        if (kind == null) {
-            return Optional.empty();
-        }
-        return switch (kind) {
-            case GITHUB -> Optional.of("github");
-            case GITLAB -> Optional.of("gitlab");
-            case OUTLINE -> Optional.of("outline");
-            case SLACK -> Optional.of("slack");
-            case FIGMA -> Optional.empty();
-        };
-    }
-
-    /**
      * Wildcard subject filter matching every event for a single subscription-scoped stream. Format:
      * {@code <stream>.<subscriptionId>.>}. Used by the documentation family (Outline today), where a
      * workspace subscribes to exactly one change-notification subscription whose id is a dot-free UUID.
@@ -223,8 +146,8 @@ public final class ConsumerSubjectMath {
     }
 
     /**
-     * Explicit allow-list mapping of subject prefix → {@link IntegrationKind}. Returns
-     * {@link Optional#empty()} for null, blank, dot-less, or unknown prefixes.
+     * The {@link IntegrationKind} that the first token names, ignoring case. Returns {@link Optional#empty()} for null,
+     * blank, dot-less, or unknown prefixes.
      */
     public static Optional<IntegrationKind> kindFromSubjectPrefix(@Nullable String fullSubject) {
         if (fullSubject == null || fullSubject.isBlank()) {
@@ -234,62 +157,9 @@ public final class ConsumerSubjectMath {
         if (firstDot <= 0) {
             return Optional.empty();
         }
-        String prefix = fullSubject.substring(0, firstDot).toLowerCase(Locale.ROOT);
-        return Optional.ofNullable(PREFIX_TO_KIND.get(prefix));
-    }
-
-    /**
-     * The {@code <base>-} prefix used by the durable name builders. The prefix alone does not
-     * establish ownership: another deployment's base can start with it.
-     */
-    public static String durablePrefix(String baseConsumerName) {
-        if (baseConsumerName == null || baseConsumerName.isBlank()) {
-            throw new IllegalArgumentException("Base consumer name cannot be null or blank.");
-        }
-        return baseConsumerName + "-";
-    }
-
-    /**
-     * Builds the durable consumer name for one scope and stream: {@code <base>-scope-<scopeId>-<stream>}.
-     */
-    public static String scopeConsumerName(@Nullable String baseConsumerName, long scopeId, String streamName) {
-        if (baseConsumerName == null) {
-            throw new IllegalArgumentException("baseConsumerName must not be null");
-        }
-        if (streamName.isBlank()) {
-            throw new IllegalArgumentException("Stream name cannot be blank.");
-        }
-        return durablePrefix(baseConsumerName) + "scope-" + scopeId + "-" + streamName;
-    }
-
-    /**
-     * Matches names this deployment creates, including durables with no current workspace or puller.
-     * Obsolete names and nested deployment bases do not belong to its current consumer fleet.
-     */
-    public static boolean isDeploymentConsumerName(String baseConsumerName, String streamName, String consumerName) {
-        if ("github".equals(streamName) && consumerName.equals(installationConsumerName(baseConsumerName))) {
-            return true;
-        }
-        String prefix = durablePrefix(baseConsumerName) + "scope-";
-        String suffix = "-" + streamName;
-        if (!consumerName.startsWith(prefix)
-                || !consumerName.endsWith(suffix)
-                || consumerName.length() <= prefix.length() + suffix.length()) {
-            return false;
-        }
-        String scopeId = consumerName.substring(prefix.length(), consumerName.length() - suffix.length());
-        try {
-            return consumerName.equals(scopeConsumerName(baseConsumerName, Long.parseLong(scopeId), streamName));
-        } catch (NumberFormatException invalidScopeId) {
-            return false;
-        }
-    }
-
-    /**
-     * Builds the durable consumer name for the installation-wide consumer. Format:
-     * {@code <base>-installation}.
-     */
-    public static String installationConsumerName(String baseConsumerName) {
-        return durablePrefix(baseConsumerName) + "installation";
+        String prefix = fullSubject.substring(0, firstDot);
+        return Arrays.stream(IntegrationKind.values())
+                .filter(kind -> kind.name().equalsIgnoreCase(prefix))
+                .findFirst();
     }
 }

@@ -6,9 +6,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.connections.api.PersonInDelivery;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -25,6 +28,7 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final List<PersonInDelivery> deliveries;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -50,9 +54,8 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
                         "actor_account_id=NULL,actor_ref=NULL,detail=NULL",
                         400),
                 // A stored provider delivery copies the words and ids of the people it names. An erasure deletes each
-                // one whose payload names one of the person's identities of that provider: a GitHub or GitLab user
-                // object with the person's id, a GitLab sender or item participant id, or a Slack or Outline id as a
-                // whole token.
+                // one whose payload names one of the person's identities of that provider, as its PersonInDelivery
+                // says.
                 // Names and email addresses do not prove an identity (PersonScope). Erasure includes leased events;
                 // their write steps lock the event and check its lease in the business transaction. The export
                 // lists the deliveries, not their payloads.
@@ -63,28 +66,7 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
                         "provider_event",
                         "EXISTS (SELECT 1 FROM (" + JdbcPersonDataStore.identitiesWithOrigins()
                                 + ") i WHERE i.provider = t.provider AND i.origin = t.headers->>'"
-                                + ProviderEvent.SOURCE_SERVER_URL + "' AND CASE"
-                                // CASE, not AND: PostgreSQL evaluates CASE branches in order, so no cast meets a
-                                // subject or a payload that the guard refused.
-                                + " WHEN t.provider IN ('github', 'gitlab') THEN CASE"
-                                + " WHEN i.subject !~ '^[0-9]{1,18}$'"
-                                + " OR NOT pg_input_is_valid(convert_from(t.payload, 'UTF8'), 'jsonb') THEN false"
-                                + " ELSE (jsonb_path_exists(CAST(convert_from(t.payload, 'UTF8') AS jsonb),"
-                                + " '$.** ? (@.id == $id && (exists(@.login) || exists(@.username)))',"
-                                + " jsonb_build_object('id', CAST(i.subject AS numeric)))"
-                                + " OR (t.provider = 'gitlab' AND jsonb_path_exists("
-                                + " CAST(convert_from(t.payload, 'UTF8') AS jsonb),"
-                                + " '$.** ? (@.user_id == $id || @.author_id == $id || @.assignee_id == $id"
-                                + " || @.merge_user_id == $id || @.updated_by_id == $id || @.last_edited_by_id == $id"
-                                + " || exists(@.assignee_ids ? (@ == $id)))',"
-                                + " jsonb_build_object('id', CAST(i.subject AS numeric))))) END"
-                                + " WHEN i.subject !~ '^[A-Za-z0-9-]{1,64}$' THEN false"
-                                + " WHEN t.provider = 'slack' AND i.\"teamId\" IS NOT NULL"
-                                + " AND split_part(t.subject, '.', 2) <> i.\"teamId\" THEN false"
-                                + " ELSE (t.provider = 'slack' AND t.headers->>'"
-                                + ProviderEvent.SLACK_SOURCE_AUTHOR + "' = i.subject)"
-                                + " OR convert_from(t.payload, 'UTF8')"
-                                + " ~ ('(^|[^A-Za-z0-9-])' || i.subject || '($|[^A-Za-z0-9-])') END)",
+                                + ProviderEvent.SOURCE_SERVER_URL + "' AND " + namedInDelivery() + ")",
                         "id,workspace_id,provider,state,error_class,received_at,ended_at",
                         "id",
                         "",
@@ -100,5 +82,12 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
                         "id",
                         "replayed_by=NULL",
                         INBOX_ERASURE_ORDER));
+    }
+
+    private String namedInDelivery() {
+        return deliveries.stream()
+                .map(delivery ->
+                        " WHEN '" + delivery.kind().name().toLowerCase(Locale.ROOT) + "' THEN " + delivery.condition())
+                .collect(Collectors.joining("", "CASE t.provider", " ELSE " + PersonInDelivery.WHOLE_ID + " END"));
     }
 }

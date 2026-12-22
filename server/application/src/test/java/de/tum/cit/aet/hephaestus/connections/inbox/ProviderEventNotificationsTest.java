@@ -36,7 +36,8 @@ class ProviderEventNotificationsTest extends BaseUnitTest {
                 mock(ObjectMapper.class),
                 notifications,
                 mock(PersonDataCopyFence.class),
-                new ProviderEventSubjects(List.of()));
+                new ProviderEventSubjects(List.of()),
+                List.of());
         var claimer = mock(Runnable.class);
         notifications.subscribe(claimer);
         when(events.complete(41L, 2)).thenReturn(1);

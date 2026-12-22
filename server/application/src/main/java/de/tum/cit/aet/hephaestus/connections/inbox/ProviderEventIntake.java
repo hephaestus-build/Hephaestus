@@ -8,7 +8,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +31,7 @@ class ProviderEventIntake implements EventIntake {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Receipt> storeHandled(long workspaceId, Arrival arrival) {
         requireWorkspace(workspaceId, arrival);
-        return events.storeHandled(row(arrival, mapper, null)).map(ProviderEventIntake::receipt);
+        return events.storeHandled(queue.row(arrival, null)).map(ProviderEventIntake::receipt);
     }
 
     @Override
@@ -73,18 +72,6 @@ class ProviderEventIntake implements EventIntake {
 
     private static Receipt receipt(ProviderEventRepository.ReceiptRow row) {
         return new Receipt(row.getId(), row.getReceivedAt());
-    }
-
-    static ProviderEventRepository.NewEvent row(Arrival arrival, ObjectMapper mapper, @Nullable String handlerKey) {
-        return new ProviderEventRepository.NewEvent(
-                arrival.workspaceId(),
-                stored(arrival.provider()),
-                arrival.subject(),
-                handlerKey,
-                ProviderEventStore.scopeKey(arrival.workspaceId(), arrival.subject()),
-                arrival.deliveryKey(),
-                mapper.writeValueAsString(arrival.headers()),
-                arrival.payload());
     }
 
     /** The name of a provider in the row. */

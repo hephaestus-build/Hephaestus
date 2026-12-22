@@ -30,17 +30,13 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
         String producerSubject = DERIVER.subjectFor(payload);
 
         assertThat(producerSubject).isEqualTo(expectedSubject);
-        assertThat(producerSubject)
-                .startsWith(
-                        ConsumerSubjectMath.streamNameFor(IntegrationKind.SLACK).orElseThrow() + ".");
         assertThat(ConsumerSubjectMath.kindFromSubjectPrefix(producerSubject)).contains(IntegrationKind.SLACK);
         assertThat(PARSER.parse(producerSubject)).isEqualTo(expectedKey);
         assertThat(producerSubject.split("\\.", -1)).hasSize(4);
     }
 
     @Test
-    void streamAndFilterAreWiredForSlack() {
-        assertThat(ConsumerSubjectMath.streamNameFor(IntegrationKind.SLACK)).contains("slack");
+    void shouldFilterTheSubjectsOfOneTeam() {
         assertThat(ConsumerSubjectMath.teamFilter("slack", "T0ABC123")).isEqualTo("slack.T0ABC123.>");
     }
 

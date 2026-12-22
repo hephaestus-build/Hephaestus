@@ -91,25 +91,6 @@ de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.review x4
 de/tum/cit/aet/hephaestus/work/evidence/SourceFingerprint.java scm.pull x3
 de/tum/cit/aet/hephaestus/work/evidence/SourceFingerprint.java scm.repository x1
 de/tum/cit/aet/hephaestus/work/evidence/SourceKind.java scm.pull x1
-de/tum/cit/aet/hephaestus/connections/connection/Connection.java FIGMA x1 | Check that the stored config matches the provider discriminator.
-de/tum/cit/aet/hephaestus/connections/connection/Connection.java GITHUB x3
-de/tum/cit/aet/hephaestus/connections/connection/Connection.java GITLAB x1
-de/tum/cit/aet/hephaestus/connections/connection/Connection.java OUTLINE x1
-de/tum/cit/aet/hephaestus/connections/connection/Connection.java SLACK x2
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java FIGMA x1 | Jackson requires the exact persisted type discriminator.
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java GITLAB x1
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java OUTLINE x1
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionPurgeContributor.java FIGMA x1 | Name the provider in the existing exhaustive purge failure message.
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionPurgeContributor.java GITHUB x1
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionPurgeContributor.java GITLAB x1
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionPurgeContributor.java OUTLINE x1
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionPurgeContributor.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java GITHUB x3
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java GITLAB x2
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java OUTLINE x2
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITLAB x1
-de/tum/cit/aet/hephaestus/connections/connection/CredentialReader.java SLACK x2
 de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x2 | Map the persisted identity type to its submission kind.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB x2
@@ -117,43 +98,14 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x2
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java FIGMA x2 | A member grant supplies no workspace event subscription.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java GITHUB x3 | Moved from workspace.adapter: Connections routes each provider event to its connections.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java GITLAB x2 | Moved from workspace.adapter: Connections routes each provider event to its connections.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java OUTLINE x2 | Moved from workspace.adapter: Connections routes each provider event to its connections.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java SLACK x2 | Moved from workspace.adapter: Connections routes each provider event to its connections.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceLinkableConnectionsAdapter.java OUTLINE x1 | Moved from WorkspaceOnboardingLinks: only Slack and Outline connections take an account link.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceLinkableConnectionsAdapter.java SLACK x1 | Moved from WorkspaceOnboardingLinks: only Slack and Outline connections take an account link.
-de/tum/cit/aet/hephaestus/connections/connection/GitLabWorkspaceInstance.java GITLAB x1
-de/tum/cit/aet/hephaestus/connections/repair/ProviderOAuthExchangeRepairs.java SLACK x5
-de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairDispatcher.java GITHUB x1
-de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairRepository.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairs.java GITHUB x2
-de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairs.java SLACK x3
-de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java FIGMA x2 | This build has no installation events or subject parser for queued versions.
-de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java GITHUB x4
-de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java GITLAB x3
-de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java OUTLINE x3
-de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java SLACK x3
 de/tum/cit/aet/hephaestus/workspaces/resource/MonitoredRepositoryScope.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/resource/MonitoredRepositoryScope.java GITLAB x1
 de/tum/cit/aet/hephaestus/work/itemevent/ItemEventLedgerProperties.java scm.pull_request x1
-de/tum/cit/aet/hephaestus/connections/oauth/OAuthCallbackController.java SLACK x2
-de/tum/cit/aet/hephaestus/connections/oauth/OAuthCallbackService.java GITHUB x2
-de/tum/cit/aet/hephaestus/connections/oauth/OAuthCallbackService.java SLACK x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x2 | Declare the submission provider and restrict it to reading stored rows until an adapter is available.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x1 | Declare the submission provider and restrict it to reading stored rows until an adapter is available.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/webhook/IntegrationKindRouting.java GITHUB x1
-de/tum/cit/aet/hephaestus/connections/webhook/IntegrationKindRouting.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java FIGMA x1 | Reject webhook admission for a provider with no webhook route.
-de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java GITHUB x6
-de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java GITLAB x1
-de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java OUTLINE x1
-de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/webhook/WebhookIngestPipeline.java GITHUB x1
 de/tum/cit/aet/hephaestus/mentor/adapter/LocalMentorAuthorization.java SLACK x5
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorAttempts.java SLACK x2
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectKeys.java SLACK x4
@@ -215,7 +167,3 @@ de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITLAB x1
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceListItemDTO.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceListItemDTO.java GITLAB x1
 de/tum/cit/aet/hephaestus/workspaces/onboarding/WorkspaceOnboardingLinks.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/connection/SourceCredentialReader.java GITHUB x1 | Moved from the source readers in Work, which asked for one provider each.
-de/tum/cit/aet/hephaestus/connections/connection/StoredGitLabProjectStops.java GITLAB x1 | Moved from the GitLab stops in Work, which read the stored settings.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceConnector.java GITHUB x3 | Moved from ConnectionService, PatWorkspaceService and Work, which each built the settings.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceConnector.java GITLAB x1 | Moved from PatWorkspaceService and Work, which each built the settings.

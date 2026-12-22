@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.api.Capabilities;
 import de.tum.cit.aet.hephaestus.connections.api.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
@@ -32,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 // A kind absent from production proves the framework is provider-neutral; persisted integration kinds still use a
@@ -197,20 +194,6 @@ final class FixtureIntegration {
 
     static ItemDescriptorRegistry itemCatalog() {
         return new ItemDescriptorRegistry(List.of(descriptor()));
-    }
-
-    static ApiCredentialProvider credentialProvider() {
-        return new ApiCredentialProvider() {
-            @Override
-            public IntegrationKind kind() {
-                return KIND;
-            }
-
-            @Override
-            public Optional<CredentialBundle> resolve(IntegrationRef ref) {
-                return Optional.empty();
-            }
-        };
     }
 
     static SummaryWriter summaryWriter() {

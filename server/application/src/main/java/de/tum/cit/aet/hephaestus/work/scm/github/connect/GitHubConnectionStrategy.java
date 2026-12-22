@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
+import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
@@ -39,7 +40,7 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @ConditionalOnServerRole
 @Component
-public class GitHubConnectionStrategy implements ConnectionStrategy {
+public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubConnectionStrategy.class);
 

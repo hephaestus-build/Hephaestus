@@ -204,7 +204,7 @@ These tests apply the module rules:
 | Every table has an owner module, and a foreign key follows a declared module edge. | `ForeignKeyDirectionDatabaseTest` |
 | The Mentor's own code uses no source-control contract and no provider adapter. | `DomainNeutralityArchTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
-| Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. | `ProviderCouplingArchTest` |
+| Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. The code that GitHub and GitLab share adds no provider name. | `ProviderCouplingArchTest` |
 | No new type outside the adapters is named `*Intake`, `*Ingress`, `*Scheduler` or `*Driver`, and no new `@Scheduled` method is in a domain module. | `EntryPointArchTest` |
 | An architecture rule names only packages that exist, and no rule passes on an empty match. | `ArchitectureRuleNamesTest` |
 | No new class calls an insert query for `mentor_event` or `mentor_request`. Keep provider names out of `mentor`. Only `MentorEffects` hands effects to the outbox. `MentorEffectKeys` computes delivery keys. | `MentorCoreArchTest` |
@@ -428,8 +428,13 @@ It grants no access to a workspace or a resource.
 A bean that carries out a capability implements `CapabilityImplementation`.
 `DeclaredCapabilitiesTest` compares the declarations of all adapters with these classes, and with the table in the user guide.
 `IntegrationFrameworkBootstrap` repeats the comparison for the beans of the instance, and stops the start of the server if they differ.
-No bean claims to receive events, because only a mapped path can prove it.
-`DeclaredWebhookRoutesIntegrationTest` compares that declaration with the paths of the running application.
+`DeclaredWebhookRoutesIntegrationTest` also compares the declared event reception with the paths of the running application.
+It also checks that the security configuration lets each of these paths reach its controller.
+
+An adapter gets a shared address through a bean.
+A `WebhookSignatureVerifier` serves `/webhooks/{kind}`, and a `RedirectConnectionStrategy` serves `/oauth/callback/{kind}`.
+A new webhook path must also be in the ingress chain of `SecurityConfig`.
+A `DeliveryRoute` gives the subjects that a connection receives, and compares the locked connection with the verified route.
 
 - GitHub App and Slack redirect the administrator to the provider.
   The callback completes the connection.

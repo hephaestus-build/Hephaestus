@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import java.util.Map;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 
@@ -21,7 +20,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>A GitLab connection is provisioned when its workspace is created, which checks the instance and the
  * token first. {@link #initiate} reconnects a disconnected workspace to that same group with a freshly
- * verified token; {@link #finalizeConnect} is never reached.
+ * verified token.
  *
  * <p>The durable resource repair cannot revoke the PAT itself (GitLab PATs are revocable only from the
  * user's profile page — there is no third-party revoke API), but it DOES tear down the group
@@ -74,12 +73,6 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
             throw new InvalidInputException("The GitLab group has changed. Create a workspace for the new group.");
         }
         return new ConnectInitiation.ReconnectSource(new BearerToken(token, null), serverUrl);
-    }
-
-    @Override
-    public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
-        return new ConnectFinalization.Failed(
-                "GitLab has no vendor callback. You make a GitLab connection when you create a GitLab workspace.");
     }
 
     @Override

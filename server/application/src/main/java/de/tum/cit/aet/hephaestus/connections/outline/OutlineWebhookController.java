@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
@@ -25,13 +26,13 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Receives an Outline change notification on the route its subscription was registered with. The signing secret is
  * derived from the route ({@link OutlineRouteCredential}). The receiver records the verified route in
- * {@link ProviderEvent#OUTLINE_ROUTE} and drops deliveries for subscriptions that registered another route.
+ * {@link OutlineDeliveryRoute#ROUTE} and drops deliveries for subscriptions that registered another route.
  */
 @Hidden
 @RestController
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-public class OutlineWebhookController {
+public class OutlineWebhookController implements CapabilityImplementation {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookController.class);
 
@@ -49,6 +50,16 @@ public class OutlineWebhookController {
         this.credential = credential;
         this.verifier = verifier;
         this.deriver = deriver;
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.OUTLINE;
+    }
+
+    @Override
+    public Capability capability() {
+        return Capability.WEBHOOK_INGEST;
     }
 
     @PostMapping(OutlineDeliveryUrl.PATH)
@@ -73,6 +84,6 @@ public class OutlineWebhookController {
                 headers,
                 payload -> deriver.deriveSubject(payload, headers),
                 deriver.deriveDedupKey(body, headers),
-                Map.of(ProviderEvent.OUTLINE_ROUTE, keyId + "/" + routeId));
+                Map.of(OutlineDeliveryRoute.ROUTE, keyId + "/" + routeId));
     }
 }

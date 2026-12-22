@@ -15,13 +15,7 @@ public record ProviderEvent(String subject, Map<String, String> headers, byte[] 
     /** Exact source namespace from the verified connection, retained after that connection is removed. */
     public static final String SOURCE_SERVER_URL = "Hephaestus-Source-Server-Url";
 
-    /** Installation identity copied from the verified GitHub payload, never from an HTTP header. */
-    public static final String GITHUB_INSTALLATION_ID = "Hephaestus-GitHub-Installation-Id";
-
-    /** The key and route IDs from the verified Outline endpoint, stored together as keyId/routeId. */
-    public static final String OUTLINE_ROUTE = "Hephaestus-Route";
-
-    /** Claims from the verified GitLab route. Only connection-scoped subjects carry these headers. */
+    /** Claims of the verified route of one connection. Only connection-scoped subjects carry these headers. */
     public static final String ROUTE_WORKSPACE = "Hephaestus-Route-Workspace";
 
     public static final String ROUTE_ORIGIN = "Hephaestus-Route-Origin";
@@ -30,12 +24,6 @@ public record ProviderEvent(String subject, Map<String, String> headers, byte[] 
 
     /** The producer recorded by the receiver. Existing queued rows are legacy. */
     public static final String PRODUCER = "Hephaestus-Producer";
-
-    /** The verified original author of a Slack source when the provider mutation omits the author. */
-    public static final String SLACK_SOURCE_AUTHOR = "Hephaestus-Slack-Source-Author";
-
-    /** The channel and {@code ts} of the Slack message that a handled row holds, as {@code <channel>/<ts>}. */
-    public static final String SLACK_SOURCE = "Hephaestus-Slack-Source";
 
     public ProviderEvent {
         headers = Map.copyOf(headers);

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -34,10 +35,6 @@ import org.junit.jupiter.api.Test;
 class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     private static final String A_PERSON_ENTERS_THE_TOKEN = "ConnectionTokenReplacement";
 
-    /**
-     * Incoming events are left out: a class cannot prove them, only a mapped path can. {@code
-     * DeclaredWebhookRoutesIntegrationTest} compares that declaration with the running application.
-     */
     @Test
     void shouldDeclareExactlyTheCapabilitiesThatTheCodeImplements() {
         var implementations = shipped(CapabilityImplementation.class);
@@ -54,7 +51,6 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         entry -> entry.getValue().capabilities().declared().stream()
-                                .filter(capability -> capability != Capability.WEBHOOK_INGEST)
                                 .sorted()
                                 .toList()));
 
@@ -68,6 +64,7 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     @Test
     void shouldReportTheCapabilityOfEachInterfaceThatAClassImplements() {
         assertThat(reported(ConnectionStrategy.class)).containsOnly(Capability.CONNECT);
+        assertThat(reported(WebhookSignatureVerifier.class)).containsOnly(Capability.WEBHOOK_INGEST);
         assertThat(reported(SummaryWriter.class)).containsOnly(Capability.FEEDBACK_DELIVERY);
         assertThat(reported(LineNoteWriter.class)).containsOnly(Capability.INLINE_FEEDBACK);
     }

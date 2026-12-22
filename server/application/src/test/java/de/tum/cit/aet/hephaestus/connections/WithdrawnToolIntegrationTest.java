@@ -1,0 +1,106 @@
+package de.tum.cit.aet.hephaestus.connections;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
+import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.Objects;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+/**
+ * The tool of {@link SixthToolIntegrationTest} after its adapter is gone: connecting and receiving end, but a connection
+ * that is still stored can be read and ended. A database restore can bring one back at any time.
+ */
+class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
+    private static final IntegrationKind TOOL = IntegrationKind.FIGMA;
+
+    @Autowired
+    private WebhookController webhooks;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private ConnectionStrategies strategies;
+
+    @Autowired
+    private RestoredDisconnects restored;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @BeforeEach
+    void clean() {
+        databaseTestUtils.cleanDatabase();
+    }
+
+    @Test
+    void shouldHaveNoAddressAndNoStrategyForAWithdrawnTool() throws Exception {
+        assertThat(strategies.find(TOOL)).isEmpty();
+        MockMvcBuilders.standaloneSetup(webhooks)
+                .build()
+                .perform(post("/webhooks/figma").header("X-Sixth", "signed").content("{\"team\":\"team-a\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldReadAndDisconnectAStoredConnectionOfAWithdrawnTool() {
+        var stored = store();
+
+        lifecycle.disconnect(
+                stored,
+                Cause.byAccount("DISCONNECT", "ADMIN", null, "withdrawn-disconnect", null),
+                strategies.find(TOOL).orElse(null));
+
+        assertThat(state(stored)).isEqualTo(IntegrationState.UNINSTALLED);
+    }
+
+    @Test
+    void shouldEndAConnectionOfAWithdrawnToolThatARestoreBroughtBack() {
+        var stored = store();
+        long workspaceId = stored.getWorkspaceId();
+        long id = Objects.requireNonNull(stored.getId());
+
+        assertThat(restored.disconnectAgain(workspaceId, id)).isTrue();
+        assertThat(restored.disconnectAgain(workspaceId, id))
+                .as("a second recovery finds nothing to end")
+                .isFalse();
+
+        assertThat(state(stored)).isEqualTo(IntegrationState.UNINSTALLED);
+    }
+
+    private Connection store() {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("withdrawn"));
+        var connection = new Connection(
+                Objects.requireNonNull(workspace.getId()), TOOL, "team-a", new ConnectionConfig.FigmaConfig());
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        return connections.saveAndFlush(connection);
+    }
+
+    private IntegrationState state(Connection connection) {
+        return connections
+                .findById(Objects.requireNonNull(connection.getId()))
+                .orElseThrow()
+                .getState();
+    }
+}

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictEx
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -89,7 +90,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
     /** A message the receiver published from a delivery verified on {@code route}. */
     private static ProviderEvent routedMessage(String route) {
         ProviderEvent msg = mock(ProviderEvent.class);
-        lenient().when(msg.header(ProviderEvent.OUTLINE_ROUTE)).thenReturn(route);
+        lenient().when(msg.header(OutlineDeliveryRoute.ROUTE)).thenReturn(route);
         return msg;
     }
 

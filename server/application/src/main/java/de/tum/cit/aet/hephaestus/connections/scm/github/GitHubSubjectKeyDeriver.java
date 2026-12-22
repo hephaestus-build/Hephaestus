@@ -47,7 +47,10 @@ public class GitHubSubjectKeyDeriver implements SubjectKeyDeriver {
         String event = headerCaseInsensitive(headers, HEADER_EVENT);
         String eventSegment = sanitize(event == null || event.isBlank() ? PLACEHOLDER : event);
 
-        validateInstallationControl(payload, eventSegment);
+        // The three events of an installation keep one order, also when the payload names its organization.
+        if (isInstallationControl(payload, eventSegment)) {
+            return SUBJECT_PREFIX + PLACEHOLDER + "." + PLACEHOLDER + "." + eventSegment;
+        }
 
         String org = PLACEHOLDER;
         String repo = PLACEHOLDER;
@@ -91,12 +94,12 @@ public class GitHubSubjectKeyDeriver implements SubjectKeyDeriver {
      * GitHub signs the body, but not X-GitHub-Event. The system-scoped installation handlers must not
      * admit an ordinary work payload whose unsigned header was changed to a control event.
      */
-    private static void validateInstallationControl(JsonNode payload, String event) {
+    private static boolean isInstallationControl(JsonNode payload, String event) {
         boolean installation = GitHubEventType.INSTALLATION.getValue().equals(event);
         boolean repositories =
                 GitHubEventType.INSTALLATION_REPOSITORIES.getValue().equals(event);
         boolean target = GitHubEventType.INSTALLATION_TARGET.getValue().equals(event);
-        if (!installation && !repositories && !target) return;
+        if (!installation && !repositories && !target) return false;
         JsonNode detail = payload.path("installation");
         String action = payload.path("action").asString("");
         boolean valid = positiveId(detail.path("id"));
@@ -119,6 +122,7 @@ public class GitHubSubjectKeyDeriver implements SubjectKeyDeriver {
             }
         }
         if (!valid) throw new IllegalArgumentException("Invalid GitHub installation control event");
+        return true;
     }
 
     private static boolean account(JsonNode account) {
@@ -138,6 +142,14 @@ public class GitHubSubjectKeyDeriver implements SubjectKeyDeriver {
         }
         String event = headerCaseInsensitive(headers, HEADER_EVENT);
         return "github-" + sha256TruncatedHex(body, event);
+    }
+
+    @Override
+    public Map<String, String> storedHeaders(JsonNode payload) {
+        JsonNode installation = payload.path("installation").path("id");
+        return positiveId(installation)
+                ? Map.of(GitHubDeliveryRoute.INSTALLATION_ID, Long.toString(installation.asLong()))
+                : Map.of();
     }
 
     private static String sanitize(String value) {

@@ -25,8 +25,13 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
@@ -385,7 +390,12 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 meters,
                 mock(EventTraceContext.class),
                 new TransactionTemplate(manager),
-                handoffs);
+                handoffs,
+                List.of(
+                        new GitHubDeliveryRoute(mock(WorkspaceEventScope.class)),
+                        new GitLabDeliveryRoute(),
+                        new SlackDeliveryRoute(),
+                        new OutlineDeliveryRoute()));
         ReflectionTestUtils.setField(receiver, "entityManager", entities);
         receivers.add(receiver);
         return receiver;
@@ -499,7 +509,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private static Map<String, String> headers(IntegrationKind kind) {
         return switch (kind) {
             case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
-            case GITHUB -> Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "17");
+            case GITHUB -> Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "17");
             case GITLAB ->
                 Map.of(
                         ProviderEvent.ROUTE_WORKSPACE,
@@ -509,7 +519,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                         ProviderEvent.ROUTE_GROUP_ID,
                         "31");
             case SLACK -> Map.of();
-            case OUTLINE -> Map.of(ProviderEvent.OUTLINE_ROUTE, "key/route");
+            case OUTLINE -> Map.of(OutlineDeliveryRoute.ROUTE, "key/route");
         };
     }
 }
