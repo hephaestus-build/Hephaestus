@@ -85,12 +85,12 @@ public class Worker {}
 void test("one migration covers every pair, in any file order, and a moved tree needs none", () => {
 	const { change, changes, after } = project(files);
 	// The replay generates the same draft before the queue orders the migration.
-	const draftStamp = "20261220090001";
+	const draftStamp = "20261222090001";
 	assert.equal(
 		change.file,
-		`${application}src/main/resources/db/changelog/next/${draftStamp}-move-twelve-owners.xml`,
+		`${application}src/main/resources/db/changelog/next/${draftStamp}-move-connections-folders.xml`,
 	);
-	assert.match(change.xml, /<changeSet id="1797757201000-1" author="hephaestus">/u);
+	assert.match(change.xml, /<changeSet id="1797930001000-1" author="hephaestus">/u);
 	assert.equal(changes.length, 6);
 	for (const name of ["ExportGenerationWorker", "AccountExportRequested", "Send", "Notice"]) {
 		assert.ok(change.xml.includes(`.${name}'`), name);
@@ -114,7 +114,7 @@ void test("the proof refuses a missing or edited pair, a changed rollback and a 
 		after.set(change.file, mutant);
 		assert.equal(check(), false);
 	}
-	after.set(change.file.replace("20261220", "20261221"), change.xml);
+	after.set(change.file.replace("20261222", "20261223"), change.xml);
 	assert.equal(check(), false);
 	after.delete(change.file);
 	assert.equal(check(), true);

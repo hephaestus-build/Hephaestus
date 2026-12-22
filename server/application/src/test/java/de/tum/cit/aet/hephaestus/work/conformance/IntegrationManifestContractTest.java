@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry;
-import de.tum.cit.aet.hephaestus.connections.spi.Capability;
-import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
+import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.framework.ReviewContractValidator;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;

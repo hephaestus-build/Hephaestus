@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
 
-import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;

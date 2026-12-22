@@ -4,6 +4,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.AGENT_CODE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PORTS;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -49,7 +50,7 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
     void spiHasNoVendorSdkDependencies() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAPackage(BASE_PACKAGE + "..spi..")
+                .resideInAnyPackage(PORTS)
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("org.kohsuke..", "com.slack..", "org.gitlab4j..", "com.linecorp.bot..")

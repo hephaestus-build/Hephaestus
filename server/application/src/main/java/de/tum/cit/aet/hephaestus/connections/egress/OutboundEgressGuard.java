@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.egress;
 
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Slf4j
+@NamedInterface(name = "api", propagate = false)
 public class OutboundEgressGuard {
 
     private final SilentModeQuery silentModeQuery;

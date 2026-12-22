@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.connections.spi.SourceControlContract;
+import de.tum.cit.aet.hephaestus.connections.api.SourceControlContract;
 import org.jspecify.annotations.Nullable;
 
 /** @param defaultBranch the repository's default branch, once its provider has named it */

@@ -8,6 +8,7 @@
 		"k3s",
 		"[Managed cluster without cluster-admin](/admin/managed-cluster)",
 		"first-steps",
+		"go-live-checklist",
 		"pull-based-deployment",
 		"external-database",
 		"private-network",

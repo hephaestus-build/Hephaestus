@@ -4,6 +4,7 @@ import jakarta.validation.constraints.AssertTrue;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -25,6 +26,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.webhook")
+@NamedInterface(name = "api", propagate = false)
 public record WebhookProperties(
         @Nullable String secret,
         @Nullable String previousSecret,
@@ -108,6 +110,7 @@ public record WebhookProperties(
      *     report the expiring token without rotating it.
      * @param validityDays Lifetime in days of the new token that a GitLab token rotation requests. Must be at least 1.
      */
+    @NamedInterface(name = "api", propagate = false)
     public record TokenRotation(
             @DefaultValue("7") int thresholdDays,
             @DefaultValue("90") int validityDays) {

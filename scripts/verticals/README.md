@@ -1,17 +1,20 @@
 # Move server packages
 
 Each Java class belongs to one of twelve owners or to the platform.
-This tooling moved the classes there. It now replays that move on the branches that started before it.
+This tooling moved the classes there. It also moves the folders inside an owner.
+It replays both moves on the branches that started before them.
 
 Use a clean worktree. Run `vp install --frozen-lockfile` at the repository root. The tooling needs only Node.
 
 ## Rebase a branch over the move
 
 Let `<target>` be the main that has the move. Let `<before>` be the commit before the move on the branch of the move.
-That branch renamed some classes first, so the main commit before the merge is not enough. This command prints it:
+Each branch prepares some classes by hand first, so the main commit before the merge is not enough.
+These commands print `<before>` for the move to the owners and for the folders of Connections:
 
 ```sh
 git log -1 --format=%P --grep "move every class to one of the twelve owners" origin/build/twelve-owners
+git log -1 --format=%P --grep "Connections has its planned folders" origin/refactor/connections-folders
 ```
 
 1. Rebase the branch onto the last commit before the move. Resolve each conflict here, where the old names still apply.
@@ -50,18 +53,22 @@ If the plan reports a `destination collision`, the branch does not contain `<bef
 Run `vp run move:plan`. To inspect another commit without a checkout, append its revision.
 The command writes its reports to `.context/verticals/` and replaces the earlier ones.
 
-| File               | Contents                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `paths.tsv`        | One row for each Java file that moves, with its source and destination.                                       |
-| `inventory.txt`    | Source locations that use names outside Java references, including possible persisted names.                  |
-| `publications.tsv` | Each changed event type and listener ID, with its old and new names.                                          |
-| `publications.xml` | Preview of the Liquibase change set and rollback. The file exists only if a publication name changes.         |
-| `blocked.txt`      | Names that need a decision before the move. A nonempty file stops the move. A rebase compares it per commit.  |
-| `proof.txt`        | Each change that the proof accepted, for the review.                                                          |
+| File               | Contents                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `paths.tsv`        | One row for each Java file that moves, with its source and destination.                                      |
+| `inventory.txt`    | Source locations that use names outside Java references, including possible persisted names.                 |
+| `publications.tsv` | Each changed event type and listener ID, with its old and new names.                                         |
+| `publications.xml` | Preview of the Liquibase change set and rollback. The file exists only if a publication name changes.        |
+| `blocked.txt`      | Names that need a decision before the move. A nonempty file stops the move. A rebase compares it per commit. |
+| `proof.txt`        | Each change that the proof accepted, for the review.                                                         |
 
 [homes.json](homes.json) gives the place of a package or a class. [mapping.json](mapping.json) gives the owner from the first move.
 Together they find the final place from any name that a class had before. A home of a class has precedence over a home of its package.
 A home in the tests has precedence over the home of the production package.
+A home can lead to a package that has a home of its own. The plan follows each step to the last one, so a later move
+adds only the homes for the names of today.
+The `interfaces` of homes.json name the interface that a folder publishes after the move, where two interfaces meet
+or the folder has a new name. A module then keeps one grant for it.
 A class without a home, a tie or a destination collision stops the plan.
 The migration classes in `src/migrations/java` keep their names, because applied changelogs name them.
 
@@ -75,7 +82,7 @@ Review the inventory on the **old** tree.
 
 - Before you rename an event type or listener ID, commit a [migration fragment](../../.migration/README.md)
   on the move branch. Start its heading with `#### 🔴 Stop every role` and name `event_publication` in the body.
-  An old server can write obsolete names after the migration runs. One fragment covers every move in the release.
+  An old server can write obsolete names after the migration runs. Each move has its own fragment. A host that follows `main` omits the Helm rollback only for a heading that it did not run yet.
   The plan, move and proof check the input commit. A feature rebase can still replay earlier commits.
 - Review the pairs in `publications.tsv`. The move adds one changelog under `db/changelog/next/` if a publication name changes.
   It updates exact event types and whole class names in listener IDs, including parameter types and nested classes.
@@ -123,6 +130,9 @@ It updates live source links in decisions. A recorded test duration follows its 
 The check reads source files. It cannot inspect deployed rows, external configuration or arbitrary runtime data flow.
 If a name can persist, establish a stable contract and test old values before moving the class.
 There is no command-line override. Correct an ambiguous home or add a focused test and a narrow rule for a proved use.
+If only a person can decide a name, add its line from `blocked.txt` to [settled-by-hand.json](settled-by-hand.json)
+with the decision before the move. Make the decided change in the commit after the move, and empty the file there.
+The plan stops on a decision that no open name needs.
 
 ## Identify registry listeners
 

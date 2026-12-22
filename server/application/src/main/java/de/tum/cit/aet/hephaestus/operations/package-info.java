@@ -11,7 +11,7 @@
             "agentruns::spi",
             "aimodels::draft-calls",
             "aimodels::drafts",
-            "connections::egress",
+            "connections::provider",
             "delivery::action",
             "delivery::notification-reports",
             "platform::counts",

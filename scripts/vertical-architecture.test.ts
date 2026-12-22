@@ -53,6 +53,17 @@ function literal(file: string, source: string, text: string, move: Names) {
 	return { result, blocked };
 }
 
+function workPattern(moves: Record<string, string>) {
+	const move = names(moves, "work.item.Item", "accounts.Account");
+	const source = 'BASE_PACKAGE + ".work.."';
+	return architectureReference("Guard.java", source, '".work.."', 15, `${root}.work`, move)?.to;
+}
+
+void test("a pattern stays as it is when its classes only change folders below it", () => {
+	assert.equal(workPattern({ "work.framework.Registry": "work.registry.Registry" }), '".work.."');
+	assert.equal(workPattern({ "work.job.Run": "agentruns.Run" }), '".[agentruns..|work..]"');
+});
+
 void test("a module rename and a split preserve agent and job package membership", () => {
 	const move = names({
 		"agent.job.Settings": "agentruns.job.Settings",

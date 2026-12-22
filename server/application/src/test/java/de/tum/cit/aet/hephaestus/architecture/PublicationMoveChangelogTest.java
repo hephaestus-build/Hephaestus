@@ -33,7 +33,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
 
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
     /** Every move in the order in which a database runs them. A later move can rename a class again. */
-    private static final List<String> MOVES = List.of("pilot", "all", "twelve-owners");
+    private static final List<String> MOVES = List.of("pilot", "all", "twelve-owners", "connections-folders");
 
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");
     /** The arguments of a string_agg call, with one level of nested parentheses. */
@@ -67,7 +67,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders"})
     void shouldMoveOnlyThePackageOfEachRenamedClass(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
         var existing = new TreeSet<String>();
@@ -87,7 +87,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders"})
     void shouldRestoreTheOldNamesWhenTheChangelogRollsBack(String move) throws IOException {
         var sections = sections(move);
         var forward = pairs(sections[0]);
@@ -107,7 +107,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     // PostgreSQL does not promise the input order of an aggregate. A plan can keep the parts in order without the
     // clause, so a database run alone cannot show that it is missing.
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders"})
     void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections(String move) throws IOException {
         for (String section : sections(move)) {
             assertTokensInOrder(sql(section));
@@ -115,7 +115,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders"})
     void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder(String move) throws IOException {
         for (String section : sections(move)) {
             String sql = sql(section);
@@ -140,7 +140,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pilot", "all", "twelve-owners"})
+    @ValueSource(strings = {"pilot", "all", "twelve-owners", "connections-folders"})
     void shouldRunEveryRenamedClassThroughTheFixtureThatExecutesTheChangelog(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
         var fixture = new TreeSet<String>();
