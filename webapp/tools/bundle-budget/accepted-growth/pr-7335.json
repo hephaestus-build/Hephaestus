@@ -1,0 +1,16 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx?tsr-split=component",
+			"growthBytes": 82302,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7335",
+			"reason": "The Reviews page now starts a review of a repository, and the report of that review moves there from the removed scan pages. Only a workspace admin who opens these pages loads them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"growthBytes": 5182,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7335",
+			"reason": "The Reviews page now starts a review of a repository, and the report of that review moves there from the removed scan pages. Only a workspace admin who opens these pages loads them."
+		}
+	]
+}

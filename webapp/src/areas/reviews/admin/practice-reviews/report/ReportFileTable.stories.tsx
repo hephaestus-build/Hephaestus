@@ -186,10 +186,10 @@ export const RepositoryItself = meta.story({
 	args: { state: ready([REPOSITORY_ENTRY, ...ITEM_ENTRIES]) },
 	play: async ({ canvas }) => {
 		const row = within(canvas.getByRole("row", { name: /The repository states its license/u }));
-		await expect(row.getByText("Repository ls1intum/Hephaestus")).toBeVisible();
+		await expect(row.getByText("Repository ls1intum/hephaestus")).toBeVisible();
 		await expect(
 			row.getByRole("link", {
-				name: "Repository ls1intum/Hephaestus, The repository states its license",
+				name: "Open observation Repository ls1intum/hephaestus, The repository states its license",
 			}),
 		).toBeVisible();
 	},

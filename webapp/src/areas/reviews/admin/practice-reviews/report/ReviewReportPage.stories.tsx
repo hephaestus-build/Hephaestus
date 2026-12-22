@@ -96,10 +96,10 @@ export const Complete = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("heading", { name: "ls1intum/hephaestus" })).toBeVisible();
 		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
-		await expect(canvas.getByText("Budget $10.00")).toBeVisible();
+		await expect(canvas.getByText("Budget $10")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to the review" })).toHaveAttribute(
 			"href",
-			expect.stringContaining(`review%3A${COMPLETE_REVIEW.id}`),
+			expect.stringContaining(`review:${COMPLETE_REVIEW.id}`),
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Export SARIF" }));
 		await expect(args.exportSarif.onRun).toHaveBeenCalledOnce();
@@ -484,7 +484,7 @@ export const ErrorState = meta.story({
 	name: "Error",
 	args: { state: { pending: false, status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas, userEvent, args }) => {
-		await expect(canvas.getByText("We could not load this review")).toBeVisible();
+		await expect(canvas.getByText("We could not load this report")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
@@ -495,7 +495,7 @@ export const ErrorState = meta.story({
 export const NotFound = meta.story({
 	args: { state: { pending: false, status: "error", error: { status: 404 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not find this review")).toBeVisible();
+		await expect(canvas.getByText("We could not find this report")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "Back to the review" })).toBeVisible();
 	},
