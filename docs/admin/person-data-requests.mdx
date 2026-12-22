@@ -204,16 +204,16 @@ A sync can begin before the admission and finish after it.
 The erasure waits for the database transactions that were writing at its start.
 Then it erases what they stored, and counts it in its receipt.
 
-During this wait, the restricted-identity sweep removes at once a profile that such a transaction stored.
+Until the erasure has found the person's data again, the restricted-identity sweep removes only a profile that such a transaction stored.
 It leaves the memberships, item links and item text to the erasure, so that the receipt counts them.
-If the erasure stops because the wait took 24 hours, the next pass of the sweep removes them.
+If the erasure stops before that, for example for a copy that you must remove, these rows stay until you resume it.
 
 The wait does not cover every transaction that began before the erasure and wrote its first row after it.
 Such a transaction can store more than one row if it uses the isolation level `REPEATABLE READ`.
 The sweep removes the profile, memberships, item links and item text that it stored, normally within seconds.
 
 At the latest, the next scheduled pass removes them, 15 minutes later.
-After the wait, this also holds while the erasure is still running or stopped.
+After the erasure has found the data again, this also holds while it is still running or stopped.
 The sweep does not remove commit text or commit links.
 If the sweep removes such a write first, the receipt does not count it.
 
@@ -303,7 +303,9 @@ A transaction that only reads, such as a dump, does not count.
 
 A request stops with `EXTERNAL_COPIES_REQUIRE_REMOVAL` before its first store if a new copy outside Hephaestus appeared after you confirmed the erasure.
 Examples are feedback that was posted since, and an answer that Slack did not confirm since.
-The request lists that copy.
+If that answer is still on its way when the erasure finds the data again, the request stops later, when it reaches the Slack replies.
+Some stores can be erased then.
+The request lists the copy.
 
 An erasure that an earlier release started can have erased some stores before it stops with one of these two codes.
 It keeps their receipts.
@@ -318,7 +320,8 @@ It also stops once for the copies that it lists for you to remove, even if you c
    For `EXTERNAL_COPIES_REQUIRE_REMOVAL`, remove the listed copies.
 3. Select **Resume erasure…** on the same request.
    Resume finds the person's data again, and adds what matched since the confirmation.
-   If Resume finds a new copy outside Hephaestus, it stops and the request lists that copy.
+   If Resume finds a copy outside Hephaestus that you did not confirm, it stops and the request lists that copy.
+   This can also be a copy that the page showed only after your last confirmation.
    Remove the copy, and then resume again.
    This does not apply to a new Slack reply that Hephaestus deletes itself: Resume continues and deletes it.
    Do not start a second request: the first request keeps the receipts of the stores that it completed.

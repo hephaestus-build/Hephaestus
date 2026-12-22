@@ -73,10 +73,11 @@ public class PersonDataRequest {
     private @Nullable Instant selectedAgainAt;
 
     /**
-     * The copies outside Hephaestus that the page listed for the administrator at the admission, or at a Resume before
-     * {@link #selectedAgainAt}, as JSON. Their confirmation covers these, so the second selection stops for any other
-     * one ({@link ListedCopies#unrecorded}). Empty once that selection ran, and in a request that an earlier release
-     * admitted. It locates the person's words, so no completed request keeps it.
+     * The copies outside Hephaestus that the request listed for the administrator at the admission, or at a Resume
+     * before {@link #selectedAgainAt}, as JSON. A confirmation covers only these. A Resume refuses for any other one
+     * and records it here for the next confirmation, and the second selection stops for it ({@link
+     * ListedCopies#unrecorded}). Empty once that selection ran, and in a request that an earlier release admitted. It
+     * locates the person's words, so no completed request keeps it.
      */
     @Column(name = "listed_copies_json", columnDefinition = "text")
     private @Nullable String listedCopiesJson;

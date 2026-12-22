@@ -38,7 +38,7 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
         boolean everyRow = false;
         for (Request request : jdbc.query(
                 """
-                SELECT q.selections_json, q.completed_json, q.state = 'ERASING' AND q.selected_again_at IS NULL
+                SELECT q.selections_json, q.completed_json, q.selected_again_at IS NULL
                 FROM identity_restriction r
                 JOIN person_data_request q ON q.id = r.active_request_id
                 WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.team_key = ? AND r.kind = 'ERASED'

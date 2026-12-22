@@ -60,15 +60,16 @@ import tools.jackson.databind.JsonNode;
  * sweep removes it with the erasure's own stores when a pass sees it.
  *
  * <p>An erased identity's rows that an ERASING or FAILED request froze stay that request's to erase, so its receipts
- * stay true. An ERASING request that still waits for the writes that were open at its admission has not selected those
- * writes' rows yet (#6793). The sweep then leaves every membership, item link and authored item of the identity, so that
- * the request finds and counts them. That is acceptable: the wait is normally shorter than a second, the profile that
- * names the person is removed at once, and a request that stops at the wait's limit no longer holds the rows, so the
- * next pass removes them. A left row is not a failed pass. Every other row of the identity is repaired, also while the
- * request runs or stopped. The profile and each
- * membership store are repaired in separate short transactions: no transaction holds a user row and a membership row
- * together. A store that cannot be repaired waits for the next pass, and the pass that left it fails: only a finished
- * pass resets the age that the stale alert reads, and erasure recovery keeps access closed.
+ * stay true. A request that has not selected the person's data again yet does not know the rows of the writes that were
+ * open at its admission (#6793). Until that selection, the sweep leaves every membership, item link and authored item
+ * of the identity, so that the request finds and counts them. A request that stopped before it keeps them until an
+ * administrator resumes it, as it keeps its frozen rows. The profile, which names the person, is removed at once. A
+ * left row is not a failed pass. After that selection, the sweep repairs every row that the request did not freeze,
+ * also while the request runs or stopped.
+ *
+ * <p>The profile and each membership store are repaired in separate short transactions: no transaction holds a user row
+ * and a membership row together. A store that cannot be repaired waits for the next pass, and the pass that left it
+ * fails: only a finished pass resets the age that the stale alert reads, and erasure recovery keeps access closed.
  */
 @Component
 @ConditionalOnServerRole

@@ -1104,6 +1104,56 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
+     * #6793: the developer's erasure deleted the answer that showed a teammate's feedback, so the teammate's settled
+     * copy names no Slack reply any more, and nothing can settle it. It keeps no Resume from starting.
+     */
+    @Test
+    void shouldResumeAfterANewCopyWhenAnotherErasureDeletedASettledAnswer() {
+        long mate = teammate("D0SHARED");
+        deliveredTo(main, CHANNEL, developer, mate);
+        Asked onItsWay = ended(conversations.findOrCreateMain(workspace.getId(), mate), "D0SHARED");
+        post(onItsWay, Duration.ZERO);
+        jdbc.update(
+                "UPDATE agent_action SET subject_account_id=? WHERE idempotency_key=?", mate, postKey(onItsWay));
+        UUID first = previewId();
+        UUID second =
+                personData.preview(administrator, mate, List.of()).request().getId();
+        personData.requestErasure(first, administrator, false, false);
+        personData.requestErasure(second, administrator, false, false);
+        finishErasure(first);
+        assertComplete(first);
+        endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        personData.run(second);
+        var stopped = personData.get(second).request();
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(stopped.getCompletedJson()).as("no store has a receipt").isEqualTo("{}");
+
+        personData.requestErasure(second, administrator, false, true);
+        slack.add(new SlackReplyDeletion.Outcome.AlreadyGone());
+        finishErasure(second);
+
+        assertComplete(second);
+    }
+
+    /** #6793: such a copy does not stop an admission either, because no Resume could end that stop. */
+    @Test
+    void shouldAdmitAnErasureAfterAnotherErasureDeletedASettledAnswer() {
+        long mate = teammate("D0SHARED");
+        deliveredTo(main, CHANNEL, developer, mate);
+        UUID first = previewId();
+        personData.requestErasure(first, administrator, false, false);
+        finishErasure(first);
+        assertComplete(first);
+
+        UUID second =
+                personData.preview(administrator, mate, List.of()).request().getId();
+        personData.requestErasure(second, administrator, false, false);
+        finishErasure(second);
+
+        assertComplete(second);
+    }
+
+    /**
      * A lost attempt posted nothing, so its copy names no reply. The retry's reply is an answer in the developer's own
      * DM, which the erasure deletes (#5842).
      */

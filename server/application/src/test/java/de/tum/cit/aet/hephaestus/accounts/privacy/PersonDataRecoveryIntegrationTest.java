@@ -731,16 +731,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A replayed resolution covers a copy that recovery's rebuild found: the copy predates the fact, and the
-     * administrator's Resume listed it before that confirmation. Without a resolution, the erasure waits for one.
+     * A replayed resolution covers a copy that recovery's rebuild found, also in an erasure that waited for an
+     * administrator before the restore. Without a resolution, the erasure waits for one.
      */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldApplyAReplayedResolutionToACopyThatTheRebuildFound(boolean resolved) throws Exception {
+    @CsvSource({
+        "STORE_ERASURE_FAILED,true",
+        "STORE_ERASURE_FAILED,false",
+        RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR + ",true"
+    })
+    void shouldApplyAReplayedResolutionToACopyThatTheRebuildFound(String failureCode, boolean resolved)
+            throws Exception {
         var store = new GrowingStore();
         var growing = growingService(store);
         store.add("before admission", null);
-        var stopped = stoppedErasure(growing, "FAILED", "STORE_ERASURE_FAILED");
+        var stopped = stoppedErasure(growing, "FAILED", failureCode);
         store.add("delivered after admission", "https://chat.example.test/copy/2");
 
         var events = recover(manifest("""

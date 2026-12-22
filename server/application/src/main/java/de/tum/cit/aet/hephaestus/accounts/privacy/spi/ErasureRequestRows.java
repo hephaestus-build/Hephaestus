@@ -15,8 +15,8 @@ public interface ErasureRequestRows {
     /**
      * The rows of an identity that belong to an unfinished request.
      *
-     * @param everyRow whether the request is ERASING and has not selected the person's data again yet (#6793). It then
-     *     owns each row that a late write stores, because that selection must find and count it
+     * @param everyRow whether the request has not selected the person's data again yet (#6793), also when it stopped
+     *     before. It then owns each row that a late write stores, because that selection must find and count it
      * @param frozen the frozen row keys, by store
      */
     record Held(boolean everyRow, Map<String, Set<PersonDataSelection.RowKey>> frozen) {}

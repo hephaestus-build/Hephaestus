@@ -133,6 +133,16 @@ final class PersonDataOpenWrites {
                 .toInstant();
     }
 
+    /**
+     * Whether the request still waits, read once the pass holds the copy fence. The pass can have seen a stopped
+     * request in {@link #holdUp}, or the wait of an earlier start. A Resume before the pass got the fence starts a new
+     * wait, which no pass has begun or which has not ended.
+     */
+    static boolean waits(PersonDataRequest r, JdbcTemplate jdbc) {
+        String bound = r.getOpenWritesBound();
+        return bound == null || !passed(bound, jdbc);
+    }
+
     /** Whether the request needs no wait: another pass or a resume moved it on. */
     private static boolean needsNoWait(PersonDataRequest r) {
         return r.getState() != PersonDataRequest.State.ERASING || r.getSelectedAgainAt() != null;
@@ -150,10 +160,7 @@ final class PersonDataOpenWrites {
     private static boolean ended(Bound bound, JdbcTemplate jdbc) {
         long deadline = System.nanoTime() + (bound.recordedNow() ? FIRST_LOOK.toNanos() : 0);
         while (true) {
-            // The lowest open transaction id. A comparison of xid8 values does not wrap around.
-            if (Boolean.TRUE.equals(jdbc.queryForObject(
-                    "SELECT pg_snapshot_xmin(pg_current_snapshot())>?::xid8", Boolean.class, bound.transaction())))
-                return true;
+            if (passed(bound.transaction(), jdbc)) return true;
             if (System.nanoTime() - deadline >= 0) return false;
             try {
                 Thread.sleep(POLL);
@@ -162,5 +169,12 @@ final class PersonDataOpenWrites {
                 return false;
             }
         }
+    }
+
+    /** Whether every transaction up to the bound ended. */
+    private static boolean passed(String bound, JdbcTemplate jdbc) {
+        // The lowest open transaction id. A comparison of xid8 values does not wrap around.
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT pg_snapshot_xmin(pg_current_snapshot())>?::xid8", Boolean.class, bound));
     }
 }

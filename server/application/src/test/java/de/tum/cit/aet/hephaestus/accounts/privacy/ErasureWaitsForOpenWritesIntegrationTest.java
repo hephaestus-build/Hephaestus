@@ -25,12 +25,15 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -150,7 +153,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLetTheSweepRemoveTheRowsOfAnOpenSyncAfterTheRequestStoppedAtTheLimit() throws Exception {
+    void shouldCountTheRowsOfAnOpenSyncThatTheSweepSeesAfterTheRequestStoppedAtTheLimit() throws Exception {
         transactions.executeWithoutResult(status -> writeProfile());
         long repository = repository();
         long milestone = nativeId();
@@ -163,7 +166,15 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         commit(sync);
 
         sweep.repairAll();
+        assertThat(profiles()).as("the sweep removes the profile at once").isZero();
+        assertThat(erasedMilestone(milestone)).isFalse();
+        assertThat(collaborations(repository)).isEqualTo(1);
 
+        personData.requestErasure(request, administrator(), false, false);
+        personData.run(request);
+
+        assertComplete(request, "milestone", 1);
+        assertThat(count(request, "repository_collaborator")).isEqualTo("1");
         assertThat(erasedMilestone(milestone)).isTrue();
         assertThat(collaborations(repository)).isZero();
     }
@@ -210,7 +221,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
             deleting.get(30, TimeUnit.SECONDS);
 
-            assertThat(request(request).getState()).isNotEqualTo(PersonDataRequest.State.FAILED);
+            assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         } finally {
             commit(writer);
         }
@@ -315,6 +326,63 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 .isNull();
         personData.run(request);
         assertComplete(request, "user", 1);
+    }
+
+    /**
+     * The pass reads the stopped request, so it begins no wait, and then queues for the copy fence behind a Resume. The
+     * Resume starts a new wait. The pass must not select again without it, also when another pass has begun it.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotSelectAgainBeforeTheWaitOfAResumeThatCameWhileThePassQueuedForTheFence(boolean begun)
+            throws Exception {
+        UUID request = admit();
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code=? WHERE id=?",
+                PersonDataOpenWrites.NOT_ENDED,
+                request);
+        long administrator = administrator();
+        Runnable capture = () -> jdbc.execute("SELECT pg_advisory_xact_lock_shared(2165,1)");
+        var writer = HeldTransaction.holdIn(
+                transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = HeldTransaction.holdIn(transactions, jdbc, capture);
+            var resume = executor.submit(() -> personData.requestErasure(request, administrator, false, false));
+            awaitFenceWaiters(1);
+            var second = executor.submit(() -> HeldTransaction.holdIn(transactions, jdbc, capture));
+            awaitFenceWaiters(2);
+            var pass = executor.submit(() -> personData.run(request));
+            awaitFenceWaiters(3);
+            commit(first);
+            resume.get(30, TimeUnit.SECONDS);
+            // The second capture keeps the pass from the fence.
+            var capturing = second.get(30, TimeUnit.SECONDS);
+            if (begun) personData.run(request);
+            assertThat(request(request).getOpenWritesBound() != null).isEqualTo(begun);
+            commit(capturing);
+            pass.get(30, TimeUnit.SECONDS);
+
+            assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.ERASING);
+            assertThat(request(request).getSelectedAgainAt()).isNull();
+        } finally {
+            commit(writer);
+        }
+
+        personData.run(request);
+        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    /** Until that many sessions wait for the copy fence. PostgreSQL grants it in the order of the requests. */
+    private void awaitFenceWaiters(int sessions) {
+        await().atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(20))
+                .until(() -> Objects.equals(
+                        sessions,
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype='advisory'"
+                                        + " AND classid=2165 AND objid=1 AND database=(SELECT oid FROM pg_database"
+                                        + " WHERE datname=current_database())",
+                                Integer.class)));
     }
 
     @Test

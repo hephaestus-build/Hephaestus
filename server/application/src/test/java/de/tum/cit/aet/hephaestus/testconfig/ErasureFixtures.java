@@ -13,12 +13,12 @@ public final class ErasureFixtures {
     /**
      * Marks the request as past its wait for open writes and its second selection. The next pass then starts the steps
      * with the selection that the request holds, also while a transaction of the test holds a row or the selection was
-     * edited.
+     * edited. A stopped request keeps its state.
      */
     public static void pastTheOpenWrites(JdbcTemplate jdbc, UUID request) {
         assertThat(jdbc.update(
                         "UPDATE person_data_request SET selected_again_at=clock_timestamp() WHERE id=? AND"
-                                + " state='ERASING'",
+                                + " state IN ('ERASING','FAILED')",
                         request))
                 .isOne();
     }

@@ -443,8 +443,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             if (subject.externalCopiesRemoved() || subject.externalCopiesUnconfirmed()) {
                 var request = service.get(id).request();
                 // The facts carry the administrator's resolution of the delivered copies, as the resumption on main
-                // did. It also covers a copy that recovery's rebuild found: the copy predates the fact, and Resume
-                // listed it before that confirmation. Only a fact written before #5824, which had no rebuild, did not.
+                // did. It also covers a copy that recovery's rebuild found, although no list may have shown that copy:
+                // the fact can come from the admission, and it does not say which copies the administrator saw.
                 if (request.getState() == PersonDataRequest.State.FAILED
                         && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
                     resumeInRecovery(

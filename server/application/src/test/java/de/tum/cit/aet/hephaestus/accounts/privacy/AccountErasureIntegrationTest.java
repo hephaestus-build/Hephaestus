@@ -103,6 +103,7 @@ import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -1610,20 +1611,98 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
-    /** A Resume before the second selection lists the posted copy, so its confirmation covers it: no second stop. */
+    /**
+     * #6793: a page that was open before the post lacks the copy, so a Resume before the second selection refuses it
+     * once. The next Resume confirms it, and the second selection does not stop for it again.
+     */
     @Test
     void shouldFinishWhenAResumeListedTheFrozenCopyThatWasPostedAfterTheAdmission() {
         var fixture = plannedCopyFixture();
         UUID request = admitWithAPlannedCopy(fixture);
-        jdbc.update(
-                "UPDATE person_data_request SET state='FAILED',failure_code='OPEN_WRITES_NOT_ENDED' WHERE id=?",
-                request);
+        stopAtTheLimit(request);
         post(fixture);
+
+        assertThatThrownBy(() -> personData.requestErasure(request, fixture.administratorId(), true, false))
+                .isInstanceOf(ExternalCopiesFoundOnResume.class)
+                .hasMessageContaining("note-19");
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
 
         personData.requestErasure(request, fixture.administratorId(), true, false);
         personData.run(request);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    /** #6793: without a record, a Resume compares with what the request lists now, so its confirmation is enough. */
+    @Test
+    void shouldResumeAStoppedRequestThatAnEarlierReleaseAdmittedWithOneConfirmation() {
+        var fixture = plannedCopyFixture();
+        post(fixture);
+        var preview = personData.preview(
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+        UUID request = preview.request().getId();
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        jdbc.update("UPDATE person_data_request SET listed_copies_json=NULL WHERE id=?", request);
+        stopAtTheLimit(request);
+
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        personData.run(request);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    /**
+     * #6793: the request stops in its admission, so no pass selects again before a Resume. A row that an open sync
+     * commits meanwhile stays for that Resume, also when the sweep runs first.
+     */
+    @Test
+    void shouldCountTheRowOfAnOpenSyncWhenTheRequestWasAdmittedAsStopped() throws Exception {
+        var fixture = plannedCopyFixture();
+        jdbc.update(
+                "UPDATE feedback_copy SET state='WRITE_STARTED',write_started_at=CURRENT_TIMESTAMP WHERE feedback_id=?",
+                fixture.feedbackId());
+        long repository = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                  html_url,pushed_at,visibility)
+                VALUES (6793,?,'repo','team/admitted-as-stopped',false,false,false,'https://example.com/repo',now(),
+                  'PUBLIC') RETURNING id
+                """, Long.class, fixture.providerId()));
+        UUID request = personData
+                .preview(fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)))
+                .request()
+                .getId();
+        var sync = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.update(
+                        "INSERT INTO repository_collaborator(repository_id,user_id,permission)"
+                                + " SELECT ?,id,'WRITE' FROM \"user\" WHERE provider_id=? AND native_id=42",
+                        repository,
+                        fixture.providerId()));
+        personData.requestErasure(request, fixture.administratorId(), false, false);
+        assertThat(personData.get(request).request().getFailureCode())
+                .isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        sync.commitAfter(CompletableFuture.completedFuture(null));
+
+        beans.getBean(ScmRestrictedIdentitySweep.class).repairAll();
+
+        // The delivery check proved the copy absent.
+        jdbc.update(
+                "UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE feedback_id=?", fixture.feedbackId());
+        personData.requestErasure(request, fixture.administratorId(), false, false);
+        personData.run(request);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(jdbc.queryForObject(
+                        "SELECT (completed_json::jsonb)->'repository_collaborator'->>'count' FROM person_data_request"
+                                + " WHERE id=?",
+                        String.class,
+                        request))
+                .as("the request's own receipt counts the late row")
+                .isEqualTo("1");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM repository_collaborator WHERE repository_id=?", Long.class, repository))
+                .isZero();
     }
 
     /** An earlier release recorded no confirmed copies, so the administrator confirms a listed copy once more. */
@@ -1643,6 +1722,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         personData.requestErasure(request, fixture.administratorId(), true, false);
         personData.run(request);
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    private void stopAtTheLimit(UUID request) {
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='OPEN_WRITES_NOT_ENDED' WHERE id=?",
+                request);
     }
 
     private UUID admitWithAPlannedCopy(ExternalInspectionFixture fixture) {

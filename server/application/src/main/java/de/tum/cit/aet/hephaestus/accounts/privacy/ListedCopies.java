@@ -33,7 +33,8 @@ final class ListedCopies {
      * Every copy outside Hephaestus, with who acts on it. The replies that the selection froze for deletion come from
      * their own store.
      *
-     * @throws PersonDataCopyUnresolved when a copy's provider write is unresolved: an admission stops on it
+     * @throws PersonDataCopyUnresolved when a copy's provider write is unresolved and can still settle: the erasure
+     *     waits for it. A copy whose settled answer was deleted is left out instead, as {@link #withAnswer} says
      */
     static List<ListedCopy> listed(
             PersonDataRegistry registry,
@@ -42,8 +43,20 @@ final class ListedCopies {
             @Nullable UUID request,
             @Nullable PersonScope scope) {
         return listed(registry, replies, selected, request, scope, refusal -> {
-            throw refusal;
+            if (refusal.settles()) throw refusal;
+            return withAnswer(refusal);
         });
+    }
+
+    /**
+     * The copies of a store that refuses, without each one whose settled answer was deleted, for example by another
+     * person's erasure. While the answer was there, the listing named its Slack reply. Now nothing can name the reply
+     * or settle the copy, so a stop would give the administrator nothing to do and no Resume could end it.
+     */
+    private static List<PersonDataContributor.ExternalDelivery> withAnswer(PersonDataCopyUnresolved refusal) {
+        return refusal.copies().stream()
+                .filter(copy -> !refusal.withoutAnswer().contains(copy))
+                .toList();
     }
 
     /**
@@ -60,18 +73,17 @@ final class ListedCopies {
     }
 
     /**
-     * The copies that an admission or a Resume lists for the administrator, as the request records them. Each later
-     * listing reads what the rows say then, so only this record tells what the administrator confirmed (#6793).
+     * The copies that an admission lists for the administrator, as the request records them. Each later listing reads
+     * what the rows say then, so only this record tells what the administrator confirmed (#6793). A Resume records its
+     * own list ({@link PersonDataService#rebuildStopped}).
      */
     static String record(
             ObjectMapper mapper,
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
-            Map<String, PersonDataSelection> selected,
-            @Nullable UUID request,
-            @Nullable PersonScope scope) {
+            Map<String, PersonDataSelection> selected) {
         return mapper.writeValueAsString(
-                PersonDataService.Snapshot.deliveries(shown(registry, replies, selected, request, scope)));
+                PersonDataService.Snapshot.deliveries(shown(registry, replies, selected, null, null)));
     }
 
     /**
@@ -79,9 +91,7 @@ final class ListedCopies {
      * them: a new copy, a selected copy that was posted since, and a line of unconfirmed answers that is new or counts
      * more answers. A copy whose provider write is unresolved is one of them.
      *
-     * <p>A reply that Hephaestus deletes itself is not. Neither is a copy whose settled answer was deleted, for example by
-     * another person's erasure. While the answer was there, the listing named its Slack reply. Now nothing can name the
-     * reply, so a stop would give the administrator nothing to remove.
+     * <p>A reply that Hephaestus deletes itself is not. Neither is a copy that {@link #withAnswer} leaves out.
      *
      * <p>Once the reply step has passed, a line of unconfirmed answers is not one either, as in a pass: that step waited for
      * every send and for the administrator, and a later step can have dropped the proof that Slack refused an answer. Only
@@ -97,18 +107,8 @@ final class ListedCopies {
             Map<String, PersonDataSelection> selected,
             PersonDataRequest request,
             PersonScope scope) {
-        String json = request.getListedCopiesJson();
-        List<PersonDataContributor.ExternalDelivery> recorded =
-                json == null ? List.of() : mapper.readValue(json, new TypeReference<>() {});
-        var now = listed(
-                registry,
-                replies,
-                selected,
-                request.getId(),
-                scope,
-                refusal -> refusal.copies().stream()
-                        .filter(copy -> !refusal.withoutAnswer().contains(copy))
-                        .toList());
+        var recorded = Objects.requireNonNullElse(recorded(mapper, request), List.of());
+        var now = listed(registry, replies, selected, request.getId(), scope, ListedCopies::withAnswer);
         var replyRows = selected.get(SlackReplyDeletion.STORE);
         // The rebuild takes the receipt of a step whose selection grew, and then names the added rows as unerased.
         boolean repliesPassed =
@@ -118,6 +118,13 @@ final class ListedCopies {
                 .filter(copy -> !recorded.contains(copy))
                 .filter(copy -> !repliesPassed || SlackReplyDeletion.unconfirmedDm(copy.locator()) == null)
                 .toList();
+    }
+
+    /** The recorded copies, or null when the request has no record. */
+    static @Nullable List<PersonDataContributor.ExternalDelivery> recorded(
+            ObjectMapper mapper, PersonDataRequest request) {
+        String json = request.getListedCopiesJson();
+        return json == null ? null : mapper.readValue(json, new TypeReference<>() {});
     }
 
     /** @param unresolved the copies of a store that refuses because the provider write of one is unresolved */

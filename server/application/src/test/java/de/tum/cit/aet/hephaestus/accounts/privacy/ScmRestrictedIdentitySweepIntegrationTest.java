@@ -106,7 +106,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         request.startErasure(null);
         if (state == PersonDataRequest.State.FAILED) request.fail("STORE_ERASURE_FAILED");
         requests.saveAndFlush(request);
-        if (state == PersonDataRequest.State.ERASING) ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
+        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
         restrict(nativeId, request.getId());
         String receiptsBefore = receipts(request.getId());
 
@@ -124,9 +124,15 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(receipts(request.getId())).isEqualTo(receiptsBefore);
     }
 
-    /** The request has not selected the rows of the writes that were open at its admission yet (#6793). */
-    @Test
-    void shouldLeaveALateMembershipToARequestThatStillSelectsAgain() throws Exception {
+    /**
+     * The request has not selected the rows of the writes that were open at its admission yet (#6793). A stopped one
+     * does so after a Resume.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = PersonDataRequest.State.class,
+            names = {"ERASING", "FAILED"})
+    void shouldLeaveALateMembershipToARequestThatStillSelectsAgain(PersonDataRequest.State state) throws Exception {
         long nativeId = nativeId();
         long userId = restoredUser(nativeId);
         long lateOrganization = organization();
@@ -134,6 +140,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var request = new PersonDataRequest();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of()));
         request.startErasure(null);
+        if (state == PersonDataRequest.State.FAILED) request.fail(PersonDataService.WAITING_FOR_ADMINISTRATOR);
         requests.saveAndFlush(request);
         restrict(nativeId, request.getId());
 
@@ -178,6 +185,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         request.setCompletedJson(mapper.writeValueAsString(
                 Map.of("organization_membership", new PersonDataStoreReceipt(1, Instant.now(), null))));
         requests.saveAndFlush(request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
         restrict(nativeId, request.getId());
         String receiptsBefore = receipts(request.getId());
 
@@ -235,6 +243,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         request.fail("STORE_ERASURE_FAILED");
         requests.saveAndFlush(request);
         UUID requestId = Objects.requireNonNull(request.getId());
+        ErasureFixtures.pastTheOpenWrites(jdbc, requestId);
         restrict(nativeId, requestId);
         String frozen = mapper.writeValueAsString(Map.of(
                 "organization_membership",

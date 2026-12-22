@@ -226,14 +226,16 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                 deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), reply));
             else if (uncertain && !settled.containsKey(copy)) {
                 var unresolvedCopy = unresolved(row);
-                if (refusal == null) refusal = unresolvedCopy;
+                // The reason names a copy that can still settle, if there is one.
+                if (refusal == null || (!refusal.settles() && unresolvedCopy.settles())) refusal = unresolvedCopy;
                 deliveries.addAll(unresolvedCopy.copies());
                 withoutAnswer.addAll(unresolvedCopy.withoutAnswer());
             }
         }
         var listed = deliveries.stream().distinct().toList();
         if (refusal != null)
-            throw new PersonDataCopyUnresolved(Objects.requireNonNull(refusal.getReason()), listed, withoutAnswer);
+            throw new PersonDataCopyUnresolved(
+                    Objects.requireNonNull(refusal.getReason()), listed, withoutAnswer, refusal.settles());
         return listed;
     }
 
@@ -280,7 +282,7 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
         return FeedbackCopyKind.CHAT_TURN.name().equals(kind)
                         && row.path("lastError").isString()
                 ? new PersonDataCopyUnresolved(
-                        Objects.requireNonNull(refusal.getReason()), refusal.copies(), refusal.copies())
+                        Objects.requireNonNull(refusal.getReason()), refusal.copies(), refusal.copies(), false)
                 : refusal;
     }
 }

@@ -31,8 +31,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -166,7 +166,7 @@ public class PersonDataService implements AccountErasure {
     @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
     public void requestErasure(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
-        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, replies::resolve);
+        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, false);
     }
 
     /**
@@ -178,7 +178,7 @@ public class PersonDataService implements AccountErasure {
     @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
     public void requestErasureInRecovery(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
-        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, replies::resolveReplies);
+        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, true);
     }
 
     private void startErasure(
@@ -186,7 +186,7 @@ public class PersonDataService implements AccountErasure {
             long administratorId,
             boolean externalCopiesRemoved,
             boolean externalCopiesUnconfirmed,
-            Consumer<UUID> resolve) {
+            boolean recovery) {
         if (externalCopiesRemoved && externalCopiesUnconfirmed)
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -223,8 +223,9 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
             try {
-                var found = rebuildStopped(r);
-                if (!found.isEmpty()) {
+                var found = rebuildStopped(r, true);
+                // A resolution that recovery replays covers a copy that the rebuild found.
+                if (!found.isEmpty() && !(recovery && resolved)) {
                     requests.saveAndFlush(r);
                     throw new ExternalCopiesFoundOnResume(found);
                 }
@@ -233,9 +234,6 @@ public class PersonDataService implements AccountErasure {
                 // whose removal ends only now was not shown, so the next pass lists it, also in a recovery that
                 // replays a resolution.
                 requireExternalRemoval(selections(r), id, scope(r), resolved);
-                // The confirmation of this Resume covers what it lists now, for a selection that has not run again yet.
-                if (r.getSelectedAgainAt() == null)
-                    r.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selections(r), id, scope(r)));
             } catch (PersonDataCopyUnresolved unresolved) {
                 // The erasure keeps waiting with its hold. Resume rebuilds the selection and names the copy again.
                 r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
@@ -243,7 +241,10 @@ public class PersonDataService implements AccountErasure {
                 ListedCopies.stopped(meters, id, unresolved);
                 throw unresolved;
             }
-            if (resolved) resolve.accept(id);
+            if (resolved) {
+                if (recovery) replies.resolveReplies(id);
+                else replies.resolve(id);
+            }
             // A removal that ended at the wait bound may have removed its copy since: the resume reads its outcome now.
             for (var store : registry.stores())
                 if (store instanceof ExternalRemovals source && selections(r).containsKey(store.store()))
@@ -267,6 +268,8 @@ public class PersonDataService implements AccountErasure {
             return;
         }
         var selected = selections(r);
+        // Before the check: a copy that is posted after the preview then fails it, or is not in the record.
+        r.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected));
         requireUnchanged(r, selected);
         if (!addReplies(r, selected, person, true).isEmpty())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The preview scope changed. Create a new preview.");
@@ -289,7 +292,6 @@ public class PersonDataService implements AccountErasure {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "An erasure request already owns this account. Resume that request.");
         }
-        r.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected, null, null));
         hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed);
         if (person.accountId() != null) accounts.startErasure(person.accountId());
         r.startErasure(administratorId);
@@ -352,7 +354,7 @@ public class PersonDataService implements AccountErasure {
         var selected = registry.select(person);
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
-        request.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected, null, null));
+        request.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected));
         request.startErasure(null);
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
@@ -431,11 +433,12 @@ public class PersonDataService implements AccountErasure {
     /**
      * {@code recovery} is null outside a recovery run.
      *
-     * @return whether the pass ended at the wait for open writes, before it took the copy fence
+     * @return whether the pass ended at the wait for open writes, before it selected the person's data again
      */
     private boolean runSteps(UUID id, PersonDataReplyDeletions.@Nullable Evidence recovery) {
         requireJournalProof(id, recovery != null);
         TransactionTemplate tx = new TransactionTemplate(transactions);
+        var waitsAgain = new AtomicBoolean();
         // The store whose call runs, so an event names a store only when the failure came from it.
         var activeStore = new AtomicReference<@Nullable String>();
         var failures = meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES);
@@ -468,6 +471,11 @@ public class PersonDataService implements AccountErasure {
                                 "A store registered after the admission has no selection");
                     }
                     if (r.getSelectedAgainAt() == null) {
+                        // A Resume while this pass waited for the lease starts a new wait, which the next pass begins.
+                        if (recovery == null && PersonDataOpenWrites.waits(r, jdbc)) {
+                            waitsAgain.set(true);
+                            return null;
+                        }
                         // The rows that matched the person after the admission selected them (#6793).
                         var rebuilt = PersonDataSelectionRebuild.rebuild(
                                 scopes, registry, mapper, r, scope(r), selections(r));
@@ -481,7 +489,7 @@ public class PersonDataService implements AccountErasure {
                     }
                     return new FrozenErasure(selections(r), scope(r), stores);
                 });
-                if (admitted == null) return false;
+                if (admitted == null) return waitsAgain.get();
                 Map<String, PersonDataSelection> frozen = admitted.selections();
                 Set<String> inventory = admitted.inventory();
                 for (var store : registry.stores()) {
@@ -811,16 +819,28 @@ public class PersonDataService implements AccountErasure {
      * Rebuilds the scope and the selection of a stopped erasure, so data that matched the person after the admission is
      * erased too (#5258). A Resume and erasure recovery call it, in the transaction that locked the request.
      *
+     * <p>Before the second selection, it compares with the record of the last confirmation, not with what the frozen
+     * rows say now: a selected copy that was posted since is new too, because an open page can lack it (#6793). When it
+     * finds one, the record takes the copies that the rebuilt selection lists, so the next Resume can confirm them.
+     *
+     * @param confirming whether an administrator's Resume calls it. The record then takes that list also when nothing
+     *     is new, for a request that an earlier release admitted without a record
      * @return the copies outside Hephaestus that the rebuild found and the request did not list. No confirmation covers
      *     them, so the erasure must wait for an administrator. The request keeps the rebuilt selection, which lists them.
      *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.
      */
-    List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r) {
+    List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r, boolean confirming) {
         var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, selections(r), r.getId(), scope(r)));
+        // A request that selected again, or that an earlier release admitted, has no record.
+        var confirmed = Objects.requireNonNullElse(ListedCopies.recorded(mapper, r), shown);
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
-        return Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r))).stream()
-                .filter(delivery -> !shown.contains(delivery))
+        var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r)));
+        var found = listed.stream()
+                .filter(delivery -> !confirmed.contains(delivery))
                 .toList();
+        if (r.getSelectedAgainAt() == null && (confirming || !found.isEmpty()))
+            r.setListedCopiesJson(mapper.writeValueAsString(listed));
+        return found;
     }
 
     /**
