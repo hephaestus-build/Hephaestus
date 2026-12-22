@@ -1,10 +1,10 @@
 import type { OwnFeedbackRef } from "@/api/types.gen";
-import { NO_ITEM_FEEDBACK } from "@/areas/reviews/profile/ItemFeedbackPage";
+import { NO_ITEM_FEEDBACK } from "@/areas/mentor/feedback/ItemFeedbackPage";
 import {
 	type ObservationFeedbackLinks,
 	ObservationFeedback,
-} from "@/areas/reviews/profile/ObservationFeedback";
-import { OwnFeedbackList } from "@/areas/reviews/profile/OwnFeedbackList";
+} from "@/areas/mentor/feedback/ObservationFeedback";
+import { OwnFeedbackList } from "@/areas/mentor/feedback/OwnFeedbackList";
 import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
 import type { ReviewFeedState } from "@/areas/reviews/profile/reviews";
 import type { FeedbackResponseControls } from "@/components/practice-vocabulary/feedback-response";

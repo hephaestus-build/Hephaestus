@@ -27,6 +27,7 @@ import {
 } from "@/components/layout/detail-drawer/DetailDrawerHeader";
 import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { EarlierReviews } from "@/components/practice-vocabulary/EarlierReviews";
+import { REVIEWS_OF_YOUR_WORK } from "@/components/practice-vocabulary/practice-profile-address";
 import {
 	OWN_REVIEW_STATUS_DEFS,
 	type ReviewStatus,
@@ -43,7 +44,6 @@ import {
 	LISTED_REVIEW_STATUSES,
 	PROFILE_REVIEWS_PAGE_SIZE,
 	REVIEW_TIMEFRAME_OPTIONS,
-	REVIEWS_OF_YOUR_WORK,
 	type ReviewOrder,
 	type ReviewTimeframe,
 } from "./practice-profile-search";

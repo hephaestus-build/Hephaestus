@@ -12,12 +12,14 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.CompleteLlmModelPriceRequestDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -35,6 +37,8 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
@@ -100,6 +104,9 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmUsageAdminService llmUsageAdminService;
+
+    @Autowired
+    private LlmModelService models;
 
     private Workspace setupWorkspace(String slug) {
         User owner = persistUser(slug + "-owner");
@@ -274,6 +281,96 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update("UPDATE agent_run SET available_at=? WHERE id=?", Timestamp.from(availableAt), saved.getRunId());
         if (hold != null) RuntimeJobTestData.hold(jdbc, saved, hold);
         return jobRepository.findById(saved.getId()).orElseThrow();
+    }
+
+    @Test
+    void shouldRecoverTheBudgetWhenThePriceFromTheTenthIsCompletedAfterARiseOnTheTwentieth() {
+        var workspace = setupWorkspace("ledger-price-history");
+        workspace.setMonthlyLlmBudgetUsd(BigDecimal.TEN);
+        workspaceRepository.saveAndFlush(workspace);
+        var model = instanceModel("ledger-price-history");
+        var month = YearMonth.now(ZoneOffset.UTC);
+        var rise = month.atDay(20).atStartOfDay(ZoneOffset.UTC).toInstant();
+        var old = new LlmModelPrice();
+        old.setModel(model);
+        old.setPricingMode(PricingMode.PRICED);
+        old.setPer1mInputUsd(BigDecimal.ONE);
+        old.setPer1mOutputUsd(BigDecimal.TEN);
+        old.setEffectiveFrom(month.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+        old.setEffectiveTo(rise);
+        priceRepository.saveAndFlush(old);
+        var current = new LlmModelPrice();
+        current.setModel(model);
+        current.setPricingMode(PricingMode.PRICED);
+        current.setPer1mInputUsd(new BigDecimal("3"));
+        current.setPer1mOutputUsd(new BigDecimal("12"));
+        current.setPer1mCacheReadUsd(new BigDecimal("2"));
+        current.setEffectiveFrom(rise);
+        priceRepository.saveAndFlush(current);
+        recordCachedCall(
+                workspace, old, month.atDay(10).atStartOfDay(ZoneOffset.UTC).toInstant());
+        recordCachedCall(workspace, current, rise);
+        var bystanders = setupWorkspace("ledger-price-bystander");
+        var incomplete = new LlmModelPrice();
+        incomplete.setModel(instanceModel("ledger-price-bystander"));
+        incomplete.setPricingMode(PricingMode.PRICED);
+        incomplete.setPer1mInputUsd(BigDecimal.ONE);
+        incomplete.setPer1mOutputUsd(BigDecimal.TEN);
+        incomplete.setEffectiveFrom(rise);
+        priceRepository.saveAndFlush(incomplete);
+        recordCachedCall(bystanders, incomplete, rise);
+        assertThat(budgetService.decide(workspace.getId()).instanceFunded())
+                .isEqualTo(LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);
+        assertThat(budgetService.headroom(workspace.getId()).instanceSpentUsd()).isEqualByComparingTo("5");
+
+        models.completePrice(
+                model.getId(), old.getId(), new CompleteLlmModelPriceRequestDTO(new BigDecimal("0.5"), null));
+
+        assertThat(priceRepository.findById(old.getId()).orElseThrow().getEffectiveTo())
+                .isEqualTo(rise);
+        assertThat(Objects.requireNonNull(models.currentPrice(model.getId())).getId())
+                .isEqualTo(current.getId());
+        assertThat(eventsOf(workspace))
+                .extracting(LlmUsageEvent::getAppliedPriceId, LlmUsageEvent::getCostUsd)
+                .containsExactlyInAnyOrder(
+                        tuple(old.getId(), new BigDecimal("1.500000")),
+                        tuple(current.getId(), new BigDecimal("5.000000")));
+        assertThat(budgetService.decide(workspace.getId()).instanceFunded()).isEqualTo(LlmBudgetBlockReason.NONE);
+        assertThat(budgetService.headroom(workspace.getId()).instanceSpentUsd()).isEqualByComparingTo("6.50");
+        assertThat(eventsOf(bystanders)).singleElement().satisfies(call -> {
+            assertThat(call.getPricingState()).isEqualTo(UsagePricingState.UNPRICED);
+            assertThat(call.getCostUsd()).isNull();
+        });
+    }
+
+    private void recordCachedCall(Workspace workspace, LlmModelPrice price, Instant at) {
+        UUID source = UUID.randomUUID();
+        record(
+                workspace.getId(),
+                new Sample(
+                        null,
+                        "PRACTICE_REVIEW",
+                        UsageSourceType.REVIEW_JOB,
+                        source,
+                        1,
+                        "gpt-ledger",
+                        1_000_000,
+                        0,
+                        1_000_000,
+                        0,
+                        0,
+                        0,
+                        1,
+                        LlmAdmissionService.instanceSnapshot(price),
+                        UsageProvenance.PROXY,
+                        MeasurementVerification.VERIFIED,
+                        at));
+        jdbc.update(
+                "UPDATE llm_usage_event SET occurred_at = ?, started_at = ? WHERE workspace_id = ? AND source_id = ?",
+                Timestamp.from(at),
+                Timestamp.from(at),
+                workspace.getId(),
+                source);
     }
 
     @Test

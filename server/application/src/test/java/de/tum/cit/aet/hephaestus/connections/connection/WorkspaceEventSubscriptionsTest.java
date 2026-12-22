@@ -112,6 +112,17 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
         assertThat(subscriptions.subscribers("slack.T2.C1.message")).isEmpty();
     }
 
+    @Test
+    void shouldReachAPausedWorkspaceWithARemovalNoticeAlone() {
+        connection(IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", null, null, Set.of()));
+        when(workspaces.admitted(WS)).thenReturn(Optional.empty());
+        when(workspaces.admittedForRemoval(WS)).thenReturn(Optional.of(new Admitted(WS, "acme")));
+
+        assertThat(subscriptions.subscribers("slack.T1.workspace.app_uninstalled"))
+                .containsExactly(new Subscription(WS, 42L));
+        assertThat(subscriptions.subscribers("slack.T1.C1.message")).isEmpty();
+    }
+
     private void connection(IntegrationKind kind, ConnectionConfig config) {
         var connection = new ConnectionView(42L, kind, IntegrationState.ACTIVE, config, null, null);
         lenient().when(connections.findByWorkspaceId(WS)).thenReturn(List.of(connection));

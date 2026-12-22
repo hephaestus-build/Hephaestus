@@ -253,24 +253,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRejectQueuedWorkWhenTheWorkspaceGainsASecondLiveConnection() {
-        var queued = grant();
-        saveBody(connectionId, COLLECTION_ID, "current body");
-        long other = otherTeam(IntegrationState.ACTIVE);
-        saveBody(other, COLLECTION_ID, "other body");
-
-        scheduler.syncWorkspaceNow(queued);
-        scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE);
-
-        assertThat(bodyOf(connectionId)).isEqualTo("current body");
-        assertThat(bodyOf(other)).isEqualTo("other body");
-        verifyNoInteractions(outlineApiClient, outlineWebhookClient);
-    }
-
-    @Test
     void shouldKeepWorkingAfterTheWorkspaceDisconnectedAnotherTeam() {
         saveBody(connectionId, COLLECTION_ID, "current body");
-        long former = otherTeam(IntegrationState.UNINSTALLED);
+        long former = formerTeam();
         saveBody(former, COLLECTION_ID, "former body");
 
         scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, docOneUpdate());
@@ -286,14 +271,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .getBodyMarkdown();
     }
 
-    private long otherTeam(IntegrationState state) {
+    private long formerTeam() {
         var other = new Connection(
                 workspaceRepository.findById(workspaceId).orElseThrow(),
                 IntegrationKind.OUTLINE,
                 "team-2",
                 new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
-        if (state != IntegrationState.ACTIVE) ConnectionFixtures.reachState(other, state);
+        ConnectionFixtures.reachState(other, IntegrationState.UNINSTALLED);
         return connectionRepository.saveAndFlush(other).getId();
     }
 
@@ -1270,6 +1255,21 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(mirroredRows()).isEmpty();
         assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
                 .isEmpty();
+        assertThat(workspaceRepository.findById(workspaceId).orElseThrow().getStatus())
+                .isEqualTo(Workspace.WorkspaceStatus.PURGED);
+    }
+
+    /** Recovery replays the disconnects first, so none of them may stop the purge that follows. */
+    @Test
+    void shouldPurgeARestoredWorkspaceAfterItsOutlineWasDisconnectedAgain() {
+        saveBody(connectionId, COLLECTION_ID, "restored body");
+
+        assertThat(restoredDisconnects.disconnectAgain(workspaceId, connectionId))
+                .isTrue();
+        assertThat(lifecycle.purgeAgain(workspaceId)).isTrue();
+
+        assertThat(mirroredRows()).isEmpty();
+        assertThat(storedConnection(connectionId).getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(workspaceRepository.findById(workspaceId).orElseThrow().getStatus())
                 .isEqualTo(Workspace.WorkspaceStatus.PURGED);
     }

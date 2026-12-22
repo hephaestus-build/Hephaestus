@@ -12,6 +12,7 @@ import static com.slack.api.model.block.element.BlockElements.button;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.composition.ConfirmationDialogObject;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPost
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -47,7 +47,7 @@ public class SlackAppHomeService {
     public static final String ACTION_CHANNEL_MESSAGES_OPT_IN = "channel_messages_opt_in";
     public static final String ACTION_OPEN_HEPHAESTUS = "open_hephaestus_ui";
 
-    private final SlackWorkspaceResolver workspaceResolver;
+    private final SlackBindings workspaceResolver;
     private final SlackConversationIdentityResolver identityResolver;
     private final SlackParticipantConsentRepository participantConsentRepository;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -59,7 +59,7 @@ public class SlackAppHomeService {
     private final WorkspaceSummaryQuery workspaces;
 
     public SlackAppHomeService(
-            SlackWorkspaceResolver workspaceResolver,
+            SlackBindings workspaceResolver,
             SlackConversationIdentityResolver identityResolver,
             SlackParticipantConsentRepository participantConsentRepository,
             SlackMonitoredChannelRepository monitoredChannelRepository,
@@ -129,8 +129,8 @@ public class SlackAppHomeService {
         boolean channelMessagesAllowed =
                 !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
                         workspaceId, slackUserId);
-        long activeChannels =
-                monitoredChannelRepository.countByWorkspaceIdAndConsentState(workspaceId, ConsentState.ACTIVE);
+        long activeChannels = monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(
+                workspaceId, teamId, ConsentState.ACTIVE);
 
         blocks.addAll(overviewBlocks(new HomeOverviewState(
                 conversationReady, accountId.isPresent(), login, refusal, channelMessagesAllowed, activeChannels)));

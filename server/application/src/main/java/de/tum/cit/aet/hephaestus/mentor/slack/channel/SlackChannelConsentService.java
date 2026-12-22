@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -11,7 +10,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.Conse
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.SlackConversationInfo;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -43,41 +41,38 @@ public class SlackChannelConsentService {
     private final SlackChannelConsentEventRepository consentEventRepository;
     private final SlackIngestService ingestService;
     private final SlackMessageService slackMessageService;
-    private final ConnectionService connectionService;
+    private final SlackBindings bindings;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher eventPublisher;
     private final SlackChannelJoinActions joins;
     private final SlackConsentActions announcements;
-    private final SlackWorkspaceResolver workspaceResolver;
 
     /**
      * A channel just reached {@code ACTIVE}. Signals that its history sync may now run — every other
      * integration kicks a sync when a resource is added, and without this Slack's would wait for the nightly
      * cron. Delivered {@code AFTER_COMMIT} so the consumer reads the ACTIVE row rather than the old one.
      */
-    public record SlackChannelActivatedEvent(long workspaceId, String slackChannelId) {}
+    public record SlackChannelActivatedEvent(long workspaceId, String slackChannelId, long channelRowId) {}
 
     public SlackChannelConsentService(
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelConsentEventRepository consentEventRepository,
             SlackIngestService ingestService,
             SlackMessageService slackMessageService,
-            ConnectionService connectionService,
+            SlackBindings bindings,
             TransactionTemplate transactionTemplate,
             ApplicationEventPublisher eventPublisher,
             SlackChannelJoinActions joins,
-            SlackConsentActions announcements,
-            SlackWorkspaceResolver workspaceResolver) {
+            SlackConsentActions announcements) {
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.consentEventRepository = consentEventRepository;
         this.ingestService = ingestService;
         this.slackMessageService = slackMessageService;
-        this.connectionService = connectionService;
+        this.bindings = bindings;
         this.transactionTemplate = transactionTemplate;
         this.eventPublisher = eventPublisher;
         this.joins = joins;
         this.announcements = announcements;
-        this.workspaceResolver = workspaceResolver;
     }
 
     /** All allow-listed channels for the workspace with their consent state. */
@@ -124,9 +119,7 @@ public class SlackChannelConsentService {
                     () -> applyExistingRegistrationInTx(workspaceId, slackChannelId, resolvedName));
         }
 
-        String teamId = connectionService
-                .findSlackConfig(workspaceId)
-                .map(ConnectionConfig.SlackConfig::teamId)
+        String teamId = bindings.findActiveTeamId(workspaceId)
                 .filter(t -> t != null && !t.isBlank())
                 // Registration needs an ACTIVE Slack connection to know which Slack team this channel belongs to.
                 .orElseThrow(() -> new EntityNotFoundException("Slack connection", Long.toString(workspaceId)));
@@ -243,7 +236,7 @@ public class SlackChannelConsentService {
                 channel.setHistoryGapTs(SlackTs.ofInstant(resumedAt));
                 channel.setConsentState(ConsentState.ACTIVE);
                 monitoredChannelRepository.save(channel);
-                eventPublisher.publishEvent(new SlackChannelActivatedEvent(workspaceId, channelId));
+                eventPublisher.publishEvent(new SlackChannelActivatedEvent(workspaceId, channelId, channel.getId()));
             }
             case PAUSED -> {
                 channel.setConsentState(ConsentState.PAUSED);
@@ -262,8 +255,7 @@ public class SlackChannelConsentService {
     }
 
     private <T> T connected(long workspaceId, String teamId, Supplier<T> work) {
-        return workspaceResolver
-                .whileConnected(workspaceId, teamId, work)
+        return bindings.whileConnected(workspaceId, teamId, work)
                 .orElseThrow(() -> new EntityNotFoundException("Slack connection", Long.toString(workspaceId)));
     }
 

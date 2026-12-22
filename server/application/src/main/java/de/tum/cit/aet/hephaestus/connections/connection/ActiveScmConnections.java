@@ -38,10 +38,12 @@ public class ActiveScmConnections implements ActiveScmCredentials {
         return active(workspaceId).map(Connection::getKind);
     }
 
-    /** The connection's configuration, without its credential. */
+    /** The configuration of the active connection to {@code kind}, without its credential. */
     @Transactional(readOnly = true)
-    public Optional<ScmConnection> settings(long workspaceId) {
-        return active(workspaceId).map(connection -> settings(connection.getConfig()));
+    public Optional<ScmConnection> settings(long workspaceId, IntegrationKind kind) {
+        return active(workspaceId)
+                .filter(connection -> connection.getKind() == kind)
+                .map(connection -> settings(connection.getConfig()));
     }
 
     private static ScmConnection settings(ConnectionConfig config) {

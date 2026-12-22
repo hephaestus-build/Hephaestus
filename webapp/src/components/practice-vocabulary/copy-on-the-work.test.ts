@@ -9,11 +9,11 @@ describe("the copy on the work's open codes", () => {
 		expect(withdrawnText("RETENTION")).toBe("The copy was taken off the work.");
 	});
 
-	it("says nothing more for a withheld reason that has no sentence of its own", () => {
-		expect(withheldReasonText("ITEM_MERGED")).toBe("The work was merged first.");
+	it("explains only a failed delivery, and says nothing more for any other withheld reason", () => {
+		expect(withheldReasonText("DELIVERY_FAILED")).toBe(
+			"Hephaestus checked, and it is not on the work.",
+		);
 		expect(withheldReasonText("SOMETHING_NEW")).toBeUndefined();
-		// Approve first ended, so a rejection has no sentence about an approval.
-		expect(withheldReasonText("REJECTED")).toBeUndefined();
 	});
 });
 

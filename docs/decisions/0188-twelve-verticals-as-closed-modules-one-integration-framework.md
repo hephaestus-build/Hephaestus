@@ -97,7 +97,7 @@ Connections registers the adapters and checks their contracts.
 Check the actual grant, scope and destination again at use. An advertised operation grants no permission.
 A tool can supply selected evidence without a connection or a writer.
 The Mentor holds its rows, its rules and the code that hosts its runs. This replaces the split of ADR 0138 rule 3.
-Two parts of that rule still hold. Outside `mentor.slack`, the Mentor names no provider adapter, and only the modules that `MentoringModules` lists may depend on it.
+Two parts of that rule still hold. Outside `mentor.slack`, the Mentor names no provider adapter, and no other module may depend on it.
 AI Models and Reviews are closed. Neither depends on the Mentor or on the other.
 Keep one database and the migration history. Move one operation with its callers, failure tests and guard.
 

@@ -112,8 +112,10 @@ vp -C webapp test --run --project app <files>                      # webapp
 vp run docs:build                                                  # documentation
 ```
 
-The push in step 8 runs the static checks, and the architecture tier for a server change.
-Do not run them here first.
+The push in step 8 runs the static checks and compiles a server change.
+The hook runs no Java test: CI runs the tiers on the PR and in the merge group.
+Do not run a complete tier here. Run the classes that cover the change.
+After a change to a module boundary, run the affected architecture test class too.
 
 ## 7. Format
 

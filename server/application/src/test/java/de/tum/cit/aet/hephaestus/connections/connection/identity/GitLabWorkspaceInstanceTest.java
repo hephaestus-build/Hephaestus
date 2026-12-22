@@ -26,11 +26,43 @@ class GitLabWorkspaceInstanceTest {
     }
 
     @Test
+    void shouldRefuseWorkspaceCreationWithoutAConfiguredOrigin() {
+        for (String invalid : List.of("", " ", "https://gitlab.example.com/other")) {
+            var instance = new GitLabWorkspaceInstance(List.of(provider(IntegrationKind.GITLAB, invalid)));
+
+            assertThatThrownBy(() -> instance.require(null))
+                    .isInstanceOfSatisfying(
+                            ResponseStatusException.class,
+                            refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        }
+    }
+
+    @Test
     void shouldResolveTheConfiguredInstanceWhenGitLabIsAvailable() {
         var instance =
                 new GitLabWorkspaceInstance(List.of(provider(IntegrationKind.GITLAB, "https://gitlab.example.com")));
 
         assertThat(instance.require(null)).isEqualTo("https://gitlab.example.com");
+    }
+
+    @Test
+    void shouldAcceptEquivalentOriginsButRefuseAnotherPathOrPort() {
+        String url = "https://gitlab.example.com:8443";
+        var instance = new GitLabWorkspaceInstance(List.of(provider(IntegrationKind.GITLAB, url)));
+
+        assertThat(instance.require("HTTPS://GitLab.example.com:8443/")).isEqualTo(url);
+        for (String invalid : List.of(
+                url + "/other",
+                url + "/%2F",
+                url + "//",
+                url + "?next=/other",
+                url + "#other",
+                "https://gitlab.example.com")) {
+            assertThatThrownBy(() -> instance.require(invalid))
+                    .isInstanceOfSatisfying(
+                            ResponseStatusException.class,
+                            refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+        }
     }
 
     private static WorkspaceProviderAvailability provider(IntegrationKind kind, String url) {

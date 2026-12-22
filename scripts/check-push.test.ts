@@ -1,72 +1,182 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { once } from "node:events";
 import {
 	chmodSync,
 	existsSync,
 	mkdirSync,
-	readdirSync,
+	readFileSync,
 	realpathSync,
 	writeFileSync,
 } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { type ChangelogSnapshot, LEGACY_OWNER_POLICIES } from "./check-changelog-immutability.ts";
+import { NOT_CHECKED } from "./check-java-format.ts";
 import {
 	changelogProblems,
-	focusedTests,
-	frontendCommands,
+	failedChecks,
+	fileChecks,
 	parsePushArguments,
-	pushFailures,
 	pushScopeReason,
 	pushScopes,
-	pushTasks,
-	runUnlessStalled,
-	skipsImportedTests,
+	textChecks,
 	toolingScopes,
 } from "./check-push.ts";
 import { NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { asRecord, asStringArray } from "./lib/json.ts";
-import { pushStaticTasks } from "./lib/push-gates.ts";
+import { pushChecks } from "./lib/push-gates.ts";
 import { commandsOf, loadTasks } from "./lib/task-graph.ts";
 
-void test("workflow and docs edits run their static checks without complete suites or builds", async () => {
-	const selected = pushTasks([".github/workflows/cicd.yml", "docs/contributor/ci-cd.mdx"]);
-	assert.equal(selected.length, 18);
-	for (const owner of [
-		"gate:agents-lint",
-		"gate:scripts-typecheck",
-		"gate:figma-plugin-typecheck",
-		"gate:figma-plugin-lint",
-		"gate:docs-lint",
-		"gate:prose",
-		"gate:docs-pages",
-		"gate:adr-confirmation",
-		"gate:no-legacy",
-		"gate:docs-addresses",
-	]) {
-		assert.ok(selected.includes(owner));
-	}
+const repository = path.resolve(import.meta.dirname, "..");
+const names = (checks: readonly { name: string }[]) => checks.map(({ name }) => name);
+
+/** Every command that a task runs, with those of the tasks it depends on. */
+function allCommands(tasks: Record<string, unknown>, name: string): string[] {
+	const task = asRecord(tasks[name], name);
+	return [
+		...commandsOf(task),
+		...asStringArray(task.dependsOn ?? [], `${name}#dependsOn`).flatMap((dependency) =>
+			allCommands(tasks, dependency),
+		),
+	];
+}
+
+/** The task that CI runs for the files of a scope. */
+const ciTask: Readonly<Record<string, string>> = {
+	agents: "ci:tooling",
+	apps: "ci:tooling",
+	changesets: "ci:tooling",
+	docs: "ci:tooling",
+	extension: "ci:extension:static",
+	server: "ci:server",
+	webapp: "ci:webapp:static",
+};
+
+/** The checks that another CI job runs, with the step that runs them. */
+const ownJob: Readonly<Record<string, { workflow: string; step: RegExp; task?: string }>> = {
+	"scripts/verify-changesets.ts --local": {
+		workflow: "verify-changesets.yml",
+		step: /run: vp run gate:changesets$/mu,
+		task: "gate:changesets",
+	},
+	"scripts/check-openapi-lint.ts": {
+		workflow: "ci-build.yml",
+		step: /run: vp run gate:openapi-lint$/mu,
+		task: "gate:openapi-lint",
+	},
+	"scripts/check-api-operation-classification.ts": {
+		workflow: "ci-build.yml",
+		step: /node scripts\/check-api-operation-classification\.ts/u,
+	},
+};
+
+void test("CI runs every check of the hook", async () => {
 	const tasks = await loadTasks();
-	for (const name of selected) {
-		assert.doesNotMatch(
-			commandsOf(tasks[name]).join("\n"),
-			/test:tooling|test:agents|gradlew|\bbuild\b|(?:^|[;&|] )docker |curl/u,
-		);
+	const runs = (task: string, check: string) =>
+		allCommands(tasks, task)
+			.flatMap((command) => command.split(" && "))
+			.includes(`node ${check}`);
+	for (const [scope, checks] of Object.entries(pushChecks)) {
+		const task = ciTask[scope];
+		assert.ok(task !== undefined, `${scope} names no CI task`);
+		for (const check of checks) {
+			const own = ownJob[check];
+			if (own === undefined) {
+				assert.ok(runs(task, check), `${task} does not run ${check}`);
+				continue;
+			}
+			const workflow = readFileSync(
+				path.join(repository, ".github/workflows", own.workflow),
+				"utf8",
+			);
+			assert.match(workflow, own.step, check);
+			assert.ok(own.task === undefined || runs(own.task, check), check);
+		}
 	}
-	assert.deepEqual(frontendCommands([".github/workflows/cicd.yml"]), []);
 });
 
-void test("a tooling change runs what pull request CI runs for it, not every frontend suite", () => {
-	// Before, any scripts/ path selected every scope, and the hook ran both complete frontend unit
-	// suites on one worker.
+void test("a push builds nothing, compiles nothing and runs no test", () => {
+	const every = [
+		...textChecks(undefined),
+		...fileChecks(["server/application/src/main/java/de/tum/cit/aet/hephaestus/Application.java"]),
+	];
+	for (const { name, args } of every) {
+		assert.doesNotMatch(args.join(" "), /gradle|--test\b|\btsc\b|\bbuild\b|generate/u, name);
+	}
+});
+
+void test("format and lint read only the changed files, each with the configuration of its tree", () => {
+	const checks = fileChecks([
+		"docs/contributor/ci-cd.mdx",
+		"extension/src/deleted.ts",
+		"scripts/check-push.ts",
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/Application.java",
+		"server/openapi.yaml",
+		"webapp/src/main.tsx",
+	]);
+	const selected = Object.fromEntries(checks.map(({ name, args }) => [name, args]));
+	assert.deepEqual(Object.keys(selected), [
+		"format (repair: vp run format)",
+		"Java format (repair: vp run format)",
+		"lint",
+		"lint of webapp/",
+		"Markdown lint",
+	]);
+	assert.deepEqual(selected["format (repair: vp run format)"]?.slice(-2), [
+		"scripts/check-push.ts",
+		"webapp/src/main.tsx",
+	]);
+	assert.deepEqual(selected["Java format (repair: vp run format)"], [
+		"scripts/check-java-format.ts",
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/Application.java",
+	]);
+	assert.equal(selected.lint?.at(-1), "scripts/check-push.ts");
+	assert.deepEqual(selected["lint of webapp/"]?.slice(1), [
+		"-C",
+		"webapp",
+		"lint",
+		"--no-error-on-unmatched-pattern",
+		"src/main.tsx",
+	]);
+	assert.equal(selected["Markdown lint"]?.at(-1), "contributor/ci-cd.mdx");
+	// Without a merge base the changed files are unknown.
+	assert.deepEqual(fileChecks(undefined), []);
+});
+
+void test("a hidden folder and a dot file at the root are format-checked", () => {
+	const [format] = fileChecks([".oxlintrc.json", "webapp/.storybook/preview.tsx"]);
+	assert.deepEqual(format?.args.slice(-2), [".oxlintrc.json", "webapp/.storybook/preview.tsx"]);
+});
+
+/** A check that ends with this exit status. */
+const exits = (status: number, maySkip?: true) => ({
+	name: `${status} ${maySkip ?? false}`,
+	args: ["--eval", `process.exit(${status})`],
+	...(maySkip === undefined ? {} : { maySkip }),
+});
+
+void test("only the Java format check may say that it did not check", async () => {
+	assert.deepEqual(
+		await failedChecks([exits(0), exits(1, true), exits(NOT_CHECKED), exits(NOT_CHECKED, true)]),
+		["1 true", `${NOT_CHECKED} false`],
+	);
+	const skippable = [
+		...textChecks(undefined),
+		...fileChecks([
+			"scripts/check-push.ts",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/Application.java",
+			"webapp/src/main.tsx",
+		]),
+	].filter(({ maySkip }) => maySkip === true);
+	assert.deepEqual(names(skippable), ["Java format (repair: vp run format)"]);
+});
+
+void test("a change selects the text checks of the trees that CI runs for it", () => {
 	assert.deepEqual(pushScopes(["scripts/reorder-migrations.ts"]), ["agents"]);
-	assert.deepEqual(frontendCommands(["scripts/reorder-migrations.ts"]), []);
 	// CI's webapp and extension filters name the story prose gate, so both trees' checks run.
 	const story = pushScopes(["scripts/check-story-prose.ts"]);
 	assert.ok(story.includes("webapp") && story.includes("extension"), story.join(", "));
@@ -77,287 +187,21 @@ void test("a tooling change runs what pull request CI runs for it, not every fro
 		toolingScopes("scripts/x.ts", { webapp: ["scripts/x.ts"], docs: ["!scripts/**"] }),
 		["agents", "webapp"],
 	);
-});
-
-void test("a server change compiles the tests and runs Spotless, PMD and the architecture tier in one Gradle call", async () => {
-	const selected = pushTasks(["server/application/src/test/java/Example.java"]);
-	const tasks = await loadTasks();
-	const commands = selected
-		.flatMap((name) => commandsOf(tasks[name]))
-		.filter((command) => command.includes("gradlew"));
-	assert.equal(commands.length, 1, commands.join("\n"));
-	for (const task of [
-		":spotlessCheck",
-		":application:spotlessCheck",
-		":application:pmdMain",
-		":application:architectureTest",
-	]) {
-		assert.ok(commands[0]?.includes(task) === true, task);
-	}
-});
-
-void test("a controller, the spec or the registry runs the API operation classification before the push", async () => {
-	const gate = "gate:api-operation-classification";
-	const tasks = await loadTasks();
-	for (const file of [
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/accounts/AccountController.java",
-		"server/openapi.yaml",
-		"server/public-api-operations.json",
-	]) {
-		assert.ok(pushTasks([file]).includes(gate), file);
-	}
-	assert.match(
-		commandsOf(tasks[gate]).join("\n"),
-		/node scripts\/check-api-operation-classification\.ts/u,
-	);
-	assert.ok(leafTasks(tasks, "affected:server").includes(gate));
-	// Build → Generated API runs the check against the regenerated spec, so ci:server skips it.
-	assert.ok(!leafTasks(tasks, "ci:server").includes(gate));
-});
-
-/**
- * The gates that `check:affected` runs for a scope and the hook does not, each with its reason. Every
- * other gate of `affected:<scope>` is in the hook's list for that scope.
- */
-const notInHook: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-	agents: {
-		"test:tooling":
-			"A complete Node suite. The hook runs the changed and companion test files; PR CI runs the suite.",
-		"test:agents":
-			"A complete agent-runtime suite. The hook runs the changed spec files; PR CI runs the suite.",
-		"test:evals": "The evals package's complete suite. PR CI runs it.",
-	},
-	server: {
-		"gate:server":
-			"check:push:server runs each of its Gradle tasks in the hook's one Gradle invocation.",
-	},
-};
-
-/** A task's leaf tasks: a group (no command of its own) stands for the tasks it depends on. */
-function leafTasks(tasks: Record<string, unknown>, name: string): string[] {
-	const task = tasks[name];
-	if (
-		typeof task === "object" &&
-		task !== null &&
-		"dependsOn" in task &&
-		Array.isArray(task.dependsOn) &&
-		commandsOf(task).length === 0
-	) {
-		return task.dependsOn.flatMap((dependency: unknown) => leafTasks(tasks, String(dependency)));
-	}
-	return [name];
-}
-
-/** Where the hook and `check:affected` disagree, as one line each. */
-function hookGaps(
-	tasks: Record<string, unknown>,
-	hook: Readonly<Record<string, readonly string[]>>,
-	exclusions: typeof notInHook,
-): string[] {
-	return Object.keys(hook).flatMap((scope) => {
-		const affected = new Set(leafTasks(tasks, `affected:${scope}`));
-		const pushed = new Set((hook[scope] ?? []).flatMap((name) => leafTasks(tasks, name)));
-		const excluded = exclusions[scope] ?? {};
-		return [
-			...[...affected]
-				.filter((gate) => !pushed.has(gate) && !Object.hasOwn(excluded, gate))
-				.map((gate) => `${scope}: check:affected runs ${gate}, the hook does not`),
-			...Object.keys(excluded)
-				.filter((gate) => !affected.has(gate) || pushed.has(gate))
-				.map((gate) => `${scope}: the exclusion of ${gate} is stale`),
-		];
-	});
-}
-
-void test("the hook runs every gate that check:affected selects for a scope, or names why not", async () => {
-	const tasks = await loadTasks();
-	assert.deepEqual(hookGaps(tasks, pushStaticTasks, notInHook), []);
-
-	// A gate added to one list only, or an exclusion that no longer excludes anything, fails here.
-	const affectedDocs = tasks["affected:docs"];
-	assert.ok(
-		typeof affectedDocs === "object" && affectedDocs !== null && "dependsOn" in affectedDocs,
-	);
-	const widened = {
-		...tasks,
-		"affected:docs": {
-			...affectedDocs,
-			dependsOn: [...asStringArray(affectedDocs.dependsOn, "affected:docs"), "gate:new"],
-		},
-	};
-	assert.deepEqual(hookGaps(widened, pushStaticTasks, notInHook), [
-		"docs: check:affected runs gate:new, the hook does not",
-	]);
 	assert.deepEqual(
-		hookGaps(
-			tasks,
-			{ ...pushStaticTasks, agents: [...pushStaticTasks.agents, "test:agents"] },
-			notInHook,
-		),
-		["agents: the exclusion of test:agents is stale"],
-	);
-
-	// The server exclusion holds only while the hook's Gradle call runs every task of gate:server.
-	const gradleTasks = (name: string) =>
-		new Set(commandsOf(tasks[name]).flatMap((line) => line.match(/(?<=\s):[\w:-]+/gu) ?? []));
-	const hookGradle = gradleTasks("check:push:server");
-	assert.ok(hookGradle.size > 0);
-	for (const gradleTask of gradleTasks("gate:server")) {
-		assert.ok(hookGradle.has(gradleTask), `check:push:server does not run ${gradleTask}`);
-	}
-});
-
-void test("unknown inputs and unavailable bases retain every static scope", () => {
-	const all = pushTasks(undefined);
-	assert.deepEqual(pushTasks(["unknown-input.txt"]), all);
-	for (const owner of [
-		"gate:webapp",
-		"gate:extension",
-		"gate:changesets",
-		"gate:prose",
-		"gate:java-nullness",
-	]) {
-		assert.ok(all.includes(owner));
-	}
-	assert.equal(frontendCommands(undefined).length, 2);
-});
-
-void test("the hook runs the changed and colocated frontend tests, never the whole unit project", () => {
-	// Before, Vitest's related selection reached 101 test files through the router for one component.
-	const component = frontendCommands([
-		"webapp/src/areas/operations/product-feedback/ProductFeedbackDialog.tsx",
-		".changeset/a.md",
-	]);
-	assert.deepEqual(component, [
-		[
-			"-C",
-			"webapp",
-			"test",
-			"--run",
-			"--maxWorkers=1",
-			"--project",
-			"app",
-			"--project",
-			"lint-rules",
-			"src/areas/operations/product-feedback/ProductFeedbackDialog.test.tsx",
-		],
-	]);
-	// A source without a colocated test leaves its tests to CI, and the hook says so.
-	assert.deepEqual(frontendCommands(["webapp/src/components/ui/button.tsx"]), []);
-	assert.equal(skipsImportedTests(["webapp/src/components/ui/button.tsx"]), true);
-	assert.equal(skipsImportedTests(["scripts/reorder-migrations.ts"]), false);
-	// Helpers, mocks, setup files, resources and shared inputs reach every test: CI runs them all.
-	for (const files of [
-		["webapp/public/a.svg"],
-		["webapp/src/deleted.ts"],
-		["webapp/package.json"],
-		["webapp/src/test/async.ts"],
-		["webapp/src/test/setup-msw.ts"],
-		["webapp/src/mocks/handlers.ts"],
-	]) {
-		assert.deepEqual(frontendCommands(files), [], String(files));
-		assert.equal(skipsImportedTests(files), true, String(files));
-	}
-	// A helper changed with the tests that use it runs those tests.
-	assert.deepEqual(
-		frontendCommands(["webapp/src/test/async.ts", "webapp/src/test/router-harness.test.tsx"]),
-		[
-			[
-				"-C",
-				"webapp",
-				"test",
-				"--run",
-				"--maxWorkers=1",
-				"--project",
-				"app",
-				"--project",
-				"lint-rules",
-				"src/test/router-harness.test.tsx",
-			],
-		],
-	);
-	// A changed test alone leaves nothing out.
-	assert.equal(skipsImportedTests(["webapp/src/test/router-harness.test.tsx"]), false);
-	assert.deepEqual(frontendCommands(["extension/src/deleted.ts"]), []);
-	// Without a merge base the hook runs both whole unit projects, each without its Storybook project.
-	assert.deepEqual(frontendCommands(undefined), [
-		[
-			"-C",
-			"webapp",
-			"test",
-			"--run",
-			"--maxWorkers=1",
-			"--project",
-			"app",
-			"--project",
-			"lint-rules",
-		],
-		["-C", "extension", "test", "--run", "--maxWorkers=1", "--project", "unit"],
-	]);
-});
-
-void test("a hook change runs every test that runs a hook as a process", () => {
-	const selected = focusedTests([".vite-hooks/pre-push"]);
-	// These run the hook through Git or directly, so no import ties them to it.
-	for (const file of ["scripts/enable-hooks.test.ts", "scripts/git-environment.test.ts"]) {
-		assert.ok(selected.includes(file), file);
-	}
-	assert.ok(
-		!focusedTests(["scripts/reorder-migrations.ts"]).includes("scripts/enable-hooks.test.ts"),
-	);
-});
-
-void test("a schema change pushes with the server and docs checks only", () => {
-	const schema = [
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/model/Practice.java",
-		"server/application/src/main/resources/db/changelog/next/20261115000000-practice.xml",
-		"docs/contributor/erd/practices.mmd",
-		"docs/contributor/erd/_modules.mdx",
-	];
-	assert.deepEqual(pushScopes(schema), ["docs", "server"]);
-	assert.deepEqual(pushScopes(["docs/contributor/erd/practices.mmd"]), ["docs"]);
-	assert.deepEqual(frontendCommands(schema), []);
-});
-
-void test("focused Node tests include changed tests and existing source companions", () => {
-	assert.deepEqual(
-		focusedTests([
-			"scripts/check-affected.ts",
-			"scripts/check-push.test.ts",
-			"scripts/deleted.test.ts",
+		pushScopes([
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/model/Practice.java",
+			"server/application/src/main/resources/db/changelog/next/20261115000000-practice.xml",
+			"docs/contributor/erd/practices.mmd",
+			"docs/contributor/erd/_modules.mdx",
 		]),
-		["scripts/check-affected.test.ts", "scripts/check-push.test.ts"],
+		["docs", "server"],
 	);
-});
-
-void test("a split suite runs whole when its shared helpers or a workflow change", () => {
-	const contract = [
-		"scripts/ci-contract-draft-tier.test.ts",
-		"scripts/ci-contract-images.test.ts",
-		"scripts/ci-contract-kubernetes.test.ts",
-		"scripts/ci-contract-merge-queue.test.ts",
-		"scripts/ci-contract-release-checks.test.ts",
-		"scripts/ci-contract-release.test.ts",
-		"scripts/ci-contract-server.test.ts",
-		"scripts/ci-contract-story-plays.test.ts",
-		"scripts/ci-contract-supply-chain.test.ts",
-		"scripts/ci-contract.test.ts",
-	];
-	assert.deepEqual(focusedTests(["scripts/ci-contract-support.ts"]), contract);
-	assert.deepEqual(focusedTests(["scripts/kubernetes-chart-render-support.ts"]), [
-		"scripts/kubernetes-chart-render-database.test.ts",
-		"scripts/kubernetes-chart-render-monitoring.test.ts",
-		"scripts/kubernetes-chart-render-sandboxes.test.ts",
-		"scripts/kubernetes-chart-render-web.test.ts",
-		"scripts/kubernetes-chart-render.test.ts",
-	]);
-	const workflow = focusedTests([".github/workflows/cicd.yml"]);
-	for (const file of contract) {
-		assert.ok(workflow.includes(file), file);
+	for (const file of ["AGENTS.md", "webapp/CLAUDE.md", ".claude/skills/a/SKILL.md"]) {
+		assert.ok(names(textChecks([file])).includes("scripts/check-agent-instructions.ts"), file);
 	}
+	assert.deepEqual(names(textChecks(["unknown-input.txt"])), names(textChecks(undefined)));
+	assert.ok(!names(textChecks(["webapp/src/main.tsx"])).includes("scripts/check-java-nullness.ts"));
 });
-
-const repository = path.resolve(import.meta.dirname, "..");
 
 async function installCli(directory: string): Promise<void> {
 	await mkdir(path.join(directory, "node_modules/vite-plus"), { recursive: true });
@@ -375,9 +219,7 @@ async function installCli(directory: string): Promise<void> {
 	await writeFile(
 		path.join(directory, "node_modules/vite-plus/cli.mjs"),
 		`import { appendFileSync } from 'node:fs';
-appendFileSync(process.env.CALLS, JSON.stringify({cwd:process.cwd(),args:process.argv.slice(2),workers:process.env.VP_RUN_CONCURRENCY_LIMIT,offline:process.env.HEPHAESTUS_PUSH_CHECK})+'\\n');
-if (process.argv[2] === 'run' && process.argv.length !== 4) process.exit(22);
-if (process.argv[3] === process.env.FAIL_TASK) process.exit(42);
+appendFileSync(process.env.CALLS, JSON.stringify({cwd:process.cwd(),args:process.argv.slice(2)})+'\\n');
 `,
 	);
 }
@@ -388,6 +230,7 @@ async function fixture() {
 	for (const file of [
 		"check-push.ts",
 		"check-affected.ts",
+		"check-java-format.ts",
 		"check-changelog-immutability.ts",
 		"enable-hooks.ts",
 		"reorder-migrations.ts",
@@ -403,6 +246,17 @@ async function fixture() {
 	]) {
 		await cp(path.join(repository, "scripts", file), path.join(directory, "scripts", file));
 	}
+	// The checks themselves have their own tests. Here each one records its call.
+	for (const check of new Set(Object.values(pushChecks).flat())) {
+		const [file = ""] = check.split(" ");
+		await writeFile(
+			path.join(directory, file),
+			`import { appendFileSync } from 'node:fs';
+appendFileSync(process.env.CALLS, JSON.stringify({cwd:process.cwd(),args:[${JSON.stringify(file)},...process.argv.slice(2)],offline:process.env.HEPHAESTUS_PUSH_CHECK})+'\\n');
+if (${JSON.stringify(check)} === process.env.FAIL_CHECK) { console.log('what is wrong'); process.exit(42); }
+`,
+		);
+	}
 	await writeFile(path.join(directory, "package.json"), '{"type":"module"}');
 	await writeFile(path.join(directory, ".gitignore"), "node_modules/\n");
 	const git = (...args: string[]) =>
@@ -414,13 +268,13 @@ async function fixture() {
 	git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "fixture");
 	await installCli(directory);
 	const calls = path.join(directory, ".git/calls");
-	const run = (cwd = directory, base = "HEAD", failTask?: string, prBaseSha?: string) =>
+	const run = (cwd = directory, base = "HEAD", failCheck?: string, prBaseSha?: string) =>
 		spawnSync(process.execPath, [path.join(cwd, "scripts/check-push.ts"), "--base", base], {
 			cwd,
 			encoding: "utf8",
 			env: environmentForGitFixture({
 				CALLS: calls,
-				FAIL_TASK: failTask,
+				FAIL_CHECK: failCheck,
 				NODE_TEST_CONTEXT: undefined,
 				PR_BASE_SHA: prBaseSha,
 				GIT_DIR: path.join(directory, ".git"),
@@ -429,46 +283,6 @@ async function fixture() {
 		});
 	return { directory, git, run, calls };
 }
-
-void test("the hook skips Java tasks for a staged Unicode webapp path", async () => {
-	const f = await fixture();
-	try {
-		f.git("config", "core.quotePath", "true");
-		const changed = "webapp/src/café.ts";
-		await mkdir(path.join(f.directory, "webapp/src"), { recursive: true });
-		await writeFile(path.join(f.directory, changed), "export const feature = 1;\n");
-		f.git("add", "--", changed);
-		const result = f.run();
-		assert.equal(result.status, 0, result.stdout + result.stderr);
-		const calls = await readFile(f.calls, "utf8");
-		assert.ok(calls.includes(JSON.stringify(["run", "gate:webapp"])));
-		const javaTasks = ["check:push:server", "test:server:selection"];
-		assert.deepEqual(
-			javaTasks.filter((task) => calls.includes(JSON.stringify(["run", task]))),
-			[],
-		);
-	} finally {
-		await rm(f.directory, { recursive: true, force: true });
-	}
-});
-
-void test("a selected failing test blocks the push after static checks, with one worker", async () => {
-	const f = await fixture();
-	try {
-		await writeFile(
-			path.join(f.directory, "scripts/selected.test.ts"),
-			"import {test} from 'node:test'; test('selected failure',()=>{throw new Error('selected failure')});",
-		);
-		const result = f.run();
-		assert.equal(result.status, 1, result.stdout + result.stderr);
-		assert.match(result.stdout + result.stderr, /selected failure/u);
-		const calls = await readFile(f.calls, "utf8");
-		assert.match(calls, /"workers":"1","offline":"true"/u);
-		assert.doesNotMatch(result.stdout, /Push checks passed/u);
-	} finally {
-		await rm(f.directory, { recursive: true, force: true });
-	}
-});
 
 async function migrationFixture(t: TestContext, stacked = false) {
 	const f = await fixture();
@@ -504,6 +318,82 @@ async function migrationFixture(t: TestContext, stacked = false) {
 	commit("release note");
 	return { ...f, next, base, commit, addMigration };
 }
+
+/** The checks that a fixture's push started, by their first argument that is not the CLI. */
+async function callsOf(
+	file: string,
+): Promise<{ cwd: unknown; args: readonly string[]; offline: unknown }[]> {
+	const text = await readFile(file, "utf8");
+	return text
+		.trim()
+		.split("\n")
+		.map((line) => {
+			const call = asRecord(JSON.parse(line), "call");
+			return {
+				...call,
+				cwd: call.cwd,
+				offline: call.offline,
+				args: asStringArray(call.args, "args"),
+			};
+		});
+}
+
+void test("a push from a worktree checks its own change with its own installed CLI", async () => {
+	const f = await fixture();
+	const worktree = await mkdtemp(path.join(tmpdir(), "check-push-worktree-"));
+	try {
+		f.git("worktree", "add", "--detach", worktree);
+		await installCli(worktree);
+		await writeFile(path.join(f.directory, "unknown-parent-input.txt"), "parent");
+		await mkdir(path.join(worktree, ".changeset"));
+		await writeFile(path.join(worktree, ".changeset/child.md"), "---\n---\n");
+		const result = f.run(worktree);
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		const calls = await callsOf(f.calls);
+		assert.deepEqual(
+			calls.map(({ args }) => args.join(" ")).toSorted(),
+			pushChecks.changesets.toSorted(),
+		);
+		for (const { cwd, offline } of calls) {
+			assert.equal(cwd, realpathSync(worktree));
+			assert.equal(offline, "true", "a push downloads no tool");
+		}
+	} finally {
+		f.git("worktree", "remove", "--force", worktree);
+		await rm(f.directory, { recursive: true, force: true });
+		await rm(worktree, { recursive: true, force: true });
+	}
+});
+
+void test("a failed check blocks the push and shows its output, after every other check ran", async () => {
+	const f = await fixture();
+	try {
+		await mkdir(path.join(f.directory, ".changeset"));
+		await writeFile(path.join(f.directory, ".changeset/note.md"), "---\n---\n");
+		const result = f.run(f.directory, "HEAD", "scripts/check-prose.ts");
+		assert.equal(result.status, 1, result.stdout + result.stderr);
+		assert.match(result.stdout, /^FAILED {2}scripts\/check-prose\.ts .*\nwhat is wrong$/mu);
+		assert.match(result.stderr, /^1 push check failed: scripts\/check-prose\.ts$/mu);
+		assert.doesNotMatch(result.stdout, /Push checks passed/u);
+		const calls = await callsOf(f.calls);
+		assert.equal(calls.length, pushChecks.changesets.length);
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
+
+void test("a missing base runs every text check and leaves the changed files to CI", async () => {
+	const f = await fixture();
+	try {
+		const result = f.run(f.directory, "missing-reference");
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		assert.match(result.stdout, /No usable merge base.*CI formats and lints the changed files/u);
+		const calls = await callsOf(f.calls);
+		assert.equal(calls.length, new Set(Object.values(pushChecks).flat()).size);
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
 
 void test("the hook rejects a committed migration collision even if its file is deleted locally", async (t) => {
 	const f = await migrationFixture(t, true);
@@ -668,244 +558,6 @@ void test("a branch behind main is judged against the merge base, not blamed for
 	}
 });
 
-void test("a missing base falls back without fetching and reports omitted full suites", async () => {
-	const f = await fixture();
-	try {
-		const result = f.run(f.directory, "missing-reference");
-		assert.equal(result.status, 0, result.stderr);
-		assert.match(result.stdout, /No usable merge base/u);
-		assert.match(
-			result.stdout,
-			/Complete frontend unit projects and Node suites, Java unit and integration tests/u,
-		);
-		const calls = await readFile(f.calls, "utf8");
-		assert.match(
-			calls,
-			/"-C","webapp","test","--run","--maxWorkers=1","--project","app","--project","lint-rules"/u,
-		);
-		assert.match(calls, /"-C","extension".*"--project","unit"/u);
-	} finally {
-		await rm(f.directory, { recursive: true, force: true });
-	}
-});
-
-void test("a worktree selects its own changes and uses its own installed CLI", async () => {
-	const f = await fixture();
-	const worktree = await mkdtemp(path.join(tmpdir(), "check-push-worktree-"));
-	try {
-		f.git("worktree", "add", "--detach", worktree);
-		await installCli(worktree);
-		await writeFile(path.join(f.directory, "unknown-parent-input.txt"), "parent");
-		await mkdir(path.join(worktree, ".changeset"));
-		await writeFile(path.join(worktree, ".changeset/child.md"), "---\n---\n");
-		const result = f.run(worktree);
-		assert.equal(result.status, 0, result.stderr);
-		const calls = await readFile(f.calls, "utf8");
-		assert.ok(calls.includes(JSON.stringify(realpathSync(worktree))));
-		for (const task of ["gate:changesets", "gate:docs-lint", "gate:prose", "gate:docs-addresses"]) {
-			assert.ok(calls.includes(JSON.stringify(["run", task])));
-		}
-		assert.equal(calls.trim().split("\n").length, 4);
-	} finally {
-		f.git("worktree", "remove", "--force", worktree);
-		await rm(f.directory, { recursive: true, force: true });
-		await rm(worktree, { recursive: true, force: true });
-	}
-});
-
-void test("a later selected static failure blocks the push", async () => {
-	const f = await fixture();
-	try {
-		await mkdir(path.join(f.directory, ".changeset"));
-		await writeFile(path.join(f.directory, ".changeset/note.md"), "---\n---\n");
-		const result = f.run(f.directory, "HEAD", "gate:prose");
-		assert.equal(result.status, 42, result.stdout + result.stderr);
-		const calls = await readFile(f.calls, "utf8");
-		assert.equal(calls.trim().split("\n").length, 3);
-		assert.doesNotMatch(result.stdout, /Push checks passed/u);
-	} finally {
-		await rm(f.directory, { recursive: true, force: true });
-	}
-});
-
-void test("resource inputs that select a frontend tree leave its tests to CI", () => {
-	for (const input of [
-		"server/application/src/main/resources/practices/default-catalog.json",
-		"server/application/src/main/resources/practices/guidance/a.md",
-		"docs/images/readme/a.png",
-	]) {
-		assert.deepEqual(frontendCommands(["webapp/src/components/ui/button.tsx", input]), [], input);
-		assert.equal(skipsImportedTests(["webapp/src/components/ui/button.tsx", input]), true, input);
-	}
-});
-
-void test("instruction changes keep their owning static gate", () => {
-	for (const file of [
-		"AGENTS.md",
-		"webapp/CLAUDE.md",
-		".agents/skills/a/SKILL.md",
-		".claude/skills/a/SKILL.md",
-	]) {
-		assert.ok(pushTasks([file]).includes("gate:instructions"), file);
-	}
-	// The docs scope runs it too, as check:affected does; a server-only change does not.
-	assert.ok(!pushTasks(["server/application/build.gradle.kts"]).includes("gate:instructions"));
-});
-
-void test("a webapp change runs the build that enforces the bundle budget", () => {
-	assert.ok(
-		pushTasks(["webapp/src/components/ui/button.tsx"]).includes("verification:webapp-build"),
-	);
-	assert.ok(
-		!pushTasks(["server/application/build.gradle.kts"]).includes("verification:webapp-build"),
-	);
-});
-
-/** Captures forwarded output while only the watchdog's clock advances under test control. */
-function watched(t: TestContext, program: string, args: string[]) {
-	const output = { stdout: "", stderr: "" };
-	const changed = new EventTarget();
-	for (const stream of ["stdout", "stderr"] as const) {
-		const write = process[stream].write.bind(process[stream]);
-		t.mock.method(process[stream], "write", (...writeArgs: Parameters<typeof write>) => {
-			output[stream] += String(writeArgs[0]);
-			changed.dispatchEvent(new Event("output"));
-			return write(...writeArgs);
-		});
-	}
-	t.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now: 10_000 });
-	const result = runUnlessStalled(program, args, 1500);
-	t.after(async () => {
-		t.mock.timers.tick(6500);
-		await result;
-		const reports = /waited on: (?<directory>\S+)/u.exec(output.stderr)?.groups?.directory;
-		if (reports !== undefined) {
-			await rm(reports, { recursive: true, force: true });
-		}
-	});
-	return {
-		result,
-		output,
-		async until(condition: (seen: typeof output) => boolean) {
-			while (!condition(output)) {
-				await once(changed, "output");
-			}
-		},
-	};
-}
-
-/** A connection held by the actual worker, whose close proves that the worker stopped. */
-async function workerConnection(t: TestContext) {
-	const connected = Promise.withResolvers<Socket>();
-	let socket: Socket | undefined;
-	const server = createServer((connection) => {
-		socket = connection;
-		connected.resolve(connection);
-	});
-	server.listen(0, "127.0.0.1");
-	await once(server, "listening");
-	t.after(() => {
-		socket?.destroy();
-		server.close();
-	});
-	const address = server.address();
-	if (address === null || typeof address === "string") {
-		throw new Error("Missing fixture address");
-	}
-	return { port: address.port, connected: connected.promise };
-}
-
-void test("a frontend run that stops printing is stopped with its whole process tree, and fails", async (t) => {
-	if (process.platform === "win32") {
-		t.skip("Windows has no process groups or report signal");
-		return;
-	}
-	const worker = await workerConnection(t);
-	// A parent that waits forever on a silent child: what a hung Vitest run looks like from outside.
-	const hung = `const { spawn } = require("node:child_process");
-spawn(process.execPath, ["-e", "const connection = require('node:net').connect(${worker.port}, '127.0.0.1'); connection.on('connect', () => console.log('ready'));"], { stdio: "inherit" });
-setInterval(() => {}, 1e6);`;
-	const run = watched(t, process.execPath, ["-e", hung]);
-	const connection = await worker.connected;
-	const stopped = once(connection, "close");
-	await run.until(({ stdout }) => stdout.includes("ready"));
-	t.mock.timers.tick(1500);
-	await run.until(({ stderr }) => stderr.split("Node.js report completed").length === 3);
-	t.mock.timers.tick(5000);
-	assert.equal(await run.result, 1, run.output.stderr);
-	await stopped;
-	assert.match(
-		run.output.stderr,
-		/printed nothing for 2 s, so the push check stopped it and failed/u,
-	);
-	const reports = /waited on: (?<directory>\S+)/u.exec(run.output.stderr)?.groups?.directory ?? "";
-	assert.equal(readdirSync(reports).filter((file) => file.endsWith(".json")).length, 2);
-});
-
-void test("a stalled run whose leader ends on the report signal leaves no worker behind", async (t) => {
-	if (process.platform === "win32") {
-		t.skip("Windows has no process groups or report signal");
-		return;
-	}
-	const worker = await workerConnection(t);
-	// A shell leader ends on SIGUSR2; its Node worker writes a report and would keep running.
-	const leader = `"${process.execPath}" -e "const connection = require('node:net').connect(${worker.port}, '127.0.0.1'); connection.on('connect', () => console.log('ready'));" & wait`;
-	const run = watched(t, "sh", ["-c", leader]);
-	const connection = await worker.connected;
-	const stopped = once(connection, "close");
-	await run.until(({ stdout }) => stdout.includes("ready"));
-	t.mock.timers.tick(1500);
-	await run.until(({ stderr }) => stderr.includes("Node.js report completed"));
-	t.mock.timers.tick(5000);
-	assert.equal(await run.result, 1, run.output.stderr);
-	await stopped;
-});
-
-void test(
-	"a stalled run closes its output even when a detached worker retains the pipe",
-	{ timeout: 10_000 },
-	async (t) => {
-		if (process.platform === "win32") {
-			t.skip("Windows has no detached POSIX process groups");
-			return;
-		}
-		const worker = await workerConnection(t);
-		const detached = `const { spawn } = require('node:child_process');
-const worker = spawn(process.execPath, ['-e', "const connection = require('node:net').connect(${worker.port}, '127.0.0.1'); connection.on('connect', () => console.log('ready')); connection.on('close', () => process.exit(0));"], { detached: true, stdio: 'inherit' });
-worker.unref();`;
-		const run = watched(t, process.execPath, ["-e", detached]);
-		await worker.connected;
-		await run.until(({ stdout }) => stdout.includes("ready"));
-		t.mock.timers.tick(1500);
-		t.mock.timers.tick(5000);
-		assert.equal(await run.result, 1);
-	},
-);
-
-void test("a frontend run that keeps printing may run longer than the stall limit", async (t) => {
-	const worker = await workerConnection(t);
-	const steady = `const connection = require('node:net').connect(${worker.port}, '127.0.0.1');
-connection.on('connect', () => console.log('ready'));
-let beats = 0;
-connection.on('data', () => console.log('heartbeat ' + (++beats)));
-connection.on('end', () => connection.end());`;
-	const run = watched(t, process.execPath, ["-e", steady]);
-	const connection = await worker.connected;
-	await run.until(({ stdout }) => stdout.includes("ready"));
-	for (const beat of [1, 2, 3]) {
-		t.mock.timers.tick(1000);
-		connection.write("heartbeat");
-		await run.until(({ stdout }) => stdout.includes(`heartbeat ${beat}`));
-	}
-	connection.end();
-	assert.equal(await run.result, 0, run.output.stderr);
-});
-
-void test("a frontend run that ends before stalling keeps its own exit code", async (t) => {
-	const run = watched(t, process.execPath, ["-e", "process.exit(3)"]);
-	assert.equal(await run.result, 3, run.output.stderr);
-});
-
 void test("a push of shipped code without a changeset stops before any check runs", async () => {
 	const f = await fixture();
 	try {
@@ -966,58 +618,17 @@ void test("a migration fragment selects the changeset checks, and the first line
 	assert.match(pushScopeReason(undefined), /because no merge base was found$/u);
 });
 
-void test("--keep-going or --plan stands beside --base in any order, and anything else is a usage error", () => {
-	assert.deepEqual(parsePushArguments([]), { base: "origin/main", keepGoing: false, plan: false });
-	assert.deepEqual(parsePushArguments(["--keep-going"]), {
-		base: "origin/main",
-		keepGoing: true,
-		plan: false,
-	});
-	assert.deepEqual(parsePushArguments(["--base", "HEAD~2", "--keep-going"]), {
-		base: "HEAD~2",
-		keepGoing: true,
-		plan: false,
-	});
-	assert.deepEqual(parsePushArguments(["--keep-going", "--base", "HEAD~2"]), {
-		base: "HEAD~2",
-		keepGoing: true,
-		plan: false,
-	});
+void test("--plan stands beside --base in any order, and anything else is a usage error", () => {
+	assert.deepEqual(parsePushArguments([]), { base: "origin/main", plan: false });
 	assert.deepEqual(parsePushArguments(["--plan", "--base", "HEAD~2"]), {
 		base: "HEAD~2",
-		keepGoing: false,
 		plan: true,
 	});
-	assert.throws(() => parsePushArguments(["--keep-gong"]), /\[--keep-going \| --plan\]/u);
-	assert.throws(() => parsePushArguments(["--keep-going", "--plan"]), /Usage/u);
-});
-
-/** Stands in for process.exit, so the test sees each exit as an error with its status. */
-const exitStub = (status: number): never => {
-	throw new Error(`exit ${status}`);
-};
-
-void test("the hook stops at the first failed check; --keep-going runs them all, lists each, and exits like the first", (t: TestContext) => {
-	const errors = t.mock.method(console, "error", () => undefined);
-	const failFast = pushFailures(false, exitStub);
-	failFast.record("gate:prose", 0);
-	assert.throws(() => failFast.record("gate:webapp", 3), { message: "exit 3" });
-
-	const keepGoing = pushFailures(true, exitStub);
-	keepGoing.record("gate:webapp", 3);
-	keepGoing.record("gate:prose", 0);
-	keepGoing.record("focused Node tests", 1);
-	assert.throws(() => keepGoing.finish(), { message: "exit 3" });
-	const summary = String(errors.mock.calls.at(-1)?.arguments[0]);
-	assert.match(
-		summary,
-		/^2 push checks failed:\n- gate:webapp \(exit 3\)\n- focused Node tests \(exit 1\)$/u,
-	);
-
-	// Nothing failed, so the run goes on to say what it did.
-	const passing = pushFailures(true, exitStub);
-	passing.record("gate:prose", 0);
-	assert.doesNotThrow(() => passing.finish());
+	assert.deepEqual(parsePushArguments(["--base", "HEAD~2", "--plan"]), {
+		base: "HEAD~2",
+		plan: true,
+	});
+	assert.throws(() => parsePushArguments(["--keep-going"]), /Usage/u);
 });
 
 const changelog = (content: string) => `<databaseChangeLog>${content}</databaseChangeLog>`;
@@ -1057,7 +668,11 @@ void test("a push that touches a changelog runs the changelog guard of CI, and a
 	assert.notDeepEqual(changelogProblems([LEGACY_OWNER_POLICIES], "base", read), []);
 	reads.length = 0;
 	assert.deepEqual(
-		changelogProblems(["server/application/src/main/java/A.java", "docs/a.mdx"], "base", read),
+		changelogProblems(
+			["server/application/src/main/java/de/tum/cit/aet/hephaestus/Application.java", "docs/a.mdx"],
+			"base",
+			read,
+		),
 		[],
 	);
 	assert.deepEqual(reads, []);
@@ -1106,32 +721,10 @@ async function webFixture() {
 	return f;
 }
 
-void test("a push plan names the base, the head and the web checks, and runs nothing", async () => {
+void test("a push runs exactly the checks that its plan lists", async () => {
 	const f = await webFixture();
 	try {
-		const { result, ghCalled } = runPlan(f.directory, "base");
-		assert.equal(result.status, 0, result.stderr);
-		const head = f.git("rev-parse", "HEAD").toString().trim();
-		const shared = f.git("rev-parse", "base").toString().trim();
-		assert.equal(planLine(result.stdout, "Base"), `base, merge base ${shared.slice(0, 10)}`);
-		assert.equal(planLine(result.stdout, "Head"), `${head.slice(0, 10)}, clean`);
-		assert.match(planLine(result.stdout, "Scopes"), /^webapp\b/u);
-		assert.equal(planLine(result.stdout, "Server scope"), "no");
-		assert.match(
-			planLine(result.stdout, "Frontend unit selection"),
-			/src\/components\/widget\/Widget\.test\.tsx/u,
-		);
-		assert.equal(existsSync(f.calls), false, "the plan ran a task");
-		assert.equal(ghCalled, false, "the plan called GitHub");
-	} finally {
-		await rm(f.directory, { recursive: true, force: true });
-	}
-});
-
-void test("a push runs exactly the tasks and frontend tests that its plan lists", async () => {
-	const f = await webFixture();
-	try {
-		// A change to shipped code needs a release note, or the push stops before its tasks.
+		// A change to shipped code needs a release note, or the push stops before its checks.
 		await mkdir(path.join(f.directory, ".changeset"), { recursive: true });
 		await writeFile(
 			path.join(f.directory, ".changeset/widget.md"),
@@ -1139,21 +732,25 @@ void test("a push runs exactly the tasks and frontend tests that its plan lists"
 		);
 		f.git("add", ".");
 		f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "release note");
-		const { result: plan } = runPlan(f.directory, "base");
+		const { result: plan, ghCalled } = runPlan(f.directory, "base");
+		assert.equal(plan.status, 0, plan.stderr);
+		const head = f.git("rev-parse", "HEAD").toString().trim();
+		const shared = f.git("rev-parse", "base").toString().trim();
+		assert.equal(planLine(plan.stdout, "Base"), `base, merge base ${shared.slice(0, 10)}`);
+		assert.equal(planLine(plan.stdout, "Head"), `${head.slice(0, 10)}, clean`);
+		assert.equal(planLine(plan.stdout, "Scopes"), "changesets, webapp");
+		assert.equal(existsSync(f.calls), false, "the plan ran a check");
+		assert.equal(ghCalled, false, "the plan called GitHub");
+
 		const run = f.run(f.directory, "base");
 		assert.equal(run.status, 0, run.stdout + run.stderr);
-		const recorded = await readFile(f.calls, "utf8");
-		const calls = recorded
-			.trim()
-			.split("\n")
-			.map((line) => {
-				const call: unknown = JSON.parse(line);
-				return asStringArray(asRecord(call, "call").args, "args");
-			});
-		const tasks = calls.filter((args) => args[0] === "run").map((args) => args[1]);
-		const frontend = calls.filter((args) => args[0] === "-C").map((args) => args.join(" "));
-		assert.deepEqual(tasks, planLine(plan.stdout, "Static tasks").split(", "));
-		assert.deepEqual(frontend, planLine(plan.stdout, "Frontend unit selection").split("; "));
+		const reported = [...run.stdout.matchAll(/^passed {2}(?<name>.+) {2}\d+ s$/gmu)].map(
+			(match) => match.groups?.name ?? "",
+		);
+		assert.deepEqual(reported.toSorted(), planLine(plan.stdout, "Checks").split(", ").toSorted());
+		assert.ok(reported.includes("lint of webapp/"));
+		const calls = await callsOf(f.calls);
+		assert.equal(calls.length, reported.length);
 	} finally {
 		await rm(f.directory, { recursive: true, force: true });
 	}
@@ -1216,11 +813,10 @@ void test("a push plan without a merge base selects every scope, and a no-op sel
 			planLine(missing.stdout, "Base"),
 			"missing-reference, merge base none (every scope is selected)",
 		);
-		assert.equal(planLine(missing.stdout, "Server scope"), "yes");
+		assert.equal(planLine(missing.stdout, "Checks"), names(textChecks(undefined)).join(", "));
 		const noop = runPlan(f.directory, "HEAD").result;
 		assert.equal(noop.status, 0, noop.stderr);
-		assert.equal(planLine(noop.stdout, "Static tasks"), "none");
-		assert.equal(planLine(noop.stdout, "Frontend unit selection"), "none");
+		assert.equal(planLine(noop.stdout, "Checks"), "none");
 	} finally {
 		await rm(f.directory, { recursive: true, force: true });
 	}
