@@ -41,7 +41,7 @@ WITH stored AS (
             AND (s.kind = 'OUTLINE' OR COALESCE(s.subscription, s.route) IS NULL)),
         ('each provider ID is a positive number',
             COALESCE(s.config ->> 'installationId' ~ '^[1-9][0-9]{0,17}$', true)
-            AND COALESCE(s.config ->> 'appId' ~ '^[1-9][0-9]{0,17}$', true)
+            AND COALESCE(s.config ->> 'appId' ~ '^(0|[1-9][0-9]{0,17})$', true)
             AND COALESCE(s.config ->> 'gitlabWebhookId' ~ '^[1-9][0-9]{0,17}$', true)
             AND COALESCE(s.config ->> 'gitlabGroupId' ~ '^[1-9][0-9]{0,17}$', true)),
         ('an active Slack connection names its team',
@@ -209,7 +209,8 @@ CROSS JOIN LATERAL (
 UPDATE public.connection AS c
 SET server_url = c.config ->> 'serverUrl',
     origin = CASE WHEN c.kind = 'SLACK' THEN 'https://slack.com' ELSE c.origin END,
-    github_app_id = (c.config ->> 'appId')::bigint,
+    -- The previous release stored 0 when no App ID was set. An empty App ID already means that the App is unknown.
+    github_app_id = NULLIF((c.config ->> 'appId')::bigint, 0),
     github_installation_id = (c.config ->> 'installationId')::bigint,
     gitlab_group_id = (c.config ->> 'gitlabGroupId')::bigint,
     slack_team_id = c.config ->> 'teamId',

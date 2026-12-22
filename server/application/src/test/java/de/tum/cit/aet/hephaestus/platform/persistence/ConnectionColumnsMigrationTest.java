@@ -94,7 +94,7 @@ class ConnectionColumnsMigrationTest {
     /**
      * The conversion seed runs on each release an upgrade can start from: the 1.0 baseline (v1.0.0-rc.1), a later release
      * before this change set, and a release that already has it. Its first connection has a refused token and a group
-     * webhook without an ownership hash.
+     * webhook without an ownership hash. Its last one is active and stores the App ID 0, which arrives as no App ID.
      */
     @ParameterizedTest
     @ValueSource(strings = {"baseline", "before", "after"})
@@ -220,6 +220,7 @@ class ConnectionColumnsMigrationTest {
             no field of another provider is set         | SLACK   | PENDING | {"type":"SLACK","gitlabWebhookId":5}
             no field of another provider is set         | GITHUB  | PENDING | {"type":"GITHUB_PAT","serverUrl":"https://secret.test","teamId":"T1"}
             each provider ID is a positive number       | GITHUB  | PENDING | {"type":"GITHUB_APP","serverUrl":"https://secret.test","installationId":-1}
+            each provider ID is a positive number       | GITHUB  | PENDING | {"type":"GITHUB_APP","serverUrl":"https://secret.test","installationId":7,"appId":-1}
             each provider ID is a positive number       | GITLAB  | ACTIVE  | {"type":"GITLAB","serverUrl":"https://secret.test","gitlabGroupId":0}
             each provider ID is a positive number       | GITLAB  | ACTIVE  | {"type":"GITLAB","serverUrl":"https://secret.test","gitlabGroupId":1,"gitlabWebhookId":"5a"}
             an active Slack connection names its team   | SLACK   | ACTIVE  | {"type":"SLACK","teamId":null}

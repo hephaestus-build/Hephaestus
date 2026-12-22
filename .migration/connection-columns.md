@@ -65,7 +65,7 @@ WITH stored AS (
             AND (s.kind = 'OUTLINE' OR COALESCE(s.subscription, s.route) IS NULL)),
         ('each provider ID is a positive number',
             COALESCE(s.config ->> 'installationId' ~ '^[1-9][0-9]{0,17}$', true)
-            AND COALESCE(s.config ->> 'appId' ~ '^[1-9][0-9]{0,17}$', true)
+            AND COALESCE(s.config ->> 'appId' ~ '^(0|[1-9][0-9]{0,17})$', true)
             AND COALESCE(s.config ->> 'gitlabWebhookId' ~ '^[1-9][0-9]{0,17}$', true)
             AND COALESCE(s.config ->> 'gitlabGroupId' ~ '^[1-9][0-9]{0,17}$', true)),
         ('an active Slack connection names its team',
