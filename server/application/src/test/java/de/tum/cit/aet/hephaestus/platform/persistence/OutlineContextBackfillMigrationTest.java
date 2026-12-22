@@ -45,7 +45,7 @@ class OutlineContextBackfillMigrationTest {
                 '{"type":"OUTLINE","serverUrl":"https://wiki.example.test"}','https://wiki.example.test'),
               (978302,978001,'OUTLINE','team-b','UNINSTALLED',
                 '{"type":"OUTLINE","serverUrl":"https://docs.example.test"}','https://docs.example.test'),
-              (978303,978001,'OUTLINE',NULL,'ACTIVE',
+              (978303,978001,'OUTLINE',NULL,'UNINSTALLED',
                 '{"type":"OUTLINE","serverUrl":"https://notes.example.test"}','https://notes.example.test');
             """);
         endedTurn(owner, QUIET, "00000000-0000-0000-0000-000000978158", 2);

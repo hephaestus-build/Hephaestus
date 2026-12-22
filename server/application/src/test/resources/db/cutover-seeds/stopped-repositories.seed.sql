@@ -9,8 +9,15 @@ INSERT INTO identity_provider (type, server_url) VALUES ('GITLAB', 'https://gitl
 ON CONFLICT (type, server_url) DO NOTHING;
 DO $$
 BEGIN
-    IF EXISTS (SELECT FROM information_schema.columns
-               WHERE table_schema = 'public' AND table_name = 'connection' AND column_name = 'server_url') THEN
+    IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'connection'
+               AND column_name = 'credentials_associated_data') THEN
+        INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, server_url, origin,
+                                gitlab_group_id, config)
+        SELECT id, id, 'GITLAB', 'stopped-repositories', 'DISCONNECTED', 'https://gitlab.com', 'https://gitlab.com', id,
+               '{"mode": "GITLAB"}'
+        FROM generate_series(972801, 972803) AS id;
+    ELSIF EXISTS (SELECT FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'connection' AND column_name = 'server_url') THEN
         INSERT INTO connection (id, workspace_id, kind, instance_key, state, server_url, origin, gitlab_group_id, config)
         SELECT id, id, 'GITLAB', 'stopped-repositories', 'UNINSTALLED', 'https://gitlab.com', 'https://gitlab.com', id,
                '{"mode": "GITLAB"}'
