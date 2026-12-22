@@ -703,6 +703,12 @@ export const AdminWorkspaceViewSchema = {
 		accountLogin: {
 			type: "string",
 		},
+		closingAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the workspace closed because its GitHub App was uninstalled. Absent otherwise",
+		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
@@ -713,7 +719,7 @@ export const AdminWorkspaceViewSchema = {
 		hasOwner: {
 			type: "boolean",
 			description:
-				"Whether the workspace has a current owner. An instance admin appoints one where it has none",
+				"Whether the workspace has a current owner whose account is active. An instance admin appoints one where it has none",
 		},
 		id: {
 			type: "integer",
@@ -24178,6 +24184,11 @@ export const WorkspaceListItemSchema = {
 			},
 			uniqueItems: true,
 		},
+		onlyOwner: {
+			type: "boolean",
+			description:
+				"Whether you are the workspace's only owner whose account is active, so it has no such owner after you delete your account",
+		},
 		practicesEnabled: {
 			type: "boolean",
 			description: "Whether practice reviews are on",
@@ -24212,6 +24223,7 @@ export const WorkspaceListItemSchema = {
 		"displayName",
 		"id",
 		"linkHosts",
+		"onlyOwner",
 		"practicesEnabled",
 		"publishesPublicActivity",
 		"status",

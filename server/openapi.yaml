@@ -13489,8 +13489,8 @@ paths:
   /workspaces/{workspaceSlug}/members/owner:
     post:
       description: "For an instance admin. Makes a current member with an active account\
-        \ the workspace's owner, where an erasure or an account deletion removed the\
-        \ last owner."
+        \ the workspace's owner, where no owner has an active account. A closed workspace\
+        \ can get one too."
       operationId: appointWorkspaceOwner
       parameters:
       - description: Workspace slug
@@ -13530,7 +13530,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has an owner
+          description: The workspace has an owner whose account is active
         "4XX":
           content:
             application/problem+json:
@@ -23724,6 +23724,11 @@ components:
       properties:
         accountLogin:
           type: string
+        closingAt:
+          type: string
+          format: date-time
+          description: When the workspace closed because its GitHub App was uninstalled.
+            Absent otherwise
         createdAt:
           type: string
           format: date-time
@@ -23731,8 +23736,8 @@ components:
           type: string
         hasOwner:
           type: boolean
-          description: Whether the workspace has a current owner. An instance admin
-            appoints one where it has none
+          description: Whether the workspace has a current owner whose account is active.
+            An instance admin appoints one where it has none
         id:
           type: integer
           format: int64
@@ -43408,6 +43413,10 @@ components:
           items:
             type: string
           uniqueItems: true
+        onlyOwner:
+          type: boolean
+          description: "Whether you are the workspace's only owner whose account is\
+            \ active, so it has no such owner after you delete your account"
         practicesEnabled:
           type: boolean
           description: Whether practice reviews are on
@@ -43436,6 +43445,7 @@ components:
       - displayName
       - id
       - linkHosts
+      - onlyOwner
       - practicesEnabled
       - publishesPublicActivity
       - status

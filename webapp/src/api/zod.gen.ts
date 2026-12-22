@@ -9116,6 +9116,7 @@ export const zWorkspaceStatus = z.string();
  */
 export const zAdminWorkspaceView = z.object({
 	accountLogin: z.string(),
+	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	displayName: z.string(),
 	hasOwner: z.boolean(),
@@ -9173,6 +9174,7 @@ export const zWorkspaceListItem = z.object({
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	id: z.int(),
 	linkHosts: z.array(z.string()),
+	onlyOwner: z.boolean(),
 	practicesEnabled: z.boolean(),
 	providerType: zIdentityProviderType.optional(),
 	publishesPublicActivity: z.boolean(),

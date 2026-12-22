@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -19,6 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -32,6 +35,7 @@ public class WorkspaceQueryService {
 
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository workspaceMembershipRepository;
+    private final AccountDirectory accounts;
     private final WorkspaceSourceConnection sourceConnection;
     private final WorkspaceConnectionSummaries connectionSummaries;
     private final ModelLinkHosts linkHosts;
@@ -45,6 +49,7 @@ public class WorkspaceQueryService {
     public WorkspaceQueryService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository workspaceMembershipRepository,
+            AccountDirectory accounts,
             WorkspaceSourceConnection sourceConnection,
             WorkspaceConnectionSummaries connectionSummaries,
             ModelLinkHosts linkHosts,
@@ -54,6 +59,7 @@ public class WorkspaceQueryService {
             List<WorkspaceProviderAvailability> providerAvailabilityList) {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
+        this.accounts = accounts;
         this.sourceConnection = sourceConnection;
         this.connectionSummaries = connectionSummaries;
         this.linkHosts = linkHosts;
@@ -84,11 +90,22 @@ public class WorkspaceQueryService {
      */
     public List<WorkspaceListItemDTO> findAccessibleWorkspaceListItems() {
         boolean publicActivityAllowed = publicActivityPolicy.allowed();
-        var ids = SecurityUtils.getCurrentAccountId()
-                .map(workspaceMembershipRepository::findListedWorkspaceIdsByAccountId)
+        var listed = SecurityUtils.getCurrentAccountId()
+                .map(workspaceMembershipRepository::findListedByAccountId)
                 .orElseGet(List::of);
-        if (ids.isEmpty()) return List.of();
-        var workspaces = workspaceRepository.findListDataByIds(ids);
+        if (listed.isEmpty()) return List.of();
+        var withAnotherActiveOwner = withActiveOwner(listed.stream()
+                .map(row -> new WorkspaceOwner(row.workspaceId(), row.otherOwnerAccountId()))
+                .toList());
+        var onlyOwned = listed.stream()
+                .filter(row -> row.role() == Membership.WorkspaceRole.OWNER)
+                .map(WorkspaceListData.Listed::workspaceId)
+                .filter(id -> !withAnotherActiveOwner.contains(id))
+                .collect(Collectors.toSet());
+        var workspaces = workspaceRepository.findListDataByIds(listed.stream()
+                .map(WorkspaceListData.Listed::workspaceId)
+                .distinct()
+                .toList());
         var workspaceIds = workspaces.stream().map(WorkspaceListData::id).toList();
         var listings = connectionSummaries.listings(workspaceIds);
         return workspaces.stream()
@@ -103,11 +120,37 @@ public class WorkspaceQueryService {
                                     .orElse(null),
                             workspaceAddress(workspace.workspaceSlug()),
                             publicActivityAllowed,
+                            onlyOwned.contains(workspace.id()),
                             listing.map(WorkspaceConnectionSummaries.Listing::providerHosts)
                                     .map(linkHosts::withInstanceHosts)
                                     .orElse(Set.of()));
                 })
                 .toList();
+    }
+
+    /** How many team workspaces that are not closed no active account owns. */
+    public long countWithoutActiveOwner() {
+        var owners = workspaceRepository.findOwnersOfOpenTeamWorkspaces();
+        var owned = withActiveOwner(owners);
+        return owners.stream()
+                .map(WorkspaceOwner::workspaceId)
+                .filter(id -> !owned.contains(id))
+                .distinct()
+                .count();
+    }
+
+    /** The workspaces with at least one of these owners active. Accounts owns that state, so its directory answers. */
+    private Set<Long> withActiveOwner(List<WorkspaceOwner> owners) {
+        var views = accounts.findAll(owners.stream()
+                .flatMap(owner -> Stream.ofNullable(owner.accountId()))
+                .collect(Collectors.toSet()));
+        return owners.stream()
+                .filter(owner -> {
+                    var view = owner.accountId() == null ? null : views.get(owner.accountId());
+                    return view != null && view.active();
+                })
+                .map(WorkspaceOwner::workspaceId)
+                .collect(Collectors.toSet());
     }
 
     public @Nullable IdentityProviderType scmProviderType(Workspace workspace) {

@@ -62,12 +62,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     List<Long> findAdministratorAccountIds(@Param("workspaceId") long workspaceId);
 
+    /** The current owners whose account is active, so who can act as an owner; the longest-standing first. */
     @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
           AND m.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
           AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
-        ORDER BY m.id.accountId
+        ORDER BY m.joinedAt, m.id.accountId
         """)
     List<Long> findOwnerAccountIds(@Param("workspaceId") long workspaceId);
 
@@ -190,11 +191,18 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     List<Membership> findById_AccountId(Long accountId);
 
     /**
-     * Registry discovery returns only tenant IDs for the account, not membership data across tenants. An admin or owner
-     * also finds a suspended workspace, because only they can resume it. It lists team workspaces only.
+     * Registry discovery returns only tenant IDs, the account's own role and, to an owner, the other owners' account IDs: one row for
+     * each other owner, whatever the state of that account, and one row without an owner where there is none. An admin or owner also
+     * finds a suspended workspace, because only they can resume it. It lists team workspaces only.
      */
     @Query("""
-        SELECT m.workspace.id FROM Membership m
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceListData$Listed(
+            m.workspace.id, m.role, other.id.accountId)
+        FROM Membership m
+        LEFT JOIN Membership other ON other.workspace = m.workspace AND other.id.accountId <> m.id.accountId
+          AND other.leftAt IS NULL
+          AND other.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
+          AND m.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
         WHERE m.id.accountId = :accountId
           AND m.leftAt IS NULL
           AND m.workspace.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
@@ -204,7 +212,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
                 de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.ADMIN,
                 de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER)))
         """)
-    List<Long> findListedWorkspaceIdsByAccountId(@Param("accountId") Long accountId);
+    List<WorkspaceListData.Listed> findListedByAccountId(@Param("accountId") Long accountId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @WorkspaceAgnostic("Account absorption locks memberships across workspaces")
@@ -213,12 +221,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         ORDER BY m.workspace.id, m.id.accountId
         """)
     List<Membership> lockByAccountIds(@Param("accountIds") Collection<Long> accountIds);
-
-    @Query("""
-        SELECT count(m) FROM Membership m
-        WHERE m.workspace.id = :workspaceId AND m.role = :role AND m.leftAt IS NULL
-        """)
-    long countByWorkspace_IdAndRole(@Param("workspaceId") Long workspaceId, @Param("role") WorkspaceRole role);
 
     /** The members the workspace's member list shows: present, with an account it lists. */
     @Query("""
@@ -229,14 +231,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
                            de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.BLOCKED)
         """)
     long countViewableMembers(@Param("workspaceId") long workspaceId);
-
-    @Query("""
-        SELECT wm.id.accountId FROM Membership wm
-        WHERE wm.workspace.id = :workspaceId AND wm.role = :role AND wm.leftAt IS NULL
-        ORDER BY wm.joinedAt, wm.id.accountId
-        """)
-    List<Long> findAccountIdsByWorkspaceIdAndRole(
-            @Param("workspaceId") Long workspaceId, @Param("role") WorkspaceRole role);
 
     /**
      * A new membership of an account that joins by its own act through a team project join link: {@code MEMBER}, with

@@ -147,7 +147,7 @@ public class MembershipController {
             operationId = "appointWorkspaceOwner",
             summary = "Appoint the owner of a workspace that has none",
             description = "For an instance admin. Makes a current member with an active account the workspace's owner,"
-                    + " where an erasure or an account deletion removed the last owner.")
+                    + " where no owner has an active account. A closed workspace can get one too.")
     @ApiResponse(responseCode = "204", description = "The member is the workspace's owner")
     @ApiResponse(
             responseCode = "400",
@@ -155,7 +155,7 @@ public class MembershipController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The workspace has an owner",
+            description = "The workspace has an owner whose account is active",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "403",

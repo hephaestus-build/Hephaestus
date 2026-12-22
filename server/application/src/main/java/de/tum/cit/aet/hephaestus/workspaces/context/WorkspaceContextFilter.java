@@ -54,7 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Scopes slugged workspace routes after authentication. Inactive workspaces are hidden except on
- * lifecycle routes that must inspect or change their status.
+ * lifecycle routes that must inspect or change their status, and while an instance admin appoints an owner of a closed one.
  */
 @ConditionalOnServerRole
 @Component
@@ -180,7 +180,9 @@ public class WorkspaceContextFilter implements Filter {
             boolean allowNonActive =
                     isStatusPath || (isBasePath && isReadRequest) || allowLifecycleDelete || isOwnMembershipRead;
 
-            if (!WorkspaceAdmission.serves(workspace) && !allowNonActive) {
+            if (!WorkspaceAdmission.serves(workspace)
+                    && !allowNonActive
+                    && !isOwnerAppointment(workspace, method, remainingPath)) {
                 log.debug(
                         "Denied workspace access: reason=nonActiveStatus, workspaceId={}," + " status={}",
                         workspace.getId(),
@@ -269,6 +271,20 @@ public class WorkspaceContextFilter implements Filter {
             WorkspaceElevationContext.clear();
             CurrentScmIdentityHolder.clear();
         }
+    }
+
+    /**
+     * Whether an instance admin appoints an owner of a closed workspace, or lists the members to choose from while it has
+     * none. The appointment itself answers whether the workspace has an owner.
+     */
+    private boolean isOwnerAppointment(Workspace workspace, String method, String remainingPath) {
+        if (!SecurityUtils.isSuperAdmin() || !WorkspaceAdmission.admitsOwnerAppointment(workspace)) return false;
+        if ("POST".equalsIgnoreCase(method)) return "/members/owner".equals(remainingPath);
+        return "GET".equalsIgnoreCase(method)
+                && "/members".equals(remainingPath)
+                && workspaceMembershipRepository
+                        .findOwnerAccountIds(workspace.getId())
+                        .isEmpty();
     }
 
     /** Whether the workspace is the one that the host's authenticator verified, active, and the account still a member. */

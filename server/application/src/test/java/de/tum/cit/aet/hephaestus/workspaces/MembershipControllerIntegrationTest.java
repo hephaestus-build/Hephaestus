@@ -869,6 +869,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         User owner = persistUser("mentor");
         Workspace workspace = createWorkspace("owner-transfer", "Transfer", "owner", AccountType.ORG, owner);
         User successor = persistUser("successor");
+        TestUserFactory.ensureAccountForUser(accounts, identities, successor);
         ensureMembership(workspace, successor, WorkspaceRole.MEMBER);
 
         webTestClient
@@ -917,6 +918,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldRetainOneOwnerWhenBothOwnersDemoteThemselvesConcurrently() throws Exception {
         User first = persistUser("concurrent-owner-one");
         User second = persistUser("concurrent-owner-two");
+        for (User owner : List.of(first, second)) TestUserFactory.ensureAccountForUser(accounts, identities, owner);
         Workspace workspace = createWorkspace("concurrent-owners", "Owners", "owners", AccountType.ORG, first);
         ensureMembership(workspace, second, WorkspaceRole.OWNER);
         var barrier = new CyclicBarrier(2);
@@ -924,7 +926,6 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         try (var executor = Executors.newFixedThreadPool(2)) {
             for (User owner : List.of(first, second)) {
-                TestUserFactory.ensureAccountForUser(accounts, identities, owner);
                 var accountId = identities
                         .findActiveByProviderSubject(
                                 owner.getProviderId(), owner.getNativeId().toString(), null)
@@ -951,8 +952,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                             responses.get(1).get(20, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(200, 409);
         }
-        assertThat(workspaceMembershipRepository.countByWorkspace_IdAndRole(workspace.getId(), WorkspaceRole.OWNER))
-                .isEqualTo(1);
+        assertThat(workspaceMembershipRepository.findOwnerAccountIds(workspace.getId()))
+                .hasSize(1);
     }
 
     @Test
@@ -1176,7 +1177,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .jsonPath("$.type")
                 .isEqualTo("https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required")
                 .jsonPath("$.detail")
-                .isEqualTo("Course needs an owner. Make another member an owner first, or delete the workspace.");
+                .isEqualTo(
+                        "Course needs an owner who can sign in. Make another member an owner first, or delete the workspace.");
 
         Membership kept = workspaceMembershipService.getMembership(workspace.getId(), accountId(owner));
         assertThat(kept.getLeftAt()).isNull();
@@ -1185,10 +1187,36 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     @WithMentorUser
+    void shouldRefuseToLetAnOwnerLeaveWhenTheOtherOwnersAccountIsBlocked() {
+        User owner = persistUser("mentor");
+        Workspace workspace = createWorkspace("leave-blocked-owner", "Blocked", "owner", AccountType.ORG, owner);
+        User blocked = persistUser("leave-blocked-other");
+        TestUserFactory.ensureAccountForUser(accounts, identities, blocked);
+        ensureMembership(workspace, blocked, WorkspaceRole.OWNER);
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId(blocked));
+
+        webTestClient
+                .delete()
+                .uri("/workspaces/{slug}/members/me", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+
+        assertThat(workspaceMembershipService
+                        .getMembership(workspace.getId(), accountId(owner))
+                        .getLeftAt())
+                .isNull();
+    }
+
+    @Test
+    @WithMentorUser
     void shouldLetAnOwnerLeaveWhileAnotherOwnerStays() {
         User owner = persistUser("mentor");
         Workspace workspace = createWorkspace("leave-co-owner", "Co-owners", "owner", AccountType.ORG, owner);
         User other = persistUser("leave-other-owner");
+        TestUserFactory.ensureAccountForUser(accounts, identities, other);
         ensureMembership(workspace, other, WorkspaceRole.OWNER);
 
         webTestClient
@@ -1204,8 +1232,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .getMembership(workspace.getId(), accountId(owner))
                         .getLeftAt())
                 .isNotNull();
-        assertThat(workspaceMembershipRepository.countByWorkspace_IdAndRole(workspace.getId(), WorkspaceRole.OWNER))
-                .isEqualTo(1);
+        assertThat(workspaceMembershipRepository.findOwnerAccountIds(workspace.getId()))
+                .hasSize(1);
     }
 
     @Test

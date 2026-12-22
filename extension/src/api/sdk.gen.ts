@@ -8435,7 +8435,7 @@ export const getOwnMembership = <ThrowOnError extends boolean = false>(
 /**
  * Appoint the owner of a workspace that has none
  *
- * For an instance admin. Makes a current member with an active account the workspace's owner, where an erasure or an account deletion removed the last owner.
+ * For an instance admin. Makes a current member with an active account the workspace's owner, where no owner has an active account. A closed workspace can get one too.
  */
 export const appointWorkspaceOwner = <ThrowOnError extends boolean = false>(
 	options: Options<AppointWorkspaceOwnerData, ThrowOnError>,

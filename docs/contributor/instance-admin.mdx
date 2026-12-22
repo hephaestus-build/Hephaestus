@@ -13,14 +13,18 @@ A **workspace admin** has powers only within one workspace.
   This differs from the per-workspace `admin` role, which comes from membership and never appears in the JWT.
   `SecurityUtils.isSuperAdmin()` reads `app_admin`.
   `WorkspaceContextFilter` grants an instance admin `WorkspaceRole.ADMIN` in **any active workspace, with or without membership**.
+  In a team workspace that is not active, that role covers the status paths.
+  It also covers the read of the workspace and its deletion.
+  In a closed workspace, that role also covers the appointment of an owner, below.
   It grants `ADMIN`, never `OWNER`, because members grant ownership.
   It records that access: see [Elevated workspace access](#elevated-workspace-access).
-- One exception lets an instance admin grant `OWNER`: a team workspace without a current owner.
-  An example is a workspace whose last owner was erased.
+- One exception lets an instance admin grant `OWNER`: a team workspace without a current owner whose account is active.
+  An example is a workspace whose last owner was erased or blocked.
   There, `POST /workspaces/{slug}/members/owner` (`appointWorkspaceOwner`, `@RequireInstanceAdmin`) makes a current member with an active account the owner.
   An instance admin who is a current member can appoint themselves.
   `OwnerAppointmentService` takes the workspace lock, then the membership lock.
-  It answers 404 when the workspace is not active, and 409 when the workspace has an owner.
+  It answers 404 when the workspace is neither active nor closed, and 409 when the workspace has such an owner.
+  A closed workspace also admits `GET /workspaces/{slug}/members` for an instance admin, only while it has no such owner.
   It answers 400 when the account is not a current member with an active account.
   The appointment needs a recent sign-in, and a refusal records `WORKSPACE_OWNER_CHANGE`.
   Its `WORKSPACE_ROLE` audit row is always marked `elevated_via_instance_admin`: see [Elevated workspace access](#elevated-workspace-access).
