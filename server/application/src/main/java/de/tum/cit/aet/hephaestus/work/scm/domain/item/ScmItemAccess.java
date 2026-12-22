@@ -135,6 +135,11 @@ public class ScmItemAccess {
         return Map.copyOf(labels);
     }
 
+    static ItemCaptureException invisible() {
+        return new ItemCaptureException(
+                ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM item does not belong to this workspace reference");
+    }
+
     static String nativeLabel(IntegrationKind provider, String noun, @Nullable Integer number, String title) {
         if (number == null) return title;
         String prefix = provider == IntegrationKind.GITLAB && !noun.equals("issue") ? "!" : "#";

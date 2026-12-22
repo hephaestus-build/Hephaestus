@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -88,13 +89,16 @@ public class ReviewThreadContentSource {
     /**
      * @param occasionDecision the submitted review's decision as its occasion retained it; it takes the place of that
      *     review as stored now, which may have been edited since
+     * @param missing receives what the record leaves out
      */
     private ObjectNode collect(
-            long workspaceId,
+            ScmCaptureContext request,
             long pullRequestId,
-            IntegrationKind kind,
             ScmCapturedWork metadata,
-            @Nullable ObjectNode occasionDecision) {
+            @Nullable ObjectNode occasionDecision,
+            List<String> missing) {
+        long workspaceId = request.workspaceId();
+        var kind = Objects.requireNonNull(request.pinned().integration()).kind();
         try {
             var posted = deliveredComments.findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST);
             List<Long> threadIds =
@@ -159,8 +163,15 @@ public class ReviewThreadContentSource {
                     occasionStaged = true;
                     continue;
                 }
-                if (decides(review.getState(), review.getBody()) && !delivered(posted.reviews(), review.getNativeId()))
-                    decisionArray.add(decision(review));
+                if (decides(review.getState(), review.getBody())
+                        && !delivered(posted.reviews(), review.getNativeId())) {
+                    ObjectNode decision = decision(review);
+                    if (request.leftOut(review.getAuthor())) {
+                        leaveOutWords(decision);
+                        if (!missing.contains(LeftOutWords.LIMITATION)) missing.add(LeftOutWords.LIMITATION);
+                    }
+                    decisionArray.add(decision);
+                }
             }
             if (!occasionStaged
                     && occasionDecision != null
@@ -193,21 +204,18 @@ public class ReviewThreadContentSource {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
         var occasion = request.occasion();
-        ObjectNode root = collect(
-                request.workspaceId(),
-                pullRequestId,
-                Objects.requireNonNull(request.pinned().integration()).kind(),
-                metadata,
-                occasion == null ? null : occasion.decision());
+        var limitation = request.discussionLimitation(pullRequest);
+        List<String> missing = new ArrayList<>();
+        if (limitation != null) missing.add(limitation);
+        ObjectNode root =
+                collect(request, pullRequestId, metadata, occasion == null ? null : occasion.decision(), missing);
         if (occasion != null) {
             JsonNode decision = occasion.record().get("review_decision");
             if (decision != null) root.set("review_decision", decision);
         } else if (pullRequest.getReviewDecision() != null) {
             root.put("review_decision", pullRequest.getReviewDecision().name());
         }
-        var limitation = request.discussionLimitation(pullRequest);
-        boolean partial = limitation != null;
-        root.put("truncated", partial);
+        root.put("truncated", limitation != null);
         boolean empty = root.path("threads").isEmpty()
                 && root.path("reviewDecisions").isEmpty()
                 && !root.has("review_decision");
@@ -217,7 +225,7 @@ public class ReviewThreadContentSource {
                 objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
         return new CaptureContribution(
                 files,
-                Map.of(KIND, partial ? SourceCompleteness.PARTIAL : SourceCompleteness.COMPLETE),
+                Map.of(KIND, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL),
                 Map.of(),
                 Map.of(),
                 Map.of(),
@@ -225,7 +233,7 @@ public class ReviewThreadContentSource {
                 Map.of(),
                 Map.of(),
                 null,
-                limitation != null ? Map.of(KIND, List.of(limitation)) : Map.of(),
+                missing.isEmpty() ? Map.of() : Map.of(KIND, missing),
                 List.of(),
                 List.of(),
                 ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
@@ -328,6 +336,17 @@ public class ReviewThreadContentSource {
             flagMarker(node);
         }
         return node;
+    }
+
+    /**
+     * A reviewer who refuses: the decision's state stays in its place, with nothing that leads to its author. A body
+     * becomes the neutral marker. Without its author and time a decision cannot be placed, so the source is partial
+     * even when the decision has no body.
+     */
+    private static void leaveOutWords(ObjectNode decision) {
+        boolean hadWords = !isBlank(decision.path("body").asString(""));
+        decision.retain("state", "dismissed");
+        if (hadWords) decision.put("body", LeftOutWords.MARKER);
     }
 
     private static void flagMarker(ObjectNode node) {
