@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.app;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PinnedParks;
 import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
@@ -16,6 +18,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -33,19 +36,18 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     /** GitHub answers each mint after a moment, as a real call waits on the network. */
     private GitHubAppTokenService service() throws Exception {
-        return service(Duration.ofHours(1));
-    }
-
-    private GitHubAppTokenService service(Duration validity) throws Exception {
         return service(WebClient.builder().exchangeFunction(request -> {
             mints.incrementAndGet();
-            return Mono.delay(Duration.ofMillis(50))
-                    .map(_ -> ClientResponse.create(HttpStatus.CREATED)
-                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                            .body("{\"token\":\"ghs_test\",\"expires_at\":\""
-                                    + Instant.now().plus(validity) + "\"}")
-                            .build());
+            return Mono.delay(Duration.ofMillis(50)).map(_ -> token("ghs_test", Duration.ofHours(1)));
         }));
+    }
+
+    private static ClientResponse token(String token, Duration validity) {
+        return ClientResponse.create(HttpStatus.CREATED)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body("{\"token\":\"" + token + "\",\"expires_at\":\""
+                        + Instant.now().plus(validity) + "\"}")
+                .build();
     }
 
     private static GitHubAppTokenService service(WebClient.Builder github) throws Exception {
@@ -74,15 +76,20 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     /** The manifest declares TOKEN_REFRESH for GitHub. This is the action behind it. */
     @Test
-    void shouldMintAgainWhenTheTokenIsAboutToEnd() throws Exception {
-        var tokens = service(Duration.ofSeconds(20));
-        tokens.getInstallationToken(11);
-        int before = mints.get();
+    void shouldAnswerWithANewTokenWhenTheOldOneIsAboutToEnd() throws Exception {
+        var validity = new AtomicReference<>(Duration.ofSeconds(20));
+        var tokens = service(WebClient.builder()
+                .exchangeFunction(request -> Mono.just(token("ghs_" + mints.incrementAndGet(), validity.get()))));
+        String ending = tokens.getInstallationToken(11);
 
-        tokens.getInstallationToken(11);
+        validity.set(Duration.ofHours(1));
+        String renewed = tokens.getInstallationToken(11);
 
-        assertThat(mints).hasValueGreaterThan(before);
-        assertThat(tokens.capability()).isEqualTo(Capability.TOKEN_REFRESH);
+        assertThat(renewed).isNotEqualTo(ending).isEqualTo("ghs_" + mints.get());
+        assertThat(tokens.getInstallationToken(11)).as("the new token is kept").isEqualTo(renewed);
+        CapabilityImplementation declared = tokens;
+        assertThat(declared.kind()).isEqualTo(IntegrationKind.GITHUB);
+        assertThat(declared.capability()).isEqualTo(Capability.TOKEN_REFRESH);
     }
 
     /** GitHub lists the installations of the App in pages of 100; an account may be on any page. */

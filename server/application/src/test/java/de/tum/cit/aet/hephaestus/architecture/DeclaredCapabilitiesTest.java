@@ -10,6 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -59,15 +63,27 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     }
 
     /**
+     * Consumers look up the interface, and the count above reads {@code capability()}. A class that implements two of
+     * these interfaces answers for one of them only, and would hide a second writer.
+     */
+    @Test
+    void shouldReportTheCapabilityOfEachInterfaceThatAClassImplements() {
+        assertThat(reported(ConnectionStrategy.class)).containsOnly(Capability.CONNECT);
+        assertThat(reported(SummaryWriter.class)).containsOnly(Capability.FEEDBACK_DELIVERY);
+        assertThat(reported(LineNoteWriter.class)).containsOnly(Capability.INLINE_FEEDBACK);
+    }
+
+    /**
      * Every other class that replaces a stored token renews it, and must say so. GitHub stores no token:
      * {@code GitHubAppTokenServiceTest} ties its renewal to the declaration.
      */
     @Test
     void shouldReplaceAStoredTokenOnlyForAPersonOrAsADeclaredRenewal() {
         var callers = classes.stream()
-                .filter(type -> type.getMethodCallsFromSelf().stream()
-                        .anyMatch(call -> call.getTargetOwner().isAssignableTo(ConnectionService.class)
-                                && call.getName().equals("rotateBearerToken")))
+                .filter(type -> Stream.concat(
+                                type.getMethodCallsFromSelf().stream(), type.getMethodReferencesFromSelf().stream())
+                        .anyMatch(access -> access.getTargetOwner().isAssignableTo(ConnectionService.class)
+                                && access.getName().equals("rotateBearerToken")))
                 .filter(type -> !A_PERSON_ENTERS_THE_TOKEN.contains(type.getSimpleName()))
                 .toList();
 
@@ -139,6 +155,10 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                         && !type.getModifiers().contains(JavaModifier.ABSTRACT))
                 .map(type -> instance(type, role))
                 .toList();
+    }
+
+    private static List<Capability> reported(Class<? extends CapabilityImplementation> role) {
+        return shipped(role).stream().map(CapabilityImplementation::capability).toList();
     }
 
     private static <T> T instance(JavaClass type, Class<T> role) {

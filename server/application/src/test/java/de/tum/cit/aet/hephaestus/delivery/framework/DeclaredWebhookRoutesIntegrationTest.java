@@ -12,12 +12,12 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
@@ -43,21 +43,23 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldMapAPathForExactlyTheIntegrationsThatDeclareIncomingEvents() {
-        assertThat(receivers(paths())).isEqualTo(declared());
+        assertThat(receivers(mappings.getHandlerMethods().keySet())).isEqualTo(declared());
     }
 
     /** Both directions: a declared integration without its address, and an address without a declaration. */
     @Test
     void shouldReportAMissingAndAnUndeclaredPath() {
-        var paths = paths();
-
-        paths.removeIf(path -> path.startsWith("/webhooks/outline/"));
-        paths.add("/webhooks/figma");
+        var mapped = new HashSet<>(mappings.getHandlerMethods().keySet());
+        mapped.removeIf(
+                mapping -> mapping.getPatternValues().stream().anyMatch(path -> path.startsWith(PREFIX + "outline/")));
+        mapped.add(RequestMappingInfo.paths(PREFIX + "figma")
+                .options(mappings.getBuilderConfiguration())
+                .build());
 
         var expected = declared();
         expected.remove(IntegrationKind.OUTLINE);
         expected.add(IntegrationKind.FIGMA);
-        assertThat(receivers(paths)).isEqualTo(expected);
+        assertThat(receivers(mapped)).isEqualTo(expected);
     }
 
     private EnumSet<IntegrationKind> declared() {
@@ -73,26 +75,25 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
         return declared;
     }
 
-    /** The paths under {@code /webhooks/} that the running application answers with a POST. */
-    private Set<String> paths() {
-        return mappings.getHandlerMethods().keySet().stream()
-                .filter(mapping -> mapping.getMethodsCondition().getMethods().contains(RequestMethod.POST))
-                .flatMap(mapping -> mapping.getPatternValues().stream())
-                .filter(path -> path.startsWith(PREFIX) && !path.equals(SLACK_BUTTONS))
-                .collect(Collectors.toCollection(HashSet::new));
-    }
-
-    /** The shared path serves the kinds that it routes. Any other path names its integration first. */
-    private EnumSet<IntegrationKind> receivers(Set<String> paths) {
+    /**
+     * The integrations with a path under {@code /webhooks/} that answers a POST, which a mapping without a method also
+     * does. The shared path serves the kinds that it routes. Any other path names its integration first.
+     */
+    private EnumSet<IntegrationKind> receivers(Set<RequestMappingInfo> mapped) {
         var receivers = EnumSet.noneOf(IntegrationKind.class);
-        for (var path : paths) {
-            if (path.equals(PREFIX + "{kind}")) {
-                Arrays.stream(IntegrationKind.values())
-                        .filter(sharedRoutes::routes)
-                        .forEach(receivers::add);
-            } else {
-                String name = path.substring(PREFIX.length()).split("/", 2)[0];
-                receivers.add(IntegrationKind.valueOf(name.toUpperCase(Locale.ROOT)));
+        for (var mapping : mapped) {
+            var methods = mapping.getMethodsCondition().getMethods();
+            if (!methods.isEmpty() && !methods.contains(RequestMethod.POST)) continue;
+            for (var path : mapping.getPatternValues()) {
+                if (!path.startsWith(PREFIX) || path.equals(SLACK_BUTTONS)) continue;
+                if (path.equals(PREFIX + "{kind}")) {
+                    Arrays.stream(IntegrationKind.values())
+                            .filter(sharedRoutes::routes)
+                            .forEach(receivers::add);
+                } else {
+                    String name = path.substring(PREFIX.length()).split("/", 2)[0];
+                    receivers.add(IntegrationKind.valueOf(name.toUpperCase(Locale.ROOT)));
+                }
             }
         }
         return receivers;
