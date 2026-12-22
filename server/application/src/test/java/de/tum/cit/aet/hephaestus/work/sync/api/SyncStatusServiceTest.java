@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -589,7 +588,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void cancelJob_terminalJob_propagatesStateConflictFromEngine() {
         SyncJob job = jobOnConnection(CONNECTION_ID);
         when(syncJobRepository.findByIdAndWorkspaceId(JOB_ID, WORKSPACE_ID)).thenReturn(Optional.of(job));
-        doThrow(new SyncStateConflictException("already terminal", Map.of()))
+        doThrow(new SyncStateConflictException("already terminal"))
                 .when(syncJobService)
                 .requestCancel(WORKSPACE_ID, JOB_ID);
 

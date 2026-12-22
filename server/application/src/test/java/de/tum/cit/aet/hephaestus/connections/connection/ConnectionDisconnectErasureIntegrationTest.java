@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -45,7 +47,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -55,9 +56,13 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -156,6 +161,78 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON repository_to_monitor");
         schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON connection_audit");
         schemaOwner.execute("DROP FUNCTION IF EXISTS " + BLOCK + "()");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldDisconnectTheConnectionThatTheAdminRead() {
+        disconnectRequest(connection, etag()).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(connectionRepository
+                        .findById(connection.getId())
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
+                .isEmpty();
+    }
+
+    /** The page of another admin still shows the state before a reconnect, and its disconnect would erase the new copy. */
+    @Test
+    @WithAdminUser
+    void shouldKeepAConnectionWhoseStateChangedAfterTheAdminReadIt() {
+        String read = etag();
+        jdbcTemplate.update(
+                "UPDATE connection SET lifecycle_generation = lifecycle_generation + 2 WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                connection.getId());
+
+        disconnectRequest(connection, read)
+                .expectStatus()
+                .isEqualTo(HttpStatus.PRECONDITION_FAILED)
+                .expectBody(Void.class);
+
+        assertConnectionUntouched();
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            nullValues = "none",
+            value = {"none | 428", "* | 412", "not-a-tag | 400"})
+    @WithAdminUser
+    void shouldKeepTheConnectionWhenTheRequestDoesNotNameWhatTheAdminRead(@Nullable String ifMatch, int status) {
+        disconnectRequest(connection, ifMatch).expectStatus().isEqualTo(status).expectBody(Void.class);
+
+        assertConnectionUntouched();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNotFindAConnectionOfAnotherWorkspace() {
+        String suffix = Long.toString(System.nanoTime());
+        Workspace other = createWorkspace(
+                "disconnect-other-" + suffix,
+                "Disconnect Other",
+                "other-org-" + suffix,
+                AccountType.ORG,
+                persistUser("disconnect-other-owner-" + suffix));
+        Connection foreign = activeGitHubConnection(other);
+
+        disconnectRequest(foreign, etag()).expectStatus().isNotFound().expectBody(Void.class);
+
+        assertThat(connectionRepository.findById(foreign.getId()).orElseThrow().getState())
+                .isEqualTo(IntegrationState.ACTIVE);
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldRefuseAMemberWhoDisconnects() {
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
+
+        disconnectRequest(connection, "\"1\"").expectStatus().isForbidden().expectBody(Void.class);
+
+        assertConnectionUntouched();
     }
 
     @Test
@@ -448,14 +525,36 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private List<ILoggingEvent> disconnectReturningProviderWarnings() {
         return captureProviderWarnings(() -> {
-            var response = webTestClient
-                    .patch()
-                    .uri("/workspaces/{slug}/connections/{id}/status", workspace.getWorkspaceSlug(), connection.getId())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .bodyValue(Map.of("state", "UNINSTALLED"))
-                    .exchange();
-            response.expectStatus().is5xxServerError().expectBody(Void.class);
+            disconnectRequest(connection, etag())
+                    .expectStatus()
+                    .is5xxServerError()
+                    .expectBody(Void.class);
         });
+    }
+
+    /** What the connections page reads before it offers the disconnect. */
+    private String etag() {
+        var read = webTestClient
+                .get()
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), connection.getId())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(ConnectionDetailDTO.class)
+                .returnResult();
+        return Objects.requireNonNull(read.getResponseBody()).etag();
+    }
+
+    private WebTestClient.ResponseSpec disconnectRequest(Connection target, @Nullable String ifMatch) {
+        return webTestClient
+                .delete()
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), target.getId())
+                .headers(TestAuthUtils.withCurrentUser())
+                .headers(headers -> {
+                    if (ifMatch != null) headers.set(HttpHeaders.IF_MATCH, ifMatch);
+                })
+                .exchange();
     }
 
     private void disconnect() {

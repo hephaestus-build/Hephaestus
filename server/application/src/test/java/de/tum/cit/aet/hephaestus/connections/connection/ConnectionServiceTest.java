@@ -25,11 +25,13 @@ import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -57,6 +59,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -79,6 +82,9 @@ class ConnectionServiceTest extends BaseUnitTest {
 
     @Mock
     private PlatformTransactionManager transactionManager;
+
+    @Mock
+    private ProviderResourceRepairs resourceRepairs;
 
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private CredentialBundleConverter credentialConverter;
@@ -111,7 +117,7 @@ class ConnectionServiceTest extends BaseUnitTest {
                         Clock.systemUTC()),
                 mock(SourceProviderNamespaces.class),
                 Clock.fixed(Instant.parse("2026-11-03T12:00:00Z"), ZoneOffset.UTC),
-                mock(ProviderResourceRepairs.class),
+                resourceRepairs,
                 mock(ProviderResourceRegistrations.class),
                 new ActiveScmConnections(connectionRepository, mock(CredentialReader.class)),
                 journal);
@@ -367,7 +373,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     void refusesToDisconnectAnIntegrationWithAMissingEraseStrategy() {
         var stored = connectionInState(IntegrationState.ACTIVE);
         assertThatThrownBy(() -> service.disconnect(stored, disconnectRequest(), null))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(ConnectionModeConflictException.class)
                 .hasMessageContaining("turned off on this instance");
         assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
     }
@@ -429,6 +435,40 @@ class ConnectionServiceTest extends BaseUnitTest {
         assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
         verify(auditRepository, never()).save(any());
+    }
+
+    /** An admin who disconnects an earlier state must not stop the running sync of the current one. */
+    @Test
+    void shouldAskNoJobToStopWhenTheCallerRefusesTheLockedConnection() {
+        Connection connection = connectionInState(IntegrationState.ACTIVE);
+        ConnectionStrategy strategy = mock(ConnectionStrategy.class);
+        var refused = new PreconditionFailedException();
+
+        assertThatThrownBy(() -> service.disconnect(connection, disconnectRequest(), strategy, locked -> {
+                    verify(connectionRepository).acquireLifecycleLock(connection.getId(), workspace.getId());
+                    throw refused;
+                }))
+                .isSameAs(refused);
+
+        verifyNoInteractions(strategy, activeSyncJobs, auditRepository);
+        assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
+    }
+
+    /** A reconnect can also register another webhook, and the caller must learn that the connection changed. */
+    @Test
+    void shouldLetTheCallerRefuseTheLockedConnectionBeforeItsProviderResourcesAreCompared() {
+        Connection connection = connectionInState(IntegrationState.ACTIVE);
+        lenient()
+                .doThrow(new TransientDataAccessResourceException("another webhook"))
+                .when(resourceRepairs)
+                .requireCoordinated(any(), any());
+        var refused = new PreconditionFailedException();
+
+        assertThatThrownBy(() ->
+                        service.disconnect(connection, disconnectRequest(), mock(ConnectionStrategy.class), locked -> {
+                            throw refused;
+                        }))
+                .isSameAs(refused);
     }
 
     @Test
@@ -791,6 +831,26 @@ class ConnectionServiceTest extends BaseUnitTest {
 
     private static void setId(Connection connection, long id) {
         ReflectionTestUtils.setField(connection, "id", id);
+    }
+
+    /** A workspace can still have two connections of one kind, and the provider answered for the named one. */
+    @Test
+    void shouldReplaceTheTokenOfTheNamedConnectionWhenAnotherOneIsNewer() {
+        var config = new ConnectionConfig.GitHubPatConfig("acme", null, Set.of());
+        Connection named = connection(11L, IntegrationKind.GITHUB, config);
+        Connection newer = connection(12L, IntegrationKind.GITHUB, config);
+        named.setCredentials(new BearerToken("old", null), credentialConverter);
+        newer.setCredentials(new BearerToken("newer", null), credentialConverter);
+        lenient()
+                .when(connectionRepository.findActive(7L, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(newer));
+        ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
+
+        assertThat(service.rotateBearerToken(7L, named.getKind(), new BearerToken("new", null), named.grant()))
+                .isPresent();
+
+        assertThat(named.credentials(credentialConverter)).contains(new BearerToken("new", null));
+        assertThat(newer.credentials(credentialConverter)).contains(new BearerToken("newer", null));
     }
 
     @Test

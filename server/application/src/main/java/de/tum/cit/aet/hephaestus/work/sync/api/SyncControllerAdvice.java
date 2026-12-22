@@ -30,12 +30,10 @@ class SyncControllerAdvice {
     @ExceptionHandler(SyncStateConflictException.class)
     ProblemDetail handleStateConflict(SyncStateConflictException exception) {
         log.info("Sync state conflict: {}", exception.getClass().getSimpleName());
-        ProblemDetail problem = problem(
+        return problem(
                 HttpStatus.CONFLICT,
                 "Invalid state",
                 Objects.requireNonNullElse(exception.getMessage(), "Invalid state"));
-        exception.properties().forEach(problem::setProperty);
-        return problem;
     }
 
     @ExceptionHandler(SyncNotSupportedException.class)

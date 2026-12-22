@@ -166,8 +166,14 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         Connection.class,
                         ConnectionService.TransitionRequest.class,
                         Consumer.class,
+                        Consumer.class,
                         boolean.class,
                         boolean.class);
+        assertThat(transition.getMethodCallsFromSelf().stream()
+                        .filter(call -> call.getTargetOwner().isEquivalentTo(Consumer.class)
+                                && call.getName().equals("accept")))
+                .as("one call admits the connection and one erases")
+                .hasSize(2);
         int guard = firstCall(transition, ConnectionRepository.class, "lockBindingGuard");
         assertThat(guard)
                 .as("the guard comes before the erasure")

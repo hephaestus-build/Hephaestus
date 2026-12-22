@@ -630,14 +630,22 @@ const gitLabIntegrations = integrations.map((entry) =>
 		: entry,
 );
 
+const INTEGRATION_FAMILY: Record<string, string> = {
+	SLACK: "MESSAGING",
+	OUTLINE: "DOCUMENTATION",
+};
+
 const connections = integrations.map(
 	({ kind, displayName, connectionId, connectionState }) =>
 		({
 			id: connectionId,
 			kind,
+			family: INTEGRATION_FAMILY[kind] ?? "SCM",
 			displayName,
 			state: connectionState,
 			createdAt: CREATED,
+			updatedAt: CREATED,
+			etag: '"1"',
 		}) satisfies Wire<ConnectionSummary>,
 );
 
@@ -814,9 +822,12 @@ export function workspaceHandlers() {
 			HttpResponse.json({
 				id: Number(params.connectionId),
 				kind: "GITLAB",
+				family: "SCM",
 				displayName: "GitLab",
 				state: "ACTIVE",
 				createdAt: CREATED,
+				updatedAt: CREATED,
+				etag: '"1"',
 			} satisfies Wire<ConnectionDetail>),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json(connections)),

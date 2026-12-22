@@ -145,7 +145,7 @@ A link to a started flow, opened in another browser, could connect that browser'
 RFC 9700 §2.1 requires "one-time use CSRF tokens carried in the state parameter that are securely bound to the user agent".
 OWASP ASVS 5.0 10.1.2 requires values that "are securely bound to both the client and the user agent session".
 
-- `ConnectionController.initiate` sets a host-only `__Host-CONNECT_<hash>` cookie when it redirects to a provider.
+- `ConnectionController.createConnection` sets a host-only `__Host-CONNECT_<hash>` cookie when it redirects to a provider.
   The cookie holds the SHA-256 of the state, never the state itself, and lives as long as the state (`hephaestus.integration.oauth-state.ttl`).
 - `OAuthCallbackController` accepts a state only with that cookie, before it consumes the state.
   Without the cookie, the callback answers `browser_unconfirmed` and leaves the state for the browser that started the flow.

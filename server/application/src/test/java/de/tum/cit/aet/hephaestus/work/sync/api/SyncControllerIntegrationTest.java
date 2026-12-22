@@ -297,7 +297,9 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.errors.type[0]")
+                .exists();
     }
 
     @Test
@@ -392,6 +394,23 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(status.activeJob()).isNull();
         assertThat(status.lastJob()).isNotNull();
         assertThat(status.lastJob().status()).isEqualTo(SyncJobStatus.CANCELLED);
+
+        webTestClient
+                .patch()
+                .uri(
+                        "/workspaces/{slug}/connections/{id}/sync/jobs/{jobId}",
+                        workspace.getWorkspaceSlug(),
+                        connection.getId(),
+                        created.id())
+                .headers(h -> h.setBearerAuth(adminToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"cancelRequested\":true}")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .value(detail -> assertThat(String.valueOf(detail)).contains("CANCELLED"));
     }
 
     @Test
@@ -412,7 +431,9 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.errors.cancelRequested[0]")
+                .isEqualTo("cancelRequested must be true");
     }
 
     @Test

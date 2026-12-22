@@ -289,7 +289,9 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private String state(Workspace workspace, User caller) {
-        return oauthStateService.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(caller));
+        return oauthStateService
+                .issue(workspace.getId(), IntegrationKind.GITHUB, accountId(caller))
+                .value();
     }
 
     private User accountHolder(String prefix) {

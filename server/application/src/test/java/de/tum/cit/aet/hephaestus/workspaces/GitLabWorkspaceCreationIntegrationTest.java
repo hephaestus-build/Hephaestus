@@ -27,12 +27,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.InitiateConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceService;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -331,8 +332,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .uri("/workspaces/{slug}/connections", workspace.workspaceSlug())
                 .headers(owner)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new InitiateConnectionRequestDTO(
-                        IntegrationKind.GITLAB, Map.of("personalAccessToken", "glpat-test")))
+                .bodyValue(new ReconnectGitLabRequestDTO(ReconnectGitLabRequestDTO.KIND, "glpat-test"))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
@@ -389,15 +389,17 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         monitor.setNativeId(12L);
         monitor.setNameWithOwner("my-group/test-project");
         repositoryToMonitorRepository.save(monitor);
+        long generation =
+                connectionRepository.findById(previousId).orElseThrow().getLifecycleGeneration();
         webTestClient
-                .patch()
-                .uri("/workspaces/{slug}/connections/{id}/status", workspace.getWorkspaceSlug(), previousId)
+                .delete()
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), previousId)
                 .headers(caller.headers())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("state", "UNINSTALLED"))
+                .header(HttpHeaders.IF_MATCH, EntityTagPrecondition.format(Long.toString(generation)))
                 .exchange()
                 .expectStatus()
-                .isOk();
+                .isNoContent()
+                .expectBody(Void.class);
 
         Connection disconnected = connectionRepository.findById(previousId).orElseThrow();
         assertThat(disconnected.getState()).isEqualTo(IntegrationState.UNINSTALLED);
@@ -411,13 +413,14 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(caller.headers())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new InitiateConnectionRequestDTO(
-                        IntegrationKind.GITLAB, Map.of("personalAccessToken", "fresh-test-token")))
+                .bodyValue(new ReconnectGitLabRequestDTO(ReconnectGitLabRequestDTO.KIND, "fresh-test-token"))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.connectionId")
+                .jsonPath("$.nextAction")
+                .doesNotExist()
+                .jsonPath("$.connection.id")
                 .isEqualTo(previousId);
 
         assertThat(((ConnectionConfig.GitLabConfig) connectionRepository
@@ -470,8 +473,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(caller.headers())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new InitiateConnectionRequestDTO(
-                        IntegrationKind.GITLAB, Map.of("personalAccessToken", "wrong-group-token")))
+                .bodyValue(new ReconnectGitLabRequestDTO(ReconnectGitLabRequestDTO.KIND, "wrong-group-token"))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
@@ -506,8 +508,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(caller.headers())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new InitiateConnectionRequestDTO(
-                        IntegrationKind.GITLAB, Map.of("personalAccessToken", "refused-test-token")))
+                .bodyValue(new ReconnectGitLabRequestDTO(ReconnectGitLabRequestDTO.KIND, "refused-test-token"))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(422);
@@ -542,8 +543,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(caller.headers())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new InitiateConnectionRequestDTO(
-                        IntegrationKind.GITLAB, Map.of("personalAccessToken", "fresh-test-token")))
+                .bodyValue(new ReconnectGitLabRequestDTO(ReconnectGitLabRequestDTO.KIND, "fresh-test-token"))
                 .exchange()
                 .expectStatus()
                 .isBadRequest();
@@ -575,11 +575,18 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(caller.headers())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new InitiateConnectionRequestDTO(
-                        IntegrationKind.GITLAB, token == null ? Map.of() : Map.of("personalAccessToken", token)))
+                .bodyValue(
+                        token == null
+                                ? Map.of("kind", "GITLAB")
+                                : Map.of("kind", "GITLAB", "personalAccessToken", token))
                 .exchange()
                 .expectStatus()
-                .isBadRequest();
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.personalAccessToken")
+                .value(messages -> assertThat(messages)
+                        .asInstanceOf(InstanceOfAssertFactories.LIST)
+                        .contains("Enter a personal access token to reconnect GitLab."));
 
         Connection unchanged = connectionRepository.findById(id).orElseThrow();
         assertThat(unchanged.getState()).isEqualTo(IntegrationState.UNINSTALLED);

@@ -4,24 +4,42 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Wire shape returned by the {@code GET /workspaces/{workspaceSlug}/connections}
- * list + by the lifecycle endpoint. Lightweight — no config, no
- * credentials, no audit.
- */
+@Schema(description = "A connection between a workspace and an integration")
 public record ConnectionSummaryDTO(
-        Long id,
-        IntegrationKind kind,
-        IntegrationFamily family,
-        IntegrationState state,
+        @NonNull Long id,
+        @NonNull IntegrationKind kind,
+        @NonNull IntegrationFamily family,
+        @NonNull IntegrationState state,
         @Nullable String displayName,
-        Instant createdAt,
-        Instant updatedAt,
+        @NonNull Instant createdAt,
+        @NonNull Instant updatedAt,
         @Nullable Instant credentialsUnreadableSince,
-        @Nullable Problem attentionProblem) {
+        @Nullable Problem attentionProblem,
+
+        @NonNull
+        @Schema(description = "Names the state of the connection. Send it in `If-Match` to disconnect the connection")
+        String etag) {
+    static ConnectionSummaryDTO from(SummaryRow row) {
+        return new ConnectionSummaryDTO(
+                row.id(),
+                row.kind(),
+                row.kind().family(),
+                row.state(),
+                row.displayName(),
+                row.createdAt(),
+                row.updatedAt(),
+                row.appInstallation() ? null : row.rotationFailedAt(),
+                row.attentionProblem(),
+                EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
+    }
+
     public static ConnectionSummaryDTO from(Connection c) {
         return new ConnectionSummaryDTO(
                 c.getId(),
@@ -32,6 +50,7 @@ public record ConnectionSummaryDTO(
                 c.getCreatedAt(),
                 c.getUpdatedAt(),
                 c.credentialsUnreadableSince(),
-                c.getAttentionProblem());
+                c.getAttentionProblem(),
+                EntityTagPrecondition.format(Long.toString(c.getLifecycleGeneration())));
     }
 }

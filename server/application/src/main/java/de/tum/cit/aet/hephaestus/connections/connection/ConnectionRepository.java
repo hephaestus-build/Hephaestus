@@ -28,27 +28,31 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ConnectionRepository extends JpaRepository<Connection, Long> {
-    /** The overview never needs a credential, a key or the provider configuration. */
-    record CatalogRow(
+    /** What the list and the catalog show. Neither loads a credential, a key or the provider configuration. */
+    record SummaryRow(
             long id,
             IntegrationKind kind,
             IntegrationState state,
+            @Nullable String displayName,
             Instant createdAt,
+            Instant updatedAt,
             boolean appInstallation,
             boolean credentialPresent,
             @Nullable Instant rotationFailedAt,
-            @Nullable Problem attentionProblem) {}
+            @Nullable Problem attentionProblem,
+            long lifecycleGeneration) {}
 
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$CatalogRow(
-                c.id, c.kind, c.state, c.createdAt,
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SummaryRow(
+                c.id, c.kind, c.state, c.displayName, c.createdAt, c.updatedAt,
                 CASE WHEN cast(function('jsonb_extract_path_text', c.config, 'type') as String) = 'GITHUB_APP'
                      THEN true ELSE false END,
                 CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END,
-                c.credentialsRotationFailedAt, c.attentionProblem)
+                c.credentialsRotationFailedAt, c.attentionProblem, c.lifecycleGeneration)
             FROM Connection c WHERE c.workspace.id = :workspaceId
+            ORDER BY c.id
             """)
-    List<CatalogRow> findCatalogRows(@Param("workspaceId") long workspaceId);
+    List<SummaryRow> findSummaryRows(@Param("workspaceId") long workspaceId);
 
     @WorkspaceAgnostic("Rotates credentials across all workspaces")
     @Query(value = """

@@ -77,9 +77,18 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		credentialsStored: installationId == null,
 		connectionId: 7,
 		connectionState: "ACTIVE",
+		connectionEtag: '"4"',
 		credentialsUnreadableSince: installationId == null ? listed.createdAt : undefined,
 	};
-	const detail: Wire<ConnectionDetail> = { id: 7, kind, state: "ACTIVE" };
+	const detail: Wire<ConnectionDetail> = {
+		id: 7,
+		kind,
+		family: "SCM",
+		state: "ACTIVE",
+		createdAt: listed.createdAt.toISOString(),
+		updatedAt: listed.createdAt.toISOString(),
+		etag: '"4"',
+	};
 	const status: ConnectionSyncStatus = {
 		connectionId: 7,
 		connectionState: "ACTIVE",
@@ -154,7 +163,9 @@ describe("source-control credential recovery", () => {
 						}),
 					),
 				);
-				return HttpResponse.json({ type: "LINKED", connectionId: 7 });
+				return HttpResponse.json({
+					connection: { id: 7, kind: "GITLAB", family: "SCM", state: "ACTIVE" },
+				});
 			}),
 		);
 		const queryClient = testQueryClient();
@@ -182,9 +193,7 @@ describe("source-control credential recovery", () => {
 		await user.click(reconnect);
 		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
 		await screen.findByText("The token expires on 2 January 2031.");
-		expect(requests).toStrictEqual([
-			{ kind: "GITLAB", userInput: { personalAccessToken: "fresh-token" } },
-		]);
+		expect(requests).toStrictEqual([{ kind: "GITLAB", personalAccessToken: "fresh-token" }]);
 		expect(screen.queryByRole("button", { name: "Reconnect GitLab" })).toBeNull();
 	});
 
@@ -254,13 +263,13 @@ describe("source-control credential recovery", () => {
 	it.each(["GITHUB", "GITLAB"] as const)(
 		"replaces an unreadable %s token and restores sync controls",
 		async (kind) => {
-			const { entry, workspace } = mockConnection(kind);
+			const { entry } = mockConnection(kind);
 			const requests: unknown[] = [];
 			server.use(
-				http.patch("*/workspaces/acme/token", async ({ request }) => {
+				http.put("*/workspaces/acme/connections/7/token", async ({ request }) => {
 					requests.push(await request.json());
 					entry.credentialsUnreadableSince = undefined;
-					return HttpResponse.json(workspace);
+					return new HttpResponse(null, { status: 204 });
 				}),
 			);
 			renderRouteAt("/w/acme/admin/integrations/scm");
@@ -276,7 +285,7 @@ describe("source-control credential recovery", () => {
 			await user.click(screen.getByRole("button", { name: "Replace token" }));
 
 			await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
-			expect(requests).toStrictEqual([{ personalAccessToken: "replacement-token" }]);
+			expect(requests).toStrictEqual([{ token: "replacement-token" }]);
 			expect(screen.queryByText("The stored token cannot be read")).toBeNull();
 			await waitFor(() => expect(input).toHaveProperty("value", ""));
 		},
@@ -299,7 +308,7 @@ describe("source-control credential recovery", () => {
 	});
 
 	it("shows a refused GitLab token and its calendar expiry, then clears the problem after replacement", async () => {
-		const { entry, workspace, detail, status } = mockConnection("GITLAB");
+		const { entry, detail, status } = mockConnection("GITLAB");
 		entry.credentialsUnreadableSince = undefined;
 		// The catalog can still carry the old refusal when the detail read confirms replacement.
 		entry.attentionProblem = "CREDENTIAL_REVOKED";
@@ -308,12 +317,12 @@ describe("source-control credential recovery", () => {
 		detail.tokenExpiryCheckedAt = "2026-09-30T03:00:00Z";
 		status.health = "DEGRADED";
 		server.use(
-			http.patch("*/workspaces/acme/token", () => {
+			http.put("*/workspaces/acme/connections/7/token", () => {
 				detail.attentionProblem = undefined;
 				detail.tokenExpiresAt = undefined;
 				detail.tokenExpiryCheckedAt = undefined;
 				status.health = "HEALTHY";
-				return HttpResponse.json(workspace);
+				return new HttpResponse(null, { status: 204 });
 			}),
 		);
 		renderRouteAt("/w/acme/admin/integrations/scm");
@@ -332,7 +341,7 @@ describe("source-control credential recovery", () => {
 	it.each(["GITHUB", "GITLAB"] as const)(
 		"retires the old %s warning after replacement even if the refresh fails, then shows a new refusal",
 		async (kind) => {
-			const { entry, detail, workspace } = mockConnection(kind);
+			const { entry, detail } = mockConnection(kind);
 			entry.credentialsUnreadableSince = undefined;
 			entry.attentionProblem = "CREDENTIAL_REVOKED";
 			detail.attentionProblem = "CREDENTIAL_REVOKED";
@@ -348,9 +357,9 @@ describe("source-control credential recovery", () => {
 			});
 			const response = deferred();
 			server.use(
-				http.patch("*/workspaces/acme/token", async () => {
+				http.put("*/workspaces/acme/connections/7/token", async () => {
 					await response.promise;
-					return HttpResponse.json(workspace);
+					return new HttpResponse(null, { status: 204 });
 				}),
 			);
 			const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
@@ -383,7 +392,7 @@ describe("source-control credential recovery", () => {
 	);
 
 	it("retires the first GitLab detail read when it finishes during a token replacement", async () => {
-		const { entry, detail, workspace } = mockConnection("GITLAB");
+		const { entry, detail } = mockConnection("GITLAB");
 		entry.credentialsUnreadableSince = undefined;
 		detail.attentionProblem = "CREDENTIAL_REVOKED";
 		const first = deferred();
@@ -391,9 +400,9 @@ describe("source-control credential recovery", () => {
 		const metadata = serveScmRead("*/workspaces/acme/connections/7", { status: 200, body: detail });
 		metadata.answer({ status: 200, body: detail }, first.promise);
 		server.use(
-			http.patch("*/workspaces/acme/token", async () => {
+			http.put("*/workspaces/acme/connections/7/token", async () => {
 				await save.promise;
-				return HttpResponse.json(workspace);
+				return new HttpResponse(null, { status: 204 });
 			}),
 		);
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
@@ -422,7 +431,7 @@ describe("source-control credential recovery", () => {
 	it.each(["GITHUB", "GITLAB"] as const)(
 		"keeps a catalog denial in force when a pending %s token replacement succeeds",
 		async (kind) => {
-			const { entry, detail, workspace } = mockConnection(kind);
+			const { entry, detail } = mockConnection(kind);
 			entry.credentialsUnreadableSince = undefined;
 			entry.attentionProblem = "CREDENTIAL_REVOKED";
 			detail.attentionProblem = "CREDENTIAL_REVOKED";
@@ -436,9 +445,9 @@ describe("source-control credential recovery", () => {
 			});
 			const response = deferred();
 			server.use(
-				http.patch("*/workspaces/acme/token", async () => {
+				http.put("*/workspaces/acme/connections/7/token", async () => {
 					await response.promise;
-					return HttpResponse.json(workspace);
+					return new HttpResponse(null, { status: 204 });
 				}),
 			);
 			const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
@@ -519,7 +528,7 @@ describe("source-control credential recovery", () => {
 	});
 
 	it("keeps GitLab token replacement available when its expiry cannot load", async () => {
-		const { entry, workspace } = mockConnection("GITLAB");
+		const { entry } = mockConnection("GITLAB");
 		entry.credentialsUnreadableSince = undefined;
 		const requests: unknown[] = [];
 		server.use(
@@ -529,9 +538,9 @@ describe("source-control credential recovery", () => {
 					{ status: 503 },
 				),
 			),
-			http.patch("*/workspaces/acme/token", async ({ request }) => {
+			http.put("*/workspaces/acme/connections/7/token", async ({ request }) => {
 				requests.push(await request.json());
-				return HttpResponse.json(workspace);
+				return new HttpResponse(null, { status: 204 });
 			}),
 		);
 		renderRouteAt("/w/acme/admin/integrations/scm");
@@ -543,9 +552,7 @@ describe("source-control credential recovery", () => {
 		const input = screen.getByLabelText("New personal access token");
 		await user.type(input, "replacement-token");
 		await user.click(screen.getByRole("button", { name: "Replace token" }));
-		await waitFor(() =>
-			expect(requests).toStrictEqual([{ personalAccessToken: "replacement-token" }]),
-		);
+		await waitFor(() => expect(requests).toStrictEqual([{ token: "replacement-token" }]));
 		await waitFor(() => expect(input).toHaveProperty("value", ""));
 	});
 
@@ -554,7 +561,7 @@ describe("source-control credential recovery", () => {
 		async (kind) => {
 			mockConnection(kind);
 			server.use(
-				http.patch("*/workspaces/acme/token", () =>
+				http.put("*/workspaces/acme/connections/7/token", () =>
 					HttpResponse.json(
 						{
 							status: 409,
@@ -583,15 +590,15 @@ describe("source-control credential recovery", () => {
 	);
 
 	it("isolates a pending token replacement when switching workspaces", async () => {
-		const { workspace } = mockConnection("GITHUB");
+		mockConnection("GITHUB");
 		const response = deferred();
 		server.use(
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
 			),
-			http.patch("*/workspaces/acme/token", async () => {
+			http.put("*/workspaces/acme/connections/7/token", async () => {
 				await response.promise;
-				return HttpResponse.json(workspace);
+				return new HttpResponse(null, { status: 204 });
 			}),
 		);
 		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
@@ -652,8 +659,10 @@ describe("GitLab disconnect", () => {
 		const { entry, workspace } = mockConnection("GITLAB");
 		const requests: string[] = [];
 		server.use(
-			http.patch("*/workspaces/acme/connections/7/status", async ({ request }) => {
-				requests.push(`${apiPathOf(new URL(request.url))} ${JSON.stringify(await request.json())}`);
+			http.delete("*/workspaces/acme/connections/7", ({ request }) => {
+				requests.push(
+					`${apiPathOf(new URL(request.url))} If-Match: ${String(request.headers.get("If-Match"))}`,
+				);
 				server.use(
 					http.get("*/workspaces/acme", () => HttpResponse.json({ ...workspace, kind: undefined })),
 					http.get("*/workspaces/acme/connections/catalog", () =>
@@ -667,7 +676,7 @@ describe("GitLab disconnect", () => {
 						]),
 					),
 				);
-				return HttpResponse.json({ id: 7, kind: "GITLAB", state: "UNINSTALLED" });
+				return new HttpResponse(null, { status: 204 });
 			}),
 		);
 		renderRouteAt("/w/acme/admin/integrations/scm");
@@ -695,9 +704,7 @@ describe("GitLab disconnect", () => {
 			),
 		);
 		await screen.findByRole("button", { name: "Reconnect GitLab" }, ROUTE_RENDER_WAIT);
-		expect(requests).toStrictEqual([
-			'/workspaces/acme/connections/7/status {"state":"UNINSTALLED"}',
-		]);
+		expect(requests).toStrictEqual(['/workspaces/acme/connections/7 If-Match: "4"']);
 		expect(screen.queryByRole("button", { name: "Disconnect GitLab…" })).toBeNull();
 	});
 
@@ -705,7 +712,7 @@ describe("GitLab disconnect", () => {
 		mockConnection("GITLAB");
 		const refused = vi.spyOn(toast, "error");
 		server.use(
-			http.patch("*/workspaces/acme/connections/7/status", () =>
+			http.delete("*/workspaces/acme/connections/7", () =>
 				HttpResponse.json(
 					{
 						status: 409,
@@ -2242,7 +2249,7 @@ describe("Slack credential recovery", () => {
 
 	it("reconnects through Slack OAuth for this workspace without disconnecting", async () => {
 		mockSlackConnection("2026-09-20T08:00:00Z");
-		const vendorUrl = new URL("#slack-authorize", window.location.href).href;
+		const authorizationUrl = new URL("#slack-authorize", window.location.href).href;
 		const response = deferred();
 		const initiations: unknown[] = [];
 		const requests: Request[] = [];
@@ -2253,7 +2260,13 @@ describe("Slack credential recovery", () => {
 			http.post("*/workspaces/:workspaceSlug/connections", async ({ request, params }) => {
 				initiations.push({ workspaceSlug: params.workspaceSlug, body: await request.json() });
 				await response.promise;
-				return HttpResponse.json({ type: "REDIRECT", vendorUrl });
+				return HttpResponse.json({
+					nextAction: {
+						type: "REDIRECT",
+						url: authorizationUrl,
+						expiresAt: "2026-12-01T09:10:00Z",
+					},
+				});
 			}),
 		);
 		server.events.on("request:start", record);
@@ -2270,10 +2283,8 @@ describe("Slack credential recovery", () => {
 			expect(pending.getAttribute("aria-disabled")).toBe("true");
 			response.resolve();
 
-			await waitFor(() => expect(window.location.href).toBe(vendorUrl));
-			expect(initiations).toStrictEqual([
-				{ workspaceSlug: "acme", body: { kind: "SLACK", userInput: {} } },
-			]);
+			await waitFor(() => expect(window.location.href).toBe(authorizationUrl));
+			expect(initiations).toStrictEqual([{ workspaceSlug: "acme", body: { kind: "SLACK" } }]);
 			expect(
 				requests
 					.filter((request) => request.method !== "GET")

@@ -4,16 +4,16 @@ import { queryLoadState, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
+	createConnectionMutation,
 	deleteOutlineCollectionMutation,
+	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
 	getOutlineTokenStatusOptions,
-	initiateMutation,
 	listOptions,
 	listOutlineCollectionCandidatesOptions,
 	listOutlineCollectionsOptions,
 	registerOutlineCollectionMutation,
-	replaceOutlineTokenMutation,
-	updateConnectionStatusMutation,
+	replaceConnectionTokenMutation,
 	updateOutlineCollectionStateMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSummary } from "@/api/types.gen";
@@ -22,6 +22,7 @@ import type { OutlineConnectInput } from "@/areas/connections/admin/integrations
 import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
+import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -31,10 +32,7 @@ const TOKEN_STATUS_STALE_MS = 5 * 60_000;
 function newestConnection(connections: ConnectionSummary[]): ConnectionSummary | undefined {
 	let newest: ConnectionSummary | undefined;
 	for (const connection of connections) {
-		if (
-			newest === undefined ||
-			(connection.createdAt?.getTime() ?? 0) > (newest.createdAt?.getTime() ?? 0)
-		) {
+		if (newest === undefined || connection.createdAt > newest.createdAt) {
 			newest = connection;
 		}
 	}
@@ -128,7 +126,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		queryClient.invalidateQueries({ queryKey: connectionsQueryOptions.queryKey });
 
 	const connect = useMutation({
-		...initiateMutation(),
+		...createConnectionMutation(),
 		onSuccess: () => {
 			toast.success("Outline connected");
 			void invalidateConnections();
@@ -140,7 +138,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	});
 
 	const disconnect = useMutation({
-		...updateConnectionStatusMutation(),
+		...disconnectConnectionMutation(),
 		onSuccess: () => {
 			toast.success("Outline disconnected");
 			void invalidateConnections();
@@ -152,12 +150,18 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	});
 
 	const replaceToken = useMutation({
-		...replaceOutlineTokenMutation(),
-		onSuccess: (status) => {
-			toast.success("Outline API key replaced");
-			queryClient.setQueryData(tokenStatusQueryOptions.queryKey, status);
+		...replaceConnectionTokenMutation(),
+		onSuccess: async () => {
+			// A first read that is still open asks about the old key, and a refetch would join it.
+			await queryClient.cancelQueries({ queryKey: tokenStatusQueryOptions.queryKey });
 			void invalidateConnections();
 			sync.invalidateSyncActivity();
+			// The shown answer is about the old key, so the form stays busy until Outline answers about the new one.
+			await queryClient.refetchQueries(
+				{ queryKey: tokenStatusQueryOptions.queryKey },
+				{ cancelRefetch: false },
+			);
+			toast.success("Outline API key replaced");
 		},
 	});
 
@@ -199,24 +203,12 @@ export function useOutlineIntegration(workspaceSlug: string) {
 	const handleConnect = (input: OutlineConnectInput) => {
 		connect.mutate({
 			path: { workspaceSlug },
-			body: {
-				kind: "OUTLINE",
-				userInput: {
-					server_url: input.serverUrl,
-					token: input.token,
-				},
-			},
+			body: { kind: "OUTLINE", serverUrl: input.serverUrl, token: input.token },
 		});
 	};
 
-	const handleDisconnect = () => {
-		if (outlineConnection?.id == null) {
-			return;
-		}
-		disconnect.mutate({
-			path: { workspaceSlug, id: outlineConnection.id },
-			body: { state: "UNINSTALLED" },
-		});
+	const handleDisconnect = ({ connectionId: id, etag }: DisconnectTarget) => {
+		disconnect.mutate({ path: { workspaceSlug, id }, headers: { "If-Match": etag } });
 	};
 
 	const handleRegisterCollection = async ({ collectionId }: { collectionId: string }) => {
@@ -276,13 +268,23 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			errorMessage: connectErrorMessage,
 			notEnabled,
 			onConnect: handleConnect,
+			disconnectTarget: outlineConnection && {
+				connectionId: outlineConnection.id,
+				etag: outlineConnection.etag,
+			},
 			onDisconnect: handleDisconnect,
 			replaceTokenPending: replaceToken.isPending,
 			replaceTokenError:
 				replaceToken.error == null ? undefined : problemDetailOf(replaceToken.error),
 			onReplaceToken: async (token: string) => {
+				if (connectionId == null) {
+					return false;
+				}
 				try {
-					await replaceToken.mutateAsync({ path: { workspaceSlug }, body: { token } });
+					await replaceToken.mutateAsync({
+						path: { workspaceSlug, connectionId },
+						body: { token },
+					});
 					return true;
 				} catch {
 					return false;

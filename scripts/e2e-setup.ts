@@ -515,6 +515,20 @@ export async function definePractices(
 	}
 }
 
+export async function replaceScmToken(
+	api: Api,
+	config: Pick<Config, "pat" | "provider" | "workspaceSlug">,
+): Promise<void> {
+	const path = `/workspaces/${config.workspaceSlug}/connections`;
+	const connection = array(await api("GET", path), "connections").find(
+		(entry) => entry.kind === config.provider.toUpperCase() && entry.state === "ACTIVE",
+	);
+	if (!connection) {
+		throw new Error(`the workspace has no active ${config.provider} connection`);
+	}
+	await api("PUT", `${path}/${idField(connection, "connection")}/token`, { token: config.pat });
+}
+
 async function selectPullRequest(
 	database: Client,
 	config: Config,
@@ -583,9 +597,7 @@ async function main(): Promise<void> {
 			scm.scmOrigin,
 		);
 		const workspaceId = idField(workspace, "workspace");
-		await api("PATCH", `/workspaces/${config.workspaceSlug}/token`, {
-			personalAccessToken: config.pat,
-		});
+		await replaceScmToken(api, config);
 		await database.query(
 			"INSERT INTO membership (workspace_id, account_id, role, hidden, joined_at) VALUES ($1,$2,'ADMIN',false,now()) ON CONFLICT (workspace_id,account_id) DO UPDATE SET left_at=NULL,role=CASE WHEN membership.role='OWNER' THEN 'OWNER' ELSE 'ADMIN' END",
 			[workspaceId, accountId],

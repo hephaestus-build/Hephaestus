@@ -31,6 +31,8 @@ const meta = preview.meta({
 	},
 });
 
+const target = { connectionId: 7, etag: '"3"' };
+
 /** A token Outline accepts, whose key metadata it also lets us read. */
 const healthyToken = {
 	accepted: true,
@@ -106,6 +108,7 @@ export const NotEnabled = meta.story({
 export const Connected = meta.story({
 	args: {
 		connected: true,
+		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: healthyToken,
@@ -126,6 +129,7 @@ export const Connected = meta.story({
 export const TokenNeverExpires = meta.story({
 	args: {
 		connected: true,
+		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: { accepted: true, name: "Hephaestus mirror", last4: "9f2c" },
@@ -143,6 +147,7 @@ export const TokenNeverExpires = meta.story({
 export const TokenExpiringSoon = meta.story({
 	args: {
 		connected: true,
+		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: { ...healthyToken, expiresAt: daysAfter(5) },
@@ -159,6 +164,7 @@ export const TokenExpiringSoon = meta.story({
 export const TokenRejected = meta.story({
 	args: {
 		connected: true,
+		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: { accepted: false },
@@ -174,6 +180,7 @@ export const TokenRejected = meta.story({
 export const ReplaceKey = meta.story({
 	args: {
 		connected: true,
+		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: healthyToken,
@@ -192,6 +199,7 @@ export const ReplaceKey = meta.story({
 export const ReplacingKey = meta.story({
 	args: {
 		connected: true,
+		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: healthyToken,
@@ -210,6 +218,7 @@ export const ReplacingKey = meta.story({
 export const ReplaceKeyRefused = meta.story({
 	args: {
 		connected: true,
+		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: healthyToken,
@@ -228,6 +237,7 @@ export const ReplaceKeyRefused = meta.story({
 export const TokenMetadataUnavailable = meta.story({
 	args: {
 		connected: true,
+		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: { accepted: true },
@@ -244,6 +254,7 @@ export const TokenMetadataUnavailable = meta.story({
 export const ConnectedDisconnectDialog = meta.story({
 	args: {
 		connected: true,
+		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: healthyToken,
@@ -268,6 +279,7 @@ function DisconnectThatEnds({ onDisconnect }: { onDisconnect: () => void }) {
 		<OutlineConnectCard
 			key={connected ? "acme" : "new"}
 			connected={connected}
+			disconnectTarget={connected ? target : undefined}
 			connectionState={connected ? "ACTIVE" : undefined}
 			connectionLabel={connected ? "Acme Wiki" : undefined}
 			tokenStatus={connected ? healthyToken : undefined}
@@ -293,7 +305,7 @@ function DisconnectThatEnds({ onDisconnect }: { onDisconnect: () => void }) {
  */
 export const DisconnectByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
-	render: (args) => <DisconnectThatEnds onDisconnect={args.onDisconnect} />,
+	render: (args) => <DisconnectThatEnds onDisconnect={() => args.onDisconnect(target)} />,
 	play: async ({ args, canvas, canvasElement }) => {
 		const dialog = await openConfirmByKeyboard(
 			canvas.getByRole("button", { name: "Disconnect Outline…" }),
@@ -319,6 +331,7 @@ export const DisconnectByKeyboard = meta.story({
 export const ConnectedButPending = meta.story({
 	args: {
 		connected: true,
+		disconnectTarget: target,
 		connectionState: "PENDING",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: healthyToken,
@@ -328,11 +341,32 @@ export const ConnectedButPending = meta.story({
 		// The token panel still reports the stored key.
 		canvas.getByText(/outline accepts this key/iu);
 		// The server stores a key only on an active connection, so the card says what comes first.
-		canvas.getByText("You can replace the API key when the Outline connection is active.");
+		canvas.getByText("You can replace the API key only while the Outline connection is active.");
 		await expect(canvas.queryByLabelText("Replace API key")).toBeNull();
 	},
 });
 
+/** A newer server can name a state that this build does not know: the card says so and claims nothing else. */
+export const ConnectedWithUnknownState = meta.story({
+	args: {
+		connected: true,
+		disconnectTarget: target,
+		connectionState: "ARCHIVED",
+		connectionLabel: "Acme Wiki",
+		tokenStatus: healthyToken,
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText(/outline status unknown · acme wiki/iu);
+		canvas.getByText("You can replace the API key only while the Outline connection is active.");
+		await expect(canvas.queryByText(/resume the outline connection/iu)).toBeNull();
+	},
+});
+
 export const CheckingKey = meta.story({
-	args: { connected: true, connectionState: "ACTIVE", tokenState: { status: "loading" } },
+	args: {
+		connected: true,
+		disconnectTarget: target,
+		connectionState: "ACTIVE",
+		tokenState: { status: "loading" },
+	},
 });

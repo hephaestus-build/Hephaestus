@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceStatusRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceTokenRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import java.time.Instant;
@@ -420,34 +419,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspaceAlpha.getId()))
                 .isEmpty();
-    }
-
-    @Test
-    @WithAdminUser
-    void updateTokenOnAGitHubAppConnectionReturnsConnectionModeConflictProblemDetail() {
-        User owner = persistUser("app-token-owner");
-        Workspace workspace = createWorkspace("app-token-space", "App Token", "app-token", AccountType.ORG, owner);
-        ensureAdminMembership(workspace);
-        seedGitHubAppConnection(workspace);
-
-        ProblemDetail problem = webTestClient
-                .patch()
-                .uri("/workspaces/{workspaceSlug}/token", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceTokenRequestDTO("ghp_replacement_token_for_test"))
-                .exchange()
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectHeader()
-                .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
-                .expectBody(ProblemDetail.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(problem).isNotNull();
-        assertThat(problem.getTitle()).isEqualTo("Connection mode conflict");
-        assertThat(problem.getDetail()).contains("App installation");
     }
 
     private void seedGitHubAppConnection(Workspace workspace) {

@@ -85,7 +85,7 @@ Slack needs no gate because it never infers deletion from absence at all.
 
 Two triggers, one choke point per integration, identical row set from either:
 
-- Admin disconnect (`PATCH /workspaces/{slug}/connections/{id}/status` → `UNINSTALLED`), whose
+- Admin disconnect (`DELETE /workspaces/{slug}/connections/{id}`), whose
   erase runs inside the fenced `ConnectionService#disconnect` transaction — stale sync leases
   reaped, running jobs cancelled or refused with a retryable 409, so sync is provably stopped
   before erasure runs. A failed erase rolls the whole disconnect back and leaves the connection

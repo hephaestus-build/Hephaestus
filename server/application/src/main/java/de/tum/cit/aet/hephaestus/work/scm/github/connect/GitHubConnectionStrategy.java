@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -80,13 +81,14 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
             throw new IllegalStateException(
                     "We could not verify the GitHub App installation because its sign-in is not set up on this instance. Ask your instance operator to set it up.");
         }
-        String state = oauthStateService.issue(request.workspaceId(), IntegrationKind.GITHUB, request.actorAccountId());
+        SignedState state =
+                oauthStateService.issue(request.workspaceId(), IntegrationKind.GITHUB, request.actorAccountId());
         String separator = installationUrl.contains("?") ? "&" : "?";
         URI vendorUrl = URI.create(installationUrl
                 + separator
                 + CALLBACK_PARAM_STATE
                 + "="
-                + URLEncoder.encode(state, StandardCharsets.UTF_8));
+                + URLEncoder.encode(state.value(), StandardCharsets.UTF_8));
         return new ConnectInitiation.RedirectToVendor(vendorUrl, state);
     }
 

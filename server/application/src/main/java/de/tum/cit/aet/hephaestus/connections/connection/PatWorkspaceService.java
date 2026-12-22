@@ -1,38 +1,26 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCreation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCreation.Created;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCreation.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCreation.NewWorkspace;
-import java.time.Clock;
-import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -41,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Workspaces that a personal access token connects: creating one with its token, and replacing the token later.
+ * Creates a workspace together with the connection that a personal access token gives it.
  * Workspaces owns the workspace, its membership and its monitored repositories; this service owns the token, the
  * provider checks and the connection.
  *
@@ -51,38 +39,27 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class PatWorkspaceService {
 
-    private static final Logger log = LoggerFactory.getLogger(PatWorkspaceService.class);
-
     private final WorkspaceCreation workspaceCreation;
-    private final WorkspaceQueryService workspaceQueries;
     private final CurrentAccountUsers currentAccountUsers;
     private final GitLabWorkspaceInstance gitLabWorkspaceInstance;
     private final List<SelectedRepositoryVerifier> repositoryVerifiers;
     private final ConnectionService connectionService;
-    private final ConfigAuditPort configAudit;
-    private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
 
     public PatWorkspaceService(
             WorkspaceCreation workspaceCreation,
-            WorkspaceQueryService workspaceQueries,
             CurrentAccountUsers currentAccountUsers,
             GitLabWorkspaceInstance gitLabWorkspaceInstance,
             List<SelectedRepositoryVerifier> repositoryVerifiers,
             ConnectionService connectionService,
-            ConfigAuditPort configAudit,
-            Clock clock,
             ApplicationEventPublisher eventPublisher,
             PlatformTransactionManager transactionManager) {
         this.workspaceCreation = workspaceCreation;
-        this.workspaceQueries = workspaceQueries;
         this.currentAccountUsers = currentAccountUsers;
         this.gitLabWorkspaceInstance = gitLabWorkspaceInstance;
         this.repositoryVerifiers = repositoryVerifiers;
         this.connectionService = connectionService;
-        this.configAudit = configAudit;
-        this.clock = clock;
         this.eventPublisher = eventPublisher;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
@@ -101,45 +78,6 @@ public class PatWorkspaceService {
         eventPublisher.publishEvent(
                 new WorkspaceCreatedEvent(created.id(), Objects.requireNonNull(request.kind(), "kind is required")));
         return created;
-    }
-
-    /**
-     * Replaces the token of the workspace's active GitHub or GitLab connection. The kind comes from that connection.
-     * The write says whether a token was there to replace; it never reads the old one, since this is the way out for a
-     * token the server can no longer read, and it refuses a connection whose mode takes no token. The workspace it
-     * returns is read in the same transaction, so it is the one whose token was replaced.
-     */
-    public WorkspaceDTO replaceToken(long workspaceId, String workspaceSlug, String token) {
-        return Objects.requireNonNull(transactionTemplate.execute(status -> {
-            // The caller holds both; a slug that a purged workspace released may name another workspace by now.
-            if (!workspaceQueries.holdsSlug(workspaceId, workspaceSlug)) {
-                throw new EntityNotFoundException("Workspace", Long.toString(workspaceId));
-            }
-            IntegrationKind kind = connectionService
-                    .findActiveProviderKind(workspaceId)
-                    .filter(k -> k == IntegrationKind.GITHUB || k == IntegrationKind.GITLAB)
-                    .orElseThrow(
-                            () -> new IllegalStateException(
-                                    "This workspace has no connection to GitHub or GitLab. Connect one before you replace its token."));
-            BearerTokenReplacement rotation = connectionService
-                    .rotateBearerToken(workspaceId, kind, new BearerToken(token, null), null)
-                    .orElseThrow(
-                            () -> new IllegalStateException(
-                                    "This workspace has no active connection to update. Connect GitHub or GitLab, then try again."));
-            // rotatedAt is what makes this row exist at all: rotating an already-set token leaves every other
-            // component identical, and ConfigAuditRecorder drops an UPDATE whose diff is empty, so a presence-only
-            // snapshot would silently record nothing for the most sensitive change here.
-            configAudit.record(ConfigAuditEntry.updated(
-                    ConfigAuditEntityType.WORKSPACE_TOKEN,
-                    workspaceId,
-                    workspaceId,
-                    new TokenSnapshot(rotation.replacedExisting(), kind.name(), null),
-                    new TokenSnapshot(true, kind.name(), clock.instant())));
-            log.info("Updated workspace PAT: workspaceId={}, kind={}", workspaceId, kind);
-            return workspaceQueries
-                    .findWorkspaceDTO(workspaceId, workspaceSlug)
-                    .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));
-        }));
     }
 
     /**
@@ -264,10 +202,4 @@ public class PatWorkspaceService {
                 "create-workspace-" + created.id());
         return created;
     }
-
-    /** Presence of a stored SCM token, never the token itself. */
-    public record TokenSnapshot(
-            boolean tokenSet,
-            @Nullable String providerKind,
-            @Nullable Instant rotatedAt) implements ConfigAuditSnapshot {}
 }

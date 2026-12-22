@@ -1,0 +1,74 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+
+import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
+
+import { OutlineConnectCard } from "./outline/OutlineConnectCard";
+import { WorkspaceGitLabDisconnect } from "./WorkspaceGitLabDisconnect";
+import { WorkspaceSlackConnectionSettings } from "./WorkspaceSlackConnectionSettings";
+
+afterEach(cleanup);
+
+type OnDisconnect = (target: DisconnectTarget) => Promise<void>;
+
+const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) => ReactNode }[] = [
+	{
+		name: "GitLab",
+		page: (target, onDisconnect) => (
+			<WorkspaceGitLabDisconnect
+				target={target}
+				onDisconnect={onDisconnect}
+				isDisconnecting={false}
+			/>
+		),
+	},
+	{
+		name: "Slack",
+		page: (target, onDisconnect) => (
+			<WorkspaceSlackConnectionSettings
+				state="connected"
+				scopeCheck={{ status: "ready", missingScopes: [] }}
+				onReconnect={vi.fn()}
+				reconnectPending={false}
+				disconnectTarget={target}
+				onDisconnect={onDisconnect}
+				disconnectPending={false}
+			/>
+		),
+	},
+	{
+		name: "Outline",
+		page: (target, onDisconnect) => (
+			<OutlineConnectCard
+				connected
+				connectionState="ACTIVE"
+				onConnect={vi.fn()}
+				onReplaceToken={async () => true}
+				disconnectTarget={target}
+				onDisconnect={(confirmed) => {
+					void onDisconnect(confirmed);
+				}}
+			/>
+		),
+	},
+];
+
+it.each(pages)(
+	"confirms the $name connection that the dialog opened with, also after a refresh",
+	async ({ name, page }) => {
+		const user = userEvent.setup();
+		const onDisconnect = vi.fn<OnDisconnect>(async () => undefined);
+		const read = { connectionId: 7, etag: '"1"' };
+		const { rerender } = render(page(read, onDisconnect));
+		await user.click(screen.getByRole("button", { name: `Disconnect ${name}…` }));
+		const dialog = await screen.findByRole("alertdialog");
+
+		// Another admin disconnected and connected it again, and the page reads the new state.
+		rerender(page({ connectionId: 7, etag: '"3"' }, onDisconnect));
+		await user.click(within(dialog).getByRole("button", { name: `Disconnect ${name}` }));
+
+		expect(onDisconnect.mock.calls).toStrictEqual([[read]]);
+	},
+);

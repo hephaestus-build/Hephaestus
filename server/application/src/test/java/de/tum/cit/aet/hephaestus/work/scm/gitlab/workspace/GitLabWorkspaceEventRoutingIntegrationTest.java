@@ -105,6 +105,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.api.ConnectionHealth;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobDTO;
+import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobProgressDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -478,11 +479,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         .getStatus(connected.getId(), job.getConnectionId())
                         .health())
                 .isEqualTo(ConnectionHealth.DEGRADED);
-        assertThat(SyncJobDTO.from(job).progress()).containsEntry("phase", "repositories");
-        assertThat(SyncJobDTO.from(job).progress())
-                .extractingByKey("currentStep")
-                .asString()
-                .containsIgnoringCase("rate limit");
+        var progress = Objects.requireNonNull(SyncJobDTO.from(job).progress());
+        assertThat(progress.phase()).isEqualTo("repositories");
+        assertThat(progress.currentStep()).containsIgnoringCase("rate limit");
     }
 
     @Test
@@ -497,8 +496,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(job.getErrorSummary()).isNull();
         assertThat(SyncJobDTO.from(job).progress())
-                .containsEntry("phase", "repositories")
-                .containsEntry("currentStep", "Project discovery completed with warnings.");
+                .isEqualTo(new SyncJobProgressDTO(
+                        "repositories", "Project discovery completed with warnings.", GROUP, null, null));
     }
 
     @Test

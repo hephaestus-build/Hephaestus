@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import java.net.URI;
 import java.util.Map;
@@ -74,12 +75,13 @@ public interface ConnectionStrategy extends CapabilityImplementation {
     record InitiateRequest(
             long workspaceId,
             IntegrationKind kind,
-            Map<String, String> userInput, // pasted PAT, configured server URL, etc.
+            @Nullable String serverUrl, // present for a kind whose request names a server
+            @Nullable String token, // present for a kind that connects with a pasted token
             @Nullable Long actorAccountId // initiating admin, woven into the OAuth state so the audit row attributes it
             ) {}
 
     sealed interface ConnectInitiation {
-        record RedirectToVendor(URI vendorUrl, String oauthState) implements ConnectInitiation {}
+        record RedirectToVendor(URI vendorUrl, SignedState state) implements ConnectInitiation {}
 
         sealed interface Inline extends ConnectInitiation {
             CredentialBundle credentials();
