@@ -583,8 +583,10 @@ public class ConnectionService {
      * the admin's next click succeeds.
      *
      * <p>Once the fence and the state-machine check have passed, and while the row lock is still held,
-     * the strategy erases the integration's local data in this transaction. An erase failure propagates
-     * and rolls everything back, leaving the connection ACTIVE with its credentials so the admin can
+     * the strategy erases the integration's local data in this transaction. A connection that is still
+     * pending was never active and has no local data, so its end erases nothing and records no erasure:
+     * the workspace's data belongs to its other connections. An erase failure propagates and rolls
+     * everything back, leaving the connection ACTIVE with its credentials so the admin can
      * retry. Provider teardown is prepared from the stored credentials before they are cleared, but runs
      * only after the transition commits, so a rolled-back disconnect never touches the provider. It is
      * best effort: an unreachable provider must not keep an erased workspace connected.
@@ -609,6 +611,8 @@ public class ConnectionService {
                 strategy == null
                         ? null
                         : locked -> {
+                            // No transition leads back to PENDING, so this connection was never active.
+                            if (locked.getState() == IntegrationState.PENDING) return;
                             var ref = new IntegrationRef(
                                     locked.getKind(),
                                     locked.getWorkspace().getId(),
