@@ -62,12 +62,11 @@ export const pushStaticTasks = {
 		"gate:docs-addresses",
 	],
 	extension: [...extensionGates, "gate:adr-confirmation", "gate:no-legacy", "gate:docs-addresses"],
-	// One Gradle invocation: formatting, PMD, test compilation and the architecture tier. Then the
-	// dry-run inventories, which reject a test that is in no tier.
+	// One Gradle invocation: formatting, PMD and the compilation of main and test code. CI runs every
+	// Java test tier and the test selection check before a merge.
 	server: [
 		...serverStaticGates,
 		"check:push:server",
-		"test:server:selection",
 		"gate:adr-confirmation",
 		"gate:api-pagination",
 		"gate:architecture-debt",
