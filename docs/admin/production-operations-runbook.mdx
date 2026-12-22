@@ -143,6 +143,7 @@ After all servers run this release, check for rows that still have that status a
 `SELECT id, event_type, listener_id FROM event_publication WHERE status = 'RESUBMITTED' AND last_resubmission_date < now() - interval '1 hour';`
 Confirm that the type was removed and the listener is not running before you return a row to the retry job.
 `UPDATE event_publication SET status = 'FAILED' WHERE id = '<checked ID>' AND status = 'RESUBMITTED' AND last_resubmission_date < now() - interval '1 hour';`
+The retry job does not take a row that already used its ten attempts, and does not log it. Continue with step 5 for such a row.
 
 Rows of a removed type can also stay in `PUBLISHED` or `PROCESSING`.
 If the overdue alert names their listener, check with the maintainer which work is still necessary before you change any row.
