@@ -3832,6 +3832,35 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .satisfies(review -> assertThat(review.getOrigin()).isEqualTo(ReviewOrigin.EVENT));
     }
 
+    /** A delivery stores a newer head without the workspace lock that the request holds, here after its version check. */
+    @Test
+    void shouldRefuseARequestAsChangedWhenTheWorkMovesAfterItsVersionCheckUnderTheLock() throws Exception {
+        var prepared = preparedForReplacedVersion();
+        var pins = new AtomicInteger();
+        doAnswer(call -> {
+                    if (pins.incrementAndGet() == 2)
+                        CompletableFuture.runAsync(() -> jdbc.update(
+                                        "UPDATE issue SET head_ref_oid=? WHERE id=?",
+                                        "d".repeat(40),
+                                        prepared.item().sourceId()))
+                                .get(20, TimeUnit.SECONDS);
+                    return call.callRealMethod();
+                })
+                .when(productItems)
+                .pin(eq(prepared.item()), eq(prepared.version()));
+
+        assertThatThrownBy(() -> service.request(request(prepared)
+                        .origin(ReviewOrigin.BACKFILL)
+                        .batchId(UUID.randomUUID())
+                        .build()))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        refusal ->
+                                assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.VERSION_CHANGED));
+        assertThat(pins).hasValue(2);
+        assertThat(measuringReviews(prepared)).isEmpty();
+    }
+
     private Prepared preparedForReplacedVersion() {
         return prepare(
                 IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
