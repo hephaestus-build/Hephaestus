@@ -103,6 +103,11 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public boolean triable() {
+        return true;
+    }
+
+    @Override
     public Set<ItemKind> memberKinds() {
         return Set.of(ScmItemEvents.PULL_REQUEST_REVIEW);
     }

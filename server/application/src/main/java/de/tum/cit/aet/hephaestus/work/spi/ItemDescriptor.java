@@ -17,6 +17,14 @@ public interface ItemDescriptor {
 
     boolean reviewable();
 
+    /**
+     * Whether an admin may try a practice on an item of this kind (ADR 0118). A kind declares it only after a decision
+     * on who may read its source and what they consented to, so a new kind is refused.
+     */
+    default boolean triable() {
+        return false;
+    }
+
     Set<ItemKind> memberKinds();
 
     ItemEvidence evidence();
