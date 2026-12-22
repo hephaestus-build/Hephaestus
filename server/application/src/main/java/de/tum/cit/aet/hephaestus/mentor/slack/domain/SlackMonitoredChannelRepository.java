@@ -192,6 +192,16 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     List<Long> findDistinctWorkspaceIdsByConsentState(@Param("consentState") String consentState);
 
     /**
+     * Shares one allow-list row, so a change of its consent and each erasure of the channel wait for a write under it. Empty
+     * when the row is gone.
+     */
+    @Query(
+            value = "SELECT id FROM slack_monitored_channel WHERE workspace_id = :workspaceId"
+                    + " AND slack_channel_id = :channelId FOR SHARE",
+            nativeQuery = true)
+    Optional<Long> holdForWrite(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
+
+    /**
      * Locks every allow-list row of the workspace, in id order, before a workspace erasure takes the context fence:
      * a channel erasure locks its row first too.
      */

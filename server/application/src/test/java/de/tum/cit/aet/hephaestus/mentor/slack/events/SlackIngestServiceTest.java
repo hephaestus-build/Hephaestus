@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal.Fact;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +51,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * thread upsert bookkeeping. Content from a channel that is not ACTIVE is never persisted.
  */
 class SlackIngestServiceTest extends BaseUnitTest {
+
+    @Mock
+    private WorkspaceLocks workspaceLocks;
 
     @Mock
     private SlackStoredBindings workspaceResolver;
@@ -88,6 +93,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     private SlackIngestService serviceWithFlag(boolean conversationIngestEnabled) {
         return new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 monitoredChannelRepository,
                 consentGate,
                 participantConsentGate,
@@ -112,6 +118,10 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(workspaceLocks.holdActive(anyLong())).thenReturn(true);
+        lenient()
+                .when(monitoredChannelRepository.holdForWrite(anyLong(), any()))
+                .thenReturn(Optional.of(1L));
         // Every case drives the flag EXPLICITLY (never the @Value default): existing behavior is exercised with the
         // capability enabled here, and the disabled kill-switch is covered explicitly by flagOff_* below.
         service = serviceWithFlag(true);

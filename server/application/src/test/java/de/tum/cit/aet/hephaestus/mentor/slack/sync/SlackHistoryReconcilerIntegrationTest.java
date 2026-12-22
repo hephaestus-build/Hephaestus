@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -44,8 +45,11 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The deletion check against real rows: what a lost deletion leaves behind, and what it must keep. */
@@ -63,6 +67,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
             SlackTs.ofInstant(NOW.minus(Duration.ofDays(90).minusHours(1)));
     private static final String WATERMARK = SlackTs.ofInstant(NOW.minus(Duration.ofDays(1)));
     private static final String RETENTION_FLOOR = SlackTs.ofInstant(NOW.minus(Duration.ofDays(180)));
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -113,6 +120,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         when(resolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
                 resolver,
+                workspaceLocks,
                 channels,
                 new SlackChannelConsentGate(channels),
                 new SlackParticipantConsentGate(participantConsents),
@@ -134,8 +142,19 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactionManager),
                 (kind, refs) -> {});
         var properties = new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 5, true, 10);
+        // The reconciler opens no transaction: each method of the store runs in its own, as it does for the bean.
+        var transactions = new TransactionInterceptor();
+        transactions.setTransactionManager(transactionManager);
+        transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        var proxy = new ProxyFactory(ingest);
+        proxy.addAdvice(transactions);
         reconciler = new SlackHistoryReconciler(
-                messages, channels, slack, ingest, properties, Clock.fixed(NOW, ZoneOffset.UTC));
+                messages,
+                channels,
+                slack,
+                (SlackIngestService) proxy.getProxy(),
+                properties,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         when(slack.fetchHistoryPage(eq(workspaceId), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenAnswer(read -> new HistoryPage(
                         history.stream()

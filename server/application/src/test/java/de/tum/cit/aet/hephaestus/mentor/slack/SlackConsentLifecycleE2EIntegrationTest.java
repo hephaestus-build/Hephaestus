@@ -73,6 +73,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -110,6 +111,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     private static final String TEAM = "T1";
     private static final String C1 = "C1";
     private static final String C2 = "C2"; // sibling channel, must stay isolated from C1's erasures
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     @Autowired
     private PersonDataWriteFence personWriteFence;
@@ -254,6 +258,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
         ingestService = new SlackIngestService(
                 bindings,
+                workspaceLocks,
                 monitoredChannelRepository,
                 new SlackChannelConsentGate(monitoredChannelRepository),
                 new SlackParticipantConsentGate(participantConsentRepository),

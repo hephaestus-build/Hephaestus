@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -69,6 +70,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @DisplayName("Slack ingest outside transactions")
 class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -149,6 +153,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         when(workspaceResolver.resolveWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 channels,
                 new SlackChannelConsentGate(channels),
                 new SlackParticipantConsentGate(participantConsent),

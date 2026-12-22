@@ -336,6 +336,9 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   So a turn there that shares the context fence is refused at its sandbox before it inserts a row.
   A late writer waits on the row and then fails, and the erasure can delete the row.
   A Slack workspace erasure therefore locks all channel rows of the workspace before the fence, as a channel erasure locks its one row.
+  The storage of a new channel message shares its channel row after the person and the workspace, and then checks the consent again.
+  A deletion that Slack reports shares the workspace and the channel row too.
+  Both claim their inbox step after that, because a channel erasure deletes the channel's stored events under the channel row.
 
   The end of a connection erases the rows of several modules in one transaction (`ConnectionErasures`).
   Each module implements `ConnectionDataErasure` for its own rows, and Connections calls all of them in this order:

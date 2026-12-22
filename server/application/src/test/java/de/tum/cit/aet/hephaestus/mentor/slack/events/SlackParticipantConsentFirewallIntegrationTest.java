@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -60,6 +61,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -79,6 +82,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private static final String CHANNEL = "C1";
     private static final String OPTED_OUT_USER = "UOUT";
     private static final String ALLOWED_USER = "UOK";
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -171,6 +177,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private SlackIngestService service(SlackMessageRepository messages) {
         return new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 monitoredChannelRepository,
                 new SlackChannelConsentGate(monitoredChannelRepository),
                 new SlackParticipantConsentGate(participantConsentRepository),
@@ -223,6 +230,76 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         CHANNEL,
                         "100.1"))
                 .isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldEraseAMessageThatWasBeingStoredWhenItsChannelIsErased(ChannelEnd end) throws Exception {
+        var tx = new TransactionTemplate(transactionManager);
+        var ingest = HeldTransaction.holdIn(
+                tx,
+                jdbcTemplate,
+                () -> ingestService.ingestChannelMessage(TEAM, CHANNEL, "100.1", null, null, "in-flight message"));
+        var erasure = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> erase(end)));
+        ingest.commitAfter(erasure, () -> assertThat(erasure).isNotDone());
+        erasure.get(10, TimeUnit.SECONDS);
+
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldStoreNoMessageWhenItsChannelIsErasedFirst(ChannelEnd end) throws Exception {
+        var tx = new TransactionTemplate(transactionManager);
+        var erasure = HeldTransaction.holdIn(tx, jdbcTemplate, () -> erase(end));
+        var ingest = CompletableFuture.runAsync(
+                () -> ingestService.ingestChannelMessage(TEAM, CHANNEL, "100.1", null, ALLOWED_USER, "late message"));
+        erasure.commitAfter(ingest, () -> assertThat(ingest).isNotDone());
+        ingest.get(10, TimeUnit.SECONDS);
+
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
+                .isFalse();
+    }
+
+    /** A purge locks the workspace before the channels, so a write that held the channel first would deadlock with it. */
+    @ParameterizedTest
+    @EnumSource
+    void shouldWaitForAWorkspacePurgeBeforeItHoldsTheChannel(ChannelWrite write) throws Exception {
+        var tx = new TransactionTemplate(transactionManager);
+        var purge = HeldTransaction.holdIn(
+                tx,
+                jdbcTemplate,
+                () -> assertThat(workspaceLocks.lock(workspaceId)).isPresent(),
+                () -> contentEraser.eraseWorkspace(workspaceId));
+        var late = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> {
+            switch (write) {
+                case MESSAGE -> ingestService.ingestChannelMessage(TEAM, CHANNEL, "100.1", null, null, "late message");
+                case DELETION -> ingestService.tombstoneMessage(TEAM, CHANNEL, "100.1");
+            }
+        }));
+        purge.commitAfter(late, () -> assertThat(late).isNotDone());
+        late.get(10, TimeUnit.SECONDS);
+
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
+                .isFalse();
+    }
+
+    private enum ChannelWrite {
+        MESSAGE,
+        DELETION
+    }
+
+    private enum ChannelEnd {
+        CHANNEL_REMOVED,
+        SLACK_DISCONNECTED
+    }
+
+    private void erase(ChannelEnd end) {
+        switch (end) {
+            case CHANNEL_REMOVED -> ingestService.eraseChannel(workspaceId, CHANNEL, Instant.now());
+            case SLACK_DISCONNECTED -> contentEraser.eraseWorkspace(workspaceId);
+        }
     }
 
     @Test

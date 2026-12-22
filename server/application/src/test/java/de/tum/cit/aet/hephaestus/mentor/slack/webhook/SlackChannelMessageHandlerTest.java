@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Optional;
@@ -54,6 +55,9 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     private static final Instant ANNOUNCED_BEFORE = Instant.ofEpochSecond(50);
     /** The monitoring period began before the test ts "100.1": live ingest reads this floor, not the announcement. */
     private static final Instant INGEST_AFTER_BEFORE = Instant.ofEpochSecond(50);
+
+    @Mock
+    private WorkspaceLocks workspaceLocks;
 
     @Mock
     private SlackStoredBindings workspaceResolver;
@@ -83,8 +87,13 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(workspaceLocks.holdActive(anyLong())).thenReturn(true);
+        lenient()
+                .when(monitoredChannelRepository.holdForWrite(anyLong(), any()))
+                .thenReturn(Optional.of(1L));
         SlackIngestService ingestService = new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 monitoredChannelRepository,
                 consentGate,
                 participantConsentGate,
@@ -124,6 +133,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     private SlackChannelMessageHandler handlerWithIngestDisabled() {
         SlackIngestService ingestService = new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 monitoredChannelRepository,
                 consentGate,
                 participantConsentGate,
