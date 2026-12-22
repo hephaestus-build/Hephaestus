@@ -34,7 +34,7 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRejectChannelMessagesWhenTheInstalledTeamDoesNotMatchTheRoute() {
         var owner = workspace();
         var connection = new Connection(
-                owner,
+                owner.getId(),
                 IntegrationKind.SLACK,
                 "T-ROUTE",
                 new ConnectionConfig.SlackConfig("T-OTHER", null, null, Set.of()));
