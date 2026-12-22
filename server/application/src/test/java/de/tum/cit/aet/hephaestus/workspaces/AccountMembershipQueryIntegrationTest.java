@@ -16,6 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -74,6 +79,12 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     private IdentityRestrictionRepository restrictions;
 
     @Autowired
+    private IdentityRestrictionService suppression;
+
+    @Autowired
+    private PersonDataWriteFence fence;
+
+    @Autowired
     private ConnectionRepository connections;
 
     @Autowired
@@ -128,11 +139,15 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
             identity.setProviderUserKey(account.equals(visible) ? "visible-key" : "erased-key");
             identities.saveAndFlush(identity);
         }
-        var erasedRestriction = new IdentityRestriction();
-        erasedRestriction.setProviderId(Objects.requireNonNull(alias.getId()));
-        erasedRestriction.setProviderUserKey("erased-key");
-        erasedRestriction.setKind(IdentityRestriction.Kind.ERASED);
-        restrictions.saveAndFlush(erasedRestriction);
+        // Erasing through the alias must also restrict the provider row that the account identity names.
+        var request = new PersonDataRequest();
+        entityManager.persist(request);
+        entityManager.flush();
+        var subject = new PersonIdentity(Objects.requireNonNull(alias.getId()), "erased-key", null);
+        fence.holdForErasure(List.of(subject));
+        suppression.suppress(new PersonScope(null, List.of(subject), List.of()), request.getId(), false, false);
+        assertThat(suppression.isSuppressed(Objects.requireNonNull(provider.getId()), "erased-key", null))
+                .isTrue();
         var hiddenRestriction = new IdentityRestriction();
         hiddenRestriction.setProviderId(Objects.requireNonNull(provider.getId()));
         hiddenRestriction.setProviderUserKey("visible-key");

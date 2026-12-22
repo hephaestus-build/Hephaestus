@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -19,8 +20,11 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReviewQueriesImpl implements ReviewQueries {
+    private final ReviewPracticeFilters practices;
+
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
@@ -69,7 +73,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
         return Objects.requireNonNull(entityManager).unwrap(Session.class);
     }
 
-    private static Selection selection(
+    private Selection selection(
             long ws, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, TeamContent content) {
         var where = new StringBuilder(
                 " WHERE q.workspace_id=:ws AND (q.origin<>'TRIAL' OR q.requested_by_id=:trialRequester)");
@@ -113,17 +117,15 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     + " AND r.workspace_id=j.workspace_id WHERE j.workspace_id=q.workspace_id AND"
                     + " j.review_id=q.id AND " + queueStatePredicate(filter.queueState()) + ")");
         if (filter.practiceSlug() != null || filter.groupSlug() != null) {
-            var basis = new StringBuilder("EXISTS(SELECT 1 FROM result r JOIN practice p ON p.id=r.practice_id AND"
-                    + " p.workspace_id=r.workspace_id LEFT JOIN practice_group g ON g.id=p.group_id AND"
-                    + " g.workspace_id=p.workspace_id WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id AND"
-                    + " NOT EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND"
-                    + " m.result_id=r.id AND m.kind='INCORRECT' AND m.removed_at IS NULL)"
-                    // A filter by practice would otherwise tell which practices a team review judged to a reader
-                    // who may not read the team.
-                    + " AND " + TeamAudience.RESULT_READABLE);
+            var basis = new StringBuilder(
+                    "EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id AND"
+                            + " NOT EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND"
+                            + " m.result_id=r.id AND m.kind='INCORRECT' AND m.removed_at IS NULL)"
+                            // A practice filter must not reveal what a team review judged to a reader
+                            // who may not read that team.
+                            + " AND " + TeamAudience.RESULT_READABLE);
             params.put("endedReviews", content.endedReviewsParameter());
-            add(basis, params, "p.slug=:practice", "practice", filter.practiceSlug());
-            add(basis, params, "g.slug=:group", "group", filter.groupSlug());
+            practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "r.practice_id", basis, params);
             where.append(" AND " + basis + ")");
         }
         return new Selection(where.toString(), params);

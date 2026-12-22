@@ -120,7 +120,7 @@ describe("person data route", () => {
 				return HttpResponse.json(
 					{
 						status: 409,
-						detail: "Resume found feedback outside Hephaestus that this request did not list.",
+						detail: "Resume found feedback outside Hephaestus that no confirmation covers yet.",
 					},
 					{ status: 409 },
 				);

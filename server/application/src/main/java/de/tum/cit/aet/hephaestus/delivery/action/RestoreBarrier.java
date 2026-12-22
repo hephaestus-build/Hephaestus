@@ -5,7 +5,9 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +46,22 @@ public class RestoreBarrier implements RestoreBarrierQuery {
     public record Raised(Instant heldSince, int marked) {}
 
     /**
+     * Only an active hold for the same recovery point can keep its check results. Different recoveries can
+     * record the same completion time.
+     *
+     * @return the new hold, or empty when the active one stays
+     */
+    @Transactional
+    public Optional<Raised> raiseForRestore(Instant restorePoint, List<ActionAdapter> adapters) {
+        var row = barrier.findBarrier().orElse(null);
+        if (row != null
+                && row.getHeldSince() != null
+                && row.getLiftedAt() == null
+                && restorePoint.equals(row.getRaisedForRestorePoint())) return Optional.empty();
+        return Optional.of(raiseAndMark(ActionAdmission.of(adapters), restorePoint));
+    }
+
+    /**
      * Raises the barrier over every live action: each one waits for its check, or for the lift when its kind repeats
      * safely. A raise over a barrier that is up marks every live action again. An action under a live lease is marked
      * too: the lease rule cannot tell an attempt that runs now from a lease that the restore brought back. Its check
@@ -53,7 +71,11 @@ public class RestoreBarrier implements RestoreBarrierQuery {
      */
     @Transactional
     public Raised raise(ActionAdmission admission) {
-        Instant heldSince = barrier.raise();
+        return raiseAndMark(admission, null);
+    }
+
+    private Raised raiseAndMark(ActionAdmission admission, @Nullable Instant raisedForRestorePoint) {
+        Instant heldSince = barrier.raise(raisedForRestorePoint);
         return new Raised(heldSince, barrier.mark(heldSince, REPEAT, admission.json()));
     }
 

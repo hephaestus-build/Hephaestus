@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,6 +32,18 @@ public final class ConsumerSubjectMath {
         return subject.startsWith("github.")
                 && event >= 0
                 && INSTALLATION_CONTROL_EVENTS.contains(subject.substring(event + 1));
+    }
+
+    /**
+     * The subject of a provider's notice that its app was removed or its token revoked, as a regular expression that Java
+     * and PostgreSQL read alike. A pause must not hold it back: the notice erases data and never adds any.
+     */
+    static final String REMOVAL_NOTICE = "^slack[.][^.]+[.]workspace[.](app_uninstalled|tokens_revoked)$";
+
+    private static final Pattern REMOVAL_NOTICE_SUBJECT = Pattern.compile(REMOVAL_NOTICE);
+
+    public static boolean isRemovalNotice(String subject) {
+        return REMOVAL_NOTICE_SUBJECT.matcher(subject).matches();
     }
 
     /** Subject-prefix allow-list — the kinds that publish to provider inbox. */

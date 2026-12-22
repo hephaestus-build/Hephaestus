@@ -7,16 +7,80 @@ page_type: how-to
 A database restore to a recovery point loses what happened between that point and the restore.
 The provider deliveries of that interval were in the provider event inbox, so the restored database does not have them.
 Feedback that Hephaestus posted in that interval stays on the provider, but the restored database has no record of it.
-Use this procedure after each restore of a live instance.
+Use this procedure after each restore of a live instance, unless [the restore guide](./backup-restore#restore-a-backup-of-an-earlier-release) tells you to skip it.
 
 ## Before you start
 
-- You did steps 1 to 10 of [Recover the live installation](./backup-restore#recover-the-live-installation). The server runs with silent mode on.
+- You did steps 1 to 10 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+  Provider egress is open and you signed in as an instance admin.
   Keep silent mode on until the end of this procedure.
 - You know the recovery point and the time of the restore.
 
-Work that was open at the recovery point runs again.
-Its feedback on the work is withheld with the silent mode reason, so it posts no second copy.
+## Check the restore barrier
+
+The restore barrier holds sends across all workspaces.
+Silent mode lets Hephaestus read the providers while it blocks delivery.
+The barrier lifts when no check remains pending.
+A later send can still need a check, for example a reply to a Slack question from before the restore.
+
+1. As an instance admin, open **Instance settings**.
+2. On **Sends held after a restore**, select **Refresh**.
+   After the hold ends, the counts show the results at the end of the hold.
+   Read the **Check** column under **Held sends** for the latest result of each send.
+   If the list has more rows, select **Show more sends**.
+3. For **Waiting for its check**, verify provider access and rate limits.
+   See `HephaestusRestoreBarrierHeld` in the [operations runbook](./production-operations-runbook#alert-response).
+   If the provider can recover, wait for the next check.
+   If the provider cannot answer, [stop the checks](#stop-the-checks).
+4. Wait for the hold to end.
+   Silent mode stays on.
+5. Record the results on every page of **Held sends** in the restricted incident record.
+   For **Not sent**, **Not proven** or **Unreadable**, check the destination before you request a replacement.
+   A missing receipt does not prove that the send failed.
+6. After you turn off silent mode, check the destination of each send that you recorded.
+   Silent mode withheld most of the sends that the hold released, and Hephaestus does not post them later.
+   Their results are **Sends after the hold**, **Finishes after the hold** or **Safe to send again**.
+   The missing parts of feedback that was partly posted are also withheld.
+
+   Some sends wait while silent mode is on, and continue after you turn it off. For example:
+
+   - [product reports](./product-feedback)
+   - a copy of feedback whose write started and has no confirmed result
+   - a change that resolves or reopens a review thread
+   - the removal of a Hephaestus post from Slack, which waits only for a limited time.
+
+   If a Slack reply is missing, tell the person to ask again.
+   If feedback on the work is missing, request a new review.
+
+### Stop the checks
+
+Only an instance admin who signed in recently can change the hold.
+A stop affects all pending checks of the active hold across all workspaces.
+Hephaestus does not send a stopped item, even if you hold sends again.
+
+1. On **Sends held after a restore**, select **Refresh**.
+2. If no check is pending, go to step 6.
+   If the hold is active, go to step 4.
+   If the hold ended and a check is pending, record the hold time and each result.
+   Use the restricted incident record.
+   Select **Show more sends** until you have recorded every page.
+   The card shows only the latest hold.
+3. Select **Hold sends again…** and then **Hold sends again** to confirm.
+   The new hold covers every live send.
+4. Review the checks that still wait under the active hold.
+   To end those checks, select **Stop the checks…**.
+   Select **Stop the checks** to confirm.
+   Each stopped send shows **Not proven**.
+5. If a send was in progress, wait for its attempt to end.
+   Select **Refresh** to check the result.
+   If the provider still cannot answer, repeat this procedure.
+6. Record the hold time and the results on every page of **Held sends**.
+   If you started a new hold, keep its results with those of the previous hold.
+
+A stop request that names an older hold returns `409`.
+If the card shows **The held sends changed**, read the card again.
+Use the hold it shows.
+If a hold is active, you can stop its checks directly.
 
 ## Reconcile
 
@@ -27,7 +91,8 @@ Its feedback on the work is withheld with the silent mode reason, so it posts no
    GitHub keeps deliveries for three days.
 4. For GitLab, Slack and Outline, let the reconciliation sync recover the interval ([Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again)).
 5. In your incident record, write down each interval and each provider that you cannot recover.
-6. Continue with step 12 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+6. [Check the restore barrier](#check-the-restore-barrier) again for sends that the provider deliveries added.
+7. Continue with step 12 of [Recover the live installation](./backup-restore#recover-the-live-installation).
 
 The reconciliation sync restores the current state of the provider.
 It does not restore every past event, and it does not restore a source that was deleted.
@@ -36,5 +101,5 @@ It does not restore every past event, and it does not restore a source that was 
 
 1. Open a sample of the work that changed in the interval.
    The workspace shows its current state.
-2. Compare the copies that you listed in step 1 with your incident record.
+2. Compare the copies that you listed in [Reconcile](#reconcile) with your incident record.
    Each copy is removed or recorded as kept.

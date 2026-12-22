@@ -631,6 +631,16 @@ void test("the move updates external files and rejects names with no single safe
 	}
 });
 
+void test("the usage counts and the start of the review history move from each previous home", () => {
+	for (const pkg of ["practices/usage", "operations/practices/usage", "operations/usage"]) {
+		assert.equal(home(`${pkg}/UsageReleaseRepository`), "reviews/adapter");
+		assert.equal(home(`${pkg}/UsageCount`), "operations/usage/spi");
+		assert.equal(home(`${pkg}/UsageReleaser`), "operations/usage");
+	}
+	assert.equal(home("reviews/spi/ReviewHistoryStart"), "operations/settings/spi");
+	assert.equal(home("reviews/spi/ResultOutcome"), "reviews/spi");
+});
+
 void test("ports of the former core and of product feedback have one owner each", () => {
 	for (const [pkg, target] of [
 		["core/instance", "workspaces/instance"],

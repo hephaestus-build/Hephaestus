@@ -44,11 +44,12 @@ function mapping(value: unknown): unknown {
 
 // Check scripts that are local tools, not verdicts: `check:ports` reports the ports of a developer's
 // stack, `check:push` is the pre-push hook, which runs checks that CI also runs, `check-install`
-// compares a local install with the lockfile before that hook, and `check:affected` selects the checks
-// of a local change.
+// compares a local install with the lockfile before that hook, `check-java-format` stands in for
+// Spotless there, and `check:affected` selects the checks of a local change.
 const LOCAL_CHECK_SCRIPTS = new Set([
 	"scripts/check-affected.ts",
 	"scripts/check-install.ts",
+	"scripts/check-java-format.ts",
 	"scripts/check-ports.ts",
 	"scripts/check-push.ts",
 ]);

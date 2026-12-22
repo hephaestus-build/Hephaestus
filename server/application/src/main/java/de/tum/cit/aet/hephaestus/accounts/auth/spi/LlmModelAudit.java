@@ -13,5 +13,7 @@ public interface LlmModelAudit {
 
     void modelPriceChanged(Long modelId, String pricingMode);
 
+    void modelPriceCompleted(Long modelId, Long priceId, boolean cacheRead, boolean cacheWrite);
+
     void modelSharingChanged(Long modelId, String visibility, int workspaceCount);
 }
