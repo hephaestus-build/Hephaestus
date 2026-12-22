@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -35,6 +36,9 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private WorkspaceLifecycleService workspaces;
 
     @Test
     void shouldDeduplicateProblemsAndRecoverOnlyAnExistingIncident() {
@@ -147,6 +151,9 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(attention.isCurrent(alert)).isTrue();
 
         move(replacement, IntegrationState.ACTIVE, "OAUTH_COMPLETE");
+        assertThat(attention.isCurrent(alert)).isFalse();
+
+        workspaces.suspendWorkspace(ended.getWorkspace().getWorkspaceSlug());
         assertThat(attention.isCurrent(alert)).isFalse();
 
         move(replacement, IntegrationState.SUSPENDED, "ADMIN_STOP");

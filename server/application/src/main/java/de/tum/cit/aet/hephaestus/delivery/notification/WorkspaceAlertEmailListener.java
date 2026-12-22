@@ -129,7 +129,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             case PROVIDER_SUSPENDED ->
                 "The workspace is suspended too, so nothing syncs and members cannot open it. First unsuspend the app in %s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
             case WEBHOOK_UNAVAILABLE ->
-                "Hephaestus could not set up a webhook in %s, so changes can show only after a sync. Give the token the Owner role on the group, or the Maintainer role on its projects.";
+                "Hephaestus could not confirm a webhook in %s, so some changes may show only after a sync. Give the token the Owner role on the group, or the Maintainer role on its projects.";
         };
     }
 
@@ -142,7 +142,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             case PROVIDER_SUSPENDED ->
                 "If an admin also suspended the workspace, select Resume workspace in its settings.";
             case WEBHOOK_UNAVAILABLE ->
-                "If %s still refuses a webhook for a project, changes in that project can show only after a sync.";
+                "If %s still refuses a webhook for a project, changes in that project may show only after a sync.";
         };
     }
 

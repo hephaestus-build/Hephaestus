@@ -11,6 +11,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -162,8 +163,10 @@ public class IntegrationAttentionService implements IntegrationAttention {
             // Slack reports a removed app after its connection ended. A connection to another team answers that alert.
             case UNINSTALLED ->
                 connection.getAttentionProblem() == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED
-                        && connections.findConnected(workspaceId, connection.getKind()).stream()
-                                .allMatch(other -> other.getState() == IntegrationState.PENDING);
+                        && !connections.existsByWorkspaceIdAndKindAndStateIn(
+                                workspaceId,
+                                connection.getKind(),
+                                Set.of(IntegrationState.ACTIVE, IntegrationState.SUSPENDED));
         };
     }
 }

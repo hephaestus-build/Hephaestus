@@ -149,6 +149,10 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         """)
     List<Connection> findConnected(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
+    /** Unlike {@link #findConnected}, this also answers for a suspended workspace. */
+    boolean existsByWorkspaceIdAndKindAndStateIn(
+            long workspaceId, IntegrationKind kind, Collection<IntegrationState> states);
+
     /** Lookup for kinds where there is at most one row per (workspace, kind). */
     Optional<Connection> findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
             long workspaceId, IntegrationKind kind, IntegrationState state);
