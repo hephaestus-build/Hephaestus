@@ -138,8 +138,8 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     /**
      * Drafts, and tried versions of practices in use whose stored definition differs from the current one. The caller
-     * drops the ones that differ only in an accepted pin ({@link SourceContractPins#same}). Only the requester can
-     * open a trial. Other admins can see that the version ran.
+     * drops the ones that differ only in a pin that publishing keeps ({@link SourceContractPins#forEdit}). Only the
+     * requester can open a trial. Other admins can see that the version ran.
      */
     @Query(value = """
             SELECT p.slug, p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,

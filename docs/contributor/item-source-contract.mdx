@@ -497,7 +497,7 @@ Version 3.1.0 declares 3.0.0.
 - A bundled or customized catalog definition keeps its pin when a workspace installs or adopts it.
 - A new authored definition and a new folder of the practice repository save at the current version.
   A definition that equals a bundled one keeps its pin.
-  The save API refuses a new authored definition that pins the predecessor.
+  The create endpoint of a workspace refuses a new authored definition that pins the predecessor.
 - A catalog comparison ignores a pin when it accepts both pins and the sources are the same.
   A moved pin alone is not a local edit and not an update.
 - The bundled catalog keeps the predecessor pin until its next real content change.

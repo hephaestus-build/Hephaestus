@@ -172,6 +172,11 @@ function textOrNull(text: string): string | null {
 	return hasText(trimmed) ? trimmed : null;
 }
 
+/** Text that the review reads keeps the space around it: a changed character makes earlier results old. */
+function reviewTextOrNull(text: string): string | null {
+	return hasText(text.trim()) ? text : null;
+}
+
 /**
  * Every reviewer keeps the reads, script, scan and limits, so a reviewer change can be undone; only Hephaestus uses
  * them. A blank script selects the built-in review.
@@ -188,14 +193,14 @@ export function definitionOfDraft(
 		about: draft.about,
 		reads: { contract: sourceContract, sources: draft.settings.reads },
 		reviewedBy: reviewedByOf(draft.reviewedBy),
-		criteria: draft.criteria.trim(),
-		script: textOrNull(draft.script),
+		criteria: draft.criteria,
+		script: reviewTextOrNull(draft.script),
 		scan: draft.scan,
 		lineNotes: draft.lineNotes,
 		// Null when absent: the server stores a definition without questions in its old form.
 		questions: draft.questions,
 		guidance: {
-			whyItMatters: textOrNull(draft.whyItMatters),
+			whyItMatters: reviewTextOrNull(draft.whyItMatters),
 			whatGoodLooksLike: textOrNull(draft.whatGoodLooksLike),
 			goingWell: textOrNull(draft.goingWell),
 			// Preserve loaded markup exactly; trimming would change it during an unrelated save.

@@ -113,13 +113,18 @@ public class PracticeDraftService {
                 .toList();
     }
 
-    /** Empty when the practice in use already has this definition with another accepted pin: nothing is left to decide. */
+    /**
+     * A proposal of a practice in use has the pins that publishing it saves. Empty when publishing it would save the
+     * current version again: nothing is left to decide.
+     */
     private Optional<PracticeProposalDTO> proposal(PracticeVersionRepository.Proposal row) {
         var state = PracticeState.valueOf(row.getState());
         var definition = mapper.readValue(row.getDefinition(), PracticeDefinition.class);
-        if (state == PracticeState.ACTIVE
-                && pins.same(definition, mapper.readValue(row.getCurrentDefinition(), PracticeDefinition.class)))
-            return Optional.empty();
+        if (state == PracticeState.ACTIVE) {
+            var current = mapper.readTree(row.getCurrentDefinition());
+            definition = pins.forEdit(mapper.treeToValue(current, PracticeDefinition.class), definition);
+            if (current.equals(mapper.valueToTree(definition))) return Optional.empty();
+        }
         return Optional.of(new PracticeProposalDTO(
                 row.getSlug(),
                 state,

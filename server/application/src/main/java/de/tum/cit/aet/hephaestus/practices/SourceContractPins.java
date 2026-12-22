@@ -54,11 +54,13 @@ public class SourceContractPins {
 
     /**
      * The definition that an edit of {@code current} saves. Changed sources pin the current contract, unless the
-     * definition is bundled.
+     * definition is bundled. A bundled definition that already kept one pin still counts as bundled, so the result of
+     * this method is its own result.
      */
     public PracticeDefinition forEdit(PracticeDefinition current, PracticeDefinition requested) {
-        return keepingPins(
-                current, requested, isBundled(requested) ? UnaryOperator.identity() : SourceContractPins::moved);
+        boolean fromBundled = bundled.catalog().practices().stream()
+                .anyMatch(entry -> same(entry.definition().definition(), requested));
+        return keepingPins(current, requested, fromBundled ? UnaryOperator.identity() : SourceContractPins::moved);
     }
 
     /** As {@link #forEdit}, for a definition that the catalog holds: changed sources keep the catalog's pin. */

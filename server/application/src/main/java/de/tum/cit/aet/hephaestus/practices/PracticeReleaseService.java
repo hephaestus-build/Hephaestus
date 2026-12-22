@@ -70,19 +70,18 @@ public class PracticeReleaseService {
                 effective.practice(source).orElseThrow(() -> new EntityNotFoundException("Catalog practice", source));
         var base = practice.getCatalogBase();
         var current = versions.definitionOf(practice.getCurrentVersion());
+        // The preview shows what a reset saves, so a pin that the reset keeps is no difference.
+        var offered = pins.forCatalog(current, offer.effective().definition());
         String tag = tag(practice, offer.etag());
         return new PracticeReleaseProposalDTO(
                 practice.getSlug(),
                 Objects.requireNonNull(practice.getCurrentVersion().getId()).toString(),
                 current,
                 base == null ? null : base.definition(),
-                offer.effective().definition(),
-                digest.of(offer.effective().definition()),
+                offered,
+                digest.of(offered),
                 tag,
-                pins.changes(
-                                base == null ? null : base.definition(),
-                                current,
-                                offer.effective().definition())
+                pins.changes(base == null ? null : base.definition(), current, offered)
                         .stream()
                         .map(change -> new PracticeReleaseFieldDTO(
                                 change.field(), change.changedLocally(), change.offeredChanged(), change.conflict()))

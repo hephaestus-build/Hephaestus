@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Clock;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -101,9 +103,33 @@ class SourceContractPinsTest extends BaseUnitTest {
                 .containsExactly(PracticeDefinitionField.SCAN);
     }
 
-    private static SourceContractPins pins(ClasspathSourceCatalogRegistry sources) {
+    /** A save reads the pins once to choose between a version and a proposal, and once more under the lock. */
+    @Test
+    void shouldGiveTheSameResultAgainWhenABundledDefinitionKeepsOnePin() {
+        var bundledDefinition = DefinitionTestFixtures.onPredecessorContract(practice(OTHER_READS, SCAN_READS));
+        var withBundled = pins(
+                new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC()), bundledDefinition);
+
+        var once = withBundled.forEdit(NEW, bundledDefinition);
+
+        assertThat(once.reads()).isEqualTo(bundledDefinition.reads());
+        assertThat(once.scan()).isEqualTo(NEW.scan());
+        assertThat(withBundled.forEdit(NEW, once)).isEqualTo(once);
+    }
+
+    private static SourceContractPins pins(
+            ClasspathSourceCatalogRegistry sources, PracticeDefinition... bundledDefinitions) {
         var bundled = mock(BundledPracticeCatalogLoader.class);
-        when(bundled.catalog()).thenReturn(new BundledPracticeCatalog(List.of(), List.of()));
+        when(bundled.catalog())
+                .thenReturn(new BundledPracticeCatalog(
+                        List.of(),
+                        Stream.of(bundledDefinitions)
+                                .map(definition -> new BundledPracticeCatalog.BundledEntry<>(
+                                        "bundled",
+                                        new CatalogPracticeDocument(
+                                                new ItemKind("scm.pull_request"), null, definition),
+                                        0))
+                                .toList()));
         return new SourceContractPins(bundled, mock(PracticeDefinitionValidator.class), sources);
     }
 

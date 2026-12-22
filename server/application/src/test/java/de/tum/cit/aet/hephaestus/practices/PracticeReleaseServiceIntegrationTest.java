@@ -209,6 +209,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(origin.localEdits()).isEmpty();
         var unchanged = releases.get(ctx, source.slug());
         assertThat(unchanged.fields()).isEmpty();
+        assertThat(unchanged.offered()).isEqualTo(onCurrent);
 
         var reset = releases.reset(
                 ctx, source.slug(), EntityTagPrecondition.parse(EntityTagPrecondition.format(unchanged.etag())));
@@ -251,7 +252,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                 null,
                 false,
                 null,
-                before.getIdentityKey(),
+                Objects.requireNonNull(before.getIdentityKey()),
                 digest.of(definition)));
         practice.setCurrentVersion(moved);
         practices.saveAndFlush(practice);

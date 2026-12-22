@@ -21,8 +21,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * The source contract 3.1.0 accepts the bundled catalog's 3.0.0 pins while their sources are unchanged: nothing an
- * instance already runs is withheld, a practice keeps its pin and its review digest until its sources change, and a
- * newly authored definition must pin 3.1.0.
+ * instance already runs is withheld, a practice keeps its pin until its sources change, and a newly authored
+ * definition must pin 3.1.0.
  */
 class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 

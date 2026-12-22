@@ -29,6 +29,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -284,6 +285,32 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var published = versions.append(practice, otherPin, null);
         assertThat(versions.definitionOf(published)).isEqualTo(proposed);
         assertThat(proposalIds()).isEmpty();
+    }
+
+    /** Publishing the proposal still saves a version, so the list keeps it until then. */
+    @Test
+    void shouldListAProposalWhenTheCurrentVersionStoresAQuestionWithSpaceAroundIt() {
+        var practice = scenario.practice();
+        var definition = DefinitionTestFixtures.withQuestions(
+                versions.definitionOf(practice.getCurrentVersion()),
+                List.of(new PracticeQuestion("names-change", "Does the description name the change?")));
+        ObjectNode spaced = mapper.valueToTree(definition);
+        ((ObjectNode) spaced.path("questions").get(0)).put("text", " Does the description name the change? ");
+        practice.setCurrentVersion(versionRows.saveAndFlush(new PracticeVersion(
+                practice,
+                2,
+                spaced,
+                null,
+                false,
+                null,
+                Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
+                Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass()))));
+        practices.saveAndFlush(practice);
+
+        var tried = versions.tryOut(practice, definition, null);
+
+        assertThat(proposalIds())
+                .containsExactly(Objects.requireNonNull(tried.getId()).toString());
     }
 
     @Test
