@@ -152,7 +152,7 @@ public class PatWorkspaceService {
         if (Objects.requireNonNull(request.kind(), "kind is required") == IntegrationKind.GITLAB) {
             var origin = ScmOrigin.of(gitLabWorkspaceInstance.require(request.serverUrl()));
             long links = currentAccountUsers.providerLinks(IdentityProviderType.GITLAB.name()).stream()
-                    .filter(serverUrl -> ScmOrigin.of(serverUrl).equals(origin))
+                    .filter(serverUrl -> ScmOrigin.serverUrl(serverUrl).equals(origin))
                     .count();
             if (links != 1)
                 throw new ResponseStatusException(

@@ -936,6 +936,14 @@ export type Comparison =
 	| "MIXED"
 	| "NOT_COMPARABLE";
 
+/**
+ * Supply at least one missing cache rate in USD per million tokens. A saved rate cannot change.
+ */
+export type CompleteLlmModelPriceRequest = {
+	per1mCacheReadUsd?: number;
+	per1mCacheWriteUsd?: number;
+};
+
 export type ConfigAuditAction = "CREATED" | "UPDATED" | "DELETED";
 
 export type ConfigAuditActorKind = "USER" | "SYSTEM" | "IMPERSONATED";
@@ -4803,6 +4811,29 @@ export type OffsetPageDtoItemRef = {
 /**
  * One numbered page of a list
  */
+export type OffsetPageDtoLlmModelPrice = {
+	content: Array<LlmModelPrice>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
 export type OffsetPageDtoProfileReview = {
 	content: Array<ProfileReview>;
 	/**
@@ -5401,7 +5432,7 @@ export type PersonDataScope = {
 	identities: Array<Identity>;
 };
 
-export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT";
+export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT" | "OPEN_WRITES";
 
 /**
  * A model of the instance, as personal conversations can use it
@@ -13072,6 +13103,88 @@ export type AdminUpdateLlmModelPriceResponses = {
 
 export type AdminUpdateLlmModelPriceResponse =
 	AdminUpdateLlmModelPriceResponses[keyof AdminUpdateLlmModelPriceResponses];
+
+export type AdminListIncompleteLlmModelPricesData = {
+	body?: never;
+	path: {
+		id: number;
+	};
+	query?: {
+		page?: number;
+		size?: number;
+	};
+	url: "/admin/llm/models/{id}/prices/incomplete";
+};
+
+export type AdminListIncompleteLlmModelPricesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminListIncompleteLlmModelPricesError =
+	AdminListIncompleteLlmModelPricesErrors[keyof AdminListIncompleteLlmModelPricesErrors];
+
+export type AdminListIncompleteLlmModelPricesResponses = {
+	/**
+	 * OK
+	 */
+	200: OffsetPageDtoLlmModelPrice;
+};
+
+export type AdminListIncompleteLlmModelPricesResponse =
+	AdminListIncompleteLlmModelPricesResponses[keyof AdminListIncompleteLlmModelPricesResponses];
+
+export type AdminCompleteLlmModelPriceData = {
+	body: CompleteLlmModelPriceRequest;
+	path: {
+		id: number;
+		priceId: number;
+	};
+	query?: never;
+	url: "/admin/llm/models/{id}/prices/{priceId}/cache-rates";
+};
+
+export type AdminCompleteLlmModelPriceErrors = {
+	/**
+	 * Supply at least one valid rate
+	 */
+	400: ProblemDetail;
+	/**
+	 * Price not found for this model
+	 */
+	404: ProblemDetail;
+	/**
+	 * The price cannot accept these rates
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminCompleteLlmModelPriceError =
+	AdminCompleteLlmModelPriceErrors[keyof AdminCompleteLlmModelPriceErrors];
+
+export type AdminCompleteLlmModelPriceResponses = {
+	/**
+	 * Updated price
+	 */
+	200: LlmModelPrice;
+};
+
+export type AdminCompleteLlmModelPriceResponse =
+	AdminCompleteLlmModelPriceResponses[keyof AdminCompleteLlmModelPriceResponses];
 
 export type AdminUpdateLlmModelSharingData = {
 	body: UpdateLlmModelSharingRequest;
@@ -26627,6 +26740,10 @@ export type ListReviewProblemsData = {
 
 export type ListReviewProblemsErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -26640,7 +26757,7 @@ export type ListReviewProblemsError = ListReviewProblemsErrors[keyof ListReviewP
 
 export type ListReviewProblemsResponses = {
 	/**
-	 * OK
+	 * A page of problems
 	 */
 	200: OffsetPageDtoReviewProblem;
 };
@@ -26751,6 +26868,10 @@ export type ListReviewResultsData = {
 
 export type ListReviewResultsErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -26764,7 +26885,7 @@ export type ListReviewResultsError = ListReviewResultsErrors[keyof ListReviewRes
 
 export type ListReviewResultsResponses = {
 	/**
-	 * OK
+	 * A page of results
 	 */
 	200: OffsetPageDtoReviewResult;
 };
@@ -27191,6 +27312,10 @@ export type ListScansData = {
 
 export type ListScansErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -27204,7 +27329,7 @@ export type ListScansError = ListScansErrors[keyof ListScansErrors];
 
 export type ListScansResponses = {
 	/**
-	 * OK
+	 * A page of scans
 	 */
 	200: OffsetPageDtoScanSummary;
 };
@@ -27227,6 +27352,10 @@ export type StartScanData = {
 };
 
 export type StartScanErrors = {
+	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -27263,6 +27392,10 @@ export type GetScanData = {
 
 export type GetScanErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -27276,7 +27409,7 @@ export type GetScanError = GetScanErrors[keyof GetScanErrors];
 
 export type GetScanResponses = {
 	/**
-	 * OK
+	 * The scan
 	 */
 	200: ScanDetail;
 };
@@ -27298,6 +27431,10 @@ export type GetScanReportData = {
 
 export type GetScanReportErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -27311,7 +27448,7 @@ export type GetScanReportError = GetScanReportErrors[keyof GetScanReportErrors];
 
 export type GetScanReportResponses = {
 	/**
-	 * OK
+	 * The scan report
 	 */
 	200: ScanReport;
 };
@@ -27385,6 +27522,10 @@ export type ListScanReportProblemsData = {
 
 export type ListScanReportProblemsErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -27399,7 +27540,7 @@ export type ListScanReportProblemsError =
 
 export type ListScanReportProblemsResponses = {
 	/**
-	 * OK
+	 * A page of scan problems
 	 */
 	200: CursorPageDtoScanReportProblem;
 };
@@ -27425,6 +27566,10 @@ export type ExportScanSarifErrors = {
 	 * The scan has not finished, its repository source is unavailable, Hephaestus last recorded the repository as not public, or no sync confirmed it public within the maximum age: the export covers public repositories only (ADR 0125 decision 7)
 	 */
 	409: ProblemDetail;
+	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -27460,6 +27605,10 @@ export type UpdateScanStatusData = {
 };
 
 export type UpdateScanStatusErrors = {
+	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
