@@ -25,6 +25,11 @@ class ConnectionProblemsMigrationTest {
         FROM connection WHERE id BETWEEN 971601 AND 971605 ORDER BY id
         """;
 
+    private static final String OF_THE_OPERATOR = """
+        SELECT prosrc FROM pg_proc
+        WHERE oid = 'public.report_of_the_operator()'::regprocedure
+        """;
+
     @Test
     void shouldKeepEachStoredProblemAndBringBackTheFirstOnRollback() throws Exception {
         String name = "connection_problems_" + UUID.randomUUID().toString().replace("-", "");
@@ -63,6 +68,13 @@ class ConnectionProblemsMigrationTest {
                 3, now(), now(), now()
             FROM unnest(ARRAY['CREDENTIAL_REVOKED', 'CREDENTIAL_EXPIRING']) AS problem
             """);
+        PracticeMigrationFixture.execute(owner, """
+            CREATE FUNCTION public.report_of_the_operator() RETURNS bigint LANGUAGE sql AS $$
+                -- Before attention_problem: c.problems -> 'CREDENTIAL_REFUSED' IS NULL
+                SELECT count(*) FROM public.workspace
+            $$
+            """);
+        var ofTheOperator = PracticeMigrationFixture.column(owner, OF_THE_OPERATOR);
         var earlier = PracticeMigrationFixture.column(owner, EARLIER);
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = new Liquibase(
@@ -89,9 +101,21 @@ class ConnectionProblemsMigrationTest {
                 """)).containsExactly("0");
             // The move changes no proof, and the sync of the refused connection stays stopped.
             assertThat(proofs(owner)).containsExactly("CREDENTIAL_REVOKED", "AWAITING_READERS");
-            assertThatThrownBy(() -> PracticeMigrationFixture.execute(
-                            owner, "UPDATE connection SET problems = '{\"UNKNOWN\":{}}' WHERE id = 971604"))
-                    .hasStackTraceContaining("ck_connection_problems");
+            for (String refused : List.of(
+                    "{\"UNKNOWN\":{\"revision\":1}}",
+                    "{\"CREDENTIAL_REFUSED\":null}",
+                    "{\"CREDENTIAL_REFUSED\":{}}",
+                    "{\"CREDENTIAL_REFUSED\":4}",
+                    "{\"CREDENTIAL_REFUSED\":[{\"revision\":4}]}",
+                    "{\"CREDENTIAL_REFUSED\":{\"revision\":null}}",
+                    "{\"CREDENTIAL_REFUSED\":{\"revision\":\"4\"}}",
+                    "{\"CREDENTIAL_EXPIRING\":{\"revision\":4},\"CREDENTIAL_REFUSED\":null}",
+                    "[]")) {
+                assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+                                owner, "UPDATE connection SET problems = '" + refused + "' WHERE id = 971604"))
+                        .as(refused)
+                        .hasStackTraceContaining("ck_connection_problems");
+            }
             assertThat(queuedAlerts(owner)).containsExactly("CREDENTIAL_EXPIRING", "CREDENTIAL_REFUSED");
             assertThat(outboxAlerts(owner)).containsExactly("CREDENTIAL_EXPIRING", "CREDENTIAL_REFUSED");
             assertThatThrownBy(() -> PracticeMigrationFixture.execute(
@@ -99,13 +123,15 @@ class ConnectionProblemsMigrationTest {
                             "UPDATE agent_action SET payload = '{}' WHERE idempotency_key LIKE 'problems-test:%'"))
                     .as("the guard of the outbox works again")
                     .hasStackTraceContaining("an action payload changes only");
-            // No function still reads the removed column.
+            // None of our functions still reads the removed column, and the one of the operator is as it was.
             assertThat(PracticeMigrationFixture.column(
                             owner, "SELECT proname::text FROM pg_proc WHERE prosrc LIKE '%attention_problem%'"))
-                    .isEmpty();
+                    .containsExactly("report_of_the_operator");
+            assertThat(PracticeMigrationFixture.column(owner, OF_THE_OPERATOR)).isEqualTo(ofTheOperator);
 
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
             assertThat(PracticeMigrationFixture.column(owner, EARLIER)).isEqualTo(earlier);
+            assertThat(PracticeMigrationFixture.column(owner, OF_THE_OPERATOR)).isEqualTo(ofTheOperator);
             assertThat(proofs(owner)).containsExactly("CREDENTIAL_REVOKED", "AWAITING_READERS");
             assertThat(queuedAlerts(owner)).containsExactly("CREDENTIAL_EXPIRING", "CREDENTIAL_REVOKED");
             assertThat(outboxAlerts(owner)).containsExactly("CREDENTIAL_EXPIRING", "CREDENTIAL_REVOKED");

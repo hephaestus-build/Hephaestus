@@ -705,7 +705,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
         // A warning that permits the sync does not hide the problem that stops it.
         jdbc.update(
-                "UPDATE connection SET problems = jsonb_build_object('WEBHOOK_UNAVAILABLE', NULL, ?, NULL)"
+                "UPDATE connection SET problems = jsonb_build_object('WEBHOOK_UNAVAILABLE',"
+                        + " jsonb_build_object('revision', 1), ?, jsonb_build_object('revision', 2))"
                         + " WHERE workspace_id = ?",
                 problem.equals("CREDENTIAL_REVOKED") ? "CREDENTIAL_REFUSED" : problem,
                 scope(monitor));
