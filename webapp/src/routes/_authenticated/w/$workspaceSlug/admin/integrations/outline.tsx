@@ -34,6 +34,7 @@ function OutlineIntegrationPage() {
 	const outline = useOutlineIntegration(slug);
 	const removalId = Route.useSearch().removalConnection ?? outline.removalConnectionId;
 	const { connectionId, hasConnection } = outline;
+	const notEnabled = outline.connectCardProps.noActionReason === "NOT_ENABLED";
 
 	return (
 		<PageLayout>
@@ -69,12 +70,16 @@ function OutlineIntegrationPage() {
 							problem={outline.problem}
 							kind="OUTLINE"
 							displayName="Outline"
-							notEnabled={outline.connectCardProps.noActionReason === "NOT_ENABLED"}
+							notEnabled={notEnabled}
 						/>
 					)}
 
 					{hasConnection && (
-						<WorkspaceSyncStatusHeader label="Outline" {...outline.syncStatusHeaderProps} />
+						<WorkspaceSyncStatusHeader
+							label="Outline"
+							notEnabled={notEnabled}
+							{...outline.syncStatusHeaderProps}
+						/>
 					)}
 
 					{hasConnection && (

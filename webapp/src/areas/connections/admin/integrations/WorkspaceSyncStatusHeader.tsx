@@ -277,6 +277,8 @@ export interface WorkspaceSyncStatusHeaderProps {
 	 * The notice above the header explains a problem.
 	 */
 	nextAction?: IntegrationNextAction;
+	/** The instance has this integration turned off. Nothing syncs, so the header claims no health. */
+	notEnabled?: boolean;
 	/**
 	 * Which trigger the admin just pressed, or `null` when none is in flight. Sync and Backfill are
 	 * served by one mutation, so a bare `isPending` cannot name the operation the button should
@@ -312,6 +314,7 @@ export function WorkspaceSyncStatusHeader({
 	error,
 	isConnectionActive,
 	nextAction,
+	notEnabled = false,
 	triggeringType = null,
 	isCancelling = false,
 	onRetry,
@@ -400,12 +403,14 @@ export function WorkspaceSyncStatusHeader({
 		<ConnectionCard receipt={receipt}>
 			{readError}
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-				<WorkspaceConnectionHealthBadge
-					health={status.health}
-					synced={status.lastSuccessfulSyncAt != null}
-					isSyncing={activeJob != null}
-					announce={!tracksRuns}
-				/>
+				{!notEnabled && (
+					<WorkspaceConnectionHealthBadge
+						health={status.health}
+						synced={status.lastSuccessfulSyncAt != null}
+						isSyncing={activeJob != null}
+						announce={!tracksRuns}
+					/>
+				)}
 				<p className="text-sm">
 					{status.lastSuccessfulSyncAt ? (
 						<>

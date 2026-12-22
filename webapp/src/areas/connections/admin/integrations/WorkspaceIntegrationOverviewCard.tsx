@@ -99,7 +99,7 @@ export function WorkspaceIntegrationOverviewCard({
 					{definitionFor(KIND_ICON, entry.kind, <UnknownKindIcon className="size-5" />)}
 					{entry.displayName}
 				</WorkspaceIntegrationCardHeading>
-				{status && (
+				{status && !notEnabled && (
 					<CardAction>
 						<WorkspaceConnectionHealthBadge
 							health={status.health}

@@ -461,6 +461,7 @@ export const ConnectedButNotEnabled = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/^not enabled on this instance/iu)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Sync now" })).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Healthy")).not.toBeInTheDocument();
 	},
 });
 

@@ -58,6 +58,7 @@ function SlackIntegrationPage() {
 	// A failed refresh that kept the connection leaves its management, and the drafts and pending
 	// requests open in it, mounted beside the failure.
 	const manageable = ready || slack.connectionRetained;
+	const notEnabled = slack.connectionSettingsProps.state === "not-enabled";
 
 	return (
 		<PageLayout>
@@ -78,12 +79,16 @@ function SlackIntegrationPage() {
 					problem={slack.problem}
 					kind="SLACK"
 					displayName="Slack"
-					notEnabled={slack.connectionSettingsProps.state === "not-enabled"}
+					notEnabled={notEnabled}
 				/>
 			)}
 
 			{ready && hasConnection && (
-				<WorkspaceSyncStatusHeader label="Slack" {...slack.syncStatusHeaderProps} />
+				<WorkspaceSyncStatusHeader
+					label="Slack"
+					notEnabled={notEnabled}
+					{...slack.syncStatusHeaderProps}
+				/>
 			)}
 
 			{hasConnection && (

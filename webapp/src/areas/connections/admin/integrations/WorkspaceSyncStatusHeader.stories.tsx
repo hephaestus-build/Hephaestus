@@ -78,6 +78,28 @@ export const NoSync = meta.story({
 	},
 });
 
+/** The operator turned the integration off while it was connected: the last sync stays, and no health shows. */
+export const NotEnabled = meta.story({
+	args: {
+		label: "Slack",
+		nextAction: "NONE",
+		notEnabled: true,
+		status: {
+			...baseStatus,
+			kind: "SLACK",
+			backfillSupported: false,
+			freshness: "UNKNOWN",
+			nextScheduledSyncAt: undefined,
+			rateLimit: undefined,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/last synced/iu)).toBeVisible();
+		await expect(canvas.queryByLabelText(/connection health/iu)).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: /sync/iu })).not.toBeInTheDocument();
+	},
+});
+
 /** A newer server can name an action that this build does not know: no trigger shows. */
 export const UnrecognizedNextAction = meta.story({
 	args: {
