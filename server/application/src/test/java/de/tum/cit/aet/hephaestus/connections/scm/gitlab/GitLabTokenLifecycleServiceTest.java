@@ -16,25 +16,23 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabTokenMetadata;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.TokenInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -70,14 +68,13 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
     private GitLabCredentialHealth health;
 
     @Mock
-    private OutboundEgressGuard egress;
+    private SilentModeQuery silentMode;
 
     private Connection connection;
 
     @BeforeEach
     void connect() {
         connection = connection(null);
-        lenient().when(egress.maintenanceAllowed("gitlab.rotate-token")).thenReturn(true);
     }
 
     @Test
@@ -111,8 +108,7 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
 
         service(7).check(WORKSPACE);
 
-        assertThat(((GitLabConfig) connection.getConfig()).tokenMetadata())
-                .isEqualTo(new GitLabTokenMetadata(null, NOW));
+        assertThat(((GitLabConfig) connection.getConfig()).tokenMetadata()).isEqualTo(new TokenMetadata(null, NOW));
         verify(health).observe(WORKSPACE, TOKEN, false);
         verify(health).expiring(WORKSPACE, false);
         verify(rotation, never()).rotateToken(any(), any());
@@ -140,7 +136,7 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReportARefusedTokenAsRefusedAlsoWhenItWasExpiring() {
-        connection = connection(new GitLabTokenMetadata(TODAY, NOW));
+        connection = connection(new TokenMetadata(TODAY, NOW));
         when(rotation.probe(any()))
                 .thenThrow(
                         WebClientResponseException.create(401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], null));
@@ -161,14 +157,12 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
         verifyNoInteractions(health);
     }
 
-    private Connection connection(@Nullable GitLabTokenMetadata metadata) {
-        Workspace workspace = new Workspace();
-        workspace.setId(WORKSPACE);
+    private Connection connection(@Nullable TokenMetadata metadata) {
         Connection created = new Connection(
-                workspace,
+                WORKSPACE,
                 IntegrationKind.GITLAB,
                 "https://gitlab.com",
-                new GitLabConfig("https://gitlab.com", 42L, null, Set.of(), metadata));
+                new GitLabConfig("https://gitlab.com", 42L, metadata));
         ReflectionTestUtils.setField(created, "id", CONNECTION);
         ConnectionFixtures.reachState(created, IntegrationState.ACTIVE);
         lenient()
@@ -201,7 +195,7 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
                         new WebhookProperties.Routing(null, null)),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 locks,
-                egress,
+                silentMode,
                 mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
         return service;

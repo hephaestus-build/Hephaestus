@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -34,7 +35,15 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class GitLabConnectionWebhookControllerTest extends BaseUnitTest {
     private static final long CONNECTION = 5L;
     private static final byte[] BODY = "{\"object_kind\":\"push\"}".getBytes(StandardCharsets.UTF_8);
-    private static final Route ROUTE = new Route(CONNECTION, 1L, "https://gitlab.example.com", 42L, "my-org");
+    private static final Route ROUTE = new Route(
+            CONNECTION,
+            1L,
+            "https://gitlab.example.com",
+            42L,
+            "my-org",
+            UUID.fromString("6d4f0c1e-0000-4000-8000-000000000001"),
+            UUID.fromString("6d4f0c1e-0000-4000-8000-000000000002"),
+            null);
 
     private final GitLabRouteCredential credential = new GitLabRouteCredential(WebhookPropertiesFixture.withRouting(
             new WebhookProperties.Routing("routing-key-for-webhook-controller-tests", null)));
