@@ -38,6 +38,7 @@ public class PracticeReleaseService {
     private final PracticeGroupRepository groupRepository;
     private final PracticeGroupService groups;
     private final PracticeVersionService versions;
+    private final SourceContractPins pins;
     private final WorkspaceQueries workspaces;
     private final JsonMapper mapper;
     private final ConfigAuditPort audit;
@@ -48,7 +49,7 @@ public class PracticeReleaseService {
                 .filter(practice -> practice.getCatalogSlug() != null)
                 .filter(practice -> effective
                         .practice(Objects.requireNonNull(practice.getCatalogSlug()))
-                        .map(offer -> !Objects.equals(practice.getCatalogBase(), offer.effective()))
+                        .map(offer -> !pins.same(practice.getCatalogBase(), offer.effective()))
                         .orElse(false))
                 .map(practice -> proposal(practice, effective))
                 .toList();
@@ -78,7 +79,7 @@ public class PracticeReleaseService {
                 offer.effective().definition(),
                 digest.of(offer.effective().definition()),
                 tag,
-                PracticeDefinitionMerge.changes(
+                pins.changes(
                                 base == null ? null : base.definition(),
                                 current,
                                 offer.effective().definition())
@@ -100,7 +101,11 @@ public class PracticeReleaseService {
         var proposal = proposal(practice);
         EntityTagPrecondition.requireExact(precondition, proposal.etag());
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
-        var merged = PracticeDefinitionMerge.apply(proposal.base(), proposal.current(), proposal.offered(), choices);
+        var merged = PracticeDefinitionMerge.apply(
+                pins.changes(proposal.base(), proposal.current(), proposal.offered()),
+                proposal.current(),
+                proposal.offered(),
+                choices);
         versions.appendFromCatalog(
                 practice, merged, SecurityUtils.getCurrentAccountId().orElseThrow());
         practice.setCatalogBase(catalog.practice(Objects.requireNonNull(practice.getCatalogSlug()))

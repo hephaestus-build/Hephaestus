@@ -102,9 +102,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .filter(offer -> offer.shipped() != null)
                 .findFirst()
                 .orElseThrow();
-        // A customization is an edit, so the catalog holds it at the current contract.
-        var local = DefinitionTestFixtures.onCurrentContract(
-                DefinitionTestFixtures.rename(shipped.effective().definition(), "Local catalog name"));
+        var local = DefinitionTestFixtures.rename(shipped.effective().definition(), "Local catalog name");
         var changed = customization.updatePractice(
                 shipped.slug(),
                 new CatalogPracticeUpdateDTO(
@@ -333,9 +331,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
                 Map.of(PracticeDefinitionField.NAME, PracticeReleaseChoice.OFFERED),
                 tag(changed.etag()));
         assertThat(result.base()).isEqualTo(shipped);
-        // The accepted name is the shipped one. The practice keeps the contract that its customization saved.
-        assertThat(result.effective().definition())
-                .isEqualTo(DefinitionTestFixtures.onCurrentContract(shipped.definition()));
+        assertThat(result.effective().definition()).isEqualTo(shipped.definition());
         var values = jdbc.queryForMap("""
             SELECT old_value, new_value FROM config_audit_event
              WHERE entity_type = 'CATALOG_PRACTICE' AND entity_id = ?

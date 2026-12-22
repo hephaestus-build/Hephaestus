@@ -44,17 +44,19 @@ public class PracticeVersionService {
         return appendVersion(practice, definition, createdByAccountId, null, false);
     }
 
-    /** Whether the practice's current version is this definition, as given or as an edit would save it. */
+    /** The definition that an edit of the practice's current version saves, with the pins that it keeps. */
+    public PracticeDefinition asEdit(Practice practice, PracticeDefinition definition) {
+        return pins.forEdit(definitionOf(practice.getCurrentVersion()), definition);
+    }
+
+    /** Whether an edit to this definition would save the practice's current version again. */
     public boolean isCurrent(Practice practice, PracticeDefinition definition) {
-        var current = practice.getCurrentVersion().getDefinition();
-        return current.equals(mapper.valueToTree(definition))
-                || current.equals(mapper.valueToTree(pins.forEdit(definition)));
+        return practice.getCurrentVersion().getDefinition().equals(mapper.valueToTree(asEdit(practice, definition)));
     }
 
     /**
      * As {@link #append(Practice, PracticeDefinition, Long)}, for a definition that the catalog holds: a reset and an
-     * accepted release. It keeps the catalog's pin while its sources match, so the practice stays equal to the
-     * catalog.
+     * accepted release. Sources that differ from the current version keep the catalog's pin.
      */
     @Transactional
     public PracticeVersion appendFromCatalog(
@@ -81,9 +83,10 @@ public class PracticeVersionService {
         Practice locked = practices
                 .findByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
-        var definition = fromCatalog ? requested : pins.forEdit(requested);
-        if (fromCatalog) pins.validateCatalog(locked.getKind(), definition);
-        else pins.validate(locked.getKind(), definition);
+        var definition = fromCatalog
+                ? pins.forCatalog(definitionOf(locked.getCurrentVersion()), requested)
+                : asEdit(locked, requested);
+        pins.validateKeepingPin(locked.getKind(), definition);
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);
@@ -114,13 +117,11 @@ public class PracticeVersionService {
         Practice locked = practices
                 .findByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
-        // A definition that equals the current version is that version, whatever contract it pins.
-        if (locked.getCurrentVersion().getDefinition().equals(mapper.valueToTree(requested)))
-            return locked.getCurrentVersion();
-        var definition = pins.forEdit(requested);
-        pins.validate(locked.getKind(), definition);
+        var definition = asEdit(locked, requested);
         JsonNode tree = mapper.valueToTree(definition);
+        // A definition that equals the current version is that version, whatever contract it pins.
         if (locked.getCurrentVersion().getDefinition().equals(tree)) return locked.getCurrentVersion();
+        pins.validateKeepingPin(locked.getKind(), definition);
         var known = versions
                 .findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(
                         locked.getWorkspace().getId(), locked.getId())
@@ -166,12 +167,11 @@ public class PracticeVersionService {
         var position = request.position();
         var createdByAccountId = request.createdByAccountId();
         // A catalog practice is a definition that the catalog already holds, so it keeps its pin while its sources
-        // match. A folder of the practice repository, or a draft that a folder made, is read as an edit: it saves at
-        // the current contract.
+        // match. A folder of the practice repository, or a draft that a folder made, saves at the current contract.
         boolean fromFolder = request.sourceCommit() != null || request.state() == PracticeState.DRAFT;
-        var definition = fromFolder ? pins.forEdit(request.definition()) : request.definition();
+        var definition = fromFolder ? pins.forNew(request.definition()) : request.definition();
         if (request.catalogSlug() == null) pins.validate(kind, definition);
-        else pins.validateCatalog(kind, definition);
+        else pins.validateKeepingPin(kind, definition);
         // The deferred current-version link permits reserving both identities before inserting
         // the practice and its first version.
         Long practiceId = (Long) Objects.requireNonNull(entityManager)

@@ -143,12 +143,9 @@ class PracticeRepositorySync {
         if (practice.getState() == PracticeState.DRAFT)
             return changed(
                     ctx, slug, PracticeSyncStatus.TAKEN_OVER, practices.takeOverDraft(ctx, practice, document, commit));
-        // The definition compares as moveToRepository compares it, as given or as saved, so an equal folder adds no
-        // version.
+        // The definition compares as moveToRepository compares it, so an equal folder adds no version.
         var group = practice.getGroup();
-        var stored = practice.getCurrentVersion().getDefinition();
-        if ((stored.equals(mapper.valueToTree(document.definition()))
-                        || stored.equals(mapper.valueToTree(pins.forEdit(document.definition()))))
+        if (versions.isCurrent(practice, document.definition())
                 && Objects.equals(group == null ? null : group.getSlug(), document.groupSlug()))
             return result(slug, PracticeSyncStatus.UNCHANGED);
         var before = practice.getCurrentVersion().getId();
@@ -181,8 +178,8 @@ class PracticeRepositorySync {
         var slug = practice.getSlug();
         var current = versions.definitionOf(practice.getCurrentVersion());
         if (current.reviewedBy().by() == ReviewedByKind.NOBODY) return result(slug, PracticeSyncStatus.RETIRED);
-        // Retiring is an edit of the current version: a predecessor contract pin moves to the current contract.
-        var retired = pins.forEdit(new PracticeDefinition(
+        // Retiring is an edit of the current version, so it keeps an accepted contract pin.
+        var retired = versions.asEdit(practice, new PracticeDefinition(
                 current.name(),
                 current.reviewOn(),
                 current.appliesWhen(),
@@ -197,7 +194,7 @@ class PracticeRepositorySync {
                 current.questions()));
         // Checked here, outside the transactional write: a refusal inside it would roll back the whole sync.
         try {
-            pins.validate(practice.getKind(), retired);
+            pins.validateKeepingPin(practice.getKind(), retired);
         } catch (InvalidInputException refused) {
             return new PracticeSyncResultDTO(
                     slug,

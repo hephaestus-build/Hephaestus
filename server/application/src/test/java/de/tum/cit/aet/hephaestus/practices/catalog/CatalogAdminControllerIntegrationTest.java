@@ -357,8 +357,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         row.setDefinition(mapper.valueToTree(shipped.content()));
         row.setBase(mapper.valueToTree(new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), older)));
         entries.saveAndFlush(row);
-        var local = DefinitionTestFixtures.onCurrentContract(
-                DefinitionTestFixtures.withCriteria(shipped.definition(), "Locally authored criteria."));
+        var local = DefinitionTestFixtures.withCriteria(shipped.definition(), "Locally authored criteria.");
         var current = customization.updatePractice(
                 source.slug(),
                 new CatalogPracticeUpdateDTO(

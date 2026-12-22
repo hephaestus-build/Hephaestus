@@ -30,11 +30,11 @@ public final class PracticeDefinitionMerge {
     }
 
     public static PracticeDefinition apply(
-            @Nullable PracticeDefinition base,
+            List<FieldChange> changes,
             PracticeDefinition current,
             PracticeDefinition offered,
             Map<PracticeDefinitionField, PracticeReleaseChoice> choices) {
-        var required = changes(base, current, offered).stream()
+        var required = changes.stream()
                 .filter(FieldChange::offeredChanged)
                 .map(FieldChange::field)
                 .collect(Collectors.toSet());

@@ -1,0 +1,132 @@
+package de.tum.cit.aet.hephaestus.practices;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalog;
+import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
+import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalogTestRegistries;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.time.Clock;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Which contract pin a saved definition has, for the reads of the item and for the reads of its scan. */
+class SourceContractPinsTest extends BaseUnitTest {
+    private static final PracticeReads READS = reads("scm.pull-request.core");
+    private static final PracticeReads OTHER_READS = reads("scm.pull-request.diff");
+    private static final PracticeReads SCAN_READS = reads("scm.repository.tree");
+    private static final PracticeDefinition NEW = practice(READS, SCAN_READS);
+    private static final PracticeDefinition OLD = DefinitionTestFixtures.onPredecessorContract(NEW);
+
+    private final SourceContractPins pins =
+            pins(new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC()));
+
+    @Test
+    void shouldKeepBothPinsOfTheCurrentVersionWhenTheSourcesStayTheSame() {
+        var renamedOnNew = DefinitionTestFixtures.rename(NEW, "New name");
+        var renamedOnOld = DefinitionTestFixtures.rename(OLD, "New name");
+
+        // The editor always sends the current contract, and a catalog or a folder can still send the predecessor.
+        assertThat(pins.forEdit(OLD, renamedOnNew)).isEqualTo(renamedOnOld);
+        assertThat(pins.forEdit(OLD, renamedOnOld)).isEqualTo(renamedOnOld);
+        assertThat(pins.forEdit(NEW, renamedOnOld)).isEqualTo(renamedOnNew);
+        assertThat(pins.forCatalog(OLD, renamedOnNew)).isEqualTo(renamedOnOld);
+        assertThat(pins.forCatalog(NEW, renamedOnOld)).isEqualTo(renamedOnNew);
+    }
+
+    @Test
+    void shouldMoveOnlyThePinWhoseSourcesChangedWhenAPracticeIsEdited() {
+        var saved = pins.forEdit(OLD, DefinitionTestFixtures.onPredecessorContract(practice(OTHER_READS, SCAN_READS)));
+
+        assertThat(saved.reads()).isEqualTo(OTHER_READS);
+        assertThat(saved.scan()).isEqualTo(OLD.scan());
+
+        var scanChanged = pins.forEdit(OLD, DefinitionTestFixtures.onPredecessorContract(practice(READS, OTHER_READS)));
+
+        assertThat(scanChanged.reads()).isEqualTo(OLD.reads());
+        assertThat(scanChanged.scan()).isEqualTo(practice(READS, OTHER_READS).scan());
+    }
+
+    @Test
+    void shouldMoveThePinWhenOnlyTheNeedOfASourceChanged() {
+        var optional = new PracticeReads(
+                "3.0.0", List.of(new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.OPTIONAL)));
+
+        assertThat(pins.forEdit(OLD, practice(optional, SCAN_READS)).reads().contract())
+                .isEqualTo("3.1.0");
+    }
+
+    @Test
+    void shouldKeepTheCatalogPinWhenAResetRestoresOtherSources() {
+        var catalog = DefinitionTestFixtures.onPredecessorContract(practice(OTHER_READS, SCAN_READS));
+
+        assertThat(pins.forCatalog(OLD, catalog)).isEqualTo(catalog);
+    }
+
+    @Test
+    void shouldMoveThePredecessorPinWhenASourceItReadsChangedInTheCurrentContract() {
+        var changed = pins(SourceCatalogTestRegistries.withChangedSource("scm.pull-request.core"));
+
+        var saved = changed.forEdit(OLD, DefinitionTestFixtures.rename(OLD, "New name"));
+
+        assertThat(saved.reads()).isEqualTo(NEW.reads());
+        assertThat(saved.scan()).isEqualTo(OLD.scan());
+        assertThat(changed.changes(OLD, OLD, NEW))
+                .extracting(PracticeDefinitionMerge.FieldChange::field)
+                .containsExactly(PracticeDefinitionField.READS);
+    }
+
+    @Test
+    void shouldLeaveAnUnknownContractForTheValidatorToRefuse() {
+        var unknown = new PracticeReads("9.9.9", READS.sources());
+
+        assertThat(pins.forEdit(OLD, practice(unknown, SCAN_READS)).reads()).isEqualTo(unknown);
+    }
+
+    @Test
+    void shouldReportNoChangeForAnAcceptedPinOfTheSameSources() {
+        assertThat(pins.changes(OLD, NEW, OLD)).isEmpty();
+        assertThat(pins.changes(OLD, OLD, practice(OTHER_READS, SCAN_READS)))
+                .extracting(PracticeDefinitionMerge.FieldChange::field)
+                .containsExactly(PracticeDefinitionField.READS);
+        assertThat(pins.changes(OLD, OLD, practice(READS, OTHER_READS)))
+                .extracting(PracticeDefinitionMerge.FieldChange::field)
+                .containsExactly(PracticeDefinitionField.SCAN);
+    }
+
+    private static SourceContractPins pins(ClasspathSourceCatalogRegistry sources) {
+        var bundled = mock(BundledPracticeCatalogLoader.class);
+        when(bundled.catalog()).thenReturn(new BundledPracticeCatalog(List.of(), List.of()));
+        return new SourceContractPins(bundled, mock(PracticeDefinitionValidator.class), sources);
+    }
+
+    private static PracticeReads reads(String source) {
+        return new PracticeReads(
+                "3.1.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED)));
+    }
+
+    private static PracticeDefinition practice(PracticeReads reads, PracticeReads scanReads) {
+        var original = DefinitionTestFixtures.definition();
+        return new PracticeDefinition(
+                original.name(),
+                original.reviewOn(),
+                original.appliesWhen(),
+                original.about(),
+                reads,
+                original.reviewedBy(),
+                original.criteria(),
+                original.script(),
+                new ScanDefinition(
+                        new ItemKind("scm.file"), List.of("src/**"), List.of(), List.of("src/**"), scanReads),
+                original.lineNotes(),
+                original.guidance(),
+                original.questions());
+    }
+}

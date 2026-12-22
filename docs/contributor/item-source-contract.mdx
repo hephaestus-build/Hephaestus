@@ -484,13 +484,17 @@ Version 3.1.0 declares 3.0.0.
   A source is identical when its catalog entry and the use decisions that it names hold the same JSON values.
 - A changed source ends the acceptance.
   A practice that pins the predecessor and reads that source is withheld as `source_contract_unsupported`.
-- A definition keeps a predecessor pin in three cases, and only while every source that it reads is identical:
-  - A bundled catalog definition, or an unchanged adoption copy of one.
-  - A catalog definition that an instance customized before the current version. It keeps its pin when it installs or is adopted.
-  - A folder of the practice repository that pins the predecessor. It reads and compares as unchanged.
-- Every other save pins the current version.
-  An edit, a change to a folder, and a new authored definition save at the current version.
+- The [review digest](./practice-catalog.mdx#review-identity) covers the pin.
+  Thus, a pin that moves without a changed source makes earlier results stale.
+- A new version of a practice keeps the accepted pin of its current version while the sources and their needs stay the same.
+  This applies to an edit, a proposal, a reset, an accepted catalog release and a sync, whatever pin they send.
+  `reads` and `scan.reads` each keep their own pin.
+- Changed sources pin the current version. A reset or an accepted release takes the pin of the catalog instead.
+- A bundled or customized catalog definition keeps its pin when a workspace installs or adopts it.
+- A new authored definition and a new folder of the practice repository save at the current version.
   The save API refuses a new authored definition that pins the predecessor.
+- A catalog comparison ignores a pin when it accepts both pins and the sources are the same.
+  A moved pin alone is not a local edit and not an update.
 - The bundled catalog keeps the predecessor pin until its next real content change.
   That change moves it to the current version.
 

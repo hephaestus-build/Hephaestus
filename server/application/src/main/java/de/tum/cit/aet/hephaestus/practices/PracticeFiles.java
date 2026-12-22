@@ -325,7 +325,7 @@ public class PracticeFiles {
         var guidanceProblem = guidanceProblem(authored.guidance());
         if (guidanceProblem != null) return new Read(null, List.of(guidanceProblem));
         try {
-            // A folder written before the current contract reads while its sources are unchanged; a save moves the pin.
+            // A folder written before the current contract reads while its sources are unchanged.
             validator.validateBundled(Objects.requireNonNull(kind), authored);
         } catch (IllegalArgumentException invalid) {
             return refused(

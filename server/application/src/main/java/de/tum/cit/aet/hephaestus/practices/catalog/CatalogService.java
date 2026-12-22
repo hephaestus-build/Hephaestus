@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.GroupDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionMerge;
 import de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest;
+import de.tum.cit.aet.hephaestus.practices.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.dto.CatalogDTO;
@@ -39,6 +39,7 @@ public class CatalogService {
     private final CatalogEntryRepository entries;
     private final BundledPracticeCatalogLoader bundled;
     private final PracticeReviewDigest reviewDigest;
+    private final SourceContractPins pins;
     private final JsonMapper mapper;
 
     public EffectiveCatalog effectiveCatalog() {
@@ -226,7 +227,7 @@ public class CatalogService {
                 shipped.definition(),
                 reviewDigest.of(shipped.definition()),
                 entry.etag(),
-                PracticeDefinitionMerge.changes(
+                pins.changes(
                                 entry.base() == null ? null : entry.base().definition(),
                                 entry.effective().definition(),
                                 shipped.definition())
