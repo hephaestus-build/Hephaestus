@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -284,7 +285,8 @@ public class MergeReadinessContentSource implements ContentSource {
     private ObjectNode describe(
             long workspaceId, ScmConversationWorkQuery.Actors actors, PullRequest pr, boolean change) {
         // Only a whole provider read can establish what is absent from a discussion.
-        var kind = pr.getProvider().kind();
+        var kind = Objects.requireNonNull(
+                IntegrationKind.of(pr.getProvider().getType()), "A pull request comes from an integration");
         boolean notReadWhole =
                 ScmDiscussionSource.limitation(kind, pr.getDiscussionReadWhole(), pr.getDiscussionUnstoredNotes())
                         != null;

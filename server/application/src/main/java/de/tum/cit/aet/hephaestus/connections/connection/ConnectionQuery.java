@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
@@ -40,7 +41,9 @@ public class ConnectionQuery
     }
 
     @Override
-    public boolean hasActiveSourceInstance(long workspaceId, IntegrationKind kind, String origin) {
+    public boolean hasActiveSourceInstance(long workspaceId, IdentityProviderType type, String origin) {
+        var kind = IntegrationKind.of(type);
+        if (kind == null) return false;
         return connections.findActiveWorkspaceConfigs(List.of(workspaceId)).stream()
                 .filter(connection -> connection.kind() == kind)
                 .anyMatch(connection -> connection.config().sourceOrigin(kind).equals(Optional.of(origin)));

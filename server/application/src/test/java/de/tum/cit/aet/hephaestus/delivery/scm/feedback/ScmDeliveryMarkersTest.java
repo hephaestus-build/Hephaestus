@@ -9,7 +9,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
@@ -115,7 +114,7 @@ class ScmDeliveryMarkersTest {
         when(connections.withReadOnlyToken(42L)).thenReturn(Optional.of(credential));
         when(connections.isCurrent(42L, credential)).thenReturn(true);
         var providers = mock(IdentityProviderLookup.class);
-        when(providers.findId(IdentityProviderType.from(kind), origin)).thenReturn(Optional.of(17L));
+        when(providers.findId(kind.scmProviderType(), origin)).thenReturn(Optional.of(17L));
         var repositories = mock(RepositoryRepository.class);
         when(repositories.findMonitoredPaths(42L, 123L, 17L)).thenReturn(List.of("group/project"));
         var adapter = mock(WorkMarkerReader.class);

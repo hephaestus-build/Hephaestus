@@ -13,7 +13,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity -> de.tum.
 de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x7
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent$Contributor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x6
+de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.domain.user.ScmIdentityLookupAdapter -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
 de.tum.cit.aet.hephaestus.work.scm.events.EventContext -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1

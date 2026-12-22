@@ -82,7 +82,7 @@ public class ReviewRepositoryPreparer {
         var permitted = monitored.stream()
                 .filter(row -> {
                     var provider = Objects.requireNonNull(instances.get(row.getProviderId()));
-                    return provider.kind() == kind
+                    return IntegrationKind.of(provider.type()) == kind
                             && ScmOrigin.of(provider.serverUrl()).equals(origin);
                 })
                 .map(row -> new CheckoutRepository(row.getId(), row.getNameWithOwner(), row.getDefaultBranch()))
@@ -156,7 +156,7 @@ public class ReviewRepositoryPreparer {
                 .findById(Objects.requireNonNull(repository.providerId()))
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.STORED_RECORD_INVALID, "Repository provider is missing"));
-        if (provider.kind() != integration.kind()
+        if (IntegrationKind.of(provider.type()) != integration.kind()
                 || !ScmOrigin.of(serverUrl).equals(ScmOrigin.of(provider.serverUrl())))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Repository belongs to another provider instance");

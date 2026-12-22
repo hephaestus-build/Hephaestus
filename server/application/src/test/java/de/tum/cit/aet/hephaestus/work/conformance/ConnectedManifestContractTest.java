@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -44,8 +45,12 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
         var row = new ConnectionRepository.WorkspaceConfigRow(WORKSPACE, kind, config());
         when(rows.findActiveWorkspaceConfigs(List.of(WORKSPACE))).thenReturn(List.of(row));
 
-        assertThat(query.hasActiveSourceInstance(WORKSPACE, kind, origin())).isTrue();
-        assertThat(query.hasActiveSourceInstance(WORKSPACE, kind, "https://other.example"))
+        // The two enums name each integration alike.
+        var type = IdentityProviderType.valueOf(kind.name());
+        assertThat(query.hasActiveSourceInstance(WORKSPACE, type, origin())).isTrue();
+        assertThat(query.hasActiveSourceInstance(WORKSPACE, type, "https://other.example"))
+                .isFalse();
+        assertThat(query.hasActiveSourceInstance(WORKSPACE, IdentityProviderType.OIDC, origin()))
                 .isFalse();
     }
 }

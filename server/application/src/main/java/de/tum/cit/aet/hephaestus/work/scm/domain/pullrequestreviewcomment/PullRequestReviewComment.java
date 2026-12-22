@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -153,7 +153,9 @@ public class PullRequestReviewComment extends BaseGitServiceEntity {
      * revision originally reviewed; GitLab's is the comparison base, so its current commit is the reviewed head.
      */
     public @Nullable String reviewedRevision() {
-        if (originalCommitId != null && !originalCommitId.isBlank() && provider.kind() == IntegrationKind.GITHUB) {
+        if (originalCommitId != null
+                && !originalCommitId.isBlank()
+                && provider.getType() == IdentityProviderType.GITHUB) {
             return originalCommitId;
         }
         return commitId == null || commitId.isBlank() ? null : commitId;

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -111,6 +110,6 @@ public class ManualRepositoryMonitorService {
 
     private Optional<Long> sourceProviderId(IntegrationKind kind, ConnectionConfig config) {
         return config.sourceNamespace(kind)
-                .flatMap(namespace -> identityProviders.findId(IdentityProviderType.from(kind), namespace.serverUrl()));
+                .flatMap(namespace -> identityProviders.findId(kind.scmProviderType(), namespace.serverUrl()));
     }
 }

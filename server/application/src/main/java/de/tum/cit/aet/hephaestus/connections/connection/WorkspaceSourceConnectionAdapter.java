@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
@@ -77,8 +76,7 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     @Override
     public Optional<Long> activeIdentityProviderId(long workspaceId) {
         return activeInstance(workspaceId)
-                .flatMap(instance ->
-                        identityProviders.findId(IdentityProviderType.from(instance.kind()), instance.serverUrl()));
+                .flatMap(instance -> identityProviders.findId(instance.kind().scmProviderType(), instance.serverUrl()));
     }
 
     @Override

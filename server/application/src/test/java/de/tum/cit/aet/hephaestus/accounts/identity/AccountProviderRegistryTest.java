@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -62,7 +61,7 @@ class AccountProviderRegistryTest {
     void shouldCheckTheActiveSourceInTheRequestedWorkspaceAtTheCanonicalOrigin() {
         when(providers.findById(4L))
                 .thenReturn(Optional.of(stamped(IdentityProviderType.GITLAB, "HTTPS://GitLab.Example.test:443/", 4L)));
-        when(connections.hasActiveSourceInstance(7L, IntegrationKind.GITLAB, "https://gitlab.example.test"))
+        when(connections.hasActiveSourceInstance(7L, IdentityProviderType.GITLAB, "https://gitlab.example.test"))
                 .thenReturn(true);
 
         assertThat(resolver.visibleInWorkspace(4L, 7L)).isTrue();

@@ -140,12 +140,10 @@ public class AccountProviderRegistry implements GitProviderRegistry {
     @Transactional(readOnly = true)
     public boolean visibleInWorkspace(long providerId, long workspaceId) {
         var provider = providers.findById(providerId).orElse(null);
-        // An OIDC issuer is no workspace source, so no workspace sees it.
-        var kind = provider == null ? null : provider.kind();
-        if (provider == null || kind == null) return false;
+        if (provider == null) return false;
         var origin = provider.type().sourceOrigin(provider.serverUrl());
         if (origin.isEmpty()) return false;
-        return connections.hasActiveSourceInstance(workspaceId, kind, origin.get());
+        return connections.hasActiveSourceInstance(workspaceId, provider.type(), origin.get());
     }
 
     @Override

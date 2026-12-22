@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -75,7 +74,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
 
     private Repository monitoredRepository(Connection connection) {
         var repository = TestEntities.repository(SOURCE, "owner/repo");
-        repository.setProvider(new IdentityProvider(IdentityProviderType.from(connection.getKind()), origin()));
+        repository.setProvider(new IdentityProvider(connection.getKind().scmProviderType(), origin()));
         when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(true);
         var source = new ConnectionQueries.ActiveSource(
                 connection.getId(), connection.getInstanceKey(), Optional.of(origin()));
@@ -109,7 +108,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                                     .thenReturn(Optional.empty());
                         case FOREIGN_INSTANCE ->
                             repository.setProvider(new IdentityProvider(
-                                    IdentityProviderType.from(connection.getKind()), "https://other.example"));
+                                    connection.getKind().scmProviderType(), "https://other.example"));
                         case OTHER_WORKSPACE ->
                             when(repositories.isMonitored(WORKSPACE + 1, SOURCE))
                                     .thenReturn(false);

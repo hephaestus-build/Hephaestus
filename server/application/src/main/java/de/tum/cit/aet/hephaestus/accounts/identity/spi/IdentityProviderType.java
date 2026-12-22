@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 /**
  * High-level identity provider type.
@@ -12,20 +11,20 @@ import org.jspecify.annotations.Nullable;
  * are SCM providers; {@link #SLACK} is a messaging identity provider (federated login +
  * DM conversation) and {@link #OUTLINE} is a documentation identity provider (link-only OAuth,
  * document authorship attribution) — neither has an SCM sync surface. {@link #OIDC} is an OpenID Connect
- * sign-in issuer: it is no integration, so it has no {@link IntegrationKind}, connection, sync or activity.
+ * sign-in issuer: it is no integration, so it has no connection, sync or activity.
  */
 public enum IdentityProviderType {
-    GITHUB(IntegrationKind.GITHUB, true, TeamKey.NONE),
-    GITLAB(IntegrationKind.GITLAB, true, TeamKey.NONE) {
+    GITHUB(TeamKey.NONE),
+    GITLAB(TeamKey.NONE) {
         @Override
         public Optional<String> sourceOrigin(String serverUrl) {
             return ScmOrigin.serverUrl(serverUrl);
         }
     },
-    SLACK(IntegrationKind.SLACK, false, TeamKey.REQUIRED),
-    OUTLINE(IntegrationKind.OUTLINE, false, TeamKey.OPTIONAL),
-    FIGMA(IntegrationKind.FIGMA, false, TeamKey.NONE),
-    OIDC(null, false, TeamKey.NONE);
+    SLACK(TeamKey.REQUIRED),
+    OUTLINE(TeamKey.OPTIONAL),
+    FIGMA(TeamKey.NONE),
+    OIDC(TeamKey.NONE);
 
     /** An optional team key narrows an instance-wide subject to one verified workspace. */
     public enum TeamKey {
@@ -34,13 +33,9 @@ public enum IdentityProviderType {
         OPTIONAL
     }
 
-    private final @Nullable IntegrationKind kind;
-    private final boolean scm;
     private final TeamKey teamKey;
 
-    IdentityProviderType(@Nullable IntegrationKind kind, boolean scm, TeamKey teamKey) {
-        this.kind = kind;
-        this.scm = scm;
+    IdentityProviderType(TeamKey teamKey) {
         this.teamKey = teamKey;
     }
 
@@ -61,25 +56,5 @@ public enum IdentityProviderType {
             if (type.name().equals(providerType)) return type.teamKey;
         }
         return TeamKey.NONE;
-    }
-
-    /**
-     * Narrow an {@link IntegrationKind} to the SCM-only subset of the provider registry.
-     *
-     * @throws IllegalArgumentException if {@code kind} is not an SCM kind
-     */
-    public static IdentityProviderType from(IntegrationKind kind) {
-        for (IdentityProviderType type : values()) {
-            if (type.kind == kind && type.scm) {
-                return type;
-            }
-        }
-        throw new IllegalArgumentException(
-                "IntegrationKind " + kind + " is not an SCM kind and has no IdentityProviderType");
-    }
-
-    /** The integration this provider is served by; the SPI vocabulary agent code dispatches on. Null for OIDC. */
-    public @Nullable IntegrationKind kind() {
-        return kind;
     }
 }

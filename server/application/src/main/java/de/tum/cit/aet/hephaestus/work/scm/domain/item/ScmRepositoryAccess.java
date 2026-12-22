@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -31,17 +32,18 @@ public class ScmRepositoryAccess {
 
     public IntegrationRef authorize(long workspaceId, Repository repository) {
         var provider = repository.getProvider();
-        if (provider.kind() != IntegrationKind.GITHUB && provider.kind() != IntegrationKind.GITLAB)
+        var kind = IntegrationKind.of(provider.getType());
+        if (kind == null || kind.family() != IntegrationFamily.SCM)
             throw unavailable("Repository does not belong to an SCM provider");
         if (!repositories.isMonitored(workspaceId, repository.getId()))
             throw unavailable("Workspace does not monitor this repository identity");
         var connection = connections
-                .findActiveSource(workspaceId, provider.kind())
+                .findActiveSource(workspaceId, kind)
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
         var origin = connection.origin();
         if (origin.isEmpty() || !origin.equals(ScmOrigin.of(provider.getServerUrl())))
             throw unavailable("Repository belongs to another provider instance");
-        return new IntegrationRef(provider.kind(), workspaceId, connection.instanceKey(), connection.connectionId());
+        return new IntegrationRef(kind, workspaceId, connection.instanceKey(), connection.connectionId());
     }
 
     /** A mirror that an authorized workspace reads: its key, its clone URL and the credentials that fetch it. */

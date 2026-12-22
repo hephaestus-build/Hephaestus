@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.spi.FeedbackNotSentException;
@@ -80,7 +81,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
             throw new FeedbackNotSentException("Feedback integration does not match the workspace");
         var work = work(target.item());
         var repository = monitored(work, target.item().workspaceId());
-        if (provider(repository) != provider)
+        if (IntegrationKind.of(provider(repository)) != provider)
             throw new FeedbackNotSentException("Workspace cannot access feedback target");
         var connection = connections
                 .findActive(item.workspaceId(), provider)
@@ -170,7 +171,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
         return repository;
     }
 
-    private static IntegrationKind provider(Repository repository) {
-        return repository.getProvider().kind();
+    private static IdentityProviderType provider(Repository repository) {
+        return repository.getProvider().getType();
     }
 }

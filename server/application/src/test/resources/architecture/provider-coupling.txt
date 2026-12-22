@@ -116,11 +116,11 @@ de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITLAB x
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java OUTLINE x1
 de/tum/cit/aet/hephaestus/connections/connection/CredentialReader.java SLACK x2
 de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x2 | Map the persisted identity type to its submission kind.
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB x2
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB x2
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x2
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x2
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x1
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceConnectionSummariesAdapter.java GITHUB x1 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source connection.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceConnectionSummariesAdapter.java GITLAB x1 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source connection.
@@ -165,11 +165,11 @@ de/tum/cit/aet/hephaestus/connections/oauth/state/OAuthStateNonceStore.java GITH
 de/tum/cit/aet/hephaestus/connections/oauth/state/OAuthStateNonceStore.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/oauth/state/OAuthStateNonceStore.java OUTLINE x1
 de/tum/cit/aet/hephaestus/connections/oauth/state/OAuthStateNonceStore.java SLACK x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x2 | Declare the submission provider and restrict it to reading stored rows until an adapter is available.
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x3 | Declare the submission provider with its provider type, and restrict it to reading stored rows until an adapter is available.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x2 | Names the provider type of GitHub sign-ins, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x2 | Names the provider type of GitLab sign-ins, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x2 | Names the provider type of Outline links, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x2 | Names the provider type of Slack sign-ins, which no longer names its kind.
 de/tum/cit/aet/hephaestus/connections/webhook/IntegrationKindRouting.java GITHUB x1
 de/tum/cit/aet/hephaestus/connections/webhook/IntegrationKindRouting.java SLACK x1
 de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java FIGMA x1 | Reject webhook admission for a provider with no webhook route.

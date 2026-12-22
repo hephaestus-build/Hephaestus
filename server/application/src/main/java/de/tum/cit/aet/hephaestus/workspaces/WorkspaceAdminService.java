@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -52,7 +53,7 @@ public class WorkspaceAdminService {
     private AdminWorkspaceViewDTO toView(Workspace ws) {
         IdentityProviderType providerType = sourceConnection
                 .activeKind(ws.getId())
-                .map(IdentityProviderType::from)
+                .map(IntegrationKind::scmProviderType)
                 .orElse(null);
         var ownerIds = membershipRepository.findAccountIdsByWorkspaceIdAndRole(ws.getId(), WorkspaceRole.OWNER);
         var owner = ownerIds.stream().findFirst().flatMap(accounts::find).orElse(null);

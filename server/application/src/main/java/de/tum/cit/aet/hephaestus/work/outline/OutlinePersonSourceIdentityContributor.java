@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -98,7 +97,7 @@ public class OutlinePersonSourceIdentityContributor implements PersonSourceIdent
                 && person.identities().stream()
                         .allMatch(identity -> providers
                                 .findById(identity.providerId())
-                                .filter(provider -> provider.kind() == IntegrationKind.OUTLINE)
+                                .filter(provider -> provider.type() == IdentityProviderType.OUTLINE)
                                 .isPresent());
     }
 

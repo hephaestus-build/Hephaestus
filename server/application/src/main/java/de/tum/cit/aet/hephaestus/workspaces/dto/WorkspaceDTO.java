@@ -92,7 +92,7 @@ public record WorkspaceDTO(
                 workspace.getEraseAfter(),
                 workspace.getAccountLogin(),
                 kind == null ? null : kind.name(),
-                kind == null ? null : IdentityProviderType.from(kind),
+                kind == null ? null : kind.scmProviderType(),
                 metadata.serverUrl(),
                 workspace.getCreatedAt(),
                 workspace.getUpdatedAt(),

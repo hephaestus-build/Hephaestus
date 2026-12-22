@@ -5,7 +5,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -111,7 +110,7 @@ public interface InlineFeedbackContract {
                 new IntegrationRef(kind(), workspace, "T1", 11L),
                 scenario.target().version());
         var repo = TestEntities.repository(23L, scenario.repository());
-        repo.setProvider(new IdentityProvider(IdentityProviderType.from(kind()), scenario.origin()));
+        repo.setProvider(new IdentityProvider(kind().scmProviderType(), scenario.origin()));
         long source = Objects.requireNonNull(item.sourceId());
         var pull = TestEntities.pullRequest(source, 42, "Change");
         pull.setRepository(repo);
