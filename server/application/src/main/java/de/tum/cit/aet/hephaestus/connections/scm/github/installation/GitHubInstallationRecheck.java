@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -48,9 +49,11 @@ class GitHubInstallationRecheck {
         return connections.findByWorkspaceId(event.workspaceId()).stream()
                 .filter(connection -> connection.id() == event.connectionId())
                 .filter(connection -> connection.state() == IntegrationState.ACTIVE)
-                .flatMap(connection -> connection.config() instanceof GitHubAppConfig app
-                        ? Stream.ofNullable(app.installationId())
-                        : Stream.empty())
+                .flatMap(connection ->
+                        connection.config() instanceof GitHubAppConfig app ? Stream.of(app) : Stream.empty())
+                // Another App does not know the installation, and its 404 does not mean that the installation is gone.
+                .filter(app -> Objects.equals(app.appId(), appTokens.appId()))
+                .flatMap(app -> Stream.ofNullable(app.installationId()))
                 .findFirst();
     }
 
