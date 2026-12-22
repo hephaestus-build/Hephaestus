@@ -24,7 +24,8 @@ Then push once.
 The queue tier holds the numbered integration shards, the database tests, the drills and the browser suites.
 A queue-tier failure first shows as a removal from the merge queue, with a comment that links the failed run.
 Read that run like a pull-request run.
-A same-repository PR leaves the numbered shards to its merge group, and also the database tests, unless it changes a migration.
+A same-repository PR leaves the numbered shards to its merge group.
+It also leaves the database tests there, unless it changes a Spring Data repository or a migration.
 To reproduce a queue-tier failure on the pull request, add the `ci:full` label, then push or re-run **all** jobs
 ([Two verification tiers](../../../docs/contributor/ci-cd.mdx#two-verification-tiers)).
 

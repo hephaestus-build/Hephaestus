@@ -71,12 +71,12 @@ Use the parallel delivery protocol below for shared files and generation.
 
 An agent harness stops a foreground command after about ten minutes.
 It also stops its own background tasks at a time limit, and a turn that ends on one may not resume.
-Thus, a long push, check or build can die without a result, or finish while nobody reads it.
+Thus, a long check or build can die without a result, or finish while nobody reads it.
 
 Start such a command as a job, and wait for it in bounded steps:
 
 ```sh
-vp run job:start -- git push origin <local>:refs/heads/<branch> --force-with-lease=<branch>:<sha>
+vp run job:start -- vp run verify
 vp run job:wait <id>
 ```
 

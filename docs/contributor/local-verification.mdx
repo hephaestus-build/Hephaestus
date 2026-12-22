@@ -13,7 +13,7 @@ Run the tests of your change, and let the pre-push hook run `check:push`.
 The hook runs only checks that end in seconds, and no test ([Pre-push hook](#pre-push-hook)).
 `vp run check:push --plan` prints what it selects.
 `check:affected` runs the gates of the changed scopes without a push, with the tests that they contain.
-PR CI runs the complete suites.
+CI runs the complete suites, some of them only after the pull request, such as in the merge queue ([Two verification tiers](./ci-cd.mdx#two-verification-tiers)).
 Run `check` when you change a shared input, such as the lockfile, or before you push another local ref.
 
 `check` validates the contents of all pending changeset files through `gate:changesets`.
@@ -80,7 +80,7 @@ The command does not push or change the merge queue.
 
 Review the regenerated diff and compare the commits with `git range-diff`.
 The command reports any generated-only commit it drops during conflict resolution.
-Commit the regenerated files, then run `format` and the tests for the affected paths. The push runs the checks.
+Commit the regenerated files, then run `format` and the tests for the affected paths. The push hook and CI run the other checks.
 Use the original head that the command prints as the explicit push lease.
 
 If generation fails, the branch stays rebased and partial output stays available for diagnosis.

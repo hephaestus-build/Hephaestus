@@ -92,7 +92,7 @@ Effort already spent is not a reason to keep a pull request.
    Confirm that no intended behavior disappeared and that no behavior that `main` removed came back.
    A rebase silently drops a commit whose change is already on `main`. Name each dropped commit in your report.
    No commit by another author is squashed or reworded.
-7. Run the tests for the paths that the pull request changes, then `vp run format`. The push runs the static checks.
+7. Run the tests for the paths that the pull request changes, then `vp run format`. The push hook and CI run the other checks.
 8. Push with the lease to the remote that holds the branch, `origin` for a branch in this repository:
    `git push --force-with-lease=<branch>:<recorded-sha> <remote> HEAD:<branch>`.
    If the lease fails, fetch and judge again. Never overwrite new work.

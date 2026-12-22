@@ -101,6 +101,7 @@ bullet of that issue is met.
 
 After a pull that changes the lockfile, run `vp install`.
 The [local verification guide](https://docs.hephaestus.build/contributor/local-verification) explains its changes to your Git hooks.
+
 Run the tests of your change.
 Before you push, run `vp run format`.
 The hook then runs `check:push`: only checks that take seconds. It compiles nothing and runs no test.

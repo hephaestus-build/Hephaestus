@@ -48,7 +48,8 @@ A draft runs the [draft tier](../../../docs/contributor/ci-cd.mdx#draft-tier) un
 The PR's own CI and its merge group are the server check: do not validate the server suites again on another machine before you queue.
 For a risky server change, add `ci:full` to run the shards on the PR.
 Drills and browser suites have their own path conditions.
-Migration changes also select the database tests and the drills on PRs outside the light tier and the draft tier.
+On PRs outside the light tier and the draft tier, a migration change also selects the database tests and the drills.
+A change to a Spring Data repository selects the database tests there.
 
 To reproduce a queue-tier failure, add the `ci:full` label, then push or re-run all jobs.
 It enables the queue tier but keeps path selection
@@ -112,8 +113,7 @@ vp -C webapp test --run --project app <files>                      # webapp
 vp run docs:build                                                  # documentation
 ```
 
-The push in step 8 runs the static checks and compiles a server change.
-The hook runs no Java test: CI runs the tiers on the PR and in the merge group.
+The push in step 8 compiles nothing and runs no test. CI does both, on the PR and in the merge group.
 Do not run a complete tier here. Run the classes that cover the change.
 After a change to a module boundary, run the affected architecture test class too.
 
