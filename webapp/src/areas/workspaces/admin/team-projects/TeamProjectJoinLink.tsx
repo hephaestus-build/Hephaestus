@@ -101,7 +101,12 @@ function JoinLinkBody({
 				<>
 					<Field>
 						<FieldLabel className="sr-only">Join link</FieldLabel>
-						<Input readOnly value={state.url} onFocus={(event) => event.currentTarget.select()} />
+						<Input
+							ref={keepFocusOnHeading}
+							readOnly
+							value={state.url}
+							onFocus={(event) => event.currentTarget.select()}
+						/>
 						<FieldDescription>
 							Stops working on {formatDate(state.expiresAt)}.{" "}
 							{state.onlyCurrentMembersCanJoin
@@ -111,6 +116,7 @@ function JoinLinkBody({
 					</Field>
 					<div className="flex flex-wrap gap-2">
 						<Button
+							ref={keepFocusOnHeading}
 							variant="outline"
 							size="sm"
 							aria-label={`Copy link of Team ${teamName}`}

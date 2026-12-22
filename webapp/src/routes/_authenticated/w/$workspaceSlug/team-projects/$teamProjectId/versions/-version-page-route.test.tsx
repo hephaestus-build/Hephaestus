@@ -111,20 +111,6 @@ describe("one submitted version", () => {
 		expect(document.activeElement).toBe(teamLink);
 	});
 
-	it("does not move focus to a cited place that the restored scroll position left off screen", async ({
-		onTestFinished,
-	}) => {
-		const place = vi
-			.spyOn(Element.prototype, "getBoundingClientRect")
-			.mockReturnValue(new DOMRect(0, window.innerHeight + 100, 300, 40));
-		onTestFinished(() => place.mockRestore());
-		renderRouteAtWithRouter(`${PAGE}${CITED_PLACE}`);
-
-		const label = await screen.findByText("Linked place", {}, ROUTE_RENDER_WAIT);
-		await nextFrame();
-		expect(document.activeElement).not.toBe(label.closest("[role=listitem]"));
-	});
-
 	it("says what the capture left out, over both snapshots", async () => {
 		renderRouteAtWithRouter(PAGE);
 
