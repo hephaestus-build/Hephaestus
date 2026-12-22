@@ -100,6 +100,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
 import tools.jackson.databind.ObjectMapper;
@@ -815,6 +817,34 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()))
                 .isFalse();
+    }
+
+    /**
+     * The credentials end with the change, not after it. A revocation after the commit would leave a moment in which the
+     * change is visible and the sandbox still reads.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRevokeTheSandboxInTheTransactionBeforeTheChangeCommits(boolean historyRemoved) {
+        ask("Question");
+        SandboxRun run = claim();
+        var liveAtTheCommit = new AtomicBoolean(true);
+
+        transactions.executeWithoutResult(status -> {
+            beans.publishEvent(
+                    historyRemoved
+                            ? new ConversationLedgerEvents.ScopeChanged(workspace.getId(), developerAccountId)
+                            : new ConversationLedgerEvents.ContextChanged(workspace.getId()));
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCompletion() {
+                    liveAtTheCommit.set(
+                            sandboxes.hasLive(workspace.getId(), run.sandbox().subjectKey()));
+                }
+            });
+        });
+
+        assertThat(liveAtTheCommit).isFalse();
     }
 
     @Test
