@@ -6,7 +6,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
@@ -44,6 +47,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
     private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
     private final GitHubReaderRemovals readerRemovals;
+    private final SourceWrites sourceWrites;
 
     GitHubMemberMessageHandler(
             ProcessingContextFactory contextFactory,
@@ -54,6 +58,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
+            SourceWrites sourceWrites,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -70,6 +75,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
         this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
         this.readerRemovals = readerRemovals;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -81,7 +87,11 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
     protected void dispatchEvent(GitHubMemberEventDTO event) {
         Optional<CurrentAccess> current = currentAccess(event);
         if (current.isEmpty()) return;
-        handleOnce(() -> apply(event, current.get()));
+        try {
+            handleOnce(() -> apply(event, current.get()));
+        } catch (ConnectionEndedException e) {
+            log.info("Skipped member event: reason=connectionEnded, action={}", event.action());
+        }
     }
 
     @Override
@@ -89,8 +99,11 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
         throw new IllegalStateException("A member event reads GitHub before its write transaction; dispatch it");
     }
 
-    /** The person's role on the repository as GitHub reports it now, or none. */
-    private record CurrentAccess(@Nullable String role) {}
+    /** The person's role on the repository as GitHub reports it now and the connection that read it, or neither. */
+    private record CurrentAccess(
+            @Nullable String role, @Nullable SourceGrant grant) {
+        static final CurrentAccess NONE = new CurrentAccess(null, null);
+    }
 
     /**
      * Reads the person's access without a transaction. Empty when the event cannot be handled: it lacks the person or
@@ -117,21 +130,24 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
             log.debug("Skipped member event: reason=noWorkspace, action={}", event.action());
             return Optional.empty();
         }
-        if (!accessReader.isReadable(scopeId.get())) {
+        SourceGrant grant =
+                sourceWrites.find(scopeId.get(), IntegrationKind.GITHUB).orElse(null);
+        if (grant == null) {
             // A workspace that cannot read GitHub still applies a removal: removing access is the safe direction.
             log.debug("Member event without a GitHub read: reason=unreadable, action={}", event.action());
-            return removed ? Optional.of(new CurrentAccess(null)) : Optional.empty();
+            return removed ? Optional.of(CurrentAccess.NONE) : Optional.empty();
         }
         try {
-            return Optional.of(new CurrentAccess(accessReader
+            return Optional.of(accessReader
                     .collaboratorRole(scopeId.get(), ownerAndName[0], ownerAndName[1], memberDto.id())
-                    .orElse(null)));
+                    .map(role -> new CurrentAccess(role, grant))
+                    .orElse(CurrentAccess.NONE));
         } catch (RuntimeException readFailed) {
             if (!removed) throw readFailed;
             log.warn(
                     "Applied collaborator removal without reading GitHub: error={}",
                     readFailed.getClass().getSimpleName());
-            return Optional.of(new CurrentAccess(null));
+            return Optional.of(CurrentAccess.NONE);
         }
     }
 
@@ -160,8 +176,15 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
         Repository repository = Objects.requireNonNull(context.repository());
 
         // An erased person gets no relation; a stored one is removed (#6185).
-        if (current.role() != null && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
-            handleCollaboratorAdded(repository, user, current.role());
+        String role = current.role();
+        SourceGrant grant = current.grant();
+        if (role != null
+                && grant != null
+                && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
+            sourceWrites.write(grant, () -> {
+                handleCollaboratorAdded(repository, user, role);
+                return null;
+            });
         } else {
             // Lock the repository before looking up the grant. A listing may still be writing it.
             readerRemovals.removedFromRepository(

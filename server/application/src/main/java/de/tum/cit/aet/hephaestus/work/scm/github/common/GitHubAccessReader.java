@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -38,17 +37,14 @@ public class GitHubAccessReader {
 
     private final GitHubGraphQlClientProvider tokens;
     private final GitHubSyncProperties syncProperties;
-    private final SyncTargetProvider syncTargets;
     private final WebClient restClient;
 
     public GitHubAccessReader(
             GitHubGraphQlClientProvider tokens,
             GitHubSyncProperties syncProperties,
-            SyncTargetProvider syncTargets,
             @Qualifier("gitHubGraphQlWebClient") WebClient webClient) {
         this.tokens = tokens;
         this.syncProperties = syncProperties;
-        this.syncTargets = syncTargets;
         this.restClient = webClient.mutate().baseUrl(GitHubRestApi.BASE_URL).build();
     }
 
@@ -73,11 +69,6 @@ public class GitHubAccessReader {
     record TeamRepository(
             @JsonProperty("role_name") @Nullable String roleName,
             @Nullable Map<String, Boolean> permissions) {}
-
-    /** Whether the workspace can read GitHub now: an inactive or purged workspace has no token to read with. */
-    public boolean isReadable(long scopeId) {
-        return syncTargets.isScopeActiveForSync(scopeId);
-    }
 
     /** The person's role in the organization, {@code admin} or {@code member}. An open invitation is not membership. */
     public Optional<String> organizationRole(long scopeId, String organization, long userId) {

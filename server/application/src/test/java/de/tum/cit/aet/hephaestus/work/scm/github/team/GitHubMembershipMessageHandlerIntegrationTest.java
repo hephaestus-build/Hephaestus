@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -115,17 +117,7 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
     void setUp() {
         databaseTestUtils.cleanDatabase();
         setupTestData();
-        handler = new GitHubMembershipMessageHandler(
-                userProcessor,
-                erased,
-                identityProviders,
-                teamRepository,
-                teamMembershipRepository,
-                scopeIdResolver,
-                accessReader,
-                new GitHubReaderRemovals(readers, repositories, providerLookup, observations),
-                deserializer,
-                transactionTemplate);
+        handler = handler(SourceWritesFixture.over(transactionTemplate));
         githubReportsTeamMember(true);
         when(accessReader.teamMatches(anyLong(), eq("HephaestusTest"), eq("hephaestussubteam"), eq(14170707L)))
                 .thenAnswer(read -> {
@@ -141,13 +133,27 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     private void githubReportsTeamRole(@Nullable String role) {
-        when(accessReader.isReadable(anyLong())).thenReturn(true);
         when(accessReader.teamRole(anyLong(), eq("HephaestusTest"), eq("hephaestussubteam"), eq(231_938_035L)))
                 .thenAnswer(read -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isFalse();
                     return Optional.ofNullable(role);
                 });
+    }
+
+    private GitHubMembershipMessageHandler handler(SourceWrites sourceWrites) {
+        return new GitHubMembershipMessageHandler(
+                userProcessor,
+                erased,
+                identityProviders,
+                teamRepository,
+                teamMembershipRepository,
+                scopeIdResolver,
+                accessReader,
+                new GitHubReaderRemovals(readers, repositories, providerLookup, observations),
+                sourceWrites,
+                deserializer,
+                transactionTemplate);
     }
 
     private void setupTestData() {
@@ -228,6 +234,17 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
 
         // Then - handler processes without error
         assertThat(event.action()).isEqualTo("removed");
+    }
+
+    @Test
+    void shouldStoreNoTeamMemberWhenTheConnectionThatReadThemHasEnded() throws Exception {
+        GitHubMembershipEventDTO added = loadPayload("membership.added");
+        createTestTeam(
+                required(required(added.team()).id()), required(added.team()).name());
+
+        handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate)).dispatchEvent(added);
+
+        assertThat(teamMembershipRepository.findAll()).isEmpty();
     }
 
     @Test

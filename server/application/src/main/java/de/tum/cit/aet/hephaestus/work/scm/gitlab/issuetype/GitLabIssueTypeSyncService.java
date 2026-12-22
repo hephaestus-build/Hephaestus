@@ -2,7 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -27,7 +31,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Synchronizes GitLab work item types as IssueType entities.
@@ -48,7 +51,7 @@ public class GitLabIssueTypeSyncService {
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabProperties gitLabProperties;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final WorkspaceActorSelector actorSelector;
 
     public GitLabIssueTypeSyncService(
@@ -57,14 +60,14 @@ public class GitLabIssueTypeSyncService {
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabProperties gitLabProperties,
-            TransactionTemplate transactionTemplate,
+            SourceWrites sourceWrites,
             WorkspaceActorSelector actorSelector) {
         this.issueTypeRepository = issueTypeRepository;
         this.organizationRepository = organizationRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
         this.actorSelector = actorSelector;
     }
 
@@ -90,6 +93,7 @@ public class GitLabIssueTypeSyncService {
         }
 
         try {
+            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITLAB);
             graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
             HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
@@ -113,13 +117,16 @@ public class GitLabIssueTypeSyncService {
             }
 
             // GitLab has answered: the write is its own short transaction, so no connection waits on GitLab.
-            int synced = Objects.requireNonNull(transactionTemplate.execute(status -> store(organizationId, nodes)));
+            int synced = sourceWrites.write(grant, () -> store(organizationId, nodes));
 
             log.info("Synced GitLab issue types: groupPath={}, count={}", safeGroupPath, synced);
             return synced;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.info("Issue type sync interrupted: groupPath={}", safeGroupPath);
+            return 0;
+        } catch (ConnectionEndedException e) {
+            log.info("Stopped issue type sync: reason=connectionEnded, scopeId={}", scopeId);
             return 0;
         } catch (DataAccessException | TransactionException e) {
             // A failed write is not a GitLab error: the caller sees it, as it did when the sync ran in one transaction.

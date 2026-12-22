@@ -8,6 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
@@ -46,6 +49,7 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
     private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
     private final GitHubReaderRemovals readerRemovals;
+    private final SourceWrites sourceWrites;
 
     GitHubMembershipMessageHandler(
             GitHubUserProcessor userProcessor,
@@ -56,6 +60,7 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
+            SourceWrites sourceWrites,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -72,6 +77,7 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
         this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
         this.readerRemovals = readerRemovals;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -83,7 +89,11 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
     protected void dispatchEvent(GitHubMembershipEventDTO event) {
         Optional<CurrentMembership> current = currentMembership(event);
         if (current.isEmpty()) return;
-        handleOnce(() -> apply(event, current.get()));
+        try {
+            handleOnce(() -> apply(event, current.get()));
+        } catch (ConnectionEndedException e) {
+            log.info("Skipped membership event: reason=connectionEnded, action={}", event.action());
+        }
     }
 
     @Override
@@ -91,8 +101,11 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
         throw new IllegalStateException("A membership event reads GitHub before its write transaction; dispatch it");
     }
 
-    /** The person's role in the team as GitHub reports it now, or none. */
-    private record CurrentMembership(TeamMembership.@Nullable Role role) {}
+    /** The person's role in the team as GitHub reports it now and the connection that read it, or neither. */
+    private record CurrentMembership(
+            TeamMembership.@Nullable Role role, @Nullable SourceGrant grant) {
+        static final CurrentMembership NONE = new CurrentMembership(null, null);
+    }
 
     /**
      * The person's team membership now, read without a transaction. Empty when the event cannot be handled: it lacks
@@ -121,26 +134,29 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
             log.debug("Skipped membership event: reason=noWorkspace, action={}", event.action());
             return Optional.empty();
         }
-        if (teamDto.slug() == null || !accessReader.isReadable(scopeId.get())) {
+        SourceGrant grant =
+                sourceWrites.find(scopeId.get(), IntegrationKind.GITHUB).orElse(null);
+        if (teamDto.slug() == null || grant == null) {
             // A workspace that cannot read GitHub still applies a removal: removing access is the safe direction.
             log.debug("Membership event without a GitHub read: reason=unreadable, action={}", event.action());
-            return removed ? Optional.of(new CurrentMembership(null)) : Optional.empty();
+            return removed ? Optional.of(CurrentMembership.NONE) : Optional.empty();
         }
         try {
             var current = accessReader.teamRole(scopeId.get(), organization.login(), teamDto.slug(), memberDto.id());
             if ((!removed || current.isPresent())
                     && !accessReader.teamMatches(scopeId.get(), organization.login(), teamDto.slug(), teamDto.id())) {
-                return removed ? Optional.of(new CurrentMembership(null)) : Optional.empty();
+                return removed ? Optional.of(CurrentMembership.NONE) : Optional.empty();
             }
-            return Optional.of(new CurrentMembership(current.map(role ->
-                            "maintainer".equals(role) ? TeamMembership.Role.MAINTAINER : TeamMembership.Role.MEMBER)
-                    .orElse(null)));
+            return Optional.of(current.map(role -> new CurrentMembership(
+                            "maintainer".equals(role) ? TeamMembership.Role.MAINTAINER : TeamMembership.Role.MEMBER,
+                            grant))
+                    .orElse(CurrentMembership.NONE));
         } catch (RuntimeException readFailed) {
             if (!removed) throw readFailed;
             log.warn(
                     "Applied team membership removal without reading GitHub: error={}",
                     readFailed.getClass().getSimpleName());
-            return Optional.of(new CurrentMembership(null));
+            return Optional.of(CurrentMembership.NONE);
         }
     }
 
@@ -169,13 +185,17 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
         }
 
         var role = current.role();
+        var grant = current.grant();
         boolean removal = event.actionType() == GitHubEventAction.Membership.REMOVED;
         if ((!removal || role != null)
                 && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
             var stored =
                     teamRepository.findByNativeIdAndProviderIdAndSlugIgnoreCase(teamId, providerId, teamDto.slug());
-            if (stored.isPresent() && role != null) {
-                storeMembership(stored.get(), user, role);
+            if (stored.isPresent() && role != null && grant != null) {
+                sourceWrites.write(grant, () -> {
+                    storeMembership(stored.get(), user, role);
+                    return null;
+                });
                 return;
             }
             // An answer for another team cannot settle an addition or disprove an explicit removal.

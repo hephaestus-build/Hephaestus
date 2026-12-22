@@ -1,0 +1,41 @@
+package de.tum.cit.aet.hephaestus.work.scm.github.organization;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The hold of a member event that stores what GitHub reported. The membership listener then changes the members of the
+ * workspace in the same transaction, so {@link SourceWrites#write}, which shares the workspace, cannot serve it.
+ */
+@Component
+@RequiredArgsConstructor
+class GitHubMemberHold {
+    private final SourceWrites sourceWrites;
+    private final ProviderSyncLocks syncLocks;
+    private final ConnectionGrants grants;
+
+    /** The connection to read the membership with. Empty when the workspace cannot read GitHub. */
+    Optional<SourceGrant> find(long workspaceId) {
+        return sourceWrites.find(workspaceId, IntegrationKind.GITHUB);
+    }
+
+    /**
+     * Holds the person, the workspace and the connection alone until the transaction ends, in the order of
+     * {@link ProviderSyncLocks}. False when the grant ended.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    boolean hold(SourceGrant grant, PersonIdentity person) {
+        return syncLocks.lock(grant.workspaceId(), List.of(person)).isPresent()
+                && grants.hold(grant.workspaceId(), grant.connection()).isPresent();
+    }
+}

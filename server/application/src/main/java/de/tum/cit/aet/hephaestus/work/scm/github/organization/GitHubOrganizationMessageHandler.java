@@ -3,12 +3,13 @@ package de.tum.cit.aet.hephaestus.work.scm.github.organization;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader;
@@ -41,7 +42,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
 
     private final GitHubOrganizationProcessor organizationProcessor;
     private final GitHubUserProcessor userProcessor;
-    private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
     private final OrganizationMembershipRepository membershipRepository;
     private final UserRepository userRepository;
@@ -49,11 +49,11 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
     private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
     private final GitHubReaderRemovals readerRemovals;
+    private final GitHubMemberHold memberHold;
 
     GitHubOrganizationMessageHandler(
             GitHubOrganizationProcessor organizationProcessor,
             GitHubUserProcessor userProcessor,
-            ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
             OrganizationMembershipRepository membershipRepository,
             UserRepository userRepository,
@@ -61,6 +61,7 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
+            GitHubMemberHold memberHold,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -71,7 +72,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
                 transactionTemplate);
         this.organizationProcessor = organizationProcessor;
         this.userProcessor = userProcessor;
-        this.erased = erased;
         this.identityProviders = identityProviders;
         this.membershipRepository = membershipRepository;
         this.userRepository = userRepository;
@@ -79,6 +79,7 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
         this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
         this.readerRemovals = readerRemovals;
+        this.memberHold = memberHold;
     }
 
     /**
@@ -138,8 +139,11 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
                         || event.actionType() == GitHubEventAction.Organization.MEMBER_REMOVED);
     }
 
-    /** The person's membership as GitHub reports it now: their role, or none. */
-    private record CurrentMembership(@Nullable String role) {}
+    /** The person's membership as GitHub reports it now: their role and the connection that read it, or neither. */
+    private record CurrentMembership(
+            @Nullable String role, @Nullable SourceGrant grant) {
+        static final CurrentMembership NONE = new CurrentMembership(null, null);
+    }
 
     /**
      * Reads the membership without a transaction. Empty when no active workspace reads the organization, so there is
@@ -155,21 +159,23 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
             return Optional.empty();
         }
         boolean removed = event.actionType() == GitHubEventAction.Organization.MEMBER_REMOVED;
-        if (!accessReader.isReadable(scopeId.get())) {
+        SourceGrant grant = memberHold.find(scopeId.get()).orElse(null);
+        if (grant == null) {
             // A workspace that cannot read GitHub still applies a removal: removing access is the safe direction.
             log.debug("Organization member event without a GitHub read: reason=unreadable, action={}", event.action());
-            return removed ? Optional.of(new CurrentMembership(null)) : Optional.empty();
+            return removed ? Optional.of(CurrentMembership.NONE) : Optional.empty();
         }
         try {
-            return Optional.of(new CurrentMembership(accessReader
+            return Optional.of(accessReader
                     .organizationRole(scopeId.get(), organization, userId)
-                    .orElse(null)));
+                    .map(role -> new CurrentMembership(role, grant))
+                    .orElse(CurrentMembership.NONE));
         } catch (RuntimeException readFailed) {
             if (!removed) throw readFailed;
             log.warn(
                     "Applied organization member removal without reading GitHub: error={}",
                     readFailed.getClass().getSimpleName());
-            return Optional.of(new CurrentMembership(null));
+            return Optional.of(CurrentMembership.NONE);
         }
     }
 
@@ -188,7 +194,8 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
                     nativeOrganizationId);
             return;
         }
-        if (current.role() != null) {
+        SourceGrant grant = current.grant();
+        if (current.role() != null && grant != null) {
             User user = userProcessor.ensureExists(userDto, providerId);
             if (user == null) {
                 // An erased person with no mirror row: there is nothing to store, and nothing stored to remove.
@@ -198,9 +205,16 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
                         userDto.getDatabaseId());
                 return;
             }
+            Long nativeUserId = Objects.requireNonNull(userDto.getDatabaseId());
+            if (!memberHold.hold(grant, new PersonIdentity(providerId, Long.toString(nativeUserId), null))) {
+                log.info(
+                        "Skipped organization member event: reason=connectionEnded, workspaceId={}",
+                        grant.workspaceId());
+                return;
+            }
             Long userId = Objects.requireNonNull(user.getId());
             OrganizationMemberRole role = parseRole(current.role());
-            boolean erasedPerson = erased.erased(providerId, Objects.requireNonNull(userDto.getDatabaseId()));
+            boolean erasedPerson = userProcessor.erased(providerId, nativeUserId);
             if (erasedPerson || membershipRepository.upsertMembership(organizationId, userId, role) == 0) {
                 // An erased person gets no membership. A stored one is removed, and so is the grant it gave (#6185).
                 membershipRepository.deleteByOrganizationIdAndUserIdIn(organizationId, List.of(userId));

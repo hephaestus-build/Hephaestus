@@ -63,13 +63,19 @@ public final class WorkspaceTestFixtures {
             WorkspaceBuilder builder,
             long installationId) {
         Workspace saved = workspaceRepository.save(builder.build());
-        GitHubAppConfig cfg = new GitHubAppConfig(installationId, saved.getAccountLogin(), /* serverUrl */ null);
+        connectGitHubApp(connectionRepository, saved, installationId);
+        return saved;
+    }
+
+    /** Gives {@code workspace} an active connection to the GitHub App installation {@code installationId}. */
+    public static void connectGitHubApp(
+            ConnectionRepository connectionRepository, Workspace workspace, long installationId) {
+        GitHubAppConfig cfg = new GitHubAppConfig(installationId, workspace.getAccountLogin(), /* serverUrl */ null);
         Connection connection =
-                new Connection(saved.getId(), IntegrationKind.GITHUB, Long.toString(installationId), cfg);
-        connection.setDisplayName(saved.getAccountLogin());
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId), cfg);
+        connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connectionRepository.save(connection);
-        return saved;
     }
 
     /**

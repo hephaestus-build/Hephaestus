@@ -17,8 +17,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -142,7 +144,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
                 actorSelector,
                 gitLabProperties,
                 organizationMembershipListener,
-                txTemplate);
+                SourceWritesFixture.over(txTemplate, IntegrationKind.GITLAB));
 
         testOrg = new Organization();
         testOrg.setId(42L);
@@ -595,7 +597,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
                     actorSelector,
                     gitLabProperties,
                     null,
-                    txTemplate);
+                    SourceWritesFixture.over(txTemplate, IntegrationKind.GITLAB));
 
             var member = createMember("gid://gitlab/User/10", "alice", "Alice", 30);
             ClientGraphQlResponse response = mockMembersPage(List.of(member), LAST_PAGE);

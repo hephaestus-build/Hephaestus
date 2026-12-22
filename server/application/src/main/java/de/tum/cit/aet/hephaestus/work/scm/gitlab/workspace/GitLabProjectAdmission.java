@@ -170,6 +170,11 @@ public class GitLabProjectAdmission {
         return Optional.ofNullable(transactions.execute(status -> holdCurrent(read) ? write.get() : null));
     }
 
+    /** Runs the write of what the group itself says, not of a project in it, while the connection of the read holds. */
+    public <T> Optional<T> writeGroup(ConnectionRead read, Supplier<@Nullable T> write) {
+        return Optional.ofNullable(transactions.execute(status -> held(read) ? write.get() : null));
+    }
+
     public boolean current(ProjectRead read) {
         return write(read, () -> true).orElse(false);
     }

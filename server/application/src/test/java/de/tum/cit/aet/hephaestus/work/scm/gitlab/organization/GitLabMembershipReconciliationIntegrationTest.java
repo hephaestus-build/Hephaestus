@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -16,12 +17,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -32,6 +35,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
@@ -241,6 +246,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private TransactionTemplate transactionTemplate;
 
     @Autowired
+    private SourceWrites sourceWrites;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
     private GitLabMemberMessageHandler memberHandler;
 
     @Autowired
@@ -339,7 +350,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 workspaceLinkService,
                 gitLabProperties,
                 collaborators,
-                transactionTemplate,
+                sourceWrites,
                 teamMembershipListener);
         collaboratorSync = new GitLabCollaboratorSyncService(
                 collaborators,
@@ -1221,7 +1232,43 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 actorSelector,
                 gitLabProperties,
                 organizationMembershipListener,
-                transactionTemplate);
+                sourceWrites);
+    }
+
+    @Test
+    void shouldStoreNoGroupMemberOfAReadThatBeganBeforeTheTokenWasReplaced() {
+        String request = "GetGroupMembers " + COURSE;
+        answer(request, page(false, member(STUDENT, "student", 30)));
+        whileAnswering.put(request, this::replaceToken);
+
+        assertThat(memberSync.syncGroupMemberships(workspace.getId(), COURSE, course))
+                .isEqualTo(-1);
+
+        assertThat(roster.findByOrganizationId(course.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldStoreNoTeamMemberOfAReadThatBeganBeforeTheTokenWasReplaced() {
+        long providerId = Objects.requireNonNull(gitLab.getId());
+        answerTeamSync(page(false), page(false, member(STUDENT, "student", 30)));
+        whileAnswering.put("GetGroupMembers " + COURSE + "/team-1", this::replaceToken);
+
+        assertThatThrownBy(() -> teamSync.syncTeamsForGroup(workspace.getId(), COURSE))
+                .isInstanceOf(ConnectionEndedException.class);
+
+        assertThat(teams.findByNativeIdAndProviderId(TEAM_1, providerId))
+                .as("stored before the token was replaced")
+                .isPresent();
+        assertThat(users.findByNativeIdAndProviderId(STUDENT, providerId)).isEmpty();
+    }
+
+    /** The connection stays active and keeps its row; only its credential is another one. */
+    private void replaceToken() {
+        Connection connection = connections
+                .findActive(workspace.getId(), IntegrationKind.GITLAB)
+                .orElseThrow();
+        connection.setCredentials(new BearerToken("replaced", null), credentials);
+        connections.saveAndFlush(connection);
     }
 
     /** A provider-verified membership lookup that lists the user with {@code accessLevel} in {@code groupId}. */

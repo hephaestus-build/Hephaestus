@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -62,7 +61,7 @@ class GitHubAccessReaderTest extends BaseUnitTest {
                                             .build());
                 })
                 .build();
-        return new GitHubAccessReader(tokens, properties, mock(SyncTargetProvider.class), webClient);
+        return new GitHubAccessReader(tokens, properties, webClient);
     }
 
     @Test

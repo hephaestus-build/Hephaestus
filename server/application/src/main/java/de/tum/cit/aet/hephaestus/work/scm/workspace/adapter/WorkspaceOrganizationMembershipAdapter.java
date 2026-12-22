@@ -143,6 +143,14 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
                         .isPresent();
     }
 
+    /** A whole roster decides who belongs to the workspace only while the workspace is connected to its provider. */
+    private boolean holdConnection(long workspaceId, Organization organization) {
+        IdentityProviderType provider =
+                IdentityProviderType.valueOf(providers.providerTypeName(organization.getProviderId()));
+        return grants.holdActive(workspaceId, Objects.requireNonNull(provider.kind()))
+                .isPresent();
+    }
+
     private boolean mayApplyGroupGrants(ProviderSync sync, Organization organization) {
         return mayApplyGroupGrants(
                 sync,
@@ -177,7 +185,9 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
 
         Workspace workspace = workspaceOpt.get();
         Optional<ProviderSync> sync = syncLocks.lockUsers(workspace.getId(), grantedUsers(event.organizationId()));
-        if (sync.isEmpty() || !mayApplyGroupGrants(sync.get(), organization.get())) {
+        if (sync.isEmpty()
+                || !holdConnection(workspace.getId(), organization.get())
+                || !mayApplyGroupGrants(sync.get(), organization.get())) {
             log.debug("Skipped member sync: reason=noGroupGrantAuthority, workspaceId={}", workspace.getId());
             return;
         }

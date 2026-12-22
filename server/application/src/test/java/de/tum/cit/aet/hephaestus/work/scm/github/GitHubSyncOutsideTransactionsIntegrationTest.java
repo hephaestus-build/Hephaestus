@@ -1322,7 +1322,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        context.getBean(TransactionTemplate.class)));
+                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
     }
 
     private GitHubMilestoneSyncService milestones() {
@@ -1382,7 +1382,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
                         context.getBean(IdentityProviderLookup.class),
-                        context.getBean(TransactionTemplate.class)));
+                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
     }
 
     private GitHubIssueTypeSyncService issueTypes(Organization organization) {

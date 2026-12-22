@@ -17,17 +17,23 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryAccessNarrowing;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader;
@@ -48,6 +54,8 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
@@ -60,6 +68,7 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
     // The handler reads GitHub's current membership; a plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
     private final RepositoryAccessNarrowing readers = mock(RepositoryAccessNarrowing.class);
+    private final GitHubMemberHold memberHold = mock(GitHubMemberHold.class);
 
     @Autowired
     private RepositoryObservationStore observations;
@@ -77,9 +86,6 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
 
     @Autowired
     private GitHubUserProcessor userProcessor;
-
-    @Autowired
-    private ErasedScmPeople erased;
 
     @Autowired
     private IdentityProviderLookup identityProviders;
@@ -109,6 +115,18 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private GitHubConnectionStrategy strategy;
+
+    @Autowired
+    private GitHubMemberHold connectionHold;
+
+    @Autowired
     private IdentityProviderRepository gitProviderRepository;
 
     @Autowired
@@ -123,15 +141,23 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
     void setUp() {
         databaseTestUtils.cleanDatabase();
         setupTestData();
+        when(memberHold.find(anyLong()))
+                .thenAnswer(
+                        find -> Optional.of(SourceWritesFixture.grant(find.getArgument(0), IntegrationKind.GITHUB)));
+        when(memberHold.hold(any(), any())).thenReturn(true);
         handler = handler(membershipListener);
         githubReportsMembership("member");
     }
 
     private GitHubOrganizationMessageHandler handler(OrganizationMembershipListener listener) {
+        return handler(listener, memberHold);
+    }
+
+    private GitHubOrganizationMessageHandler handler(
+            OrganizationMembershipListener listener, GitHubMemberHold memberHold) {
         return new GitHubOrganizationMessageHandler(
                 organizationProcessor,
                 userProcessor,
-                erased,
                 identityProviders,
                 membershipRepository,
                 userRepository,
@@ -139,13 +165,13 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
                 scopeIdResolver,
                 accessReader,
                 new GitHubReaderRemovals(readers, repositories, providerLookup, observations),
+                memberHold,
                 deserializer,
                 transactionTemplate);
     }
 
     /** GitHub's answer for the fixture member; it also proves the read runs with no transaction open. */
     private void githubReportsMembership(@Nullable String role) {
-        when(accessReader.isReadable(anyLong())).thenReturn(true);
         when(accessReader.organizationRole(anyLong(), eq("HephaestusTest"), eq(MEMBER_ID)))
                 .thenAnswer(read -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
@@ -282,6 +308,32 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
                 .isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreAnAddedMemberOnlyWhileTheConnectionThatReadItHolds(boolean disconnects) throws Exception {
+        long organizationId = required(testOrganization.getId());
+        Workspace workspace =
+                workspaceRepository.findByOrganizationId(organizationId).orElseThrow();
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        when(accessReader.organizationRole(anyLong(), eq("HephaestusTest"), eq(MEMBER_ID)))
+                .thenAnswer(read -> {
+                    if (disconnects) disconnect(required(workspace.getId()));
+                    return Optional.of("member");
+                });
+
+        handler(membershipListener, connectionHold).dispatchEvent(loadPayload("organization.member_added"));
+
+        assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
+                .hasSize(disconnects ? 0 : 1);
+    }
+
+    private void disconnect(long workspaceId) {
+        connectionLifecycle.disconnect(
+                connections.findByWorkspaceId(workspaceId).getFirst(),
+                Cause.byAccount("DISCONNECT", "ADMIN", null, "late-member", null),
+                strategy);
+    }
+
     @Test
     void shouldRemoveAMemberStoredUnderTheStoredOrganizationAndPerson() throws Exception {
         GitHubOrganizationEventDTO addEvent = loadPayload("organization.member_added");
@@ -348,7 +400,6 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
 
     @Test
     void shouldStoreNothingAndFailForARetryWhenGitHubCannotBeReadForAnAddition() throws Exception {
-        when(accessReader.isReadable(anyLong())).thenReturn(true);
         when(accessReader.organizationRole(anyLong(), anyString(), anyLong()))
                 .thenThrow(new IllegalStateException("GitHub unavailable"));
         GitHubOrganizationEventDTO added = loadPayload("organization.member_added");
@@ -362,7 +413,7 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
     @Test
     void shouldApplyARemovalButNoAdditionWhenTheWorkspaceCannotReadGitHub() throws Exception {
         handler.dispatchEvent(loadPayload("organization.member_added"));
-        when(accessReader.isReadable(anyLong())).thenReturn(false);
+        when(memberHold.find(anyLong())).thenReturn(Optional.empty());
         long organizationId = required(testOrganization.getId());
 
         handler.dispatchEvent(loadPayload("organization.member_removed"));

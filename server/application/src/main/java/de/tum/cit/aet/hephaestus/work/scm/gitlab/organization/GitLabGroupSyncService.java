@@ -192,7 +192,9 @@ public class GitLabGroupSyncService {
                     GitLabGroupResponse groupData =
                             Objects.requireNonNull(response).field("group").toEntity(GitLabGroupResponse.class);
                     if (groupData != null) {
-                        topLevelOrganization = groupProcessor.processId(groupData, providerId);
+                        topLevelOrganization = admission
+                                .writeGroup(read, () -> groupProcessor.processId(groupData, providerId))
+                                .orElse(null);
                     }
                     if (topLevelOrganization == null) {
                         log.warn(

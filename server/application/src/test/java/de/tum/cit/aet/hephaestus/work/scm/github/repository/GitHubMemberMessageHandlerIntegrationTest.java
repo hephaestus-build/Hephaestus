@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -125,7 +127,22 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         setupTestData();
-        handler = new GitHubMemberMessageHandler(
+        handler = handler(SourceWritesFixture.over(transactionTemplate));
+        githubReportsCollaborator("write");
+    }
+
+    /** GitHub's answer for the fixture member; it also proves the read runs with no transaction open. */
+    private void githubReportsCollaborator(@Nullable String role) {
+        when(accessReader.collaboratorRole(anyLong(), eq("HephaestusTest"), eq("TestRepository"), eq(231_938_035L)))
+                .thenAnswer(read -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                            .isFalse();
+                    return Optional.ofNullable(role);
+                });
+    }
+
+    private GitHubMemberMessageHandler handler(SourceWrites sourceWrites) {
+        return new GitHubMemberMessageHandler(
                 contextFactory,
                 userProcessor,
                 erased,
@@ -134,20 +151,9 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 scopeIdResolver,
                 accessReader,
                 new GitHubReaderRemovals(readers, repositoryRepository, providerLookup, observations),
+                sourceWrites,
                 deserializer,
                 transactionTemplate);
-        githubReportsCollaborator("write");
-    }
-
-    /** GitHub's answer for the fixture member; it also proves the read runs with no transaction open. */
-    private void githubReportsCollaborator(@Nullable String role) {
-        when(accessReader.isReadable(anyLong())).thenReturn(true);
-        when(accessReader.collaboratorRole(anyLong(), eq("HephaestusTest"), eq("TestRepository"), eq(231_938_035L)))
-                .thenAnswer(read -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                            .isFalse();
-                    return Optional.ofNullable(role);
-                });
     }
 
     private void setupTestData() {
@@ -258,6 +264,13 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
         handler.dispatchEvent(loadPayload("member.removed"));
 
         handler.dispatchEvent(loadPayload("member.added"));
+
+        assertThat(storedCollaborator()).isEmpty();
+    }
+
+    @Test
+    void shouldStoreNoCollaboratorWhenTheConnectionThatReadThemHasEnded() throws Exception {
+        handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate)).dispatchEvent(loadPayload("member.added"));
 
         assertThat(storedCollaborator()).isEmpty();
     }

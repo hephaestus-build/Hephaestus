@@ -192,6 +192,23 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldGrantFromAGitHubOrganizationOnlyWhileTheWorkspaceIsConnected() {
+        Workspace linked = linked(3L);
+        when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
+        when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITHUB.name());
+        OrganizationSyncedEvent queued = new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true);
+
+        when(grants.holdActive(3L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
+        adapter.onOrganizationMembershipsSynced(queued);
+        verify(membershipService, never()).syncWorkspaceMembers(any(), any());
+
+        when(grants.holdActive(3L, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(new HeldConnection(new ConnectionGrant(7L, IntegrationKind.GITHUB, 0, 0), 0)));
+        adapter.onOrganizationMembershipsSynced(queued);
+        verify(membershipService).syncWorkspaceMembers(syncOf(linked), any());
+    }
+
+    @Test
     void shouldGrantNobodyWhenTheWorkspaceIsGoneWhileTheEventWaits() {
         linked(3L);
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));

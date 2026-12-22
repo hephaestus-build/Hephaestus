@@ -4,7 +4,11 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.adaptPageSize;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
@@ -33,6 +37,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener.TeamsSync
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,7 +52,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Network calls must hold no database connection; use explicit transactions because Spring ignores self-invocation.
@@ -82,7 +86,7 @@ public class GitLabTeamSyncService {
     private final GitLabWorkspaceLinkService workspaceLinkService;
     private final GitLabProperties gitLabProperties;
     private final RepositoryCollaboratorRepository collaboratorRepository;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final @Nullable TeamMembershipListener teamMembershipListener;
 
     public GitLabTeamSyncService(
@@ -96,7 +100,7 @@ public class GitLabTeamSyncService {
             GitLabWorkspaceLinkService workspaceLinkService,
             GitLabProperties gitLabProperties,
             RepositoryCollaboratorRepository collaboratorRepository,
-            TransactionTemplate transactionTemplate,
+            SourceWrites sourceWrites,
             @Nullable TeamMembershipListener teamMembershipListener) {
         this.teamRepository = teamRepository;
         this.teamMembershipRepository = teamMembershipRepository;
@@ -108,19 +112,20 @@ public class GitLabTeamSyncService {
         this.workspaceLinkService = workspaceLinkService;
         this.gitLabProperties = gitLabProperties;
         this.collaboratorRepository = collaboratorRepository;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
         this.teamMembershipListener = teamMembershipListener;
     }
 
     /**
      * Synchronizes all descendant subgroups of a GitLab group as teams.
      * <p>
-     * NOT @Transactional — orchestrator delegates to TransactionTemplate-wrapped helpers
+     * NOT @Transactional — orchestrator writes through {@link SourceWrites} in short transactions
      * so DB connections are not held during API calls or throttle delays.
      *
      * @param scopeId       the workspace/scope ID
      * @param groupFullPath the root group full path (e.g., "training.fixture.invalid/workshop")
      * @return the teams synced, and whether GitLab listed the whole team graph and every team's members
+     * @throws ConnectionEndedException when the connection ended or its token was replaced; no later answer is stored
      */
     public Result syncTeamsForGroup(Long scopeId, String groupFullPath) {
         if (groupFullPath == null || groupFullPath.isBlank()) {
@@ -136,6 +141,7 @@ public class GitLabTeamSyncService {
             return Result.INCOMPLETE;
         }
 
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITLAB);
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
         // Phase A: Fetch the root group itself, then its descendants. The root
@@ -149,7 +155,7 @@ public class GitLabTeamSyncService {
 
         Team rootTeam = fetchAndProcessRootGroup(
                 client,
-                scopeId,
+                grant,
                 groupFullPath,
                 providerId,
                 syncedTeamsByNativeId,
@@ -158,7 +164,7 @@ public class GitLabTeamSyncService {
 
         boolean descendantsComplete = fetchAndProcessDescendantGroups(
                 client,
-                scopeId,
+                grant,
                 groupFullPath,
                 providerId,
                 syncedTeamsByNativeId,
@@ -183,7 +189,8 @@ public class GitLabTeamSyncService {
         }
 
         // Phase B: Resolve parent references
-        resolveParentReferences(syncedTeamsByNativeId, parentNativeIdByChildNativeId, groupFullPath, graphComplete);
+        resolveParentReferences(
+                grant, syncedTeamsByNativeId, parentNativeIdByChildNativeId, groupFullPath, graphComplete);
 
         // Phase C: Sync members per team
         int totalMembers = 0;
@@ -193,13 +200,15 @@ public class GitLabTeamSyncService {
             if (fullPath != null) {
                 try {
                     MemberSync members =
-                            syncTeamMembers(client, scopeId, groupFullPath, entry.getKey(), fullPath, providerId);
+                            syncTeamMembers(client, grant, groupFullPath, entry.getKey(), fullPath, providerId);
                     if (members.listing() == Listing.GROUP_CHANGED) {
                         // This graph cannot justify deleting the replacement or enrolling anyone from the old rows.
                         return new Result(totalSynced, false);
                     }
                     totalMembers += members.synced();
                     membersComplete &= members.complete();
+                } catch (ConnectionEndedException e) {
+                    throw e;
                 } catch (Exception e) {
                     membersComplete = false;
                     log.warn(
@@ -219,8 +228,10 @@ public class GitLabTeamSyncService {
             String fullPath = teamFullPathsByNativeId.get(entry.getKey());
             if (fullPath != null) {
                 try {
-                    int perms = syncTeamRepoPermissions(entry.getKey(), fullPath, providerId);
+                    int perms = syncTeamRepoPermissions(grant, entry.getKey(), fullPath, providerId);
                     totalPermissions += perms;
+                } catch (ConnectionEndedException e) {
+                    throw e;
                 } catch (Exception e) {
                     log.warn(
                             "Failed to sync repo permissions for team: teamSlug={}, error={}",
@@ -233,7 +244,7 @@ public class GitLabTeamSyncService {
 
         // Only listed teams can supply members to the add-only listener after an incomplete roster read.
         if (graphComplete) {
-            removeDeletedTeams(groupFullPath, syncedNativeIds, providerId);
+            removeDeletedTeams(grant, groupFullPath, syncedNativeIds, providerId);
         }
 
         // Phase G: Tell downstream consumers (e.g. workspace memberships) about the team graph.
@@ -299,12 +310,13 @@ public class GitLabTeamSyncService {
     @Nullable
     private Team fetchAndProcessRootGroup(
             HttpGraphQlClient client,
-            Long scopeId,
+            SourceGrant grant,
             String groupFullPath,
             long providerId,
             Map<Long, Team> syncedTeamsByNativeId,
             Map<Long, String> teamFullPathsByNativeId,
             Set<Long> syncedNativeIds) {
+        long scopeId = grant.workspaceId();
         try {
             graphQlClientProvider.waitIfRateLimitLow(scopeId);
         } catch (InterruptedException e) {
@@ -341,7 +353,8 @@ public class GitLabTeamSyncService {
             return null;
         }
 
-        Team rootTeam = teamProcessor.processRoot(rootPayload, groupFullPath, providerId);
+        Team rootTeam =
+                sourceWrites.write(grant, () -> teamProcessor.processRoot(rootPayload, groupFullPath, providerId));
         if (rootTeam == null) {
             return null;
         }
@@ -357,13 +370,14 @@ public class GitLabTeamSyncService {
 
     private boolean fetchAndProcessDescendantGroups(
             HttpGraphQlClient client,
-            Long scopeId,
+            SourceGrant grant,
             String groupFullPath,
             long providerId,
             Map<Long, Team> syncedTeamsByNativeId,
             Map<Long, Long> parentNativeIdByChildNativeId,
             Map<Long, String> teamFullPathsByNativeId,
             Set<Long> syncedNativeIds) {
+        long scopeId = grant.workspaceId();
         String cursor = null;
         String previousCursor = null;
         int pageCount = 0;
@@ -418,7 +432,9 @@ public class GitLabTeamSyncService {
                 // A listed subgroup this sync cannot read, or whose parent it cannot identify, is
                 // still on GitLab: dropping it would read as a deleted team or a top-level one.
                 Long parentNativeId = parentNativeId(group);
-                Team team = parentNativeId == null ? null : teamProcessor.process(group, groupFullPath, providerId);
+                Team team = parentNativeId == null
+                        ? null
+                        : sourceWrites.write(grant, () -> teamProcessor.process(group, groupFullPath, providerId));
                 if (team == null) {
                     log.warn(
                             "Stopped descendant group sync: reason=unreadableSubgroup, groupPath={}, subgroup={}",
@@ -468,11 +484,12 @@ public class GitLabTeamSyncService {
      * stored link stays.
      */
     void resolveParentReferences(
+            SourceGrant grant,
             Map<Long, Team> syncedTeamsByNativeId,
             Map<Long, Long> parentNativeIdByChildNativeId,
             String groupFullPath,
             boolean graphComplete) {
-        transactionTemplate.executeWithoutResult(status -> {
+        sourceWrites.write(grant, () -> {
             Map<Long, Team> managedTeams = new HashMap<>();
             for (Map.Entry<Long, Team> entry : syncedTeamsByNativeId.entrySet()) {
                 teamRepository.findById(entry.getValue().getId()).ifPresent(t -> managedTeams.put(entry.getKey(), t));
@@ -511,6 +528,7 @@ public class GitLabTeamSyncService {
                 teamRepository.saveAll(changed);
                 log.info("Resolved parent references: groupPath={}, updated={}", groupFullPath, changed.size());
             }
+            return null;
         });
     }
 
@@ -518,11 +536,12 @@ public class GitLabTeamSyncService {
 
     MemberSync syncTeamMembers(
             HttpGraphQlClient client,
-            Long scopeId,
+            SourceGrant grant,
             String rootGroupFullPath,
             Long teamNativeId,
             String groupFullPath,
             Long providerId) {
+        long scopeId = grant.workspaceId();
         // Phase C.1: Fetch all members via GraphQL OUTSIDE a transaction
         // to avoid holding a DB connection during network I/O and throttle delays.
         List<GitLabGroupMemberResponse> members = new ArrayList<>();
@@ -539,7 +558,7 @@ public class GitLabTeamSyncService {
 
         // Phase C.3: Apply the membership diff in a short transaction, only while this scope still
         // owns the group on the instance it was read from.
-        MemberSync result = transactionTemplate.execute(status -> {
+        return sourceWrites.write(grant, () -> {
             if (workspaceLinkService
                     .groupWriteProviderId(scopeId, rootGroupFullPath)
                     .filter(providerId::equals)
@@ -550,10 +569,9 @@ public class GitLabTeamSyncService {
                     .findByNativeIdAndProviderId(teamNativeId, providerId)
                     .orElseThrow(() -> new IllegalStateException("Team not found: teamNativeId=" + teamNativeId));
 
-            Map<Long, TeamMembership> existingMemberships = team.getMemberships().stream()
-                    .collect(Collectors.toMap(tm -> tm.getUser().getId(), tm -> tm));
-
-            Set<Long> syncedMemberIds = new HashSet<>();
+            // Everyone is resolved before a membership changes: one person GitLab names and this sync cannot store
+            // leaves every membership as it was.
+            Map<User, TeamMembership.Role> listedUsers = new LinkedHashMap<>();
             for (ListedMember listed : listedByNativeId.values()) {
                 // An erased person is resolved and excluded: no membership, the listing stays complete, and stale
                 // removal deletes a membership that a sync stored again (#6185).
@@ -562,13 +580,18 @@ public class GitLabTeamSyncService {
                 // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
                 if (user == null && gitLabUserService.isErased(listed.lookup(), providerId)) continue;
                 if (user == null) {
-                    status.setRollbackOnly();
                     log.warn("Skipped team membership changes: reason=userNotResolved, teamSlug={}", team.getSlug());
                     return new MemberSync(0, Listing.INCOMPLETE);
                 }
-                syncedMemberIds.add(user.getId());
-                applyMembership(team, user, Objects.requireNonNull(listed.role()), existingMemberships);
+                listedUsers.put(user, Objects.requireNonNull(listed.role()));
             }
+            Map<Long, TeamMembership> existingMemberships = team.getMemberships().stream()
+                    .collect(Collectors.toMap(tm -> tm.getUser().getId(), tm -> tm));
+            Set<Long> syncedMemberIds = new HashSet<>();
+            listedUsers.forEach((user, role) -> {
+                syncedMemberIds.add(user.getId());
+                applyMembership(team, user, role, existingMemberships);
+            });
             // A project collaborator the subgroup does not list directly, such as a student, is a
             // member too. Read in this transaction, so a failed read changes nothing rather than
             // dropping them as stale. Collaborator rows change only from the owning scope's
@@ -583,8 +606,6 @@ public class GitLabTeamSyncService {
             removeStaleTeamMemberships(team, syncedMemberIds);
             return new MemberSync(syncedMemberIds.size(), Listing.COMPLETE);
         });
-
-        return result != null ? result : new MemberSync(0, Listing.INCOMPLETE);
     }
 
     /**
@@ -818,8 +839,8 @@ public class GitLabTeamSyncService {
 
     // Phase D: Sync Team-Repo Permissions
 
-    private int syncTeamRepoPermissions(Long teamNativeId, String groupFullPath, Long providerId) {
-        Integer result = transactionTemplate.execute(status -> {
+    private int syncTeamRepoPermissions(SourceGrant grant, Long teamNativeId, String groupFullPath, Long providerId) {
+        return sourceWrites.write(grant, () -> {
             Team team = teamRepository
                     .findByNativeIdAndProviderId(teamNativeId, providerId)
                     .orElseThrow(() -> new IllegalStateException("Team not found: teamNativeId=" + teamNativeId));
@@ -857,14 +878,13 @@ public class GitLabTeamSyncService {
                     team.getRepoPermissions().size());
             return team.getRepoPermissions().size();
         });
-
-        return result != null ? result : 0;
     }
 
     // Phase E: Cleanup
 
-    private void removeDeletedTeams(String groupFullPath, Set<Long> syncedNativeIds, Long providerId) {
-        transactionTemplate.executeWithoutResult(status -> {
+    private void removeDeletedTeams(
+            SourceGrant grant, String groupFullPath, Set<Long> syncedNativeIds, Long providerId) {
+        sourceWrites.write(grant, () -> {
             List<Team> existingTeams =
                     teamRepository.findAllByOrganizationIgnoreCaseAndProviderId(groupFullPath, providerId);
             int removed = 0;
@@ -879,6 +899,7 @@ public class GitLabTeamSyncService {
             if (removed > 0) {
                 log.info("Removed stale teams: groupPath={}, count={}", groupFullPath, removed);
             }
+            return null;
         });
     }
 

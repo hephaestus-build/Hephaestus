@@ -64,6 +64,7 @@ Spring: "self-invocation (in effect, a method within the target object calling a
   If the grant ended, it writes nothing and throws `ConnectionEndedException`. The synchronization then stops, as it does for a removed installation.
 - `GitLabProjectAdmission#hold` shares the connection of a GitLab read in the same way.
   A webhook handler that also takes the connection alone takes it alone first.
+- A GitHub organization member event also changes the members of the workspace, so `GitHubMemberHold` takes the workspace and the connection alone.
 - Provider removal uses the separate capture, dispatch and settle transactions in [ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md).
 - `LlmCallPermits` refuses a model call that starts in a transaction.
 - `JobEvidenceFiles#ensureAttemptFolder` refuses a call that starts in a transaction, because an evidence folder rebuild can fetch from the provider.

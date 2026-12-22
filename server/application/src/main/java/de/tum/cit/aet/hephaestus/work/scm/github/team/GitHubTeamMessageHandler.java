@@ -8,7 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
@@ -62,6 +65,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
     private final TeamRepositoryPermissionRepository permissionRepository;
     private final GitHubAccessReader accessReader;
     private final GitHubReaderRemovals readerRemovals;
+    private final SourceWrites sourceWrites;
 
     GitHubTeamMessageHandler(
             GitHubTeamProcessor teamProcessor,
@@ -72,6 +76,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
             TeamRepositoryPermissionRepository permissionRepository,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
+            SourceWrites sourceWrites,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -88,6 +93,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
         this.permissionRepository = permissionRepository;
         this.accessReader = accessReader;
         this.readerRemovals = readerRemovals;
+        this.sourceWrites = sourceWrites;
     }
 
     @Override
@@ -109,12 +115,20 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
      * repository's reader proof at once: the team may have given some members their only access.
      */
     void dispatchTeamEvent(GitHubTeamEventDTO event, Consumer<Runnable> once) {
-        if (!isRepositoryAccessEvent(event)) {
-            dispatchOrganizationEvent(event, once);
-            return;
+        try {
+            if (isRepositoryAccessEvent(event)) {
+                dispatchRepositoryAccessEvent(event, once);
+            } else {
+                dispatchOrganizationEvent(event, once);
+            }
+        } catch (ConnectionEndedException e) {
+            log.info("Skipped team event: reason=connectionEnded, action={}", event.action());
         }
-        Optional<String> role = confirmedRepositoryRole(event);
-        if (role.isEmpty()) {
+    }
+
+    private void dispatchRepositoryAccessEvent(GitHubTeamEventDTO event, Consumer<Runnable> once) {
+        Optional<ConfirmedRole> confirmed = confirmedRepositoryRole(event);
+        if (confirmed.isEmpty()) {
             if (event.actionType() == GitHubEventAction.Team.REMOVED_FROM_REPOSITORY) {
                 // The mirror may hold no permission row to delete, so the proof itself ends; that only narrows.
                 once.accept(() -> readerRemovals.teamAccessRemoved(
@@ -123,8 +137,14 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
             log.debug("Left team repository access to the reconciliation: action={}", event.action());
             return;
         }
-        once.accept(() -> handleAddedToRepository(event, gitHubProviderId(), role.get()));
+        once.accept(() -> sourceWrites.write(confirmed.get().grant(), () -> {
+            handleAddedToRepository(event, gitHubProviderId(), confirmed.get().role());
+            return null;
+        }));
     }
+
+    /** A team's role on a repository, and the connection that read it. */
+    private record ConfirmedRole(String role, SourceGrant grant) {}
 
     private static boolean isRepositoryAccessEvent(GitHubTeamEventDTO event) {
         return event.actionType() == GitHubEventAction.Team.ADDED_TO_REPOSITORY
@@ -137,7 +157,7 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
      * organization), when GitHub reports no access, and when a removal cannot be read. An addition that cannot be read
      * fails, and the delivery is retried.
      */
-    private Optional<String> confirmedRepositoryRole(GitHubTeamEventDTO event) {
+    private Optional<ConfirmedRole> confirmedRepositoryRole(GitHubTeamEventDTO event) {
         var teamDto = event.team();
         var repoRef = event.repository();
         String orgLogin = event.organization() != null ? event.organization().login() : null;
@@ -153,14 +173,17 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
         long teamId = teamDto.id();
         String[] ownerAndName = repoRef.fullName().split("/", 2);
         Optional<Long> scopeId = scopeIdResolver.findScopeIdByOrgLogin(orgLogin);
-        if (ownerAndName.length != 2 || scopeId.isEmpty() || !accessReader.isReadable(scopeId.get())) {
+        SourceGrant grant = scopeId.flatMap(scope -> sourceWrites.find(scope, IntegrationKind.GITHUB))
+                .orElse(null);
+        if (ownerAndName.length != 2 || scopeId.isEmpty() || grant == null) {
             log.debug("Skipped team repository event: reason=noReadableScope, action={}", event.action());
             return Optional.empty();
         }
         try {
             return accessReader
                     .teamRepositoryRole(scopeId.get(), orgLogin, teamDto.slug(), ownerAndName[0], ownerAndName[1])
-                    .filter(role -> accessReader.teamMatches(scopeId.get(), orgLogin, teamDto.slug(), teamId));
+                    .filter(role -> accessReader.teamMatches(scopeId.get(), orgLogin, teamDto.slug(), teamId))
+                    .map(role -> new ConfirmedRole(role, grant));
         } catch (RuntimeException readFailed) {
             if (event.actionType() != GitHubEventAction.Team.REMOVED_FROM_REPOSITORY) throw readFailed;
             log.warn(
@@ -219,10 +242,13 @@ public class GitHubTeamMessageHandler extends AbstractIntegrationMessageHandler<
             case GitHubEventAction.Team.DELETED ->
                 once.accept(() -> teamProcessor.delete(teamId, gitHubProviderId(), context));
             case GitHubEventAction.Team.CREATED, GitHubEventAction.Team.EDITED -> {
+                SourceGrant grant =
+                        sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
                 if (teamDto.slug() != null
-                        && accessReader.isReadable(scopeId)
+                        && grant != null
                         && accessReader.teamMatches(scopeId, orgLogin, teamDto.slug(), teamId)) {
-                    once.accept(() -> teamProcessor.process(teamDto, orgLogin, gitHubProviderId(), context));
+                    once.accept(() -> sourceWrites.write(
+                            grant, () -> teamProcessor.process(teamDto, orgLogin, gitHubProviderId(), context)));
                 } else {
                     log.debug("Left team change to reconciliation: reason=teamNotConfirmed, action={}", event.action());
                 }

@@ -11,9 +11,13 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -47,7 +51,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -78,7 +81,7 @@ public class GitHubOrganizationSyncService {
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private final IdentityProviderLookup identityProviders;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
     public GitHubOrganizationSyncService(
@@ -91,7 +94,7 @@ public class GitHubOrganizationSyncService {
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
             IdentityProviderLookup identityProviders,
-            TransactionTemplate transactionTemplate) {
+            SourceWrites sourceWrites) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.organizationProcessor = organizationProcessor;
         this.userProcessor = userProcessor;
@@ -101,7 +104,7 @@ public class GitHubOrganizationSyncService {
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
         this.identityProviders = identityProviders;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -122,6 +125,7 @@ public class GitHubOrganizationSyncService {
         }
         String logScopeId = scopeId.toString();
 
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
         try {
@@ -181,11 +185,11 @@ public class GitHubOrganizationSyncService {
 
             // Convert GraphQL response to DTO and process
             GitHubOrganizationEventDTO.GitHubOrganizationDTO dto = convertToDTO(graphQlOrg);
-            Organization organization = organizationProcessor.process(dto, providerId);
+            Organization organization = sourceWrites.write(grant, () -> organizationProcessor.process(dto, providerId));
 
             if (organization != null) {
                 // Sync organization memberships with full pagination
-                int membersSynced = syncOrganizationMemberships(client, organization, graphQlOrg, scopeId);
+                int membersSynced = syncOrganizationMemberships(client, organization, graphQlOrg, grant);
 
                 // Mark sync timestamp - organization is managed entity, will be persisted at commit
                 organization.setLastSyncAt(Instant.now());
@@ -198,7 +202,7 @@ public class GitHubOrganizationSyncService {
             }
 
             return organization;
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             // Re-throw to abort the entire sync operation
             throw e;
         } catch (Exception e) {
@@ -221,10 +225,12 @@ public class GitHubOrganizationSyncService {
      * @param client       the GraphQL client for pagination requests
      * @param organization the Organization entity
      * @param graphQlOrg   the GraphQL organization object containing initial members
+     * @param grant        the connection that authorized the read
      * @return the number of members synced
      */
     private int syncOrganizationMemberships(
-            HttpGraphQlClient client, Organization organization, GHOrganization graphQlOrg, Long scopeId) {
+            HttpGraphQlClient client, Organization organization, GHOrganization graphQlOrg, SourceGrant grant) {
+        long scopeId = grant.workspaceId();
         var membersConnection = graphQlOrg.getMembersWithRole();
         if (membersConnection == null || membersConnection.getEdges() == null) {
             log.debug(
@@ -402,36 +408,30 @@ public class GitHubOrganizationSyncService {
             // Convert GraphQL User to GitHubUserDTO and ensure user exists
             GitHubUserDTO userDTO = convertUserToDTO(graphQlUser);
             long providerId = organization.getProviderId();
-            User user = userProcessor.ensureExists(userDTO, providerId);
-
-            if (user != null) {
-                long databaseId = Objects.requireNonNull(userDTO.getDatabaseId());
-                Long userId = user.getId();
-                OrganizationMemberRole role = mapRole(edge.getRole());
-                // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one. The
-                // check runs in the short transaction that writes, so it wakes the restricted-identity sweep after the
-                // row commits. A row the database refused for an erasure is neither kept nor counted (#6185).
-                boolean kept = Boolean.TRUE.equals(transactionTemplate.execute(status -> !erased.erased(
-                                providerId, databaseId)
-                        && organizationMembershipRepository.upsertMembership(organization.getId(), userId, role) > 0));
-                if (!kept) {
-                    continue;
-                }
-                syncedUserIds.add(user.getId());
-                memberCount++;
-                log.debug(
-                        "Synced organization membership: orgId={}, userId={}, role={}",
-                        organization.getNativeId(),
-                        user.getId(),
-                        role);
+            long databaseId = Objects.requireNonNull(userDTO.getDatabaseId());
+            OrganizationMemberRole role = mapRole(edge.getRole());
+            Long keptUserId = sourceWrites.write(
+                    grant, () -> storeMembership(organization.getId(), userDTO, providerId, databaseId, role));
+            if (keptUserId == null) {
+                continue;
             }
+            syncedUserIds.add(keptUserId);
+            memberCount++;
+            log.debug(
+                    "Synced organization membership: orgId={}, userId={}, role={}",
+                    organization.getNativeId(),
+                    keptUserId,
+                    role);
         }
 
         // CRITICAL: Only remove stale memberships if sync completed fully.
         // If sync was aborted (rate limit, error, pagination limit), we don't have
         // the complete list and would incorrectly delete valid memberships.
         if (syncCompletedNormally) {
-            removeStaleMemberships(organization, syncedUserIds);
+            sourceWrites.write(grant, () -> {
+                removeStaleMemberships(organization, syncedUserIds);
+                return null;
+            });
         } else {
             log.warn(
                     "Skipped stale membership removal: reason=incompleteSync, organizationId={}, pagesProcessed={}",
@@ -440,6 +440,22 @@ public class GitHubOrganizationSyncService {
         }
 
         return memberCount;
+    }
+
+    /**
+     * Stores one listed member and returns the person's id, or null when no membership is kept. An erased person is
+     * resolved and excluded: no relation, and stale removal deletes a stored one. The check runs in the transaction that
+     * writes, so it wakes the restricted-identity sweep after the row commits. A row the database refused for an erasure
+     * is not kept (#6185).
+     */
+    private @Nullable Long storeMembership(
+            Long organizationId, GitHubUserDTO member, long providerId, long databaseId, OrganizationMemberRole role) {
+        User user = userProcessor.ensureExists(member, providerId);
+        if (user == null || erased.erased(providerId, databaseId)) {
+            return null;
+        }
+        Long userId = user.getId();
+        return organizationMembershipRepository.upsertMembership(organizationId, userId, role) > 0 ? userId : null;
     }
 
     /**

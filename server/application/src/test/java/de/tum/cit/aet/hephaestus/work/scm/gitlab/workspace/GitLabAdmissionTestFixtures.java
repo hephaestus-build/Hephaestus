@@ -35,6 +35,13 @@ public final class GitLabAdmissionTestFixtures {
         lenient()
                 .when(admission.beginRepositoryReads(read))
                 .thenReturn(new RepositoryReads(workspaceId, providerId, Instant.EPOCH, Map.of()));
+        lenient()
+                .doAnswer(invocation -> {
+                    Supplier<?> write = invocation.getArgument(1);
+                    return Optional.ofNullable(write.get());
+                })
+                .when(admission)
+                .writeGroup(eq(read), ArgumentMatchers.<Supplier<@Nullable Object>>any());
         return read;
     }
 

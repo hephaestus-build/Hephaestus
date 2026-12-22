@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -114,14 +116,17 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         setupTestData();
-        when(accessReader.isReadable(anyLong())).thenReturn(true);
         when(accessReader.teamMatches(eq(workspaceId), eq("HephaestusTest"), anyString(), anyLong()))
                 .thenAnswer(read -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isFalse();
                     return true;
                 });
-        handler = new GitHubTeamMessageHandler(
+        handler = handler(SourceWritesFixture.over(transactionTemplate));
+    }
+
+    private GitHubTeamMessageHandler handler(SourceWrites sourceWrites) {
+        return new GitHubTeamMessageHandler(
                 teamProcessor,
                 scopeIdResolver,
                 providerLookup,
@@ -130,6 +135,7 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 permissionRepository,
                 accessReader,
                 new GitHubReaderRemovals(readers, repositoryRepository, providerLookup, observations),
+                sourceWrites,
                 deserializer,
                 transactionTemplate);
     }
@@ -416,6 +422,22 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStoreNoTeamAndNoRepositoryAccessWhenTheConnectionThatReadThemHasEnded() throws Exception {
+        Team team = storeFixtureTeam();
+        githubReportsRepositoryRole("maintain");
+        var ended = handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate));
+        var created = loadPayload("team.org.created");
+
+        ended.dispatchEvent(loadPayload("team.repo.added_to_repository"));
+        ended.dispatchEvent(created);
+
+        assertThat(storedPermission(team)).isEmpty();
+        assertThat(teamRepository.findByNativeIdAndProviderId(
+                        required(created.team().id()), gitProviderId()))
+                .isEmpty();
+    }
+
+    @Test
     void shouldStoreTheRepositoryRoleGitHubReportsRatherThanTheOneInTheDelivery() throws Exception {
         Team team = storeFixtureTeam();
         githubReportsRepositoryRole("maintain");
@@ -550,7 +572,6 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGrantNothingAndFailForARetryWhenGitHubCannotBeReadForAnAddition() throws Exception {
         Team team = storeFixtureTeam();
-        when(accessReader.isReadable(anyLong())).thenReturn(true);
         when(accessReader.teamRepositoryRole(anyLong(), anyString(), anyString(), anyString(), anyString()))
                 .thenThrow(new IllegalStateException("GitHub unavailable"));
         GitHubTeamEventDTO added = loadPayload("team.repo.added_to_repository");
@@ -573,7 +594,6 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     /** GitHub's answer for the fixture team; it also proves the read runs with no transaction open. */
     private void githubReportsRepositoryRole(@Nullable String role) {
-        when(accessReader.isReadable(anyLong())).thenReturn(true);
         when(accessReader.teamRepositoryRole(
                         anyLong(),
                         eq("HephaestusTest"),
