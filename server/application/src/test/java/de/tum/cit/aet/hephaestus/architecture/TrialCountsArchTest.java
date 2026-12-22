@@ -16,8 +16,11 @@ import org.springframework.data.repository.Repository;
 
 /**
  * A practice trial is a review with origin {@code TRIAL}, and production metrics exclude it (ADR 0118 decision 9). So
- * every count, sum or average that reads {@code review} compares the origin in the same query, or stands in
- * {@link #DECIDED} with the reason why it needs no comparison.
+ * a count, sum or average that reads {@code review} compares the origin in the same query, or stands in {@link #DECIDED}
+ * with the reason why it needs no comparison.
+ *
+ * <p>This reads the text of a query and the name of a derived {@code count} method. It does not see an inherited
+ * {@code count()}, a page total, a criteria query, the size of a loaded list, or an aggregate around a {@code UNION}.
  */
 class TrialCountsArchTest extends HephaestusArchitectureTest {
     private static final Set<String> DECIDED = Set.of(

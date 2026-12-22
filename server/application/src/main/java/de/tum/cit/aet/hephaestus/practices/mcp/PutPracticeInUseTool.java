@@ -44,8 +44,9 @@ class PutPracticeInUseTool implements McpTool {
                             "warning": {"type": ["string", "null"], "description": "Tell it to the admin. Null when a trial finished"}}}
             """;
 
-    private static final String UNTRIED = "No finished trial for this version. Its feedback mode is Off. Run"
-            + " try_practice and read what it finds before you choose another mode.";
+    private static final String UNTRIED = "No finished trial for this version. Its feedback mode is Off. If"
+            + " try_practice accepts this kind of work, run it and read what it finds before you choose another"
+            + " mode.";
 
     private final PracticeDraftService drafts;
     private final McpSchema.Tool definition;
@@ -57,8 +58,8 @@ class PutPracticeInUseTool implements McpTool {
                 new McpTools.Text(
                         "put_practice_in_use",
                         "Put a draft practice in use",
-                        "Puts a draft practice in use, so that reviews can select it. Run try_practice"
-                                + " on its current version first: without a finished trial the practice still goes in"
+                        "Puts a draft practice in use, so that reviews can select it. If try_practice"
+                                + " accepts this kind of work, run it on the current version first: without a finished trial the practice still goes in"
                                 + " use, and the answer has a warning. The practice starts in feedback mode Off: nobody receives"
                                 + " feedback from it until you choose a mode with set_practice_feedback_mode. Reviews"
                                 + " still run it, and each run counts against the workspace's AI budget. A practice in"

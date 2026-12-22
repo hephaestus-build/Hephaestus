@@ -242,6 +242,25 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldNotCallATrialFinishedWhenAdmissionRefusedItsCandidate() {
+        long workspace = scenario.workspace().getId();
+        long version =
+                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        var refused = admissions
+                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
+        jdbc.update(
+                "UPDATE review SET status='PARTIAL',stop_reason='RESULT_WITHHELD',completed_at=now() WHERE id=?",
+                refused);
+        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", refused);
+
+        assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
+        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isTrue();
+    }
+
+    @Test
     void shouldNameTheRequestersLatestTrialAndCountNoRequestedReview() {
         long workspace = scenario.workspace().getId();
         long version =

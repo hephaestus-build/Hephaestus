@@ -344,6 +344,7 @@ A mandatory trial invites empty runs.
 - `put_practice_in_use` needs no trial. This replaces the condition of the amendment of 2026-12-15.
 - That condition now decides only the warning: the web app shows it before the step, and the tool returns it in `tried` and `warning`.
 - The tool takes an optional `expectedVersionId`, as the web app sends it. If the draft changed since, it stays a draft.
+- Each kind of work states in `ReviewCapabilities.triable` if an admin can try a practice on it. This replaces the rule for the item in the amendment of 2026-12-09. The kinds are the same.
 
 `McpWriteToolsIntegrationTest#shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialFinished` fails when the two doors differ.
 
