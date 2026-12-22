@@ -221,13 +221,17 @@ export type AdminAccountView = {
 };
 
 /**
- * Instance-admin per-workspace month rollup (metadata only, no tenant content)
+ * Monthly installation and workspace spending for instance administrators
  */
 export type AdminLlmUsageReport = {
 	/**
 	 * Display-only conversion when the instance has a display currency. Absent = show USD only. Applies to every USD amount in this response.
 	 */
 	fx?: FxRateInfo;
+	/**
+	 * Current installation budget and the selected month's spending on model tests and report drafts.
+	 */
+	installation: InstallationUsage;
 	/**
 	 * Calendar month (UTC), ISO yyyy-MM
 	 */
@@ -237,6 +241,8 @@ export type AdminLlmUsageReport = {
 	 */
 	workspaces: Array<AdminWorkspaceLlmUsage>;
 };
+
+export type AdminLlmUsageReportInstallationBudgetChoice = "NOT_CHOSEN" | "UPGRADE" | "ADMIN";
 
 /**
  * One workspace's month of spend, as an instance admin sees it
@@ -3638,6 +3644,36 @@ export type InitiateConnectionResponse = {
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type InitiateConnectionResponseType = string;
+
+/**
+ * The current choice and the selected month's spend on instance model tests and report drafts.
+ */
+export type InstallationUsage = {
+	/**
+	 * Source of the current budget choice. NOT_CHOSEN means nobody set a budget.
+	 */
+	choice: AdminLlmUsageReportInstallationBudgetChoice;
+	/**
+	 * Confirmed cost in USD for the selected month, excluding upper bounds.
+	 */
+	confirmedCostUsd: number;
+	/**
+	 * Current monthly limit in USD. Null means no limit.
+	 */
+	monthlyBudgetUsd?: number;
+	/**
+	 * Next budget reset in UTC for the current month. Null for other months.
+	 */
+	resetsAt?: Date;
+	/**
+	 * True if any call in the selected month has neither a price nor an upper bound.
+	 */
+	unknown: boolean;
+	/**
+	 * Calls that count at their upper bound in the selected month.
+	 */
+	unmeasured: LlmUnmeasuredUsage;
+};
 
 export type InstalledClientKind = "BROWSER_EXTENSION" | "MCP_CLIENT" | "FIGMA_PLUGIN";
 

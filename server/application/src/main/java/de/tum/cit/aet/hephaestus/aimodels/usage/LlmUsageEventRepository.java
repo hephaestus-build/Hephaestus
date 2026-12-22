@@ -72,18 +72,48 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + " AND m.enabled AND c.enabled)";
 
     /**
-     * Deletes rows older than the cutoff. A personal row of this or the previous UTC month stays even then: the personal
-     * purse sums the month from these rows, so deleting one would reopen spent capacity.
+     * Keep calls without a workspace for the current UTC month. Personal calls also keep the previous month.
+     * Deleting a call would restore capacity that the installation or personal budget has already spent.
      */
     @WorkspaceAgnostic("Retention removes expired usage rows across all workspaces")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "DELETE FROM llm_usage_event WHERE id IN (  SELECT e.id FROM llm_usage_event e"
-                    + " WHERE e.occurred_at < :cutoff AND NOT (e.source_type = 'PERSONAL_CONVERSATION'"
-                    + " AND e.occurred_at >= (date_trunc('month', timezone('UTC', now())) - interval '1 month')"
+                    + " WHERE e.occurred_at < :cutoff AND NOT (e.workspace_id IS NULL"
+                    + " AND e.occurred_at >= (date_trunc('month', timezone('UTC', now()))"
+                    + " - CASE WHEN e.source_type = 'PERSONAL_CONVERSATION' THEN interval '1 month' ELSE interval '0' END)"
                     + " AT TIME ZONE 'UTC') LIMIT :batchSize)",
             nativeQuery = true)
     int deleteExpired(@Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
+
+    /** A personal call stays personal even when erasure clears its payer. */
+    @WorkspaceAgnostic("Only instance model tests and report drafts, with no workspace or personal calls")
+    @Query(
+            value = "SELECT COALESCE(SUM(" + SPEND + "), 0) AS heldUsd,"
+                    + " COALESCE(SUM(" + CONFIRMED + "), 0) AS confirmedUsd,"
+                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.call_state = 'OPEN'), 0) AS openUsd,"
+                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED + "), 0) AS upperBoundUsd,"
+                    + " COUNT(*) FILTER (WHERE " + BOUNDED + ") AS unmeasuredCalls,"
+                    + " COALESCE(BOOL_OR(" + UNKNOWN + "), false) AS unknown"
+                    + " FROM llm_usage_event e WHERE e.funding_source = 'INSTANCE' AND e.workspace_id IS NULL"
+                    + " AND e.source_type IN ('PROBE', 'PRODUCT_FEEDBACK_DRAFT')"
+                    + " AND e.occurred_at >= :from AND e.occurred_at < :to",
+            nativeQuery = true)
+    InstallationSpend installationSpend(@Param("from") Instant from, @Param("to") Instant to);
+
+    interface InstallationSpend {
+        BigDecimal getHeldUsd();
+
+        BigDecimal getConfirmedUsd();
+
+        BigDecimal getOpenUsd();
+
+        BigDecimal getUpperBoundUsd();
+
+        long getUnmeasuredCalls();
+
+        boolean getUnknown();
+    }
 
     /**
      * The personal purse in the window {@code [from, to)}: what all personal calls count against its shared cap, what
@@ -165,12 +195,13 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             :#{#call.price().appliedPriceId()}, :#{#call.price().appliedWorkspaceModelId()}, :#{#call.appliedInstanceModelId()},
             :#{#call.price().per1mInputUsd()}, :#{#call.price().per1mOutputUsd()},
             :#{#call.price().per1mCacheReadUsd()}, :#{#call.price().per1mCacheWriteUsd()}, :#{#call.costBoundUsd()},
-            1, clock_timestamp(), clock_timestamp()
+            1, COALESCE(:at, clock_timestamp()), COALESCE(:at, clock_timestamp())
         )
         """, nativeQuery = true)
     int insertOpen(
             @Param("id") UUID id,
             @Param("call") LlmUsageRecorder.OpenCall call,
+            @Param("at") @Nullable Instant at,
             @Param("costUsd") @Nullable BigDecimal costUsd);
 
     /**

@@ -94,7 +94,7 @@
 		"integration.core.egress": "connections.egress",
 		"integration.core.events": "reviews.events",
 		"integration.core.framework": "work.framework",
-		"integration.core.graphql": "connections.graphql",
+		"integration.core.graphql": "work.scm.common",
 		"integration.core.handler": "connections.handler",
 		"integration.core.metrics": "platform.metrics",
 		"integration.core.spi": "connections.spi",

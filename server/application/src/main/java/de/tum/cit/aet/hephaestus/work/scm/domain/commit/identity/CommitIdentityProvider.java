@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;

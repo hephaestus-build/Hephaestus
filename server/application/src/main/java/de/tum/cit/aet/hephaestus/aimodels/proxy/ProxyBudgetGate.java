@@ -47,7 +47,7 @@ class ProxyBudgetGate {
     }
 
     /**
-     * An unattributable route (no workspace id) fails open. Judged per funding source so an exhausted
+     * Only workspace calls use this precheck. Judged per funding source so an exhausted
      * host budget cannot 429 calls the workspace pays for through its own provider.
      */
     boolean isBlocked(ProxyRouting routing) {
@@ -65,8 +65,8 @@ class ProxyBudgetGate {
      * Why a call must not open, or {@code null} when its purse holds its upper bound: the spend of the month, every open
      * or unmeasured call at its bound, plus this call's own bound, against the cap. Reads the ledger under the
      * workspace's hold lock, not the cached verdict, so a call that opened a moment ago on any replica counts. Runs in
-     * the transaction that opens the call's row, immediately before the insert. An unattributable route (no workspace
-     * id) fails open.
+     * the transaction that opens the call's row, immediately before the insert. Instance model tests and drafts
+     * use the installation budget.
      *
      * @param purse the funding source of the call's row, which can differ from the route's: a turn whose rates cannot be
      *     read opens an instance-funded row on any route

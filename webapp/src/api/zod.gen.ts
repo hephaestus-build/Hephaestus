@@ -154,6 +154,12 @@ export const zAdminAccountView = z.object({
 	status: zAccountStatus,
 });
 
+export const zAdminLlmUsageReportInstallationBudgetChoice = z.enum([
+	"NOT_CHOSEN",
+	"UPGRADE",
+	"ADMIN",
+]);
+
 export const zAiChoice = z.enum(["NO_AI", "IN_HOUSE_ONLY", "CLOUD"]);
 
 /**
@@ -2577,10 +2583,23 @@ export const zAdminWorkspaceLlmUsage = z.object({
 });
 
 /**
- * Instance-admin per-workspace month rollup (metadata only, no tenant content)
+ * The current choice and the selected month's spend on instance model tests and report drafts.
+ */
+export const zInstallationUsage = z.object({
+	choice: zAdminLlmUsageReportInstallationBudgetChoice,
+	confirmedCostUsd: z.number(),
+	monthlyBudgetUsd: z.number().optional(),
+	resetsAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	unknown: z.boolean(),
+	unmeasured: zLlmUnmeasuredUsage,
+});
+
+/**
+ * Monthly installation and workspace spending for instance administrators
  */
 export const zAdminLlmUsageReport = z.object({
 	fx: zFxRateInfo.optional(),
+	installation: zInstallationUsage,
 	month: z.string(),
 	workspaces: z.array(zAdminWorkspaceLlmUsage),
 });

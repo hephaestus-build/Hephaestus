@@ -1,22 +1,23 @@
 package de.tum.cit.aet.hephaestus.connections.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * Per-kind signing-secret resolution.
  *
- * <p>GitHub uses it with {@link Scope#APP_GLOBAL}: one shared {@code hephaestus.webhook.secret}. GitLab and Outline
- * verify a route credential on their connection endpoints instead.
+ * <p>GitHub uses it with {@link Scope#APP_GLOBAL}: one shared {@code hephaestus.webhook.secret}, and
+ * the previous one during a rotation. GitLab and Outline verify a route credential on their connection endpoints
+ * instead.
  */
 public interface WebhookSecretSource {
     IntegrationKind kind();
 
     Scope scope();
 
-    /** Resolves the signing secret bytes for an incoming webhook. */
-    Optional<byte[]> getSecret(SecretLookup lookup);
+    /** The secrets that may have signed an incoming webhook. Empty when none is configured. */
+    List<byte[]> getSecrets(SecretLookup lookup);
 
     enum Scope {
         APP_GLOBAL,

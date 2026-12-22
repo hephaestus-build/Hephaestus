@@ -14,6 +14,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -60,17 +62,22 @@ class EvaluationClockConfigurationTest {
     @ConfigurationPropertiesScan(basePackageClasses = EvaluationProperties.class)
     static class WebConfig {}
 
-    @Test
-    void shouldRefuseToStartWhenAProviderCredentialIsConfigured() {
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "hephaestus.workspace.default.token",
+                "hephaestus.integration.slack.signing-secret",
+                "hephaestus.integration.slack.previous-signing-secret"
+            })
+    void shouldRefuseToStartWhenAProviderCredentialIsConfigured(String key) {
         new ApplicationContextRunner()
                 .withUserConfiguration(TimeConfig.class, EvaluationConfiguration.class)
                 .withBean(AuthProperties.class, () -> mock(AuthProperties.class))
-                .withPropertyValues(ENABLED, "hephaestus.workspace.default.token=ghp_fixture_for_refusal")
+                .withPropertyValues(ENABLED, key + "=fixture_for_refusal")
                 .run(context -> assertThat(context)
                         .hasFailed()
                         .getFailure()
-                        .hasRootCauseMessage("Controlled clock cannot run with a provider credential:"
-                                + " hephaestus.workspace.default.token"));
+                        .hasRootCauseMessage("Controlled clock cannot run with a provider credential: " + key));
     }
 
     @Test
