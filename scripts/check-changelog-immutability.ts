@@ -127,6 +127,31 @@ function includes(xml: string, requireAutomatic = false): string[] {
 	});
 }
 
+const ADDED_RENAME =
+	/^[ \t]*ALTER TABLE public\.(?<from>[a-z_0-9]+) RENAME TO (?<to>[a-z_0-9]+);[ \t]*$/gmu;
+
+/** The new name of each table that an added migration renames. A rollback renames nothing on the way forward. */
+function renamedTables(before: ChangelogSnapshot, after: ChangelogSnapshot): Map<string, string> {
+	const renamed = new Map<string, string>();
+	for (const file of after.blobs.keys()) {
+		if (!file.startsWith(directory) || before.blobs.has(file)) {
+			continue;
+		}
+		const document: unknown = changelogParser.parse(after.read(file));
+		const root = isRecord(document) ? elements(document, "databaseChangeLog")[0] : undefined;
+		const statements = elements(root ?? {}, "changeSet")
+			.flatMap((set) => elements(set, "sql"))
+			.map((sql) => text(sql).replaceAll(/\/\*[\s\S]*?\*\//gu, ""))
+			.join("\n");
+		for (const { groups } of statements.matchAll(ADDED_RENAME)) {
+			if (groups?.from !== undefined && groups.to !== undefined) {
+				renamed.set(groups.from, groups.to);
+			}
+		}
+	}
+	return renamed;
+}
+
 function ownerPolicyProblems(before: ChangelogSnapshot, after: ChangelogSnapshot): string[] {
 	if (!before.blobs.has(LEGACY_OWNER_POLICIES)) {
 		return [];
@@ -135,10 +160,15 @@ function ownerPolicyProblems(before: ChangelogSnapshot, after: ChangelogSnapshot
 		return ["Keep the owner policy exception list even when it is empty."];
 	}
 	const previousTables = new Set(before.read(LEGACY_OWNER_POLICIES).split(/\s+/u));
-	return after
-		.read(LEGACY_OWNER_POLICIES)
-		.split(/\s+/u)
-		.filter((table) => table !== "" && !previousTables.has(table))
+	const tables = after.read(LEGACY_OWNER_POLICIES).split(/\s+/u);
+	/** The exception of a renamed table takes its new name: one old name leaves the list for one new name. */
+	const renamed = new Set(
+		[...renamedTables(before, after)]
+			.filter(([from]) => previousTables.has(from) && !tables.includes(from))
+			.map(([, to]) => to),
+	);
+	return tables
+		.filter((table) => table !== "" && !previousTables.has(table) && !renamed.has(table))
 		.map(
 			(table) =>
 				`The first migration of ${table} must include its owner policy. The exception list can only shrink.`,

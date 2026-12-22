@@ -196,6 +196,63 @@ void test("the guard refuses the role-notice change sets that reached main witho
 	);
 });
 
+const forward = (sql: string) =>
+	`<sql><![CDATA[\nSET LOCAL lock_timeout = '5s';\n${sql}\n]]></sql><rollback>SELECT 1;</rollback>`;
+
+void test("the exception of a table follows only a real rename of that table", () => {
+	const migration = `${directory}next/20261222210100-rename.xml`;
+	const withList = (tables: string, sql = ""): ChangelogSnapshot => {
+		const listed = changed(current(), LEGACY_OWNER_POLICIES, tables);
+		return {
+			...(sql === "" ? listed : changed(listed, migration, sql)),
+			read: (path) =>
+				path === migration ? xml(`<changeSet id="1" author="test">${sql}</changeSet>`) : tables,
+		};
+	};
+	const base = withList("notes\nreplies\n");
+	const rename = "ALTER TABLE public.replies RENAME TO answers;";
+	assert.deepEqual(violations(base, withList("notes\nanswers\n", forward(rename))), []);
+	for (const [name, tables, sql] of [
+		["no rename", "notes\nanswers\n", forward("SELECT 1;")],
+		["the old name stays", "notes\nreplies\nanswers\n", forward(rename)],
+		["another new name", "notes\nmessages\n", forward(rename)],
+		["a new table beside the rename", "notes\nanswers\nmessages\n", forward(rename)],
+		[
+			"two new names for one old name",
+			"notes\nanswers\nmessages\n",
+			forward(`${rename}\nALTER TABLE public.replies RENAME TO messages;`),
+		],
+		[
+			"a table that was not excepted",
+			"notes\nanswers\n",
+			forward("ALTER TABLE public.drafts RENAME TO answers;"),
+		],
+		[
+			"a renamed column",
+			"notes\nanswers\n",
+			forward("ALTER TABLE public.replies RENAME COLUMN a TO b;"),
+		],
+		["a comment", "notes\nanswers\n", forward(`-- ${rename}\n/*\n${rename}\n*/`)],
+		[
+			"only the rollback",
+			"notes\nanswers\n",
+			`<sql>SELECT 1;</sql><rollback><sql>\n${rename}\n</sql></rollback>`,
+		],
+	] as const) {
+		assert.match(
+			violations(base, withList(tables, sql)).join("\n"),
+			/must include its owner policy/u,
+			name,
+		);
+	}
+	const released = withList("notes\nreplies\n", forward(rename));
+	assert.match(
+		violations(released, withList("notes\nanswers\n", forward(rename))).join("\n"),
+		/must include its owner policy/u,
+		"a migration that is not new",
+	);
+});
+
 void test("the list of tables without owner policies can shrink but cannot trade one table for another", () => {
 	const withExceptions = (tables: string) => ({
 		...changed(current(), LEGACY_OWNER_POLICIES, tables),
