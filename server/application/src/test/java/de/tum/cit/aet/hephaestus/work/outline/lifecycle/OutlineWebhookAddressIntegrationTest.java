@@ -47,6 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
+    private static final String OLD_ORIGIN = "https://original.example.test";
     private static final String OUTLINE = "https://outline.example.test";
 
     @Autowired
@@ -85,15 +86,8 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         PublicAddressRows.belongTo(jdbc, urls);
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "outline-address-" + UUID.randomUUID().toString().substring(0, 8)));
-        workspaceId = workspace.getId();
-        connection = Objects.requireNonNull(transactions.execute(status -> {
-            var starting = new Connection(workspaceId, IntegrationKind.OUTLINE, OUTLINE, new OutlineConfig(OUTLINE));
-            starting.setCredentials(new BearerToken("outline-token", null), converter);
-            ConnectionFixtures.reachState(starting, IntegrationState.ACTIVE);
-            return connections.saveAndFlush(starting);
-        }));
+        connection = connect();
+        workspaceId = connection.getWorkspaceId();
         when(client.listWebhookSubscriptions(anyString(), anyString()))
                 .thenAnswer(call -> outline.entrySet().stream()
                         .map(subscription -> new OutlineWebhookSubscription()
@@ -119,7 +113,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         String live = "subscription-" + UUID.randomUUID();
         HookSet copied = ConnectionHookFixtures.subscription(live, "key/route");
         ConnectionHookFixtures.store(transactions, connections, hooks, workspaceId, connection.getId(), copied);
-        outline.put(live, "https://original.example.test/webhooks/outline/key/route");
+        outline.put(live, OLD_ORIGIN + "/webhooks/outline/key/route");
 
         registrar.ensureSubscription(workspaceId);
 
@@ -134,6 +128,64 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
 
         assertThat(problem()).isNull();
         assertThat(outline.keySet()).containsExactlyElementsOf(ConnectionHookFixtures.nativeIds(held()));
+    }
+
+    /** One changed subscription says nothing about the installation, so every other workspace goes on. */
+    @Test
+    void shouldKeepTheStoredAddressAndRegisterForAnotherWorkspaceWhenOneSubscriptionPostsElsewhere() {
+        String changed = "subscription-" + UUID.randomUUID();
+        HookSet stored = ConnectionHookFixtures.subscription(changed, "key/route");
+        ConnectionHookFixtures.store(transactions, connections, hooks, workspaceId, connection.getId(), stored);
+        outline.put(changed, OLD_ORIGIN + "/webhooks/outline/key/route");
+        String address = PublicAddressRows.stored(jdbc);
+        Connection other = connect();
+
+        registrar.ensureSubscription(workspaceId);
+        registrar.ensureSubscription(other.getWorkspaceId());
+
+        assertThat(PublicAddressRows.stored(jdbc)).isEqualTo(address);
+        assertThat(held()).isEqualTo(stored);
+        assertThat(ConnectionHookFixtures.nativeIds(hooks.find(other.getWorkspaceId(), other.getId())))
+                .singleElement()
+                .satisfies(created -> assertThat(outline).containsOnlyKeys(changed, created));
+    }
+
+    @Test
+    void shouldReplaceTheSubscriptionAtTheOldAddressAfterTheConfirmedMove() {
+        String old = "subscription-" + UUID.randomUUID();
+        HookSet stored = ConnectionHookFixtures.subscription(old, "key/route");
+        ConnectionHookFixtures.store(transactions, connections, hooks, workspaceId, connection.getId(), stored);
+        outline.put(old, OLD_ORIGIN + "/webhooks/outline/key/route");
+        PublicAddressRows.becomeUndecided(jdbc, urls);
+
+        registrar.ensureSubscription(workspaceId);
+
+        assertThat(PublicAddressRows.stored(jdbc))
+                .as("the subscription decides")
+                .isEqualTo(OLD_ORIGIN);
+        assertThat(held()).isEqualTo(stored);
+        assertThat(outline).containsOnlyKeys(old);
+
+        PublicAddressRows.confirmMove(jdbc, urls);
+        registrar.ensureSubscription(workspaceId);
+
+        assertThat(ConnectionHookFixtures.nativeIds(held()))
+                .singleElement()
+                .satisfies(created -> assertThat(outline.get(created))
+                        .startsWith(urls.originUri("/webhooks/outline/").toString()));
+        assertThat(problem()).isNull();
+    }
+
+    private Connection connect() {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                    "outline-address-" + UUID.randomUUID().toString().substring(0, 8)));
+            var starting =
+                    new Connection(workspace.getId(), IntegrationKind.OUTLINE, OUTLINE, new OutlineConfig(OUTLINE));
+            starting.setCredentials(new BearerToken("outline-token", null), converter);
+            ConnectionFixtures.reachState(starting, IntegrationState.ACTIVE);
+            return connections.saveAndFlush(starting);
+        }));
     }
 
     private @Nullable Problem problem() {

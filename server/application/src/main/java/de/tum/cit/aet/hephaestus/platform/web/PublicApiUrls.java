@@ -35,6 +35,12 @@ public class PublicApiUrls {
         return own.isPresent() && own.equals(ScmOrigin.of(url));
     }
 
+    /** A readable {@code url} with this server's public scheme, host and port in place of its own. */
+    public String atOwnOrigin(String url) {
+        int path = url.indexOf('/', url.indexOf("://") + 3);
+        return path < 0 ? originUrl : originUrl + url.substring(path);
+    }
+
     private static URI build(String base, String pathTemplate, Object... variables) {
         return UriComponentsBuilder.fromUriString(base)
                 .path(pathTemplate)

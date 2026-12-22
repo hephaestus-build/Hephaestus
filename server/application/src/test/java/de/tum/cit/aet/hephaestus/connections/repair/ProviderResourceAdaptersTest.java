@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.InstallationWebhooksFixture;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -73,6 +74,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 class ProviderResourceAdaptersTest {
     private static final PublicApiUrls URLS =
             new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test")));
+    private final InstallationWebhooksFixture installation = new InstallationWebhooksFixture(URLS);
     private static final BearerToken TOKEN = new BearerToken("test-provider-token", null);
     private static final String HOOK_HASH = ProviderResourceAdapter.fingerprint("https://receiver.example.test/hook");
     private static final Resource GROUP_HOOK = new Resource(
@@ -143,7 +145,7 @@ class ProviderResourceAdaptersTest {
         GitLabWebhookClient client = mock(GitLabWebhookClient.class);
         var beans = new StaticListableBeanFactory();
         beans.addBean("client", client);
-        var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), URLS);
+        var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), installation);
         String oldUrl = "https://receiver.example.test/api/hooks/old";
         Resource target = new Resource(
                 IntegrationKind.GITLAB,
@@ -168,7 +170,7 @@ class ProviderResourceAdaptersTest {
         GitLabWebhookClient client = mock(GitLabWebhookClient.class);
         var beans = new StaticListableBeanFactory();
         beans.addBean("client", client);
-        var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), URLS);
+        var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), installation);
         String url = "https://receiver.example.test/webhooks/gitlab/connections/5/k/r";
         String hash = ProviderResourceAdapter.fingerprint(url);
         var config = new GitLabConfig("https://gitlab.example.test", 99L, null);
@@ -202,7 +204,7 @@ class ProviderResourceAdaptersTest {
         GitLabWebhookClient client = mock(GitLabWebhookClient.class);
         var beans = new StaticListableBeanFactory();
         beans.addBean("client", client);
-        var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), URLS);
+        var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), installation);
         Resource target = new Resource(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.test",
@@ -231,7 +233,7 @@ class ProviderResourceAdaptersTest {
         GitLabWebhookClient client = mock(GitLabWebhookClient.class);
         var beans = new StaticListableBeanFactory();
         beans.addBean("client", client);
-        var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), URLS);
+        var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), installation);
         String url = "https://original.example.test/webhooks/gitlab/connections/5/k/r";
         String origin = "https://gitlab.example.test";
         String hash = ProviderResourceAdapter.fingerprint(url);
@@ -252,6 +254,15 @@ class ProviderResourceAdaptersTest {
                 .isEqualTo(Removal.ADMIN_CONFIRMATION);
         verify(client, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
         verify(client, never()).deregisterProjectWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+
+        installation.confirmMove();
+        when(client.deregisterGroupWebhookWithCredentials(origin, TOKEN.token(), 99L, 42L))
+                .thenReturn(true);
+        assertThat(adapter.remove(
+                        new Resource(IntegrationKind.GITLAB, origin, ResourceType.GROUP_HOOK, "99", "42", hash),
+                        TOKEN,
+                        () -> true))
+                .isEqualTo(Removal.TERMINAL_SUCCESS);
     }
 
     @Test
@@ -259,7 +270,7 @@ class ProviderResourceAdaptersTest {
         GitLabWebhookClient client = mock(GitLabWebhookClient.class);
         var beans = new StaticListableBeanFactory();
         beans.addBean("client", client);
-        var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), URLS);
+        var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), installation);
         Map<Long, String> upstream = new ConcurrentHashMap<>(
                 Map.of(42L, "https://receiver.example.test/old", 43L, "https://receiver.example.test/fresh"));
         List<Long> accepted = new ArrayList<>();
@@ -289,7 +300,8 @@ class ProviderResourceAdaptersTest {
         OutlineWebhookClient client = mock(OutlineWebhookClient.class);
         var adapter = new OutlineResourceAdapter(
                 new StaticListableBeanFactory(Map.of("outline", client)).getBeanProvider(OutlineWebhookClient.class),
-                URLS);
+                URLS,
+                installation);
         String oldUrl = "https://receiver.example.test/old";
         Resource target = new Resource(
                 IntegrationKind.OUTLINE,
@@ -317,7 +329,8 @@ class ProviderResourceAdaptersTest {
         OutlineWebhookClient client = mock(OutlineWebhookClient.class);
         var adapter = new OutlineResourceAdapter(
                 new StaticListableBeanFactory(Map.of("outline", client)).getBeanProvider(OutlineWebhookClient.class),
-                URLS);
+                URLS,
+                installation);
         String url = "https://original.example.test/webhooks/outline/key/route";
         HookSet stored = ConnectionHookFixtures.subscription("old", "key/route");
         HookSet set = recorded
@@ -335,12 +348,25 @@ class ProviderResourceAdaptersTest {
                 .isEqualTo(recorded);
         assertThat(adapter.remove(target, TOKEN, () -> true)).isEqualTo(Removal.ADMIN_CONFIRMATION);
         verify(client, never()).deleteWebhookSubscription(anyString(), anyString(), anyString());
+
+        installation.confirmMove();
+        when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
+                .thenReturn(List.of(new OutlineWebhookSubscription().id("old").url(url + "-of-another-owner")));
+        assertThat(adapter.remove(target, TOKEN, () -> true)).isEqualTo(Removal.DIFFERENT_OWNER);
+        verify(client, never()).deleteWebhookSubscription(anyString(), anyString(), anyString());
+
+        // Without a recorded hash, the route proves the owner, although its address is the old one.
+        when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
+                .thenReturn(List.of(new OutlineWebhookSubscription().id("old").url(url)));
+        when(client.deleteWebhookSubscription(target.origin(), TOKEN.token(), "old"))
+                .thenReturn(true);
+        assertThat(adapter.remove(target, TOKEN, () -> true)).isEqualTo(Removal.TERMINAL_SUCCESS);
     }
 
     @Test
     void outlineKeepsItsIdentityCapturableWhenTheProviderClientIsDisabled() {
         var adapter = new OutlineResourceAdapter(
-                new StaticListableBeanFactory().getBeanProvider(OutlineWebhookClient.class), URLS);
+                new StaticListableBeanFactory().getBeanProvider(OutlineWebhookClient.class), URLS, installation);
         HookSet set = ConnectionHookFixtures.subscription("old", "key/route");
         Resource resource = new OutlineHeldResources(URLS)
                 .hook(
@@ -360,7 +386,8 @@ class ProviderResourceAdaptersTest {
         OutlineWebhookClient client = mock(OutlineWebhookClient.class);
         var adapter = new OutlineResourceAdapter(
                 new StaticListableBeanFactory(Map.of("outline", client)).getBeanProvider(OutlineWebhookClient.class),
-                URLS);
+                URLS,
+                installation);
         String url = "https://receiver.example.test/old";
         Resource registration = new Resource(
                 IntegrationKind.OUTLINE,
@@ -586,16 +613,16 @@ class ProviderResourceAdaptersTest {
                 .isSameAs(fault);
     }
 
-    private static GitLabResourceAdapter gitlab(@Nullable GitLabWebhookClient client) {
+    private GitLabResourceAdapter gitlab(@Nullable GitLabWebhookClient client) {
         var beans = new StaticListableBeanFactory();
         if (client != null) beans.addBean("client", client);
-        return new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), URLS);
+        return new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), installation);
     }
 
-    private static OutlineResourceAdapter outline(@Nullable OutlineWebhookClient client) {
+    private OutlineResourceAdapter outline(@Nullable OutlineWebhookClient client) {
         var beans = new StaticListableBeanFactory();
         if (client != null) beans.addBean("client", client);
-        return new OutlineResourceAdapter(beans.getBeanProvider(OutlineWebhookClient.class), URLS);
+        return new OutlineResourceAdapter(beans.getBeanProvider(OutlineWebhookClient.class), URLS, installation);
     }
 
     private static WebClientResponseException answer(int status) {

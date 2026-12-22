@@ -132,7 +132,11 @@ public class GitLabWebhookService implements GitLabSyncSetup {
      * alone.
      *
      * <p>While a stored hook posts to another public address, nothing is registered or released: a restored copy of the
-     * database holds the hooks, and the token, of the installation that it was copied from.
+     * database holds the hooks, and the token, of the installation that it was copied from. After an instance admin
+     * confirmed a move to this address, such a hook is this installation's, and a new one replaces it.
+     *
+     * <p>While no address is stored, a hook that GitLab reports decides which one the database belongs to
+     * ({@link InstallationWebhooks}). Until then nothing is sent.
      *
      * @param workspace the workspace to register a webhook for
      * @return result indicating success or failure with reason

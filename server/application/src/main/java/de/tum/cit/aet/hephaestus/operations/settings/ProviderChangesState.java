@@ -11,7 +11,10 @@ public enum ProviderChangesState {
     ALLOWED,
     /** The database belongs to another public address. */
     ADDRESS_CHANGED,
-    /** No address is stored, so the server cannot tell which one the database belongs to. */
+    /**
+     * No address is stored, so the server cannot tell which one the database belongs to. A webhook check decides it when
+     * a provider still has a recorded webhook, else an instance admin does.
+     */
     ADDRESS_UNKNOWN,
     /** An instance admin or a database restore holds changes, whatever address is stored. */
     HELD;

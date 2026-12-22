@@ -58,7 +58,7 @@ export interface WorkspaceConnectionStateNoticeProps {
 	 * a sync. Only GitLab reports it.
 	 */
 	webhookUnavailable?: boolean;
-	/** A stored webhook posts to another public address, so Hephaestus leaves it alone. */
+	/** A stored webhook posts to another public address and no move was confirmed, so Hephaestus leaves it alone. */
 	webhookAtOtherAddress?: boolean;
 	webhookFailure?: ConnectionDetail["webhookFailure"];
 	/** The integration as the admin knows it — "Slack", "GitHub", "Outline". */
@@ -121,8 +121,7 @@ export function WorkspaceConnectionStateNotice({
 				<Alert variant="warning" className={credentialsUnreadableSince ? "mt-3" : undefined}>
 					<WebhookOffIcon />
 					<AlertDescription>
-						The webhook sends its events to another address of Hephaestus. Hephaestus does not
-						change or replace it.
+						{`The webhook sends its events to another address of Hephaestus, so Hephaestus does not change or replace it. If Hephaestus moved to this address, ask an instance admin to confirm the move. If it did not move and no other Hephaestus uses the webhook, delete it in ${displayName}.`}
 					</AlertDescription>
 				</Alert>
 			)}

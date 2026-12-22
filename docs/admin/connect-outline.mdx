@@ -96,10 +96,15 @@ When a workspace connects, Hephaestus registers a webhook subscription in Outlin
 Its address is `https://<host>/webhooks/outline/…`, so Outline must reach your host.
 `WEBHOOK_ROUTING_SECRET` signs each subscription, and you set nothing for it.
 
-Hephaestus leaves a stored subscription alone if that subscription posts to another public address: another scheme, host or port.
+Hephaestus leaves a stored subscription alone if that subscription posts to another public address and no instance admin confirmed a move.
+Another scheme, host or port is another address.
 Thus, a restored copy at its own address does not replace or remove the subscription that the live installation uses.
-After a real move to a new address, delete the old subscription in Outline.
-The next full sync then registers a new one at the new address.
+
+After a move, an instance admin [confirms the new address](./new-public-address) first.
+The next full sync then registers a new subscription at the new address, and Hephaestus removes the old one from Outline.
+
+If the instance did not move and no other installation uses the subscription, delete it in Outline.
+The next full sync then registers a new one.
 
 If Outline refuses an API token, check the key for that workspace.
 Other workspaces can continue to sync.

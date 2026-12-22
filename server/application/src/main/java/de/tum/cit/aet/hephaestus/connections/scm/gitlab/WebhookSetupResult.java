@@ -37,7 +37,7 @@ public record WebhookSetupResult(
         GROUP_PATH_MISSING,
         CONNECTION_NOT_CONFIGURED,
         ROUTING_KEY_UNKNOWN,
-        /** A stored hook posts to another public address, so another installation can be using it. */
+        /** A stored hook posts to another public address, so another installation can be using it, and no move was confirmed. */
         OTHER_PUBLIC_ADDRESS,
         /** Changes at providers are stopped until an instance admin confirms this server's public address. */
         PUBLIC_ADDRESS_NOT_CONFIRMED,

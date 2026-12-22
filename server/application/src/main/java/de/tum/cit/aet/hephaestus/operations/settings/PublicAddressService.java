@@ -23,8 +23,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Which public address the database belongs to, and whether provider changes are held. A confirmation and a hold lock
- * the settings row, and the two statements of a start change it only while it has no address. Thus the last admin
- * decision stands, and no start replaces it. A decision commits with its audit event, or not at all.
+ * the settings row. A start and a webhook check ({@link ProviderChangesAdapter#decideBy}) change it only while it has no
+ * address. Thus the last admin decision stands, and neither replaces it. A decision commits with its audit event, or not at all.
  */
 @Service
 @ConditionalOnServerRole
@@ -103,14 +103,15 @@ class PublicAddressService {
 
     /**
      * Stores the configured address of a server that starts on a database without one. One statement decides, so two
-     * servers that start at once store one address, and a hold stays.
+     * servers that start at once store one address, and a hold stays. With a recorded webhook it stores nothing: the
+     * webhook can post to another address, so the first check of one decides.
      *
      * @return whether this start stored the address
      */
     @Transactional
     public boolean storeIfMissing() {
         settings.insertFailSafeSingletonIfMissing();
-        return settings.storePublicAddressIfMissing(configuredAddress()) == 1;
+        return settings.storePublicAddressIfMissingWithoutWebhooks(configuredAddress()) == 1;
     }
 
     /**

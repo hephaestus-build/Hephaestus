@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.egress.InstallationWebhooks;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.outline.metrics.OutlineMetrics;
@@ -62,6 +63,7 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
     private final OutlineWebhookClient outlineApiClient;
     private final OutlineRouteCredential credential;
     private final PublicApiUrls publicApiUrls;
+    private final InstallationWebhooks webhooks;
 
     private final ConnectionQueries connections;
 
@@ -83,6 +85,7 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
             OutlineWebhookClient outlineApiClient,
             OutlineRouteCredential credential,
             PublicApiUrls publicApiUrls,
+            InstallationWebhooks webhooks,
             ConnectionQueries connections,
             ConnectionHookQueries hooks,
             IntegrationAttention attention,
@@ -93,6 +96,7 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
         this.outlineApiClient = outlineApiClient;
         this.credential = credential;
         this.publicApiUrls = publicApiUrls;
+        this.webhooks = webhooks;
         this.connections = connections;
         this.hooks = hooks;
         this.attention = attention;
@@ -107,6 +111,9 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
      * routing key rotation, or a registration that failed. Runs at start and every 5 minutes until none is left, so no
      * full sync is needed. It cannot register while the workspace is not active.
      * {@code outline.webhook.subscription.unrouted} counts what is left.
+     *
+     * <p>While no public address is stored, it also reads the subscriptions on a current route, because the first one
+     * that Outline reports decides the address ({@link InstallationWebhooks}).
      */
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT30S")
     @SchedulerLock(name = "outline-webhook-heal", lockAtMostFor = "PT15M", lockAtLeastFor = "PT1M")
@@ -120,10 +127,13 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
         for (long workspaceId :
                 connections.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, IntegrationState.ACTIVE)) {
             try {
-                if (hasCurrentRoute(workspaceId)) {
+                boolean routed = hasCurrentRoute(workspaceId);
+                if (!routed || webhooks.isUndecided()) {
+                    ensureSubscription(workspaceId);
+                }
+                if (routed) {
                     continue;
                 }
-                ensureSubscription(workspaceId);
             } catch (RuntimeException e) {
                 log.warn(
                         "outline.webhook: heal failed for workspaceId={}: {}",
@@ -152,6 +162,7 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
      * old one is marked for removal as the new one is stored. A failed registration keeps the old one. An unverifiable
      * upstream (listing failed) changes nothing. Neither does a subscription that posts to another public address: a
      * restored copy of the database holds the subscription, and the token, of the installation that it was copied from.
+     * After an instance admin confirmed a move to this address, such a subscription is replaced.
      *
      * <p>Serialized per workspace on every server ({@link ClusterLock}): the heal, the activation listener and the
      * sync can reach the same route-less workspace at once, on one server or on two, and two registrations would leave
@@ -212,7 +223,7 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
     /**
      * Whether a new subscription must take the place of the stored one: Outline does not have it or disabled it, or it
      * does not post to the current route. {@code false} also when Outline cannot be read, or when it posts to another
-     * public address.
+     * public address and no move was confirmed. While no address is stored, this subscription decides which one it is.
      */
     private boolean isReplaceable(Grant grant, String token, String subscriptionId, @Nullable String route) {
         Optional<OutlineWebhookSubscription> live;
@@ -232,7 +243,8 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
         }
         if (live.isEmpty()) return true;
         String url = live.get().getUrl();
-        if (!publicApiUrls.hasOwnOrigin(url)) {
+        webhooks.decideBy(url);
+        if (!webhooks.recognizes(url)) {
             log.warn(
                     "outline.webhook: left subscription {} of workspaceId={} alone: reason=otherPublicAddress",
                     subscriptionId,

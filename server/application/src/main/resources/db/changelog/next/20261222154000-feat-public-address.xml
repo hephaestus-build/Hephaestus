@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1797938765492-1" author="hephaestus">
-        <comment>The public address that this database belongs to, when an instance admin confirmed it, and whether provider changes are held. The server stores its address at the next start. A confirmation needs an address.</comment>
+        <comment>The public address that this database belongs to, when an instance admin confirmed it, and whether provider changes are held. The next start stores the address of its server, or, if the database records a webhook, the first webhook check stores the address that the webhook posts to. A confirmation needs an address.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE instance_settings

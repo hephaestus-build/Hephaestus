@@ -39,11 +39,15 @@ export const WebhookUnavailable = meta.story({
 	},
 });
 
-/** The webhook belongs to another address, so Hephaestus leaves it alone and promises no repair. */
+/** The webhook posts to another address: a move needs a confirmation, and only an unused webhook is deleted. */
 export const WebhookAtOtherAddress = meta.story({
 	args: { connectionState: "ACTIVE", webhookAtOtherAddress: true, displayName: "GitLab" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/another address of Hephaestus/iu)).toBeVisible();
+		const notice = canvas.getByText(/another address of Hephaestus/iu);
+		await expect(notice).toHaveTextContent("ask an instance admin to confirm the move");
+		await expect(notice).toHaveTextContent(
+			"no other Hephaestus uses the webhook, delete it in GitLab",
+		);
 	},
 });
 

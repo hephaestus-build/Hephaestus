@@ -22,7 +22,7 @@ export const PROVIDER_CHANGES_STATE_DEFS = {
 		icon: FileQuestionIcon,
 		badgeVariant: "warning",
 		description:
-			"Hephaestus cannot tell which address the data belongs to, so webhooks and tokens stay as they are.",
+			"Hephaestus reads its webhooks to find the address that the data belongs to. Until then, webhooks and tokens stay as they are. If this still shows after 10 minutes, confirm the address.",
 	},
 	HELD: {
 		label: "Changes are held",

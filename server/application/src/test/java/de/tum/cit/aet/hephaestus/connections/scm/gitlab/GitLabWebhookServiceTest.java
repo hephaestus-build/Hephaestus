@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedExcept
 import de.tum.cit.aet.hephaestus.platform.logging.ShippedLogEncoder;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.InstallationWebhooksFixture;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
@@ -68,7 +69,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -147,7 +147,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
     private GitLabWebhookService webhookService;
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final AtomicBoolean changesAllowed = new AtomicBoolean(true);
+    private final InstallationWebhooksFixture installation = new InstallationWebhooksFixture(URLS);
 
     @Mock
     private Connection connection;
@@ -159,6 +159,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private static final String API_ORIGIN = "https://app.example.com";
     private static final PublicApiUrls URLS =
             new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(API_ORIGIN + "/api")));
+    private static final String OLD_ORIGIN = "https://old.example.com";
     private static final String SECRET = "a]RkF9P2s#Lm7$xQ4wN!vB3yJ6tH0dCe";
     private static final String KEY = "routing-key-for-webhook-service-tests-0123";
     private static final String NEXT_KEY = "next-routing-key-for-webhook-service-tests";
@@ -196,8 +197,8 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     }
 
     private GitLabWebhookService service(GitLabRouteCredential credential) {
-        var addresses = new GitLabHookAddresses(URLS, credential);
-        var creation = new GitLabHookCreation(repairs, changesAllowed::get);
+        var addresses = new GitLabHookAddresses(URLS, credential, installation);
+        var creation = new GitLabHookCreation(repairs, installation);
         return new GitLabWebhookService(
                 webhookClientProvider,
                 addresses,
@@ -282,8 +283,8 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         lenient()
                 .when(repairs.beginRegistration(anyLong(), anyLong(), anyLong(), anyLong(), any(), any()))
                 .thenAnswer(call -> {
-                    if (!changesAllowed.get()) throw new PublicAddressNotConfirmedException();
                     requireHeld(call.getArgument(4));
+                    requireProviderChanges();
                     UUID id = UUID.randomUUID();
                     registrations.put(id, new State(currentConfig(1L), held));
                     return id;
@@ -383,6 +384,10 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         }
     }
 
+    private void requireProviderChanges() {
+        if (!installation.providerChangesAllowed()) throw new PublicAddressNotConfirmedException();
+    }
+
     private List<Resource> resources(HookSet set) {
         var config = currentConfig(1L);
         return set.hooks().stream()
@@ -413,7 +418,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     @Test
     void shouldOfferNoRegistrationWhileTheServerMayChangeNothingAtAProvider() {
         when(webhookClientProvider.getIfAvailable()).thenReturn(webhookClient);
-        changesAllowed.set(false);
+        installation.hold();
 
         assertThat(webhookService.isRegistrationEnabled()).isFalse();
     }
@@ -544,6 +549,20 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 assertThat(held.single())
                         .hasValueSatisfying(hook -> assertThat(hook.id()).isNotEqualTo(HOOK));
             }
+        }
+
+        @Test
+        void shouldRecordTheOwnershipOfAReleaseCandidateHookAtTheOldAddressAfterTheConfirmedMove() {
+            String url = releaseCandidateUrl(KEY, ROUTE).replace(API_ORIGIN, OLD_ORIGIN);
+            storeHookWithoutOwnership(99L, url);
+            installation.confirmMove();
+
+            webhookService.registerWebhook(workspace);
+
+            assertThat(released).singleElement().satisfies(resource -> {
+                assertThat(resource.resourceId()).isEqualTo("99");
+                assertThat(resource.ownershipHash()).isEqualTo(ProviderResourceAdapter.fingerprint(url));
+            });
         }
 
         @Test
@@ -1099,7 +1118,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         void shouldReplaceADisabledHookOnlyAfterTheServerMayChangeSomethingAtAProvider() {
             storeHook(new WebhookInfo(99L, connectionUrl(routeCredential), "disabled"));
             HookSet before = held;
-            changesAllowed.set(false);
+            installation.hold();
 
             webhookService.checkWebhookHealth();
 
@@ -1110,7 +1129,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(released).isEmpty();
             assertThat(held).isEqualTo(before);
 
-            changesAllowed.set(true);
+            installation.confirmMove();
             webhookService.checkWebhookHealth();
 
             assertThat(registered).hasSize(1);
@@ -1176,6 +1195,84 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     .satisfies(config -> assertThat(config.url()).startsWith(CONNECTION_URL));
             assertThat(groupHookId()).isEqualTo(100L);
             verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
+        }
+
+        private String oldUrl() {
+            return connectionUrl(routeCredential).replace(API_ORIGIN, OLD_ORIGIN);
+        }
+
+        @Test
+        void shouldReplaceTheHookAtTheOldAddressOnlyAfterTheMoveIsConfirmedAndAllowed() {
+            installation.belongTo(OLD_ORIGIN);
+            storeHook(new WebhookInfo(99L, oldUrl(), "executable"));
+            HookSet before = held;
+
+            webhookService.checkWebhookHealth();
+            installation.confirmMove();
+            installation.hold();
+            webhookService.checkWebhookHealth();
+
+            assertThat(held).isEqualTo(before);
+            assertThat(registered).isEmpty();
+            assertThat(released).isEmpty();
+            verify(attention, times(2)).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, false);
+
+            when(connection.getAttentionProblem()).thenReturn(Problem.WEBHOOK_AT_OTHER_ADDRESS);
+            installation.confirmMove();
+            webhookService.checkWebhookHealth();
+
+            assertThat(registered)
+                    .singleElement()
+                    .satisfies(config -> assertThat(config.url()).startsWith(CONNECTION_URL));
+            assertThat(groupHookId()).isEqualTo(100L);
+            assertThat(released).extracting(Resource::resourceId).containsExactly("99");
+            verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
+        }
+
+        @Test
+        void shouldStoreThisAddressAndGoOnWhenTheFirstHookOfAnUndecidedInstallationPostsHere() {
+            installation.becomeUndecided();
+            storeHook(new WebhookInfo(99L, connectionUrl(routeCredential), "disabled"));
+
+            webhookService.checkWebhookHealth();
+
+            assertThat(installation.storedAddress()).isEqualTo(API_ORIGIN);
+            assertThat(registered).hasSize(1);
+            assertThat(groupHookId()).isEqualTo(100L);
+        }
+
+        @Test
+        void shouldStoreTheOtherAddressAndSendNothingWhenTheFirstHookOfAnUndecidedInstallationPostsThere() {
+            installation.becomeUndecided();
+            storeHook(new WebhookInfo(99L, oldUrl(), "disabled"));
+            HookSet before = held;
+
+            webhookService.checkWebhookHealth();
+
+            assertThat(installation.storedAddress()).isEqualTo(OLD_ORIGIN);
+            assertThat(held).isEqualTo(before);
+            assertThat(registered).isEmpty();
+            assertThat(released).isEmpty();
+        }
+
+        @Test
+        void shouldDecideNothingAndSendNothingWhenGitLabNoLongerHasTheHookOfAnUndecidedInstallation() {
+            installation.becomeUndecided();
+            storeHook(99L, connectionUrl(routeCredential));
+            hooks.clear();
+            HookSet before = held;
+
+            webhookService.checkWebhookHealth();
+
+            assertThat(installation.storedAddress()).isNull();
+            assertThat(held).isEqualTo(before);
+            assertThat(registered).isEmpty();
+            verifyNoInteractions(attention);
+
+            installation.confirmMove();
+            webhookService.checkWebhookHealth();
+
+            assertThat(registered).hasSize(1);
         }
 
         @Test
@@ -1245,6 +1342,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             lenient()
                     .doAnswer(inv -> {
                         requireHeld(inv.getArgument(4));
+                        requireProviderChanges();
                         HookSet kept = held.without(inv.<Predicate<HookSet.Hook>>getArgument(5));
                         released.addAll(without(held, kept));
                         held = kept;
@@ -1845,6 +1943,29 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(registeredOn).containsExactly(7L, 9L);
             assertThat(storedHooks()).containsOnlyKeys(7L, 9L);
             verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
+        }
+
+        @Test
+        void shouldReadAndReplaceEveryProjectHookOnTheSyncAfterTheConfirmedMove() {
+            var stored = new ArrayList<HookSet.Hook>();
+            for (long project : List.of(7L, 8L)) {
+                String url = OLD_ORIGIN + "/webhooks/gitlab/connections/" + CONNECTION_ID + "/key/" + project;
+                projectHooks.put(project, new ArrayList<>(List.of(new WebhookInfo(project + 30, url, "executable"))));
+                stored.add(new HookSet.Hook(
+                        UUID.randomUUID(),
+                        project,
+                        Long.toString(project + 30),
+                        ProviderResourceAdapter.fingerprint(url)));
+            }
+            held = HookSet.projects(REGISTRATION, stored);
+            monitor(7L, 8L);
+            installation.confirmMove();
+
+            WebhookSetupResult result = webhookService.registerWebhook(workspace);
+
+            assertThat(result.reason()).isEqualTo(WebhookSetupResult.Reason.PROJECT_HOOKS_REGISTERED);
+            assertThat(registeredOn).containsExactly(7L, 8L);
+            assertThat(released).extracting(Resource::resourceId).containsExactly("37", "38");
         }
 
         /** The stored URL is this server's own, so only GitLab shows that somebody changed the hook. */

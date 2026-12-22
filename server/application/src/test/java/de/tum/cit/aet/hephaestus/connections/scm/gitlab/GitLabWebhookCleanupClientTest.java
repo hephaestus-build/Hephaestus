@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.InstallationWebhooksFixture;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -73,7 +74,8 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         beans.addBean("client", client());
         return new GitLabResourceAdapter(
                 beans.getBeanProvider(GitLabWebhookClient.class),
-                new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.example"))));
+                new InstallationWebhooksFixture(
+                        new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.example")))));
     }
 
     private static ProviderResourceAdapter.Resource target() {

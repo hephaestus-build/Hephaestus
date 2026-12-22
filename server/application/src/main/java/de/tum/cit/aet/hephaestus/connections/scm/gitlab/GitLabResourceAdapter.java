@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.egress.InstallationWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeoutException;
@@ -22,11 +22,11 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnServerRole
 public class GitLabResourceAdapter implements ProviderResourceAdapter {
     private final ObjectProvider<GitLabWebhookClient> clients;
-    private final PublicApiUrls urls;
+    private final InstallationWebhooks webhooks;
 
-    public GitLabResourceAdapter(ObjectProvider<GitLabWebhookClient> clients, PublicApiUrls urls) {
+    public GitLabResourceAdapter(ObjectProvider<GitLabWebhookClient> clients, InstallationWebhooks webhooks) {
         this.clients = clients;
-        this.urls = urls;
+        this.webhooks = webhooks;
     }
 
     @Override
@@ -99,7 +99,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
         boolean owned = resource.ownershipHash()
                 .equals(ProviderResourceAdapter.fingerprint(target.get().url()));
         if (!owned) return Removal.DIFFERENT_OWNER;
-        if (!urls.hasOwnOrigin(target.get().url())) return Removal.ADMIN_CONFIRMATION;
+        if (!webhooks.recognizes(target.get().url())) return Removal.ADMIN_CONFIRMATION;
         if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
         boolean completed = project.isPresent()
                 ? client.deregisterProjectWebhookWithCredentials(

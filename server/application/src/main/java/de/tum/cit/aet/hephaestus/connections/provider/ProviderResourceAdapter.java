@@ -25,6 +25,7 @@ public interface ProviderResourceAdapter {
     /**
      * Reads ownership before removal. A successful DELETE alone is not terminal proof. A hook that posts to another
      * public address stays, and a person decides: this can be a restored copy that holds the hook of a live installation.
+     * After an instance admin confirmed a move to this address, such a hook with a matching ownership hash is removed.
      */
     Removal remove(Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch);
 

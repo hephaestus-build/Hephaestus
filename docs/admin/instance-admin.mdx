@@ -277,6 +277,7 @@ After a deployment with silent mode on, follow [Prove silence, then turn off sil
 
 The database keeps the public address that its webhooks and tokens at GitHub, GitLab, Slack and Outline belong to.
 The address is the scheme, the host name and the port.
+After an update from a version that stored none, a recorded webhook can decide it ([No address is stored](./new-public-address#no-address-is-stored-after-an-update)).
 A server at another address creates, replaces and removes none of them until an instance admin confirms the move.
 It still gets short-lived GitHub tokens for its reads.
 Reads and feedback continue.

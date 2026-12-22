@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExc
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.InstallationWebhooksFixture;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -136,8 +137,8 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 "gitlab",
                 new GitLabResourceAdapter(
                         clients.getBeanProvider(GitLabWebhookClient.class),
-                        new PublicApiUrls(
-                                AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test")))));
+                        new InstallationWebhooksFixture(new PublicApiUrls(
+                                AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))))));
 
         var resources = new ConnectionResources(
                 connections,

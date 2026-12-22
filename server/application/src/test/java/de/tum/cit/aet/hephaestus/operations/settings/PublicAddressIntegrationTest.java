@@ -2,7 +2,16 @@ package de.tum.cit.aet.hephaestus.operations.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.egress.InstallationWebhooks;
 import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.operations.metrics.OperationsMetrics;
 import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.PublicAddressDTO;
@@ -48,6 +57,15 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ProviderChangesQuery providerChanges;
 
     @Autowired
+    private InstallationWebhooks installation;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionHooks hooks;
+
+    @Autowired
     private PublicApiUrls urls;
 
     @Autowired
@@ -84,6 +102,62 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         startup.storeAddress();
 
         assertThat(get()).as("a repeat changes nothing").isEqualTo(stored);
+    }
+
+    @Test
+    void shouldLeaveTheDecisionToTheFirstRecordedWebhookAtTheStart() {
+        recordAWebhook();
+
+        startup.storeAddress();
+
+        assertThat(get().storedAddress()).isNull();
+        assertThat(get().state()).isEqualTo(ProviderChangesState.ADDRESS_UNKNOWN);
+        assertThat(installation.isUndecided()).isTrue();
+        assertThat(providerChanges.providerChangesAllowed()).isFalse();
+
+        installation.decideBy(OLD + "/webhooks/outline/key/route");
+        installation.decideBy(urls.originUri("/webhooks/outline/key/route").toString());
+
+        assertThat(get().storedAddress()).as("the first webhook decides").isEqualTo(OLD);
+        assertThat(get().state()).isEqualTo(ProviderChangesState.ADDRESS_CHANGED);
+        assertThat(installation.recognizes(OLD + "/webhooks/outline/key/route")).isFalse();
+
+        confirmed(get());
+
+        assertThat(installation.recognizes(OLD + "/webhooks/outline/key/route")).isTrue();
+        held();
+        assertThat(installation.recognizes(OLD + "/webhooks/outline/key/route")).isFalse();
+    }
+
+    @Test
+    void shouldKeepTheDecisionOfTheReplicaThatReadAWebhookFirst() throws Exception {
+        PublicAddressRows.becomeUndecided(jdbc, urls);
+        var other = HeldTransaction.holdIn(transactions, jdbc, () -> installation.decideBy(OLD));
+
+        var second = CompletableFuture.runAsync(
+                () -> installation.decideBy(urls.originUri("").toString()));
+        other.commitAfter(second);
+        second.get();
+
+        assertThat(get().storedAddress()).isEqualTo(OLD);
+    }
+
+    @Test
+    void shouldKeepAHoldThatCommitsWhileAWebhookDecides() throws Exception {
+        PublicAddressRows.becomeUndecided(jdbc, urls);
+        var hold = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.update("UPDATE instance_settings SET provider_changes_held = TRUE, version = version + 1"
+                        + " WHERE id = 1"));
+
+        var decision = CompletableFuture.runAsync(
+                () -> installation.decideBy(urls.originUri("").toString()));
+        hold.commitAfter(decision);
+        decision.get();
+
+        assertThat(get().state()).isEqualTo(ProviderChangesState.HELD);
+        assertThat(get().storedAddress()).isNull();
     }
 
     @Test
@@ -305,6 +379,24 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         assertThat(get()).isEqualTo(read);
+    }
+
+    private void recordAWebhook() {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("address-" + UUID.randomUUID()));
+        var connection = new Connection(
+                workspace.getId(),
+                IntegrationKind.OUTLINE,
+                "address",
+                new OutlineConfig("https://outline.example.test"));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        long connectionId = Objects.requireNonNull(connections.save(connection).getId());
+        ConnectionHookFixtures.store(
+                transactions,
+                connections,
+                hooks,
+                workspace.getId(),
+                connectionId,
+                ConnectionHookFixtures.subscription("subscription", "key/route"));
     }
 
     private List<@Nullable String> events(String type) {

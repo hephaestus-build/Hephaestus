@@ -106,12 +106,14 @@ export const HeldAfterARestore = meta.story({
 	},
 });
 
+/** After an update, until the first webhook check. It stays when no webhook is left at a provider. */
 export const AddressUnknown = meta.story({
 	args: {
 		state: ready({ ...ALLOWED, storedAddress: undefined, state: "ADDRESS_UNKNOWN" }),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No address stored")).toBeVisible();
+		await expect(canvas.getByText(/still shows after 10 minutes, confirm/u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: MOVED })).toBeVisible();
 	},
 });

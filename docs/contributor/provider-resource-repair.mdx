@@ -70,7 +70,7 @@ stateDiagram-v2
     DISPATCHING --> [*]: Terminal receipt, no older uncertain attempt
     DISPATCHING --> AWAITING_CONFIRMATION: Timeout, accepted work or fault of Hephaestus
     AWAITING_CONFIRMATION --> CHECKING: Retry inspection
-    CHECKING --> CONFIRMATION_REQUIRED: Absence after possible dispatch, or another public address
+    CHECKING --> CONFIRMATION_REQUIRED: Absence after possible dispatch, or another public address without a confirmed move
     CHECKING --> NEEDS_AUTHORIZATION: No client or credential, or a refused one
     CHECKING --> PENDING: Fault of Hephaestus or stopped provider changes, nothing sent
     NEEDS_AUTHORIZATION --> CHECKING: Reconcile
@@ -108,7 +108,8 @@ GitHub's `202` remains unresolved.
 GitLab requires a complete authorized listing and an exact hook ownership marker before deletion.
 Outline requires a complete subscription listing and the captured callback URL hash.
 
-A GitLab hook with a matching hash that posts to another public address is not deleted. An Outline subscription at another public address is not deleted, whatever its hash. Each of these removals requires admin confirmation.
+A hook with a matching hash that posts to another public address is deleted only after a confirmed move (`InstallationWebhooks#recognizes`). Without one, its removal requires admin confirmation.
+An Outline subscription without a recorded hash matches by its route, also at the old address.
 A restored copy of the database holds the hooks and the tokens of the installation that it was copied from.
 
 Slack verifies token, team and bot-user identity before revocation.
@@ -139,7 +140,15 @@ No lock across servers covers the time between the last question and the request
 Thus, a change that already started can still reach the provider after a hold.
 A disconnect ends access in Hephaestus at once and leaves its removal due.
 
-The first server that starts on a database without an address stores its own, unless changes are held.
+The first server that starts on a database without an address stores its own, unless changes are held or the database records a hook.
+With a recorded hook, `InstallationWebhooks#decideBy` stores the origin of the first live hook that the GitLab health check or the Outline repair run reads.
+The two statements write only a missing address without a hold, so the first decision wins and a later hook changes nothing.
+If no recorded hook is left at its provider, only an instance admin decides.
+
+`InstallationWebhooks#recognizes` tells whether a live hook belongs to this installation.
+It accepts the own origin, and after a confirmed move every origin while changes are allowed.
+A registration replaces only a recognized hook. A foreign one stays and shows as `WEBHOOK_AT_OTHER_ADDRESS`.
+
 The recovery run holds changes instead when no address is stored, and `restore-clone-lockdown.sql` holds them on each schema that has the column.
 Only an instance admin with a recent sign-in confirms another address or ends a hold.
 

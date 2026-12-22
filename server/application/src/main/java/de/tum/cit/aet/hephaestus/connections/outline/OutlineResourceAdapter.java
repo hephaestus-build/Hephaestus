@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.egress.InstallationWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -19,10 +20,13 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 public class OutlineResourceAdapter implements ProviderResourceAdapter {
     private final ObjectProvider<OutlineWebhookClient> clients;
     private final PublicApiUrls urls;
+    private final InstallationWebhooks webhooks;
 
-    public OutlineResourceAdapter(ObjectProvider<OutlineWebhookClient> clients, PublicApiUrls urls) {
+    public OutlineResourceAdapter(
+            ObjectProvider<OutlineWebhookClient> clients, PublicApiUrls urls, InstallationWebhooks webhooks) {
         this.clients = clients;
         this.urls = urls;
+        this.webhooks = webhooks;
     }
 
     @Override
@@ -56,10 +60,14 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
         if (target.isEmpty()) return Removal.VERIFIED_ABSENT;
         String url = target.get().getUrl();
         if (url == null) return Removal.NEEDS_AUTHORIZATION;
-        // An old subscription has no recorded hash, and the one derived from this server's address cannot match there.
-        if (!urls.hasOwnOrigin(url)) return Removal.ADMIN_CONFIRMATION;
-        if (resource.ownershipHash() == null) return Removal.NEEDS_AUTHORIZATION;
-        if (!resource.ownershipHash().equals(ProviderResourceAdapter.fingerprint(url))) return Removal.DIFFERENT_OWNER;
+        if (!webhooks.recognizes(url)) return Removal.ADMIN_CONFIRMATION;
+        String recorded = resource.ownershipHash();
+        if (recorded == null) return Removal.NEEDS_AUTHORIZATION;
+        // A subscription from before its URL was recorded has the hash of its route at this server's address. After a
+        // move it still posts to the same route at the old one.
+        boolean owned = recorded.equals(ProviderResourceAdapter.fingerprint(url))
+                || recorded.equals(ProviderResourceAdapter.fingerprint(urls.atOwnOrigin(url)));
+        if (!owned) return Removal.DIFFERENT_OWNER;
         if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
         boolean completed = client.deleteWebhookSubscription(resource.origin(), bearer.token(), resource.resourceId());
         return completed ? Removal.TERMINAL_SUCCESS : Removal.AWAITING_CONFIRMATION;

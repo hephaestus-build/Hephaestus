@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -25,5 +26,21 @@ public final class PublicAddressRows {
                     public_address_confirmed_at = NULL, provider_changes_held = FALSE,
                     version = instance_settings.version + 1
                 """, address);
+    }
+
+    /** An instance admin confirmed the move to this server. */
+    public static void confirmMove(JdbcTemplate jdbc, PublicApiUrls urls) {
+        belongTo(jdbc, urls);
+        jdbc.update("UPDATE instance_settings SET public_address_confirmed_at = now() WHERE id = 1");
+    }
+
+    /** As after an upgrade that finds a recorded webhook: no address is stored, and nothing is held. */
+    public static void becomeUndecided(JdbcTemplate jdbc, PublicApiUrls urls) {
+        belongTo(jdbc, urls);
+        jdbc.update("UPDATE instance_settings SET public_address = NULL WHERE id = 1");
+    }
+
+    public static @Nullable String stored(JdbcTemplate jdbc) {
+        return jdbc.queryForObject("SELECT public_address FROM instance_settings WHERE id = 1", String.class);
     }
 }

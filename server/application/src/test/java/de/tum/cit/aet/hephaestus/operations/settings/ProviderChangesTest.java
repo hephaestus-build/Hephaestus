@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.operations.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
@@ -49,10 +52,47 @@ class ProviderChangesTest extends BaseUnitTest {
     })
     void shouldAllowChangesOnlyForTheConfiguredAddressWithoutAHold(
             boolean held, @Nullable String stored, boolean allowed) {
-        when(settings.readProviderChanges()).thenReturn(Optional.of(new Row(held, stored)));
+        when(settings.readProviderChanges()).thenReturn(Optional.of(new Row(held, stored, false)));
 
         assertThat(adapter.providerChangesAllowed()).isEqualTo(allowed);
         assertThat(stopped()).isEqualTo(allowed ? 0 : 1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "false, https://example.org, true, true",
+        "false, https://example.org, false, false",
+        "true, https://example.org, true, false",
+        // A restored copy carries the confirmation of its source.
+        "false, https://old.example.org, true, false"
+    })
+    void shouldRecognizeAWebhookAtAnotherAddressOnlyAfterAConfirmedMoveThatAllowsChanges(
+            boolean held, String stored, boolean confirmed, boolean recognized) {
+        lenient().when(settings.readProviderChanges()).thenReturn(Optional.of(new Row(held, stored, confirmed)));
+
+        assertThat(adapter.recognizes("https://old.example.org/webhooks")).isEqualTo(recognized);
+        assertThat(adapter.recognizes("https://example.org/webhooks")).isTrue();
+        assertThat(adapter.recognizes("not a url")).isFalse();
+        assertThat(adapter.recognizes(null)).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, , true", "true, , false", "false, https://example.org, false"})
+    void shouldBeUndecidedOnlyWithoutAnAddressAndWithoutAHold(
+            boolean held, @Nullable String stored, boolean undecided) {
+        when(settings.readProviderChanges()).thenReturn(Optional.of(new Row(held, stored, false)));
+
+        assertThat(adapter.isUndecided()).isEqualTo(undecided);
+    }
+
+    @Test
+    void shouldDecideByTheOriginOfAWebhookAndNeverByAnUnreadableUrl() {
+        adapter.decideBy("HTTPS://Old.Example.org:443/webhooks/gitlab?key=1");
+        adapter.decideBy("not a url");
+        adapter.decideBy(null);
+
+        verify(settings).storePublicAddressIfMissing("https://old.example.org");
+        verifyNoMoreInteractions(settings);
     }
 
     @Test
@@ -75,7 +115,7 @@ class ProviderChangesTest extends BaseUnitTest {
         return meters.get(OperationsMetrics.PROVIDER_CHANGES_STOPPED).gauge().value();
     }
 
-    private record Row(boolean held, @Nullable String publicAddress) implements ProviderChanges {
+    private record Row(boolean held, @Nullable String publicAddress, boolean confirmed) implements ProviderChanges {
         @Override
         public boolean getHeld() {
             return held;
@@ -84,6 +124,11 @@ class ProviderChangesTest extends BaseUnitTest {
         @Override
         public @Nullable String getPublicAddress() {
             return publicAddress;
+        }
+
+        @Override
+        public boolean getConfirmed() {
+            return confirmed;
         }
     }
 }

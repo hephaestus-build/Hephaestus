@@ -92,21 +92,40 @@ interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Lon
 
         @Nullable
         String getPublicAddress();
+
+        /** Whether an instance admin confirmed an address. A backup carries this too, so alone it proves nothing. */
+        boolean getConfirmed();
     }
 
     @Query(
-            value = "SELECT provider_changes_held AS \"held\", public_address AS \"publicAddress\""
+            value = "SELECT provider_changes_held AS \"held\", public_address AS \"publicAddress\","
+                    + " public_address_confirmed_at IS NOT NULL AS \"confirmed\""
                     + " FROM instance_settings WHERE id = 1",
             nativeQuery = true)
     Optional<ProviderChanges> readProviderChanges();
 
-    /** Stores the address only while none is stored and no hold is set; a concurrent start stores nothing. */
+    /**
+     * Stores the address that a recorded webhook showed, only while none is stored and no hold is set. The first of two
+     * decisions at once stands.
+     */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             value = "UPDATE instance_settings SET public_address = :address, version = version + 1"
                     + " WHERE id = 1 AND public_address IS NULL AND NOT provider_changes_held",
             nativeQuery = true)
     int storePublicAddressIfMissing(@Param("address") String address);
+
+    /**
+     * {@link #storePublicAddressIfMissing} for a server that starts: also only while no connection has a recorded
+     * webhook, because a webhook shows the address that the database belongs to.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            value = "UPDATE instance_settings SET public_address = :address, version = version + 1"
+                    + " WHERE id = 1 AND public_address IS NULL AND NOT provider_changes_held"
+                    + " AND NOT public.connection_hook_recorded()",
+            nativeQuery = true)
+    int storePublicAddressIfMissingWithoutWebhooks(@Param("address") String address);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(

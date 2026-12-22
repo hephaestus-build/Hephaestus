@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedExcept
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.InstallationWebhooksFixture;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.lang.ref.Reference;
 import java.net.URI;
@@ -55,6 +56,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
@@ -76,6 +78,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     private static final String SERVER_URL = "https://outline.example.test";
     private static final Grant GRANT = new Grant(
             WORKSPACE_ID, "team-1", SERVER_URL, new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 3L, 5L));
+    private static final String OLD_ORIGIN = "https://old.example.com";
     private static final String API_ORIGIN = "https://heph.example.com/";
     private static final String ROUTING_SECRET = "outline-route-test-routing-secret-0123456789";
     private static final OutlineRouteCredential CREDENTIAL = credential(ROUTING_SECRET);
@@ -103,6 +106,9 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
+    private final InstallationWebhooksFixture installation = new InstallationWebhooksFixture(
+            new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(API_ORIGIN))));
+
     private OutlineWebhookRegistrar registrar(String externalUrl) {
         return new OutlineWebhookRegistrar(
                 access,
@@ -110,6 +116,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
                 outlineApiClient,
                 CREDENTIAL,
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(externalUrl))),
+                installation,
                 connectionQueries,
                 hooks,
                 attention,
@@ -267,6 +274,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
                         outlineApiClient,
                         credential(""),
                         new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(API_ORIGIN))),
+                        installation,
                         connectionQueries,
                         hooks,
                         attention,
@@ -428,12 +436,66 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         verify(attention).reportUnlessOther(CONNECTION_ID, WORKSPACE_ID, Problem.WEBHOOK_AT_OTHER_ADDRESS, false);
         verifyNoMoreInteractions(attention);
 
-        // The way out after a real move: an admin deletes the old subscription in Outline.
+        // The way out without a move: an admin deletes the subscription in Outline.
         stubCreateReturning("sub-2");
         registrar.ensureSubscription(WORKSPACE_ID);
 
         verify(subscriptions).complete(eq(GRANT), any(), created("sub-2"));
         verify(attention).reportUnlessOther(CONNECTION_ID, WORKSPACE_ID, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
+    }
+
+    @Test
+    void shouldReplaceTheSubscriptionAtTheOldAddressOnlyAfterTheMoveIsConfirmedAndAllowed() {
+        installation.belongTo(OLD_ORIGIN);
+        stubActiveConnection(held("sub-1", ROUTE));
+        when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok"))
+                .thenReturn(List.of(upstream("sub-1", true, OLD_ORIGIN + "/webhooks/outline/" + ROUTE)));
+        var registrar = registrar(API_ORIGIN);
+
+        registrar.ensureSubscription(WORKSPACE_ID);
+        installation.confirmMove();
+        installation.hold();
+        registrar.ensureSubscription(WORKSPACE_ID);
+
+        verify(subscriptions, never()).begin(any(), any(), any(), any());
+
+        installation.confirmMove();
+        stubCreateReturning("sub-2");
+        registrar.ensureSubscription(WORKSPACE_ID);
+
+        verify(subscriptions).complete(eq(GRANT), any(), created("sub-2"));
+    }
+
+    /** A heal skips a subscription on a current route, but an undecided installation learns its address from one. */
+    @ParameterizedTest
+    @ValueSource(strings = {"https://heph.example.com", OLD_ORIGIN})
+    void shouldReadASubscriptionOnACurrentRouteWhileTheInstallationIsUndecided(String address) {
+        installation.becomeUndecided();
+        when(connectionQueries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, IntegrationState.ACTIVE))
+                .thenReturn(List.of(WORKSPACE_ID));
+        when(connectionQueries.findActive(WORKSPACE_ID, IntegrationKind.OUTLINE))
+                .thenReturn(Optional.of(snapshot(CONNECTION_ID)));
+        when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(held("sub-1", ROUTE));
+        stubActiveConnection(held("sub-1", ROUTE));
+        when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok"))
+                .thenReturn(List.of(upstream("sub-1", true, address + "/webhooks/outline/" + ROUTE)));
+
+        var registrar = registrar(API_ORIGIN);
+        try {
+            registrar.healRoutes();
+            registrar.healRoutes();
+
+            assertThat(installation.storedAddress()).isEqualTo(address);
+            verify(outlineApiClient).listWebhookSubscriptions(SERVER_URL, "tok");
+            verify(subscriptions, never()).begin(any(), any(), any(), any());
+            assertThat(meters.get("outline.webhook.subscription.unrouted")
+                            .gauge()
+                            .value())
+                    .isZero();
+        } finally {
+            // Micrometer holds a gauge's state by weak reference, and the registrar owns that state.
+            Reference.reachabilityFence(registrar);
+        }
     }
 
     @ParameterizedTest(name = "{0}")

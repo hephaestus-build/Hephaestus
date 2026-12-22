@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.egress.InstallationWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -19,10 +20,15 @@ import org.springframework.stereotype.Component;
 class GitLabHookAddresses {
     private final PublicApiUrls publicApiUrls;
     private final GitLabRouteCredential routeCredential;
+    private final InstallationWebhooks installationWebhooks;
 
-    GitLabHookAddresses(PublicApiUrls publicApiUrls, GitLabRouteCredential routeCredential) {
+    GitLabHookAddresses(
+            PublicApiUrls publicApiUrls,
+            GitLabRouteCredential routeCredential,
+            InstallationWebhooks installationWebhooks) {
         this.publicApiUrls = publicApiUrls;
         this.routeCredential = routeCredential;
+        this.installationWebhooks = installationWebhooks;
     }
 
     /** A hook that GitLab does not have yet: its identity, and the URL and token that name it. */
@@ -50,7 +56,7 @@ class GitLabHookAddresses {
         BROKEN,
         /** A server with a newer key registered it. */
         UNKNOWN_KEY,
-        /** It posts to another public address. */
+        /** It posts to another public address, and no confirmed move makes it this installation's. */
         ELSEWHERE;
 
         /** The result for a stored hook that another server can be using. This server leaves it, and its set, alone. */
@@ -88,10 +94,12 @@ class GitLabHookAddresses {
                         target.route(Objects.requireNonNull(set.registration()), hook.id(), hook.projectId())));
     }
 
+    /** What GitLab reports of a stored hook. While no address is stored, this hook decides which one it is. */
     HookState state(GitLabHookTarget target, HookSet set, Hook hook, Optional<WebhookInfo> reported) {
         if (reported.isEmpty()) return HookState.BROKEN;
         WebhookInfo live = reported.get();
-        if (!publicApiUrls.hasOwnOrigin(live.url())) return HookState.ELSEWHERE;
+        installationWebhooks.decideBy(live.url());
+        if (!installationWebhooks.recognizes(live.url())) return HookState.ELSEWHERE;
         String[] named = ownRoute(live.url(), target.connectionId()).orElse(null);
         if (named == null) return HookState.BROKEN;
         if (!routeCredential.isAccepted(named[0])) return HookState.UNKNOWN_KEY;
@@ -108,12 +116,16 @@ class GitLabHookAddresses {
                 : HookState.BROKEN;
     }
 
-    /** Whether {@code url} is exactly the one that a release candidate gave this connection, under an accepted key. */
+    /**
+     * Whether {@code url} is exactly the one that a release candidate gave this connection, under an accepted key. After
+     * a confirmed move, the same route at the old address is that hook too.
+     */
     boolean isReleaseCandidateHook(GitLabHookTarget target, HookSet set, Hook hook, String url) {
         var route = target.route(Objects.requireNonNull(set.registration()), hook.id(), null);
-        return ownRoute(url, target.connectionId())
-                .filter(named -> routeCredential.namesReleaseCandidateHook(named[0], named[1], route))
-                .isPresent();
+        return installationWebhooks.recognizes(url)
+                && ownRoute(publicApiUrls.atOwnOrigin(url), target.connectionId())
+                        .filter(named -> routeCredential.namesReleaseCandidateHook(named[0], named[1], route))
+                        .isPresent();
     }
 
     /** The key id and the route id in {@code url} when it is one of this connection's own hooks. */

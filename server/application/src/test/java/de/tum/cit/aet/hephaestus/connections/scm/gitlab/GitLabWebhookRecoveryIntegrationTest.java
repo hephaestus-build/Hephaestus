@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Webh
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -67,6 +68,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     private static final long GROUP = 42L;
     private static final long OLD_HOOK = 8944L;
     private static final long NEW_HOOK = 8945L;
+    private static final String OLD_ORIGIN = "https://original.example.test";
     private static final String REVOKED = "revoked-test-token";
 
     @Autowired
@@ -222,10 +224,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     /** A copy of the database at its own address holds the hook of the installation that it was copied from. */
     @Test
     void shouldLeaveAHookAtAnotherPublicAddressUntilItIsDeletedAtGitLab() {
-        gitlab.put(
-                OLD_HOOK,
-                "https://original.example.test"
-                        + URI.create(releaseCandidateUrl()).getRawPath());
+        gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
         storeWorkingToken();
 
         check();
@@ -239,6 +238,76 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(gitlab).containsOnlyKeys(NEW_HOOK);
         assertThat(ConnectionHookFixtures.nativeIds(held())).containsExactly(Long.toString(NEW_HOOK));
         assertThat(current().getAttentionProblem()).isNull();
+    }
+
+    /** A real move: the hook is this installation's, so the new one replaces it and the old one is removed. */
+    @Test
+    void shouldReplaceAndRemoveTheHookAtTheOldAddressAfterTheConfirmedMove() {
+        gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
+        storeWorkingToken();
+        PublicAddressRows.store(jdbc, OLD_ORIGIN);
+
+        check();
+        sweep();
+        assertTheOldHookIsUntouched();
+
+        PublicAddressRows.confirmMove(jdbc, urls);
+        check();
+
+        assertThat(ConnectionHookFixtures.nativeIds(held())).containsExactly(Long.toString(NEW_HOOK));
+        assertThat(gitlab.get(NEW_HOOK)).startsWith(urls.originUri("").toString());
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            sweep();
+            assertThat(gitlab).containsOnlyKeys(NEW_HOOK);
+        });
+        assertThat(current().getAttentionProblem()).isNull();
+    }
+
+    /** After an upgrade: the first hook that GitLab reports decides, and the same check then goes on. */
+    @Test
+    void shouldStoreThisAddressAndReplaceTheHookWhenNoAddressIsStoredAndTheHookPostsHere() {
+        storeWorkingToken();
+        PublicAddressRows.becomeUndecided(jdbc, urls);
+
+        check();
+
+        assertThat(PublicAddressRows.stored(jdbc))
+                .isEqualTo(ScmOrigin.of(urls.originUri("").toString()).orElseThrow());
+        assertThat(ConnectionHookFixtures.nativeIds(held())).containsExactly(Long.toString(NEW_HOOK));
+    }
+
+    @Test
+    void shouldStoreTheOtherAddressAndSendNothingWhenNoAddressIsStoredAndTheHookPostsThere() {
+        gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
+        storeWorkingToken();
+        PublicAddressRows.becomeUndecided(jdbc, urls);
+
+        check();
+        sweep();
+
+        assertThat(PublicAddressRows.stored(jdbc)).isEqualTo(OLD_ORIGIN);
+        assertTheOldHookIsUntouched();
+        assertThat(current().getAttentionProblem()).isEqualTo(Problem.WEBHOOK_AT_OTHER_ADDRESS);
+    }
+
+    /** Nothing shows the address, so an instance admin decides. */
+    @Test
+    void shouldSendNothingWhenNoAddressIsStoredAndGitLabNoLongerHasTheHook() {
+        gitlab.clear();
+        storeWorkingToken();
+        PublicAddressRows.becomeUndecided(jdbc, urls);
+
+        check();
+
+        assertThat(PublicAddressRows.stored(jdbc)).isNull();
+        assertThat(gitlab).isEmpty();
+        assertThat(held()).isEqualTo(migrated);
+        assertThat(repairs()).isEmpty();
+
+        PublicAddressRows.confirmMove(jdbc, urls);
+        check();
+
+        assertThat(gitlab).containsOnlyKeys(NEW_HOOK);
     }
 
     private void assertTheOldHookIsUntouched() {

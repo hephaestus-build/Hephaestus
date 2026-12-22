@@ -186,21 +186,27 @@ To check a webhook, open its **Recent events** in GitLab after the update. The l
 
 ## After the public address changes
 
-Hephaestus leaves a stored webhook alone if that webhook posts to another public address: another scheme, host or port.
+Hephaestus leaves a stored webhook alone if that webhook posts to another public address and no instance admin confirmed a move.
+Another scheme, host or port is another address.
 Thus, a restored copy at its own address does not replace or remove the webhook that the live installation uses.
 One such project webhook stops the changes to every project webhook of its workspace.
 The GitLab page of the workspace says when a webhook sends its events to another address.
 
-After a real move to a new address, the old webhooks thus stay, and new work shows only after a sync.
-To complete the move:
+After a move, an instance admin [confirms the new address](./new-public-address) first.
+The next check then replaces each old webhook and removes it from GitLab, and you delete nothing by hand.
+A check runs about two minutes after the server starts, and then every 6 hours.
+Until the replacement, new work shows only after a sync.
+
+If the instance did not move, someone changed the URL of the webhook in GitLab, or this server runs on a copy of the data.
+Do not delete the webhook on a copy, because the live installation uses it.
+Otherwise:
 
 1. In GitLab, open the group, or each project that the workspace monitors, then **Settings → Webhooks**.
-2. Delete the webhook whose URL has the old address and contains `/webhooks/gitlab/connections/`.
+2. Delete the webhook whose URL has the other address and contains `/webhooks/gitlab/connections/`.
 
-The next check registers a new webhook at the new address.
-A check runs about two minutes after the server starts, and then every 6 hours.
+The next check registers a new webhook.
 
-If you disconnect GitLab before that, the old webhook also stays in GitLab.
+If you disconnect GitLab before the replacement, the old webhook can stay in GitLab.
 It shows as a block under **Instance administration → Provider removals**. Delete it in GitLab, then release its block.
 
 ## GitLab without group webhooks

@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.InstallationWebhooksFixture;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -1358,7 +1359,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                     });
             var factory = new StaticListableBeanFactory();
             factory.addBean("client", client);
-            return new GitLabResourceAdapter(factory.getBeanProvider(GitLabWebhookClient.class), URLS);
+            return new GitLabResourceAdapter(
+                    factory.getBeanProvider(GitLabWebhookClient.class), new InstallationWebhooksFixture(URLS));
         }
 
         private ProviderResourceAdapter outline() {
@@ -1378,7 +1380,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             return new OutlineResourceAdapter(
                     new StaticListableBeanFactory(Map.of("outline", client))
                             .getBeanProvider(OutlineWebhookClient.class),
-                    URLS);
+                    URLS,
+                    new InstallationWebhooksFixture(URLS));
         }
 
         private ProviderResourceAdapter slack() {

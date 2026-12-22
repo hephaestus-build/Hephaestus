@@ -45,7 +45,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     // Keep the account lock until the outbox write commits, so erasure sees both rows.
     @ApplicationModuleListener
     public void on(WorkspaceAlertEmailRequested event) {
-        // An admin cannot resolve this problem in Hephaestus, so no email tells of it or of its end.
+        // A workspace admin cannot resolve this problem in Hephaestus, so no email tells of it or of its end.
         if (event.change().problem() == Problem.WEBHOOK_AT_OTHER_ADDRESS) return;
         if (!subscriptions.prepareWorkspaceAlerts(event.accountId())) return;
         emails.enqueue(this, event);

@@ -85,6 +85,19 @@ Then finish the removal under [Provider removals](./instance-admin#provider-remo
 
 ## Troubleshooting
 
+### No address is stored after an update
+
+An update from a version that stored no address has no address to compare.
+If the database records a webhook, the server does not store its own address at the start.
+The first GitLab or Outline webhook that a check reads decides, and Hephaestus stores the address that this webhook posts to.
+The check runs about 2 minutes after the start for GitLab, and every 5 minutes for Outline.
+Until then, the card shows **No address stored**, and webhooks and tokens stay as they are.
+If the webhook posts to another address, the card then shows **New address**, and an instance admin confirms the move.
+
+If the card still shows it after 10 minutes, no check could read a webhook.
+For example, the webhook was deleted at the provider, the token no longer works, or the connection is disconnected.
+Make sure that no other server runs with this data, then select **This server moved here…** and **Confirm the move**.
+
 ### A connection does not finish
 
 Hephaestus answers that an instance admin must confirm the address of this server.
