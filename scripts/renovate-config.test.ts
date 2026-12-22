@@ -386,16 +386,24 @@ for (const [groupName, packages] of [
 		// Renovate applies the rules in order, so a later rule can take a package back or hold it.
 		const files = [
 			"package.json",
+			"pnpm-workspace.yaml",
 			...["webapp", "extension", "docs", "figma-plugin"].map((dir) => `${dir}/package.json`),
+		];
+		const effects = [
+			"groupName",
+			"groupSlug",
+			"additionalBranchPrefix",
+			"enabled",
+			"allowedVersions",
+			"dependencyDashboardApproval",
 		];
 		const overriding = rules.slice(index + 1).filter((later) => {
 			const names = strings(later.matchDepNames) ?? strings(later.matchPackageNames);
 			const globs = strings(later.matchFileNames);
 			return (
 				(names === undefined || anyName(names, [...packages])) &&
-				(globs === undefined ||
-					globs.some((glob) => files.some((file) => matchesGlob(file, glob)))) &&
-				["groupName", "enabled", "dependencyDashboardApproval"].some((key) => key in later)
+				(globs === undefined || anyName(globs, files)) &&
+				effects.some((key) => key in later)
 			);
 		});
 		assert.deepEqual(overriding, [], `a later rule overrides the ${groupName} rule`);
