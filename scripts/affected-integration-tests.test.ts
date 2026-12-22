@@ -242,6 +242,8 @@ void test("above the time budget only the classes that the change touches run, a
 		annotation(moved) ?? "",
 		/^::warning .*runs none of them\. The merge group runs the other 31,/u,
 	);
+	// A runner cuts an annotation at 4096 characters, and the names of a wide change are longer than that.
+	assert.doesNotMatch(annotation(moved) ?? "", /IntegrationTest/u);
 
 	// A deleted class is in the change and not in the checkout.
 	const own = select([
