@@ -196,7 +196,8 @@ groups:
         annotations:
           summary: Commit link correction made no progress for 6 hours
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # An email leaves the queue after its last attempt, so an outage shrinks the queue and the alert above stays quiet.
+      # An email leaves the queue after its last attempt, so replies without an answer shrink the queue and the alert
+      # above stays quiet. An outage never spends the last attempt.
       - alert: HephaestusCommitIdentityResolutionUnanswered
         expr: >-
           sum(increase(commit_identity_resolutions_total{job="hephaestus",outcome="unanswered"}[6h]))
