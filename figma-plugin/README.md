@@ -64,10 +64,12 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 2. Under **Team**, choose your team. The list shows your teams across workspaces.
    With one team, it is already chosen. With several, **Get feedback** stays off until you choose one.
    The plugin never picks a team from the file.
-3. If the team has previous work, **Save the selection as** starts at **Choose where the work goes**, and **Get feedback** stays off until you choose **New work** or an existing item.
-   A team without previous work saves the selection as new work, and the field does not show.
-   After it stores new work, the panel chooses that work, so the next submission is its next version.
-   The plugin chooses no other item for you.
+3. If the team has earlier work, **Save the selection as** starts at **Choose where the work goes**.
+   **Get feedback** then stays off until you choose **New work** or a new version of earlier work.
+   If the team has no earlier work, the field does not show, and the plugin saves the selection as new work.
+   After the plugin stores new work, the panel chooses that work, so the next submission is its next version.
+   When the **Review with Hephaestus** button opens feedback, the panel chooses the work that the feedback is about.
+   The plugin chooses no other work for you.
 4. Choose **Get feedback**. The plugin sends exactly the previewed selection, then asks Hephaestus to review it.
    The button is off while the preview is missing or too large. After a change of the selection or of a choice, it stays off until the new preview shows.
    After an edit to the selected work, choose **Refresh selection** to include the edit.
@@ -76,7 +78,7 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    It shows the newest observations. The review page of the team in Hephaestus shows all of them.
    It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. It stops when the review closes.
    Until then, **Check again** reads it again. A closed review does not reopen, so the panel does not offer **Check again** for it.
-6. Choose **Show in file** under a finding to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
+6. Choose **Show in file** under an observation to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
    This action is available for the latest version you sent from this panel for the current team. After you close the plugin or switch teams, it cannot verify which file the citations belong to.
    The plugin adds nothing to the board.
 7. **Back to selection** shows the new selection and stops checking for updates. After a restart, choose the team and the item.
