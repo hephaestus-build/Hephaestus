@@ -91,9 +91,9 @@ class ActionExecutorTest extends BaseUnitTest {
         when(adapter.sourceIsCurrent(any(), any(), anyBoolean())).thenReturn(true);
         when(adapter.execute(any())).thenAnswer(call -> {
             var fence = call.<ActionAttempt>getArgument(0).fence();
-            return fence.beginWrite() && fence.beginWrite()
-                    ? new ActionResult.Done(null)
-                    : new ActionResult.Abandoned();
+            assertThat(fence.beginWrite()).isTrue();
+            assertThat(fence.beginWrite()).isTrue();
+            return new ActionResult.Done(null);
         });
 
         assertThat(executor(attempt -> new ActionResult.Done(null)).run(claim(false), adapter))
