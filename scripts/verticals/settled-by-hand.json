@@ -1,9 +1,1 @@
-{
-	"ArchUnit de.tum.cit.aet.hephaestus.reviews in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/MetricOwnershipArchTest.java": "The name is the package of a made-up class in the test.",
-	"ArchUnit package .reviews.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureTestConstants.java": "The rule is about Reviews. The class that moves connects an account.",
-	"ArchUnit package .reviews.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/IntegrationConsumerBoundaryTest.java": "The rule keeps Reviews off the inbox of Connections. The class that moves does not use the inbox.",
-	"ArchUnit package .reviews.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/IntegrationSpiBoundariesTest.java": "The rule is about Reviews. The next commit removes the exemption of the class that moves.",
-	"coverage package de.tum.cit.aet.hephaestus.connections.outline in server/application/build.gradle.kts": "The floor covers the class after the move.",
-	"jsonb dynamic class name de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline in server/application/src/main/java/de/tum/cit/aet/hephaestus/connections/webhook/WebhookIngestPipeline.java": "The name of an exception goes to a log line and to the message of another exception. No class that moves is an exception.",
-	"reflection hint de.tum.cit.aet.hephaestus.reviews in server/application/src/test/java/de/tum/cit/aet/hephaestus/mentor/feedback/ReviewFeedbackCountsWiringTest.java": "The test loads classes of the review pages. None of them moves."
-}
+{}

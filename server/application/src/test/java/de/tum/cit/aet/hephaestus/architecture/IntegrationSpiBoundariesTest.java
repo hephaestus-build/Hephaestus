@@ -13,7 +13,6 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionStrategy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -99,8 +98,8 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
                 .or()
                 .resideInAPackage(BASE_PACKAGE + ".reviews..")
                 .and()
-                // An adapter, and the listener of a command that only GitHub has.
-                .doNotBelongToAnyOf(OutlineConnectionStrategy.class, ReviewCommandListener.class)
+                // The listener of a command that only GitHub has.
+                .doNotBelongToAnyOf(ReviewCommandListener.class)
                 // Bites for both enums: no constant reads of IntegrationKind, and no dependency at all
                 // on the legacy IdentityProviderType (whose only legitimate agent-side use would itself be a
                 // branch-on-provider). Reading a IdentityProviderType constant is caught by the same
