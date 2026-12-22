@@ -1,10 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -33,36 +37,42 @@ public class GitHubInstallationUsage {
 
     /**
      * Whether GitHub's reports on the installation change the workspace. An admin's suspension keeps the installation
-     * with the workspace. A disconnect, or another active connection, ends that.
+     * with the workspace. A disconnect, or another active source control connection, ends that.
      */
     public boolean appliesTo(long workspaceId, long installationId) {
-        return speaksForWorkspace(workspaceId, installationId, false);
+        var rows = connections.findByWorkspaceId(workspaceId);
+        return own(rows, installationId)
+                .filter(own -> own.state() != IntegrationState.UNINSTALLED)
+                .filter(own -> rows.stream()
+                        .filter(other -> other.id() != own.id())
+                        .filter(other -> other.kind().family() == IntegrationFamily.SCM)
+                        .noneMatch(other -> other.state() == IntegrationState.ACTIVE))
+                .isPresent();
     }
 
     /**
      * Whether GitHub's release of the installation ends the workspace's pause. A disconnected installation can have
-     * caused it earlier, so it releases the pause while no other connection can have one.
+     * caused it earlier, so it releases the pause while no other connection can have one. Only GitHub pauses a
+     * workspace, so only its other connections count.
      */
     boolean releasesPause(long workspaceId, long installationId) {
-        return speaksForWorkspace(workspaceId, installationId, true);
+        var rows = connections.findByWorkspaceId(workspaceId);
+        return own(rows, installationId)
+                .filter(own -> rows.stream()
+                        .filter(other -> other.id() != own.id())
+                        .filter(other -> other.kind() == IntegrationKind.GITHUB)
+                        .noneMatch(other -> other.state() == IntegrationState.ACTIVE
+                                || (own.state() == IntegrationState.UNINSTALLED
+                                        && other.state() == IntegrationState.SUSPENDED)))
+                .isPresent();
     }
 
-    /** One read of all connections: if an admin resumes this one meanwhile, it must not look like another. */
-    private boolean speaksForWorkspace(long workspaceId, long installationId, boolean alsoDisconnected) {
-        String key = Long.toString(installationId);
-        var rows = connections.findByWorkspaceId(workspaceId).stream()
-                .filter(connection -> connection.kind() == IntegrationKind.GITHUB)
-                .toList();
-        var own = rows.stream()
-                .filter(connection -> key.equals(connection.instanceKey()))
-                .findFirst();
-        if (own.isEmpty()) return false;
-        boolean disconnected = own.get().state() == IntegrationState.UNINSTALLED;
-        if (disconnected && !alsoDisconnected) return false;
+    /** From one read of all connections: if an admin resumes this one meanwhile, it must not look like another. */
+    private static Optional<ConnectionView> own(List<ConnectionView> rows, long installationId) {
         return rows.stream()
-                .filter(connection -> !key.equals(connection.instanceKey()))
-                .noneMatch(other -> other.state() == IntegrationState.ACTIVE
-                        || (disconnected && other.state() == IntegrationState.SUSPENDED));
+                .filter(row -> row.kind() == IntegrationKind.GITHUB)
+                .filter(row -> Long.toString(installationId).equals(row.instanceKey()))
+                .findFirst();
     }
 
     static IntegrationRef ref(long workspaceId, long installationId) {

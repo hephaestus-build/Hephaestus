@@ -426,7 +426,7 @@ public class ConnectionService {
      * generation. A row that an admin suspended follows the account's name, but it stays suspended and retires nothing.
      *
      * @return whether the row is active
-     * @throws IllegalStateException if the row does not {@linkplain IntegrationState#admitsAutomaticBind() admit} the bind
+     * @throws IllegalStateException if an admin disconnected the row, or ended it after it was read
      */
     @Transactional
     public boolean upsertGitHubAppConnection(

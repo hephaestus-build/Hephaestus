@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
@@ -183,19 +184,28 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(state(connection)).isEqualTo(IntegrationState.SUSPENDED);
     }
 
-    @Test
-    void shouldKeepTheCurrentInstallationWhenTheServerRestartsWithASuspendedOneBesideIt() {
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldLeaveTheWorkspaceToItsActiveConnectionWhenTheServerRestartsWithASuspendedInstallation(
+            IntegrationKind current) {
         var earlier = installation();
         var suspended = connectedByAPerson(earlier);
         end(suspended, IntegrationState.SUSPENDED);
-        var connected = connect(suspended.getWorkspace(), installation());
+        var connected = current == IntegrationKind.GITHUB
+                ? connect(suspended.getWorkspace(), installation())
+                : connectGitLab(suspended.getWorkspace());
         var before = workspace(suspended);
 
         restart(new Installation(earlier.id(), earlier.accountId(), "renamed-" + earlier.accountId()));
 
         assertThat(state(connected)).isEqualTo(IntegrationState.ACTIVE);
         assertThat(state(suspended)).isEqualTo(IntegrationState.SUSPENDED);
-        assertThat(workspace(suspended).getAccountLogin()).isEqualTo(before.getAccountLogin());
+        assertThat(workspace(suspended))
+                .extracting(Workspace::getAccountLogin, Workspace::getRepositorySelection)
+                .containsExactly(before.getAccountLogin(), before.getRepositorySelection());
+        assertThat(workspace(suspended).getOrganizationId()).isNull();
     }
 
     @Test
@@ -476,6 +486,17 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                     new ConnectionConfig.GitHubAppConfig(installation.id(), 1L, installation.login(), null, Set.of())));
             return service.transition(pending, byAdmin(IntegrationState.ACTIVE, "OAUTH_COMPLETE"));
         }));
+    }
+
+    private Connection connectGitLab(Workspace workspace) {
+        long groupId = newId();
+        var gitLab = new Connection(
+                workspace,
+                IntegrationKind.GITLAB,
+                Long.toString(groupId),
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", groupId, null, Set.of(), null));
+        ConnectionFixtures.reachState(gitLab, IntegrationState.ACTIVE);
+        return connections.saveAndFlush(gitLab);
     }
 
     private void disconnect(Connection connection) {
