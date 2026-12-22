@@ -442,7 +442,7 @@ await test("discovers committed, staged, unstaged, untracked, deleted, and renam
 		git("add", "--", committed);
 		git("commit", "-m", "feature");
 
-		const javaTasks = ["check:push:server", "test:server:selection"];
+		const javaTasks = ["check:push:server"];
 		await t.test("a committed Unicode path selects only the webapp", () => {
 			const paths = changedPaths("main", directory);
 			const tasks = pushTasks(paths);

@@ -112,7 +112,8 @@ vp -C webapp test --run --project app <files>                      # webapp
 vp run docs:build                                                  # documentation
 ```
 
-The push in step 8 runs the static checks, and the architecture tier for a server change.
+The push in step 8 runs the static checks and compiles a server change.
+The draft run in CI runs the Java test tiers.
 Do not run them here first.
 
 ## 7. Format
