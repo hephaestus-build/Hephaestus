@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -47,8 +49,8 @@ class GitHubTeamRepositoryMessageHandlerTest extends BaseUnitTest {
                         + "\"organization\":{\"login\":\"acme\"},\"repository\":{\"id\":9,\"full_name\":\"acme/widgets\"}}",
                 GitHubTeamEventDTO.class);
 
-        handler.handleEvent(event);
+        handler.dispatchEvent(event);
 
-        verify(delegate).routeTeamEvent(event);
+        verify(delegate).dispatchTeamEvent(eq(event), any());
     }
 }

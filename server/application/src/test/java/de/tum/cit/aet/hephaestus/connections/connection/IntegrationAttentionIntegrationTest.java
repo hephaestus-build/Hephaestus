@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -20,7 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private IntegrationAttentionService attention;
+    private IntegrationAttention attention;
 
     @Autowired
     private ConnectionRepository connections;
@@ -109,7 +110,8 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         // Slack reports a refused credential right after its own disconnect, and that alert must still go out.
         attention.report(id, workspace, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED, false);
-        assertThat(events.of(IntegrationAttentionChangedEvent.class, IntegrationAttentionChangedEvent::connectionId, id))
+        assertThat(events.of(
+                        IntegrationAttentionChangedEvent.class, IntegrationAttentionChangedEvent::connectionId, id))
                 .extracting(IntegrationAttentionChangedEvent::problem, attention::isCurrent)
                 .containsExactly(
                         tuple(IntegrationAttentionChangedEvent.Problem.CREDENTIAL_EXPIRING, false),

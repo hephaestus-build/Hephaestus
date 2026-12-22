@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.credentials;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -23,7 +23,7 @@ import reactor.core.scheduler.Schedulers;
 public class GitHubCredentialRefusalFilter implements ExchangeFilterFunction {
     public static final String SCOPE_ID_ATTRIBUTE = "hephaestus.integration.github.scopeId";
 
-    private final IntegrationAttentionService attention;
+    private final IntegrationAttention attention;
 
     @Override
     public Mono<ClientResponse> filter(ClientRequest request, ExchangeFunction next) {

@@ -175,10 +175,4 @@ public class SyncController {
         SyncJobDTO job = syncStatusService.cancelJob(workspace.id(), connectionId, jobId);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(job);
     }
-
-    @GetMapping("/catalog")
-    @Operation(summary = "Every integration kind this workspace could connect, joined against existing connections")
-    public ResponseEntity<List<IntegrationCatalogEntryDTO>> getIntegrationCatalog(WorkspaceContext workspace) {
-        return ResponseEntity.ok(syncStatusService.catalog(workspace.id()));
-    }
 }

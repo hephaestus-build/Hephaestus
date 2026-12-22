@@ -65,6 +65,18 @@ public class JdbcPersonDataStore implements PersonDataContributor {
                                 .toList()) + ")";
     }
 
+    /**
+     * Native identities in this scope with the exact source origin that issued each subject.
+     * Join in the store's statement so selection, live export and erasure each see a single database snapshot.
+     */
+    public static String identitiesWithOrigins() {
+        return """
+                SELECT i.subject, i."teamId", lower(p.type) AS provider, p.server_url AS origin
+                FROM jsonb_to_recordset(CAST(:identities AS jsonb)) AS i("providerId" bigint, subject text, "teamId" text)
+                JOIN identity_provider p ON p.id = i."providerId"
+                """;
+    }
+
     public static Map<String, Object> parameters(PersonScope scope, ObjectMapper mapper) {
         return Map.of(
                 "derivedJobs",

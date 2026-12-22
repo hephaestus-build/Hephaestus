@@ -12,9 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -71,6 +69,8 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
 
     private GitLabTeamSyncService service;
     private ClientResponseField nodes;
+    private ClientResponseField groupId;
+    private ClientResponseField pageInfo;
     private GraphQlClient.RequestSpec request;
     private HttpGraphQlClient client;
     private Team team;
@@ -82,18 +82,24 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
         when(responseHandler.isWholePage(any(), anyString())).thenReturn(true);
         lenient()
-                .when(workspaceLinkService.groupWriteProvider(anyLong(), anyString()))
-                .thenReturn(Optional.of(TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB)));
+                .when(workspaceLinkService.groupWriteProviderId(anyLong(), anyString()))
+                .thenReturn(Optional.of(PROVIDER_ID));
         team = new Team();
-        team.setId(7L);
-        lenient().when(teamRepository.findById(7L)).thenReturn(Optional.of(team));
+        team.setId(73L);
+        team.setNativeId(7L);
+        lenient()
+                .when(teamRepository.findByNativeIdAndProviderId(7L, PROVIDER_ID))
+                .thenReturn(Optional.of(team));
 
         // The team's direct listing is complete and empty.
         ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
+        groupId = mock(ClientResponseField.class);
+        when(groupId.getValue()).thenReturn("gid://gitlab/Group/7");
+        when(response.field("group.id")).thenReturn(groupId);
         nodes = mock(ClientResponseField.class);
         when(nodes.toEntityList(GitLabGroupMemberResponse.class)).thenReturn(List.of());
         when(response.field("group.groupMembers.nodes")).thenReturn(nodes);
-        ClientResponseField pageInfo = mock(ClientResponseField.class);
+        pageInfo = mock(ClientResponseField.class);
         when(pageInfo.toEntity(GitLabPageInfo.class)).thenReturn(new GitLabPageInfo(false, null));
         when(response.field("group.groupMembers.pageInfo")).thenReturn(pageInfo);
         client = mock(HttpGraphQlClient.class);
@@ -111,13 +117,28 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldDiscardAllPagesWhenTheTeamPathChangesHandsDuringPagination() {
+        team.addMembership(new TeamMembership(team, user(1L), TeamMembership.Role.MEMBER));
+        when(pageInfo.toEntity(GitLabPageInfo.class))
+                .thenReturn(new GitLabPageInfo(true, "next"), new GitLabPageInfo(false, null));
+        when(groupId.getValue()).thenReturn("gid://gitlab/Group/7", "gid://gitlab/Group/8");
+
+        var result = service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
+
+        assertThat(result.complete()).isFalse();
+        assertThat(team.getMemberships()).hasSize(1);
+        verify(request).variable("after", "next");
+    }
+
+    @Test
     void shouldKeepAProjectOnlyStudentAndDropOthersOnceBothSourcesAreRead() {
         User student = user(1L);
         User formerMember = user(2L);
         team.addMembership(new TeamMembership(team, student, TeamMembership.Role.MEMBER));
         team.addMembership(new TeamMembership(team, formerMember, TeamMembership.Role.MEMBER));
-        when(collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(
+        when(collaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(
                         TEAM_PATH,
+                        7L,
                         PROVIDER_ID,
                         List.of(RepositoryCollaborator.Permission.WRITE, RepositoryCollaborator.Permission.TRIAGE)))
                 .thenReturn(List.of(student));
@@ -134,7 +155,8 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     void shouldRemoveNobodyWhenTheCollaboratorSourceCannotBeRead() {
         User student = user(1L);
         team.addMembership(new TeamMembership(team, student, TeamMembership.Role.MEMBER));
-        when(collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(anyString(), anyLong(), anyList()))
+        when(collaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(
+                        anyString(), anyLong(), anyLong(), anyList()))
                 .thenThrow(new DataAccessResourceFailureException("collaborators unavailable"));
 
         assertThatThrownBy(() -> service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID))
@@ -147,7 +169,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldChangeNothingOnceThisScopeNoLongerOwnsTheGroup() {
         team.addMembership(new TeamMembership(team, user(1L), TeamMembership.Role.MEMBER));
-        when(workspaceLinkService.groupWriteProvider(anyLong(), anyString())).thenReturn(Optional.empty());
+        when(workspaceLinkService.groupWriteProviderId(anyLong(), anyString())).thenReturn(Optional.empty());
 
         var result = service.syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
@@ -168,7 +190,8 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                         new GitLabGroupMemberResponse.GitLabMemberUser(
                                 "gid://gitlab/User/24", "late", null, null, null, false),
                         new GitLabGroupMemberResponse.GitLabAccessLevel("DEVELOPER", 30))));
-        when(collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(anyString(), anyLong(), anyList()))
+        when(collaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(
+                        anyString(), anyLong(), anyLong(), anyList()))
                 .thenReturn(List.of());
 
         var result = service(users).syncTeamMembers(client, 1L, ROOT, 7L, TEAM_PATH, PROVIDER_ID);

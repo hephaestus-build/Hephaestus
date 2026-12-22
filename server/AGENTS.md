@@ -12,14 +12,9 @@ Logging: [guide](../docs/contributor/structured-logging.mdx).
 
 ## Local development loop
 
-- **No devtools.** Hot reload is JVM HotSwap through the IDE — IntelliJ's Spring Boot run config with
-  _Update Classes and Resources_ on save. Method-body edits reload. Signature changes, new methods and
-  `@Configuration` edits need a full restart
-  ([ref](https://docs.spring.io/spring-boot/how-to/hotswapping.html)).
+- **No devtools.** After a code change, restart the server that you started.
 - **`ddl-auto: validate`** locally — Liquibase owns DDL. If the validator fails on boot your DB has
   drifted: `vp run dev:reset`.
-- **`BufferingApplicationStartup`** is wired in `Application.main()`. `StartupBudgetIntegrationTest`
-  reads its timeline and fails on a slow step. `/actuator/startup` is not exposed.
 
 ## Build traps
 
@@ -80,7 +75,7 @@ a nullness contract.
 | `unit` | no Spring context | `vp run test:server:unit` |
 | `architecture` | ArchUnit + Modulith verification | `vp run test:server:architecture` |
 | `integration` | full context + Testcontainers | `vp run test:server:integration` |
-| `database` | contract tests against a running PostgreSQL | the _App Server: Database_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
+| `database` | contract tests against a running PostgreSQL | the _Database migrations_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
 | `live` | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest` |
 
 Live-test credential gates and setup: [Testing Guide](../docs/contributor/testing.mdx#live-external-service-tests).
@@ -125,7 +120,7 @@ Never write cleanup that another test depends on having run.
   uninitialized proxy fields rather than the target's state.
 - **`Issue` is SINGLE_TABLE with `PullRequest` as a subclass.** A JPQL query over `Issue` therefore
   returns pull requests too. Any query that means "issues only" must say `WHERE TYPE(i) = Issue`
-  explicitly — see `ConversationContextQueryRepository` and `ReviewableArtifactOwnershipRepository`. A test
+  explicitly — see `ConversationContextQueryRepository` and `IssueRepository`. A test
   with a mocked repository cannot catch a missing `TYPE(…)`.
 - **Integration tests use the dev migration context and `ddl-auto: validate`.** They do not replace
   production-context or released-state upgrade checks. Run `vp run db:check-drift` to replay and
@@ -134,16 +129,16 @@ Never write cleanup that another test depends on having run.
   The whole `ApplicationContext` fails to build, naming something else.
   `NativeQueryCommentArchTest` turns that into a named failure.
 - **`EntityManager` is injected as a `@PersistenceContext` field**, not through the constructor
-  (`WorkspaceMembershipService`, `GitHubUserProcessor`). Everything else is constructor injection through
+  (`ConnectionService`, `GitHubUserProcessor`). Everything else is constructor injection through
   `@RequiredArgsConstructor`.
 - **Gate a bean of one runtime role on it** (`@ConditionalOnServerRole`, and `@ConditionalOnAgentRuntime` for
-  agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`WorkspaceSyncTargetProvider`),
+  agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`ReviewHealthService`),
   or it crash-loops a server without sandboxes.
 - **A test-tree `package-info.java` shadows the main one.** Test classes sit first on the classpath.
   Thus, a `@NullMarked`-only `package-info` under `src/test` hides a main package's `@NamedInterface` from Modulith.
   The architecture tier reports the package as non-exposed. Main's annotation already
   covers the test package. Do not add a second file.
-- **`SlackMessageService` resolves bot tokens per workspace at send time** through `ConnectionService`.
+- **`SlackMessageService` resolves bot tokens per workspace at send time** through `SlackCredentialProvider`.
   There is no global `App` bean and no `slack.token` property. Admins connect each workspace through
   `/oauth/callback/slack`.
 
@@ -205,8 +200,6 @@ The pipeline selects that adapter's `WebhookSignatureVerifier` and `SubjectKeyDe
 It stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
 
-The server runs the receiver.
-
 Configuration binds to
 `hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
 `work/scm/gitlab/workspace/GitLabWebhookService`.
@@ -230,12 +223,5 @@ That endpoint verifies a route credential and calls `WebhookIngestPipeline#publi
 - **ArchUnit guards the primitives**: `HexEncodingArchTest` (only `HexFormat.of()`),
   `LocaleSafetyArchTest` (no `Locale.getDefault()`). `application/build.gradle.kts` sets per-package JaCoCo branch floors.
   The unit coverage task and `verification` check them.
-  These checks run through `test:server:unit`, `test:server:verification`, and the _App Server: Unit_ CI job. Raise a floor when
+  These checks run through `test:server:unit`, `test:server:verification`, and the CI unit job. Raise a floor when
   its package clears the next step.
-
-## Container image
-
-Paketo Cloud Native Buildpacks with Application CDS. No `Dockerfile`. From `server/`:
-`./gradlew :application:bootJar`, then
-`pack build hephaestus/server --path application/build/libs/hephaestus-application-*.jar --descriptor application/project.toml --run-image <the run image pinned in .github/workflows/cicd.yml>`.
-Pinning and rationale: `docs/decisions/0067-the-server-image-builds-with-buildpacks-and-cds.md`.

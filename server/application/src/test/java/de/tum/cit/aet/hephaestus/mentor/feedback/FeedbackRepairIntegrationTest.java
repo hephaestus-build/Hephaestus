@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -102,6 +103,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     PracticesWorkspacePurgeAdapter workspacePurge;
+
+    @Autowired
+    FeedbackErasure lineages;
 
     private boolean readbackUnavailable;
     private boolean movedByProvider;
@@ -552,7 +556,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(feedbackId, revision)))
                 .doesNotThrowAnyException();
-        assertThat(feedback.expiredIds(workspace.getId(), tomorrow(), 100))
+        assertThat(feedback.expiredIds(workspace.getId(), tomorrow(), new UUID(0, 0), 100))
                 .as("retention reads the same rule")
                 .contains(feedbackId, revision);
         assertThat(commentsToRemove()).as("the comment of both feedback, once").containsExactly(comment);
@@ -947,6 +951,74 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isNotEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
     }
 
+    /**
+     * ADR 0184 rule 4: while a started edit waits for its receipt, retention keeps the original that it edits, so the
+     * receipt still settles. Without its original, the edit would lose the provider comment that it writes.
+     */
+    @Test
+    void shouldSettleAStartedEditAfterItsOriginalPassedTheRetention() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "settles")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.updateFailure = Failure.AFTER_CREATE;
+        transport.sender().send(workspace.getId(), revision);
+        pastRetention(feedbackId);
+        pastRetention(revision);
+
+        deleteExpired();
+
+        assertThat(feedback.findAllById(List.of(feedbackId, revision))).hasSize(2);
+        ActionTestSupport.due(jdbc, executionLane(revision));
+        provider.updateFailure = Failure.NONE;
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                        .getFirst()
+                        .getState())
+                .isEqualTo(FeedbackCopyState.POSTED);
+        pastRetention(revision);
+        deleteExpired();
+        assertThat(feedback.findAllById(List.of(feedbackId, revision))).isEmpty();
+    }
+
+    /**
+     * ADR 0184: a withdrawal of the original hides its edit, so retention keeps the original for as long as the edit
+     * (#5263). The correction that the withdrawal queued also holds both until it ended.
+     */
+    @Test
+    void shouldKeepAWithdrawnEditHiddenUntilItsWholeLineageGoes() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "hidden")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        store.decide(
+                workspace.getId(),
+                feedbackId,
+                developerId,
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        pastRetention(feedbackId);
+
+        deleteExpired();
+
+        assertThat(visibility.withdrawn(workspace.getId(), revision)).isTrue();
+
+        pastRetention(revision);
+        deleteExpired();
+        assertThat(feedback.findAllById(List.of(feedbackId, revision)))
+                .as("the sends have not ended")
+                .hasSize(2);
+        transport.sender().send(workspace.getId(), revision);
+        transport.sender().send(workspace.getId(), feedbackId);
+        deleteExpired();
+        assertThat(feedback.findAllById(List.of(feedbackId, revision))).isEmpty();
+    }
+
     /** A replay of an edit that was accepted before the lineage closed is no new edit, and the check returns it again. */
     @Test
     void shouldReplayAnAcceptedEditAfterTheLineageClosed() {
@@ -1314,6 +1386,10 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         var row = feedback.findById(revision).orElseThrow();
         assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    private void deleteExpired() {
+        lineages.deleteExpired(workspace.getId(), Instant.now().minus(retention.feedbackRetention()));
     }
 
     /** Moves the revision's dates one day past the retention cutoff that deletes feedback. */

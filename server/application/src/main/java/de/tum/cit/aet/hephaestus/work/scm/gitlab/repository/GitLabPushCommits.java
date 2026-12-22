@@ -169,8 +169,8 @@ class GitLabPushCommits {
 
     /**
      * Persists the push payload's commits, one transaction each so one bad commit does not roll back
-     * its neighbours. As the fallback after a local-git failure the statistics and file lists are
-     * withheld so {@code COALESCE} keeps what JGit already captured.
+     * its neighbours. As the fallback after a local-git failure it stores no file count and
+     * no file list, so that a later capture or sync supplies them.
      */
     void processCommitsViaWebhook(
             GitLabPushEventDTO event,
@@ -224,7 +224,6 @@ class GitLabPushCommits {
         int changedFiles = commit.changedFilesCount();
         String authorEmail = commit.author() != null ? commit.author().email() : null;
 
-        var author = new CommitObservation.Actor(null, authorEmail);
         var observation = new CommitObservation(
                 repository.getId(),
                 sha,
@@ -233,9 +232,10 @@ class GitLabPushCommits {
                 commit.url(),
                 authoredAt,
                 authoredAt,
-                author,
-                author);
-        observation.storePush(commitRepository, asFallback, changedFiles > 0 ? changedFiles : null);
+                new CommitObservation.Actor(null, authorEmail),
+                // The webhook does not name the committer. The author is often another person, so it stays empty.
+                new CommitObservation.Actor(null, null));
+        observation.storePush(commitRepository, asFallback, changedFiles);
 
         if (!asFallback) {
             persistWebhookFileChanges(sha, commit, repository);
@@ -259,7 +259,8 @@ class GitLabPushCommits {
         Commit commitEntity = commitRepository
                 .findByShaAndRepositoryId(sha, repository.getId())
                 .orElse(null);
-        if (commitEntity == null) {
+        // A Git capture owns the file list: the webhook's names would add a second row for each file.
+        if (commitEntity == null || commitEntity.getGitDetailsCapturedAt() != null) {
             return;
         }
 

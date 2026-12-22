@@ -224,8 +224,8 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
 
     /**
      * Persists the push payload's commits, which carry file lists but no line statistics. As the
-     * fallback after a local-git failure the statistics are withheld so {@code COALESCE} keeps what
-     * JGit already captured.
+     * fallback after a local-git failure it stores no file count, so that a later capture or sync
+     * supplies it.
      */
     private void processCommitsViaWebhook(GitHubPushEventDTO event, Repository repository, boolean asFallback) {
         transactions.executeWithoutResult(status -> {

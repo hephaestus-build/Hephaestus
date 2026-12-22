@@ -179,7 +179,7 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
         when(connectionService.findActive(OTHER_WS, IntegrationKind.SLACK)).thenReturn(Optional.of(freeConnection));
 
         SyncJob activeJob = mock(SyncJob.class);
-        when(activeJob.getConnection()).thenReturn(busyConnection);
+        when(activeJob.getConnectionId()).thenReturn(CONNECTION_ID);
         ArgumentCaptor<SyncJobRequest> requestCaptor = ArgumentCaptor.forClass(SyncJobRequest.class);
         doThrow(new SyncJobConflictException(activeJob))
                 .when(syncJobService)

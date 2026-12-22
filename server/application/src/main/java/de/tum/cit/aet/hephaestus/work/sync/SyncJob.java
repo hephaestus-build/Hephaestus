@@ -1,26 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinColumns;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
-import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -44,7 +36,7 @@ import org.jspecify.annotations.Nullable;
  * this class is intentionally a thin record, not a state machine.
  *
  * <p>Retention: only the newest 50 rows per connection are kept (pruned by {@link SyncJobService}
- * right after insert); this is a live-operations dashboard, not an audit trail.
+ * after execution); this is a live-operations dashboard, not an audit trail.
  */
 @Entity
 // DynamicUpdate: emit UPDATEs with only the dirtied columns so a progress/heartbeat/completion write
@@ -53,7 +45,10 @@ import org.jspecify.annotations.Nullable;
 @DynamicUpdate
 @Table(
         name = "sync_job",
-        indexes = {@Index(name = "ix_sync_job_connection_created", columnList = "connection_id, created_at DESC")})
+        indexes = {
+            @Index(name = "ix_sync_job_connection_created", columnList = "connection_id, created_at DESC"),
+            @Index(name = "ix_sync_job_workspace_connection", columnList = "workspace_id, connection_id")
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -63,34 +58,14 @@ public class SyncJob {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private @Nullable Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "workspace_id", nullable = false, foreignKey = @ForeignKey(name = "fk_sync_job_workspace"))
-    private Workspace workspace;
+    @Column(name = "workspace_id", nullable = false, updatable = false)
+    private long workspaceId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "connection_id", nullable = false, foreignKey = @ForeignKey(name = "fk_sync_job_connection"))
-    private Connection connection;
+    // The composite foreign key also checks that this connection belongs to workspaceId.
+    @Column(name = "connection_id", nullable = false, updatable = false)
+    private long connectionId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumns(
-            value = {
-                @JoinColumn(name = "connection_id", referencedColumnName = "id", insertable = false, updatable = false),
-                @JoinColumn(
-                        name = "workspace_id",
-                        referencedColumnName = "workspace_id",
-                        insertable = false,
-                        updatable = false),
-            },
-            foreignKey = @ForeignKey(name = "fk_sync_job_connection_workspace"))
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @SuppressWarnings("UnusedVariable") // mapping-only: Hibernate reads it to declare fk_sync_job_connection_workspace
-    private @Nullable Connection tenantOwnedConnection;
-
-    /**
-     * Denormalized from {@link #connection} so job-history queries and DTO mapping never need to
-     * join/fetch the Connection row just to render a kind badge.
-     */
+    /** Recorded at admission so that history needs no connection lookup. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 48)
     private IntegrationKind kind;
@@ -160,14 +135,14 @@ public class SyncJob {
     private Long triggeredByAccountId;
 
     public SyncJob(
-            Workspace workspace,
-            Connection connection,
+            long workspaceId,
+            long connectionId,
             IntegrationKind kind,
             SyncJobType type,
             SyncJobTrigger trigger,
             @Nullable Long triggeredByAccountId) {
-        this.workspace = workspace;
-        this.connection = connection;
+        this.workspaceId = workspaceId;
+        this.connectionId = connectionId;
         this.kind = kind;
         this.type = type;
         this.trigger = trigger;

@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -93,6 +94,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var runtime = new AgentPersonDataCatalog(
                 jdbc, mapper, List.of(mock(PersonEvidenceErasure.class)), cancellation, runs);
         var run = plain.queryForObject("SELECT run_id FROM review_job WHERE id=?", UUID.class, job);
+        var lateFeedback = mock(FeedbackResultErasure.class);
         var products = new PracticesPersonDataCatalog(
                 jdbc,
                 mapper,
@@ -106,7 +108,7 @@ class AgentPersonDataCatalogDatabaseTest {
                         List.of()),
                 mock(ScanReferenceErasure.class),
                 mock(AdviceRedaction.class),
-                mock(FeedbackResultErasure.class),
+                lateFeedback,
                 mock(AgentActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class));
@@ -132,11 +134,12 @@ class AgentPersonDataCatalogDatabaseTest {
                         UUID.class,
                         UUID.fromString("00000000-0000-0000-0000-000000992141")))
                 .isEmpty();
-        assertThat(plain.queryForList(
-                        "SELECT id FROM feedback WHERE id=?",
-                        UUID.class,
-                        UUID.fromString("00000000-0000-0000-0000-000000992161")))
-                .isEmpty();
+        // The feedback store hands the person's feedback to the lineage erasure, which its own tests cover.
+        verify(lateFeedback)
+                .delete(
+                        eq(992101L),
+                        eq(Set.of()),
+                        argThat(ids -> ids.contains(UUID.fromString("00000000-0000-0000-0000-000000992161"))));
         assertThat(plain.queryForList(
                         "SELECT id FROM review_job WHERE id=?",
                         UUID.class,

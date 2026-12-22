@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -132,6 +133,9 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
     private ConnectionRepository connectionRepository;
 
     @Autowired
+    private SyncConnections syncConnections;
+
+    @Autowired
     private SyncJobRepository jobRepository;
 
     @Autowired
@@ -154,6 +158,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
     private SyncJobService jobs;
     private LockProvider otherReplica;
     private String lockName = "";
+    private long workspaceId;
     private long connectionId;
     private @Nullable AnnotationConfigApplicationContext server;
     private @Nullable WebServer webServer;
@@ -161,7 +166,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
     @BeforeEach
     void setUp() {
         // The server context stops this instance on close; the shared test context keeps its own.
-        jobs = new SyncJobService(jobRepository, connectionRepository, workspaceQueries, events, transactions);
+        jobs = new SyncJobService(jobRepository, syncConnections, workspaceQueries, events, transactions);
         otherReplica = new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
                 .withJdbcTemplate(jdbc)
                 .usingDbTime()
@@ -421,6 +426,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 "scheduled-group",
                 AccountType.ORG,
                 persistUser("scheduled-owner"));
+        workspaceId = workspace.getId();
         connectionId = connectionRepository
                 .saveAndFlush(activeConnection(workspace, provider))
                 .getId();
@@ -575,8 +581,8 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
 
     private SyncJob latestJob() {
         return jobRepository
-                .findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        connectionId, EnumSet.allOf(SyncJobStatus.class))
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        workspaceId, connectionId, EnumSet.allOf(SyncJobStatus.class))
                 .orElseThrow();
     }
 

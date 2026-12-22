@@ -220,9 +220,9 @@ export function ReviewLineageGraph({
 		const at = item.kind === "end" ? endAt : item.at;
 		let earlier: Date | undefined;
 		for (const entry of drawn.slice(0, Math.max(index, 0))) {
-			// A review whose record is gone keeps its place on the rail, but has no time to count from.
-			const gone = entry.kind === "review" && chain === undefined;
-			earlier = (gone ? undefined : entry.at) ?? earlier;
+			// A review the trace does not list keeps its place on the rail, but has no time to count from.
+			const unlisted = entry.kind === "review" && chain === undefined;
+			earlier = (unlisted ? undefined : entry.at) ?? earlier;
 		}
 		return at !== undefined && earlier !== undefined && earlier.getTime() <= at.getTime()
 			? earlier

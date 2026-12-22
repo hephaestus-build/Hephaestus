@@ -12,8 +12,6 @@ metadata:
 
 # Storybook + component API
 
-Follow the [writing standard](../../../docs/contributor/simplified-technical-english.mdx) for all prose.
-
 Storybook's skills own the workflow: `/component-docs` to find a component to reuse, `/write-stories`,
 `/test-stories` and `/ui-review` (the root `AGENTS.md` section). Run them from `webapp/`.
 This skill adds only what this repository decides on top of them.
