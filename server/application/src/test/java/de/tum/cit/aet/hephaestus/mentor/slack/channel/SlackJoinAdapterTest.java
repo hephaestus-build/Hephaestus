@@ -9,8 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -29,7 +28,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,7 +54,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     private SlackChannelConsentEventRepository events;
 
     @Mock
-    private ConnectionService connections;
+    private SlackBindings connections;
 
     private SlackJoinAdapter adapter;
 
@@ -68,9 +66,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         channel.setSlackChannelId(CHANNEL);
         channel.setSlackTeamId("T1");
         when(channels.findByWorkspaceIdAndSlackChannelId(WORKSPACE, CHANNEL)).thenReturn(Optional.of(channel));
-        lenient()
-                .when(connections.findSlackConfig(WORKSPACE))
-                .thenReturn(Optional.of(new ConnectionConfig.SlackConfig("T1", "Slack", null, Set.of())));
+        lenient().when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T1"));
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         adapter = new SlackJoinAdapter(
                 beans.getBeanProvider(SlackMessageService.class), channels, events, connections, mapper);
@@ -317,9 +313,9 @@ class SlackJoinAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldEndTheJoinUnprovenWithoutAReadWhenTheWorkspaceHasNoSlackForItsTeam() {
-        when(connections.findSlackConfig(WORKSPACE))
+        when(connections.findActiveTeamId(WORKSPACE))
                 .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(new ConnectionConfig.SlackConfig("T2", "Slack", null, Set.of())));
+                .thenReturn(Optional.of("T2"));
         assertThat(adapter.check(restoreCheck()))
                 .isEqualTo(new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name()));
         assertThat(adapter.check(restoreCheck()))

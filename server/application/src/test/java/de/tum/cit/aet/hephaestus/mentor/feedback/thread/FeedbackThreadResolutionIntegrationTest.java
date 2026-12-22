@@ -358,6 +358,24 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.changes).isEmpty();
     }
 
+    /** The note itself does not rest on the proof, so the check must ask about the proof too. */
+    @Test
+    void shouldNotResolveAThreadWhenOnlyTheProofIsNotPermitted() {
+        var first = sealed("r1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        var proof = sealed(
+                "r2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        when(evidence.permitsAll(anyLong(), anyCollection(), any()))
+                .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
+                        .map(ResultFacts::id)
+                        .filter(id -> !id.equals(proof))
+                        .collect(Collectors.toSet()));
+
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
+        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.NOT_PERMITTED);
+        assertThat(provider.changes).isEmpty();
+    }
+
     @Test
     void shouldNotResolveAThreadWhereAPersonRepliedAfterTheNote() {
         var first = sealed("q1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
@@ -681,6 +699,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .contains(new ThreadEvidence.Owner(developer, scenario.item().getId()));
         assertThat(lineage.owner(otherWorkspaceId, proof)).isEmpty();
         assertThat(lineage.basis(otherWorkspaceId, feedbackId)).isEmpty();
+        assertThat(lineage.deciding(workspaceId, List.of(first, proof)))
+                .extracting(ResultFacts::id)
+                .containsExactlyInAnyOrder(first, proof);
+        assertThat(lineage.deciding(otherWorkspaceId, List.of(first, proof))).isEmpty();
         assertThat(lineage.namesAny(otherWorkspaceId, proof, cited)).isFalse();
         assertThat(lineage.standing(otherWorkspaceId, cited)).isEmpty();
         assertThat(threadEvidence.cited(otherWorkspaceId, reviewId, feedbackId, copy.getPosition()))

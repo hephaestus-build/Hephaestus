@@ -43,6 +43,7 @@
             "connections::spi",
             "delivery::action",
             "delivery::spi",
+            "operations::research-spi",
             "platform::errors",
             "platform::evaluation",
             "platform::events",

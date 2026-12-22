@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -12,7 +12,9 @@ public record PersonSourceNamespace(String providerType, String serverUrl) {
 
     public PersonSourceNamespace {
         if (!Set.of("GITHUB", "GITLAB", "SLACK", "OUTLINE").contains(providerType)
-                || ScmOrigin.of(serverUrl).isEmpty())
+                || IdentityProviderType.valueOf(providerType)
+                        .sourceOrigin(serverUrl)
+                        .isEmpty())
             throw new IllegalArgumentException("A source namespace requires its exact provider type and origin");
     }
 

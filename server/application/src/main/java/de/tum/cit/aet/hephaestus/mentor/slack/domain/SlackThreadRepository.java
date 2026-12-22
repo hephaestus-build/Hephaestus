@@ -225,12 +225,14 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
         JOIN slack_monitored_channel c ON c.workspace_id = t.workspace_id AND c.slack_channel_id = t.slack_channel_id
         WHERE t.workspace_id = :workspaceId
           AND c.consent_state = 'ACTIVE'
+          AND c.slack_team_id = :teamId
           AND :audienceAccountId = ANY(t.participant_account_ids)
         ORDER BY t.last_ts DESC NULLS LAST
         LIMIT :limit
         """, nativeQuery = true)
     List<Object[]> findParticipatingThreadRows(
             @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
             @Param("audienceAccountId") long audienceAccountId,
             @Param("limit") int limit);
 
