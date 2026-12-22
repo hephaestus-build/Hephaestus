@@ -57,6 +57,10 @@ import tools.jackson.databind.json.JsonMapper;
 class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String CONFIRMED = "2026-01-02T03:04:05.678Z";
+
+    /** Older than every record that these tests store. */
+    private static final String CREATED = "2020-01-01T00:00:00Z";
+
     private static final String EXTENSION_ID = "ijkajblcbajjpjbknfgdiiiljipafiko";
     private static final String EXTENSION_CALLBACK = "https://" + EXTENSION_ID + ".chromiumapp.org/callback";
     private static final String EXTENSION_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
@@ -1204,6 +1208,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 .createObjectNode()
                 .put("id", subject)
                 .put("username", "member")
+                .put("created_at", CREATED)
                 .put("email", email)
                 .put("confirmed_at", confirmedAt)
                 .toString();
@@ -1250,7 +1255,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     private static OAuth2User principal(String subject, String email, boolean emailVerified, String login) {
         return new DefaultOAuth2User(
                 List.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Map.of("id", subject, "login", login, "email", email, "email_verified", emailVerified),
+                Map.of(
+                        "id", subject,
+                        "login", login,
+                        "email", email,
+                        "email_verified", emailVerified,
+                        "created_at", CREATED),
                 "id");
     }
 

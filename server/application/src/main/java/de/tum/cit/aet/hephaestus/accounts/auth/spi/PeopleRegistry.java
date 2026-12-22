@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 
 public interface PeopleRegistry {
     /**
@@ -51,9 +49,9 @@ public interface PeopleRegistry {
     List<String> linkedSubjects(PersonIdentity identity);
 
     /**
-     * Gives the identity's account to the person whom the provider just authenticated. {@code providerAccountCreatedAt}
-     * is the creation date that the provider states for them, or null if it states none. An unclaimed account whose
-     * identity Hephaestus filed before that date belongs to somebody else, so the claim is refused.
+     * Gives the identity's account to the person whom the provider just authenticated. An unclaimed account can belong to
+     * somebody else if the provider account is newer than the stored identity, or if the provider states no date for it,
+     * so the claim is then refused.
      */
-    long claim(PersonIdentity identity, @Nullable Instant providerAccountCreatedAt);
+    long claim(PersonIdentity identity, ProviderAccountCreation creation);
 }

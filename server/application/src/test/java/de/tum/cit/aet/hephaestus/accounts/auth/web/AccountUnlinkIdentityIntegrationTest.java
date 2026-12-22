@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProviderAccountCreation;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -222,8 +223,9 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
 
         var disabled = identityRepository.findById(persistedId(github.getId())).orElseThrow();
         assertThat(disabled.getDisabledAt()).isNotNull();
-        long claimed =
-                people.claim(new PersonIdentity(disabled.getProviderId(), disabled.getProviderUserKey(), null), null);
+        long claimed = people.claim(
+                new PersonIdentity(disabled.getProviderId(), disabled.getProviderUserKey(), null),
+                new ProviderAccountCreation.NotCompared());
         assertThat(claimed).isEqualTo(persistedId(account.getId()));
         var relinked = identityRepository.findById(persistedId(github.getId())).orElseThrow();
         assertThat(relinked.getDisabledAt()).isNull();

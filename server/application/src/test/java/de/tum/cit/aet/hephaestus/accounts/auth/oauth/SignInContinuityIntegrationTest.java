@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProviderAccountCreation;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -30,9 +31,14 @@ import java.util.Objects;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -47,10 +53,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** A first sign-in takes over the record of a synced member only if the provider's account is not newer than it. */
-class FirstSignInContinuityIntegrationTest extends RealAuthIntegrationTest {
+/** A sign-in gets the account of a stored identity only if the provider's account is not newer than that identity. */
+@ExtendWith(OutputCaptureExtension.class)
+class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
     private static final String SUBJECT = "17";
-    private static final Instant FILED = Instant.parse("2026-03-01T10:00:00Z");
+    private static final Instant STORED = Instant.parse("2026-03-01T10:00:00Z");
     private static final String OLDER = "2024-01-05T08:00:00Z";
     private static final String NEWER = "2026-06-01T08:00:00Z";
 
@@ -92,19 +99,13 @@ class FirstSignInContinuityIntegrationTest extends RealAuthIntegrationTest {
 
     /** The stored date is 10:00 UTC. The offset decides the last two dates, not the hour that they spell. */
     @ParameterizedTest
-    @CsvSource(
-            nullValues = "missing",
-            value = {
-                "GITLAB, 2024-01-05T08:00:00Z",
-                "GITHUB, 2024-01-05T08:00:00Z",
-                "GITLAB, 2026-03-01T10:05:00Z",
-                "GITLAB, 2026-03-01T11:30:00.000+02:00",
-                "GITLAB, missing",
-                "GITHUB, missing",
-                "GITLAB, yesterday",
-            })
-    void shouldClaimTheSyncedRecordWhenNoDateContradictsIt(
-            LoginProvider.ProviderType type, @Nullable String createdAt) {
+    @CsvSource({
+        "GITLAB, 2024-01-05T08:00:00Z",
+        "GITHUB, 2024-01-05T08:00:00Z",
+        "GITLAB, 2026-03-01T10:05:00Z",
+        "GITLAB, 2026-03-01T11:30:00.000+02:00",
+    })
+    void shouldClaimTheSyncedRecordWhenTheProviderAccountIsNotNewer(LoginProvider.ProviderType type, String createdAt) {
         register("git", type);
         long synced = syncMember("git");
 
@@ -115,16 +116,70 @@ class FirstSignInContinuityIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "GITLAB, 2026-06-01T08:00:00Z",
-        "GITHUB, 2026-06-01T08:00:00Z",
-        "GITLAB, 2026-03-01T10:05:01Z",
-        "GITLAB, 2026-03-01T09:30:00.000-02:00",
-    })
-    void shouldRefuseTheFirstSignInAndKeepEveryRowWhenTheProviderAccountIsNewer(
-            LoginProvider.ProviderType type, String createdAt) {
+    @CsvSource(
+            nullValues = "missing",
+            value = {
+                "GITLAB, 2026-06-01T08:00:00Z",
+                "GITHUB, 2026-06-01T08:00:00Z",
+                "GITLAB, 2026-03-01T10:05:01Z",
+                "GITLAB, 2026-03-01T09:30:00.000-02:00",
+                "GITLAB, missing",
+                "GITHUB, missing",
+                "GITLAB, yesterday",
+            })
+    void shouldRefuseTheFirstSignInAndKeepEveryRowWhenTheMatchIsUncertain(
+            LoginProvider.ProviderType type, @Nullable String createdAt) {
         register("git", type);
         syncMember("git");
+
+        assertRefusedWithoutAChange(createdAt);
+    }
+
+    /** What an identity can look like after its person signed in once. */
+    enum Known {
+        CLAIMED,
+        INSTANCE_ADMIN,
+        DISCONNECTED,
+        BLOCKED,
+    }
+
+    @ParameterizedTest
+    @EnumSource(Known.class)
+    void shouldRefuseANewerProviderAccountOnAKnownIdentityAndKeepEveryRow(Known known) {
+        register("git", LoginProvider.ProviderType.GITLAB);
+        knownPerson(known);
+
+        assertRefusedWithoutAChange(NEWER);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Known.class, mode = EnumSource.Mode.EXCLUDE, names = "BLOCKED")
+    void shouldSignInAKnownPersonWithTheProviderAccountThatHephaestusStored(Known known) {
+        register("git", LoginProvider.ProviderType.GITLAB);
+        long account = knownPerson(known);
+
+        assertThat(signIn("git", OLDER).account().getId()).isEqualTo(account);
+
+        assertThat(statusOf(account)).isEqualTo("ACTIVE");
+        assertThat(roleOf(account)).isEqualTo(known == Known.INSTANCE_ADMIN ? "APP_ADMIN" : "USER");
+        assertThat(identities.findActiveByAccountId(account)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "missing",
+            value = {"missing", "yesterday"})
+    void shouldSignInAKnownPersonWithAWarningWhenTheProviderStatesNoDate(
+            @Nullable String createdAt, CapturedOutput output) {
+        register("git", LoginProvider.ProviderType.GITLAB);
+        long account = knownPerson(Known.CLAIMED);
+
+        assertThat(signIn("git", createdAt).account().getId()).isEqualTo(account);
+
+        assertThat(output).contains("auth.claim: not compared");
+    }
+
+    private void assertRefusedWithoutAChange(@Nullable String createdAt) {
         var before = rows();
         var response = new MockHttpServletResponse();
         var user = user(createdAt);
@@ -180,20 +235,25 @@ class FirstSignInContinuityIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldSignInAReturningPersonWhateverDateTheProviderStates() {
+    void shouldReconnectADisconnectedIdentityOnlyWhenTheProviderAccountIsNotNewer() {
         register("git", LoginProvider.ProviderType.GITLAB);
-        long synced = syncMember("git");
-        signIn("git", OLDER);
+        var link = AuthIntentCookie.Intent.link(knownPerson(Known.DISCONNECTED), null);
+        var before = rows();
 
-        assertThat(signIn("git", NEWER).account().getId()).isEqualTo(synced);
-        assertThat(signIn("git", null).account().getId()).isEqualTo(synced);
+        assertRefused(() -> provision("git", user(NEWER), link));
+
+        assertThat(rows()).isEqualTo(before);
+        assertThat(provision("git", user(OLDER), link).identityLinked()).isTrue();
     }
 
-    @Test
-    void shouldCreateAnAccountForAProviderAccountThatNoRecordNames() {
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "missing",
+            value = {"2026-06-01T08:00:00Z", "missing"})
+    void shouldCreateAnAccountForAProviderAccountThatNoRecordNames(@Nullable String createdAt) {
         register("git", LoginProvider.ProviderType.GITLAB);
 
-        var result = signIn("git", Instant.now().toString());
+        var result = signIn("git", createdAt);
 
         assertThat(statusOf(accountId(result.account()))).isEqualTo("ACTIVE");
         assertThat(identities.findActiveByAccountId(accountId(result.account())))
@@ -201,9 +261,24 @@ class FirstSignInContinuityIntegrationTest extends RealAuthIntegrationTest {
                 .satisfies(row -> assertThat(row.getProviderUserKey()).isEqualTo(SUBJECT));
     }
 
-    /** A member sync can file the person after the sign-in looked for them and before it creates their account. */
     @Test
-    void shouldRefuseWhenAMemberSyncFiledTheRecordDuringTheSignIn() {
+    void shouldLinkAnIdentityThatNoRecordNamesWithoutADate() {
+        register("git", LoginProvider.ProviderType.GITLAB);
+        long target = accountId(accounts.saveAndFlush(new Account("Signed-in developer")));
+
+        assertThat(provision("git", user(null), AuthIntentCookie.Intent.link(target, null))
+                        .identityLinked())
+                .isTrue();
+    }
+
+    static List<ProviderAccountCreation> uncertain() {
+        return List.of(new ProviderAccountCreation.At(Instant.parse(NEWER)), new ProviderAccountCreation.Missing());
+    }
+
+    /** A member sync can store the person after the sign-in looked for them and before it creates their account. */
+    @ParameterizedTest
+    @MethodSource("uncertain")
+    void shouldRefuseWhenAMemberSyncStoredTheRecordDuringTheSignIn(ProviderAccountCreation creation) {
         register("git", LoginProvider.ProviderType.GITLAB);
         syncMember("git");
         var before = rows();
@@ -211,7 +286,7 @@ class FirstSignInContinuityIntegrationTest extends RealAuthIntegrationTest {
         link.setProviderId(providerId("git"));
         link.setProviderUserKey(SUBJECT);
 
-        assertRefused(() -> creator.create(new Account("Newcomer"), link, Instant.parse(NEWER)));
+        assertRefused(() -> creator.create(new Account("Newcomer"), link, creation));
 
         assertThat(rows()).isEqualTo(before);
     }
@@ -281,12 +356,25 @@ class FirstSignInContinuityIntegrationTest extends RealAuthIntegrationTest {
         return new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")), attributes, "id");
     }
 
-    /** A member sync filed the person at {@link #FILED}. */
+    /** A person whom a member sync stored at {@link #STORED} and who signed in since. */
+    private long knownPerson(Known known) {
+        long account = syncMember("git");
+        signIn("git", OLDER);
+        switch (known) {
+            case CLAIMED -> {}
+            case INSTANCE_ADMIN -> jdbc.update("UPDATE account SET app_role = 'APP_ADMIN' WHERE id = ?", account);
+            case DISCONNECTED -> jdbc.update("UPDATE identity SET disabled_at = now() WHERE account_id = ?", account);
+            case BLOCKED -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
+        }
+        return account;
+    }
+
+    /** A member sync stored the person at {@link #STORED}. */
     private long syncMember(String registrationId) {
         long account = people.ensureHuman(
                         new PersonIdentity(providerId(registrationId), SUBJECT, null), "Synced member")
                 .requireAccountId();
-        jdbc.update("UPDATE identity SET linked_at = ? WHERE account_id = ?", Timestamp.from(FILED), account);
+        jdbc.update("UPDATE identity SET linked_at = ? WHERE account_id = ?", Timestamp.from(STORED), account);
         return account;
     }
 

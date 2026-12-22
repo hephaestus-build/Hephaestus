@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProviderAccountCreation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -137,7 +138,9 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         createWorkspace("identity-hidden", "Hidden", "hidden", AccountType.ORG, owner);
         connectActivitySource(connected, owner.getProvider());
         long providerId = Objects.requireNonNull(owner.getProvider().getId());
-        people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null), null);
+        people.claim(
+                new PersonIdentity(providerId, owner.getNativeId().toString(), null),
+                new ProviderAccountCreation.NotCompared());
         long accountId = accountId(owner);
         String token = "mock-jwt-user-sub-" + accountId;
 
@@ -182,7 +185,9 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         workspace.setPublicActivityEnabled(false);
         workspaces.saveAndFlush(workspace);
         connectActivitySource(workspace, provider);
-        people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null), null);
+        people.claim(
+                new PersonIdentity(providerId, owner.getNativeId().toString(), null),
+                new ProviderAccountCreation.NotCompared());
         var account = accounts.findById(accountId(owner)).orElseThrow();
         var accountId = account.getId();
         assertNotNull(accountId);
@@ -246,7 +251,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                         Objects.requireNonNull(provider.getId()),
                         actor.getNativeId().toString(),
                         null),
-                null);
+                new ProviderAccountCreation.NotCompared());
         var account = accounts.findById(accountId(actor)).orElseThrow();
         connectActivitySource(workspace, provider);
         recordIssueOpened(workspace, namesake);

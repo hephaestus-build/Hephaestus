@@ -11,13 +11,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount.Refusal;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProviderAccountCreation;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -26,7 +26,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -52,6 +51,18 @@ public class PeopleRegistryService implements PeopleRegistry {
     private final IdentityKeyLock identityKeys;
     private final RowSweepAdmission sweepAdmission;
     private final EntityManager entityManager;
+
+    /**
+     * Refuses a sign-in whose provider account cannot be the one that a stored identity names. The sign-in calls this
+     * before it writes anything. A member sync can store the identity after that, so {@link #claim} and
+     * {@link #absorbUnclaimed} check again under the identity's key.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireSamePerson(PersonIdentity identity, ProviderAccountCreation creation) {
+        identities
+                .findByExactKey(identity.providerId(), identity.subject(), identity.teamKey())
+                .forEach(row -> requireSamePerson(row, creation));
+    }
 
     /** A verified link can replace a disconnect. Roster imports and ordinary sign-ins cannot move ownership. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -155,14 +166,14 @@ public class PeopleRegistryService implements PeopleRegistry {
 
     @Override
     @Transactional
-    public long claim(PersonIdentity identity, @Nullable Instant providerAccountCreatedAt) {
+    public long claim(PersonIdentity identity, ProviderAccountCreation creation) {
         lockIdentity(identity);
         var row = identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
                 .findFirst()
                 .orElseThrow(() -> conflict("This identity has no account to claim."));
         var account = lockedOwner(row);
         if (account.getStatus() == Account.Status.UNCLAIMED) {
-            requireSamePerson(row, providerAccountCreatedAt);
+            requireSamePerson(row, creation);
             account.claim();
         }
         if (account.getStatus() != Account.Status.ACTIVE) throw conflict("This account cannot sign in.");
@@ -187,7 +198,7 @@ public class PeopleRegistryService implements PeopleRegistry {
                 .filter(row -> keyOf(row).equals(verifiedIdentity))
                 .findFirst()
                 .orElseThrow(() -> conflict("The verified identity does not own this account."));
-        requireSamePerson(claimed, claim.getProviderAccountCreatedAt());
+        requireSamePerson(claimed, claim.getCreation());
         identityKeys.holdAndLock(sourceKeys);
         // The keys, then the workspace rows, then the account rows: the order of a member sync (ProviderSyncLocks).
         for (var contributor : contributors) contributor.beforeAbsorb(claimedAccountId, unclaimedAccountId);
@@ -228,16 +239,30 @@ public class PeopleRegistryService implements PeopleRegistry {
     }
 
     /**
-     * Hephaestus files an identity after the provider created its account. A later creation date therefore names another
-     * provider account that got the same user ID. A missing date contradicts nothing.
+     * Hephaestus stores an identity after the provider created its account. A later creation date therefore names another
+     * provider account that got the same user ID. Without a date, only a person who signed in before gets in, so that a
+     * fault at the provider locks nobody out of their own account.
      */
-    private static void requireSamePerson(Identity filed, @Nullable Instant providerAccountCreatedAt) {
-        if (providerAccountCreatedAt == null
-                || !providerAccountCreatedAt.isAfter(filed.getLinkedAt().plus(CLOCK_DIFFERENCE))) return;
-        log.warn(
-                "auth.claim: refused, the provider account is newer than the stored identity identityId={}",
-                filed.getId());
-        throw new OAuth2AuthenticationException(AccountProvisioningService.IDENTITY_UNCERTAIN);
+    private static void requireSamePerson(Identity stored, ProviderAccountCreation creation) {
+        switch (creation) {
+            case ProviderAccountCreation.NotCompared ignored -> {}
+            case ProviderAccountCreation.At at -> {
+                if (at.date().isAfter(stored.getLinkedAt().plus(CLOCK_DIFFERENCE)))
+                    throw uncertain(stored, "the provider account is newer than the stored identity");
+            }
+            case ProviderAccountCreation.Missing ignored -> {
+                if (stored.getAccount().getStatus() == Account.Status.UNCLAIMED)
+                    throw uncertain(stored, "the provider stated no creation date for an unclaimed account");
+                log.warn(
+                        "auth.claim: not compared, the provider stated no creation date for a claimed account identityId={}",
+                        stored.getId());
+            }
+        }
+    }
+
+    private static OAuth2AuthenticationException uncertain(Identity stored, String reason) {
+        log.warn("auth.claim: refused, {} identityId={}", reason, stored.getId());
+        return new OAuth2AuthenticationException(AccountProvisioningService.IDENTITY_UNCERTAIN);
     }
 
     private static PersonIdentity keyOf(Identity row) {

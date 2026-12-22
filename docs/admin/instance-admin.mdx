@@ -377,17 +377,28 @@ A verified sign-in claims the existing identity rather than creating another dev
 The provider and its user ID select the identity, never an email address.
 Account choices apply across connected identities and workspaces.
 
-### Check of a first sign-in
+### Check of the provider account
 
 GitHub and GitLab state when they created the account that signs in.
-At the first sign-in, or when a signed-in person connects the account, Hephaestus compares that date with the date when it stored the identity.
+At each sign-in, and when a signed-in person connects the account, Hephaestus compares that date with the date when it stored the identity.
+A provider creates an account before Hephaestus can store its identity.
 If the provider account is more than 5 minutes newer, the identity can belong to another person, so Hephaestus refuses.
-The unclaimed account and its data stay unchanged, and the person gets no session, role or connected account.
+This applies to each stored GitHub or GitLab identity, also to a disconnected one and to that of an instance admin.
+
+If GitHub or GitLab states no date that Hephaestus can read, the result depends on the account:
+
+- An unclaimed account stays unclaimed, and Hephaestus refuses.
+- A person who signed in before can sign in. The server log has the warning `auth.claim: not compared`.
+
+After a refusal, the stored account and its data stay unchanged, and the person gets no session, role or connected account.
 The person sees **We could not confirm that this account is yours**, with a link to your privacy notice.
 
-For an OpenID Connect, Slack or Outline identity, Hephaestus reads no such date and makes no check.
-It also accepts the sign-in if GitHub or GitLab states no date.
-Therefore, do not rely on this check after a rebuild. Follow [After you rebuild a provider](#after-you-rebuild-a-provider).
+Hephaestus makes no such check for the other providers:
+
+- **OpenID Connect:** a provider must not give the same subject to another person.
+  See [OpenID Connect Core § 5.7](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability).
+- **Outline:** Outline gives each user a random UUID as the ID.
+- **Slack:** the documentation says that a user ID is unique in its workspace. It does not say if Slack can use an ID again.
 
 To answer a person whom Hephaestus refused:
 
@@ -397,8 +408,9 @@ To answer a person whom Hephaestus refused:
    It gives the `identityId`, which is the `id` in the table `identity`.
 3. Ask the administrator of the provider whether the user ID belonged to another person before.
 4. If it did, follow [After you rebuild a provider](#after-you-rebuild-a-provider).
-   Never give the person the data of the unclaimed account.
+   Never give the person the data of the stored account.
 5. If it did not, compare the clocks of the provider and of the server.
+   If the log says that the provider stated no creation date, ask the person to sign in again.
 
 Hephaestus has no control that accepts a refused identity.
 The person can use another login provider of the instance.
@@ -408,6 +420,9 @@ The person can use another login provider of the instance.
 A provider that you install again can give a user ID to another person.
 A restore from an old backup can do the same for the accounts that the backup does not have.
 Hephaestus knows a provider by its address, so another login provider for the same address uses the same identities.
+At the same address, a person can also get their earlier user ID again.
+Their new provider account is newer, so the [check of the provider account](#check-of-the-provider-account) refuses them too.
+The check cannot find a provider account that is older than the stored identity, or a rebuilt OpenID Connect provider that uses a subject again.
 
 1. Before people can sign in to the rebuilt provider, give it a host name that Hephaestus did not use before.
    Do not use the old host name again.

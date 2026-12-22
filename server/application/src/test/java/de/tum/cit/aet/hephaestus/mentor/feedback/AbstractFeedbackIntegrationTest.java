@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProviderAccountCreation;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -160,7 +161,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 UUID.randomUUID().toString(),
                 null);
         people.ensureHuman(identity, name);
-        long account = people.claim(identity, null);
+        long account = people.claim(identity, new ProviderAccountCreation.NotCompared());
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
                 workspace.getId(),
