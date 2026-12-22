@@ -12,7 +12,10 @@ Each stored row keeps the connection's exact source URL in `Hephaestus-Source-Se
 The receiver sets that header from the connection, and person erasure matches its registered source namespace.
 It reads the matching connection routes through `ProviderEventSubscriptions` in the same transaction.
 It then takes each connection's scoped lifecycle lock and reads its current state again.
-Only an `ACTIVE` connection can admit a workspace row.
+Only an `ACTIVE` connection of an ACTIVE workspace can admit a workspace row.
+The one exception is a removal notice: Slack's `app_uninstalled` or `tokens_revoked`.
+A suspended connection and a suspended workspace also admit it, because they still hold the data that the removal erases.
+`ConsumerSubjectMath.REMOVAL_NOTICE` names these subjects for the receiver and for the claim.
 A concurrent suspension commits before this check or waits until the inbox insert commits.
 A refused connection adds no payload or dedupe row. Its refusal reason is recorded in `webhook.rejected` and the admission log.
 GitHub App deliveries match the installation ID from the signed body. A request header cannot set that ID.
@@ -40,13 +43,14 @@ The inbox opens no `LISTEN` connection, so the chart's connection budget stays a
 
 Every installation control event shares one system `scope_key`, including a subject that names an organization.
 Other rows use their workspace and their subject without the event token.
+A removal notice has a scope of its own, so an older event that waits for the resume of the workspace cannot hold it.
 One scope is one resource of one workspace, such as a repository or a Slack channel.
 Order is serial per scope, in row id order, not provider event time.
 All installation events share one scope.
 
 `ProviderEventRepository.claim` leases the oldest due QUEUED row:
 
-- of an ACTIVE workspace, or of the installation;
+- of an ACTIVE workspace, or of the installation, or a removal notice of a SUSPENDED workspace;
 - whose scope has no LEASED row;
 - whose scope has no older QUEUED row.
 

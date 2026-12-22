@@ -44,8 +44,7 @@ accounts de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog
 
 # Mentor owns feedback and has no read port for this use yet.
 agentruns de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog reads feedback of mentor x1
-operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads feedback of mentor x18
-operations de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseRepository reads feedback of mentor x1
+reviews de.tum.cit.aet.hephaestus.reviews.adapter.UsageReleaseRepository reads feedback of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository reads feedback of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository reads feedback of mentor x2
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository reads feedback of mentor x1
@@ -55,7 +54,6 @@ reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingRepository reads fe
 reviews de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageRepository reads feedback of mentor x3
 
 # Mentor owns feedback_basis and has no read port for this use yet.
-operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads feedback_basis of mentor x11
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository reads feedback_basis of mentor x2
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultRepository reads feedback_basis of mentor x5
 reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository reads feedback_basis of mentor x7
@@ -67,14 +65,10 @@ reviews de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageRepository r
 reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingRepository reads feedback_copy of mentor x1
 
 # Mentor owns feedback_decision and has no read port for this use yet.
-operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads feedback_decision of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository reads feedback_decision of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultRepository reads feedback_decision of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingRepository reads feedback_decision of mentor x1
 reviews de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageRepository reads feedback_decision of mentor x2
-
-# Mentor owns feedback_response and has no read port for this use yet.
-operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads feedback_response of mentor x1
 
 # Accounts owns identity and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads identity of accounts x1

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
@@ -14,6 +16,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -112,6 +115,21 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
             ConnectionFixtures.reachState(owner, IntegrationState.ACTIVE);
         });
         assertThatThrownBy(() -> callbacks.findAttemptConnection(original)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldRefuseAStateWhenTheProviderHasNoOAuthCallback() {
+        var workspace = workspaces.findById(fixtureWorkspaceId).orElseThrow();
+        // Without the check, an existing connection is enough to start a request that no callback can finish.
+        connections.save(new Connection(
+                workspace,
+                IntegrationKind.GITLAB,
+                "https://gitlab.com",
+                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null)));
+        String nonce = "kind-" + Long.toHexString(System.nanoTime());
+
+        assertThatThrownBy(() -> store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITLAB, Instant.now()))
+                .hasStackTraceContaining("ck_oauth_state_nonce_kind");
     }
 
     @Test

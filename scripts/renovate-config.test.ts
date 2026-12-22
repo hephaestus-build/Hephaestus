@@ -166,11 +166,14 @@ void test("automated CI tool digests retain independent verification before merg
 	assert.match(String(rule.prBodyNotes), /same upstream release/u);
 });
 
+// Not a release, so a bump of the pin cannot reach it and leave these tests without an update to check.
+const NEXT_TRIVY = "v999.0.0";
+
 void test("a partial CI tool update fails closed on every platform", async () => {
 	const parsed = parseJson(await readFile(".github/ci-tools/trivy.json", "utf8"));
 	assert.ok(isRecord(parsed) && isRecord(parsed.assets));
 	assert.ok(isRecord(parsed.assets["linux-x64"]));
-	parsed.assets["linux-x64"].version = "v0.77.0";
+	parsed.assets["linux-x64"].version = NEXT_TRIVY;
 	assert.throws(() => selectCiToolPin("trivy", parsed, "linux-arm64"), /same release tag/u);
 });
 
@@ -178,21 +181,21 @@ void test("an asset update moves Trivy's URL, archive name and SHA-256 together"
 	const parsed = parseJson(await readFile(".github/ci-tools/trivy.json", "utf8"));
 	assert.ok(isRecord(parsed) && isRecord(parsed.assets));
 	const digests: Record<string, string> = {
-		"linux-x64": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6",
-		"linux-arm64": "fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595",
+		"linux-x64": "a".repeat(64),
+		"linux-arm64": "b".repeat(64),
 	};
 	for (const [platform, asset] of Object.entries(parsed.assets)) {
 		assert.ok(isRecord(asset));
-		asset.version = "v0.77.0";
+		asset.version = NEXT_TRIVY;
 		asset.sha256 = digests[platform];
 	}
 	const pin = selectCiToolPin("trivy", parsed, "linux-x64");
-	assert.equal(pin.name, "trivy_0.77.0_Linux-64bit.tar.gz");
+	assert.equal(pin.name, "trivy_999.0.0_Linux-64bit.tar.gz");
 	assert.equal(
 		pin.url,
-		"https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz",
+		"https://github.com/aquasecurity/trivy/releases/download/v999.0.0/trivy_999.0.0_Linux-64bit.tar.gz",
 	);
-	assert.equal(pin.sha256, "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6");
+	assert.equal(pin.sha256, "a".repeat(64));
 });
 
 void test("Gradle artifact updates use the repository JDK and retain human checksum review", async () => {

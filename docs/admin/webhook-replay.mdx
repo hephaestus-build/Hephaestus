@@ -72,5 +72,5 @@ An event that fails again comes back with its `replayedAt` time.
 
 | Answer | Cause |
 | --- | --- |
-| `404` | The record is not a dead letter of that workspace. You replayed it already, or it belongs to another workspace. |
+| `404` | The record is not a dead letter of that workspace. You replayed it already, or it belongs to another workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. |
 | `503` on an installation replay | The server could not write the audit record. It queued nothing. Try again. |

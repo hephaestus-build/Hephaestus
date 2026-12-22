@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.operations.research;
 import de.tum.cit.aet.hephaestus.operations.release.RunningRelease;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.practices.BundledStandards;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -39,9 +38,8 @@ public class ResearchDisclosureService {
     static final String CATALOG_RESOURCE = "server/application/src/main/resources/practices/default-catalog.json";
 
     private final RecoveredResearchPeriods periods;
-    private final ResearchDatasetSource source;
+    private final ResearchDatasetReader source;
     private final ResearchDisclosureRecorder recorder;
-    private final BundledStandards bundled;
     private final RunningRelease release;
     private final ResearchProperties research;
     private final JsonMapper mapper;
@@ -50,9 +48,8 @@ public class ResearchDisclosureService {
 
     public ResearchDisclosureService(
             RecoveredResearchPeriods periods,
-            ResearchDatasetSource source,
+            ResearchDatasetReader source,
             ResearchDisclosureRecorder recorder,
-            BundledStandards bundled,
             RunningRelease release,
             ResearchProperties research,
             JsonMapper mapper,
@@ -60,7 +57,6 @@ public class ResearchDisclosureService {
         this.periods = periods;
         this.source = source;
         this.recorder = recorder;
-        this.bundled = bundled;
         this.release = release;
         this.research = research;
         this.mapper = mapper;
@@ -110,7 +106,6 @@ public class ResearchDisclosureService {
                 to,
                 useUntil,
                 research.minPeople(),
-                bundled.bySlug(),
                 standardSource(),
                 ResearchPseudonyms.fresh(random));
         byte[] content = mapper.writeValueAsBytes(assembled.dataset());
