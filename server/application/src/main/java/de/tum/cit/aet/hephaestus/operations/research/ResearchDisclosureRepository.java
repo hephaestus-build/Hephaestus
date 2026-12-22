@@ -34,6 +34,16 @@ public interface ResearchDisclosureRepository extends JpaRepository<ResearchDisc
     @Query("SELECT d FROM ResearchDisclosure d WHERE d.closedAt IS NULL ORDER BY d.createdAt, d.id")
     List<ResearchDisclosure> findOpen();
 
+    record ExportedDays(UUID datasetId, long workspaceId, Instant windowFrom, Instant windowTo) {}
+
+    @WorkspaceAgnostic("The instance admin sees the days that every workspace's exports use up")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository$ExportedDays(
+            d.id, d.workspaceId, d.windowFrom, d.windowTo)
+        FROM ResearchDisclosure d ORDER BY d.workspaceId, d.windowFrom
+        """)
+    List<ExportedDays> findExportedDays();
+
     @WorkspaceAgnostic("Instance-admin removal and closure address a disclosure by its dataset id")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM ResearchDisclosure d WHERE d.id = :id")

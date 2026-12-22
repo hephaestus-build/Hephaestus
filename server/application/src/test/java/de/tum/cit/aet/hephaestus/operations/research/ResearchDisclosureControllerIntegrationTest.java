@@ -10,8 +10,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.CloseResearchDisclosureDTO;
+import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.NarrowResearchReservedDaysDTO;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.RecordResearchRemovalsDTO;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.ReleaseResearchDatasetDTO;
+import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.ResearchDaysDTO;
+import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.ReserveResearchDaysDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -42,6 +45,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
@@ -109,7 +113,10 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         RELEASE,
         CHECK_REMOVALS,
         RECORD_REMOVED,
-        CLOSE
+        CLOSE,
+        LIST_RESERVED,
+        RESERVE,
+        NARROW
     }
 
     @BeforeEach
@@ -332,7 +339,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         String csrf = csrf();
         send(
                         entry,
-                        client.post()
+                        client.method(method(entry))
                                 .uri(path(entry))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .cookie("__Host-XSRF-TOKEN", csrf)
@@ -476,6 +483,164 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
                 .expectStatus()
                 .isOk();
+    }
+
+    /** A journal entry without dates reserves every earlier day. The dataset file says which days it really covers. */
+    @Test
+    void shouldNarrowAnUndatedReservationToTheDaysOfTheMissingExport() {
+        prepareAdjacentDay();
+        LocalDate missing = day.minusDays(3);
+        restoreReserved("{(," + day.plusDays(1) + ")}");
+        send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
+                .expectStatus()
+                .isEqualTo(409);
+
+        narrow(days(null, day), days(missing, missing)).expectStatus().isNoContent();
+
+        assertThat(reservedPeriods()).isEqualTo("{[" + missing + "," + missing.plusDays(1) + ")}");
+        send(Entry.LIST_RESERVED, request(Entry.LIST_RESERVED, token(admin, Instant.now())))
+                .expectStatus()
+                .isOk()
+                .expectHeader()
+                .value(HttpHeaders.CACHE_CONTROL, v -> assertThat(v).contains("no-store", "private"))
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(2)
+                .jsonPath("$[0].workspaceId")
+                .isEqualTo(Long.toString(workspaceId()))
+                .jsonPath("$[0].datasetId")
+                .doesNotExist()
+                .jsonPath("$[0].days.firstDay")
+                .isEqualTo(missing.toString())
+                .jsonPath("$[0].days.lastDay")
+                .isEqualTo(missing.toString())
+                .jsonPath("$[1].datasetId")
+                .isEqualTo(existingDataset.toString())
+                .jsonPath("$[1].days.firstDay")
+                .isEqualTo(day.plusDays(1).toString())
+                .jsonPath("$[1].days.lastDay")
+                .isEqualTo(day.plusDays(1).toString());
+        assertThat(reservedDaysAudits()).singleElement().satisfies(details -> {
+            assertThat(details.path("before").path("firstDay").isNull()).isTrue();
+            assertThat(details.path("before").path("lastDay").asString()).isEqualTo(day.toString());
+            assertThat(details.path("after")).singleElement().satisfies(kept -> {
+                assertThat(kept.path("firstDay").asString()).isEqualTo(missing.toString());
+                assertThat(kept.path("lastDay").asString()).isEqualTo(missing.toString());
+            });
+        });
+        send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
+                .expectStatus()
+                .isOk();
+    }
+
+    @Test
+    void shouldReleaseOneReservedPeriodAndReserveItAgain() {
+        LocalDate other = day.minusDays(10);
+        String both = "{[" + other + "," + other.plusDays(1) + "),[" + day.minusDays(2) + "," + day.minusDays(1) + ")}";
+        restoreReserved(both);
+
+        narrow(days(other, other)).expectStatus().isNoContent();
+        assertThat(reservedPeriods()).isEqualTo("{[" + day.minusDays(2) + "," + day.minusDays(1) + ")}");
+        // The same request again: another admin, or a lost answer, already made these days available.
+        narrow(days(other, other)).expectStatus().isEqualTo(409);
+
+        request(Entry.RESERVE, token(admin, Instant.now()))
+                .bodyValue(new ReserveResearchDaysDTO(Long.toString(workspaceId()), days(other, other)))
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+        assertThat(reservedPeriods()).isEqualTo(both);
+        assertThat(reservedDaysAudits())
+                .hasSize(2)
+                .satisfiesExactly(
+                        released -> assertThat(released.path("after")).isEmpty(),
+                        reserved -> assertThat(reserved.path("before").isNull()).isTrue());
+    }
+
+    /** Reservations merge, so one period can hold several missing exports. One change keeps the days of each. */
+    @Test
+    void shouldKeepTheDaysOfEachMissingExportInOneChange() {
+        LocalDate first = day.minusDays(9);
+        LocalDate second = day.minusDays(4);
+        restoreReserved("{(," + day.plusDays(1) + ")}");
+
+        narrow(days(null, day), days(second, second.plusDays(1)), days(first, first))
+                .expectStatus()
+                .isNoContent();
+
+        assertThat(reservedPeriods())
+                .isEqualTo("{[" + first + "," + first.plusDays(1) + "),[" + second + "," + second.plusDays(2) + ")}");
+        assertThat(reservedDaysAudits())
+                .singleElement()
+                .satisfies(details -> assertThat(details.path("after")).hasSize(2));
+    }
+
+    /** Only days without an export record can become available. The export's own days stay used. */
+    @Test
+    void shouldNeverFreeTheDaysOfARecordedExport() {
+        narrow(days(day, day)).expectStatus().isEqualTo(409);
+        restoreReserved("{[" + day + "," + day.plusDays(1) + ")}");
+        narrow(days(day, day)).expectStatus().isNoContent();
+
+        send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
+                .expectStatus()
+                .isEqualTo(409);
+        assertThat(disclosureCount()).isOne();
+    }
+
+    @Test
+    void shouldRefuseReservedDaysThatAreMalformedOrReachOutsideThePeriod() {
+        String reserved = "{[" + day.minusDays(5) + "," + day.minusDays(1) + ")}";
+        restoreReserved(reserved);
+        var period = days(day.minusDays(5), day.minusDays(2));
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+
+        for (var keep : List.of(
+                days(day.minusDays(6), day.minusDays(2)),
+                days(day.minusDays(5), day.minusDays(1)),
+                days(null, day.minusDays(2)),
+                period,
+                days(day.minusDays(2), day.minusDays(5)))) {
+            narrow(period, keep).expectStatus().isBadRequest();
+        }
+        for (var invalid : List.of(
+                days(day, day.minusDays(1)),
+                days(day, today.plusDays(3)),
+                days(null, LocalDate.MAX),
+                days(LocalDate.MIN, day))) {
+            narrow(invalid).expectStatus().isBadRequest();
+            request(Entry.RESERVE, token(admin, Instant.now()))
+                    .bodyValue(new ReserveResearchDaysDTO(Long.toString(workspaceId()), invalid))
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest();
+        }
+        // An absent list is not an instruction to make every day available.
+        request(Entry.NARROW, token(admin, Instant.now()))
+                .bodyValue(Map.of(
+                        "workspaceId",
+                        Long.toString(workspaceId()),
+                        "reserved",
+                        Map.of(
+                                "firstDay",
+                                day.minusDays(5).toString(),
+                                "lastDay",
+                                day.minusDays(2).toString())))
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+        request(Entry.RESERVE, token(admin, Instant.now()))
+                .bodyValue(Map.of("workspaceId", Long.toString(workspaceId()), "days", Map.of()))
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+        request(Entry.RESERVE, token(admin, Instant.now()))
+                .bodyValue(new ReserveResearchDaysDTO(Long.toString(Long.MAX_VALUE), days(day, day)))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+        assertThat(reservedPeriods()).isEqualTo(reserved);
+        assertThat(reservedDaysAudits()).isEmpty();
     }
 
     @Test
@@ -664,7 +829,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     }
 
     private WebTestClient.RequestBodySpec request(Entry entry, String token) {
-        return client.post()
+        return client.method(method(entry))
                 .uri(path(entry))
                 .contentType(MediaType.APPLICATION_JSON)
                 .headers(h -> h.setBearerAuth(token));
@@ -675,7 +840,14 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
             case RELEASE ->
                 request.bodyValue(new ReleaseResearchDatasetDTO(Long.toString(workspaceId()), day, day, useUntil()))
                         .exchange();
-            case CHECK_REMOVALS -> request.exchange();
+            case CHECK_REMOVALS, LIST_RESERVED -> request.exchange();
+            case RESERVE ->
+                request.bodyValue(new ReserveResearchDaysDTO(Long.toString(workspaceId()), days(day, day)))
+                        .exchange();
+            case NARROW ->
+                request.bodyValue(new NarrowResearchReservedDaysDTO(
+                                Long.toString(workspaceId()), days(day, day), List.of()))
+                        .exchange();
             case RECORD_REMOVED ->
                 request.bodyValue(new RecordResearchRemovalsDTO(List.of(participantKey)))
                         .exchange();
@@ -691,7 +863,45 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
             case CHECK_REMOVALS -> BASE + "/removal-checks";
             case RECORD_REMOVED -> BASE + "/" + existingDataset + "/removal-receipts";
             case CLOSE -> BASE + "/" + existingDataset + "/closure";
+            case LIST_RESERVED, RESERVE -> BASE + "/reserved-days";
+            case NARROW -> BASE + "/reserved-days/narrowing";
         };
+    }
+
+    private static HttpMethod method(Entry entry) {
+        return entry == Entry.LIST_RESERVED ? HttpMethod.GET : HttpMethod.POST;
+    }
+
+    private static ResearchDaysDTO days(@Nullable LocalDate first, LocalDate last) {
+        return new ResearchDaysDTO(first, last);
+    }
+
+    private @Nullable String reservedPeriods() {
+        return jdbc.queryForObject(
+                "SELECT recovered_research_periods FROM workspace WHERE id = ?", String.class, workspaceId());
+    }
+
+    private void restoreReserved(String periods) {
+        jdbc.update("UPDATE workspace SET recovered_research_periods = ? WHERE id = ?", periods, workspaceId());
+    }
+
+    private WebTestClient.ResponseSpec narrow(ResearchDaysDTO reserved, ResearchDaysDTO... keep) {
+        return request(Entry.NARROW, token(admin, Instant.now()))
+                .bodyValue(new NarrowResearchReservedDaysDTO(Long.toString(workspaceId()), reserved, List.of(keep)))
+                .exchange();
+    }
+
+    private List<JsonNode> reservedDaysAudits() {
+        return jdbc
+                .queryForList(
+                        "SELECT details FROM auth_event WHERE workspace_id=? AND acting_account_id=?"
+                                + " AND event_type='RESEARCH_RESERVED_DAYS_CHANGED' ORDER BY id",
+                        String.class,
+                        workspaceId(),
+                        adminId())
+                .stream()
+                .map(mapper::readTree)
+                .toList();
     }
 
     private String token(Account account, @Nullable Instant proof) {
@@ -748,7 +958,7 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     private long researchAuditCount() {
         return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT count(*) FROM auth_event WHERE workspace_id=?
-                 AND event_type IN ('RESEARCH_DATASET_RELEASED','RESEARCH_REMOVAL_RECORDED')
+                 AND event_type IN ('RESEARCH_DATASET_RELEASED','RESEARCH_REMOVAL_RECORDED','RESEARCH_RESERVED_DAYS_CHANGED')
                 """, Long.class, workspaceId()));
     }
 

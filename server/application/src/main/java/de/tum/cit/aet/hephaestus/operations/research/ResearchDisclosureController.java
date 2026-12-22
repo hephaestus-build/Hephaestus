@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit.Days;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosure.Closure;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureSubject.RemovalReason;
@@ -22,17 +23,20 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -95,6 +99,52 @@ public class ResearchDisclosureController {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             int recorded) {}
 
+    /** UTC days, the last one included. */
+    public record ResearchDaysDTO(
+            @Nullable @Schema(description = "Absent when every day through the last day is meant")
+            LocalDate firstDay,
+
+            @NonNull @NotNull LocalDate lastDay) {
+        static ResearchDaysDTO of(Days days) {
+            return new ResearchDaysDTO(days.firstDay(), days.lastDay());
+        }
+
+        Days toDays() {
+            return new Days(firstDay, lastDay);
+        }
+    }
+
+    public record ResearchReservedDaysDTO(
+            @NonNull String workspaceId,
+
+            @Nullable
+            @Schema(
+                    description = "The export that includes these days. They stay reserved. Absent for days that are"
+                            + " reserved without an export record, which an instance admin can change.")
+            String datasetId,
+
+            @NonNull ResearchDaysDTO days) {}
+
+    public record ReserveResearchDaysDTO(
+            @NonNull @NotBlank @Pattern(regexp = "[1-9][0-9]{0,18}")
+            String workspaceId,
+
+            @NonNull @NotNull @Valid ResearchDaysDTO days) {}
+
+    public record NarrowResearchReservedDaysDTO(
+            @NonNull @NotBlank @Pattern(regexp = "[1-9][0-9]{0,18}")
+            String workspaceId,
+
+            @NonNull @NotNull @Valid ResearchDaysDTO reserved,
+
+            @NonNull
+            @NotNull
+            @Size(max = 100)
+            @Schema(
+                    description = "The parts that stay reserved, one for each export without a record. Empty to make"
+                            + " every one of these days available.")
+            List<@NotNull @Valid ResearchDaysDTO> keep) {}
+
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(
             operationId = "releaseResearchDataset",
@@ -112,7 +162,8 @@ public class ResearchDisclosureController {
     @ApiResponse(
             responseCode = "409",
             description =
-                    "research-window-overlap: an earlier export of this workspace includes at least one requested UTC day."
+                    "research-window-overlap: an earlier export of this workspace includes at least one requested UTC day,"
+                            + " or the day is reserved."
                             + " Or consent changed or a restore lost a release record. Nothing was exported.",
             content = @Content(schema = @Schema(hidden = true)))
     @ApiResponse(
@@ -185,6 +236,59 @@ public class ResearchDisclosureController {
             @PathVariable UUID datasetId, @Valid @RequestBody CloseResearchDisclosureDTO request) {
         long admin = requireActor();
         service.close(datasetId, request.closure(), admin);
+        return noStore(HttpStatus.NO_CONTENT).build();
+    }
+
+    @GetMapping("/reserved-days")
+    @Operation(
+            operationId = "listResearchReservedDays",
+            summary = "List the days that no new research export may include",
+            description = "Covers every workspace. Days with a dataset ID come from an export. The other days were"
+                    + " reserved by a restore or by an instance admin.")
+    public ResponseEntity<List<ResearchReservedDaysDTO>> listReservedDays() {
+        requireActor();
+        var reserved = service.reservedDays().stream()
+                .map(row -> new ResearchReservedDaysDTO(
+                        Long.toString(row.workspaceId()),
+                        row.datasetId() == null ? null : row.datasetId().toString(),
+                        ResearchDaysDTO.of(row.days())))
+                .toList();
+        return noStore(HttpStatus.OK).body(reserved);
+    }
+
+    @PostMapping("/reserved-days")
+    @Operation(
+            operationId = "reserveResearchDays",
+            summary = "Reserve days of an export that has no record here",
+            description = "A new export of the workspace cannot include these days.")
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "RESEARCH_RESERVED_DAYS_CHANGED")
+    public ResponseEntity<Void> reserveDays(@Valid @RequestBody ReserveResearchDaysDTO request) {
+        long admin = requireActor();
+        long workspaceId = parseWorkspaceId(request.workspaceId());
+        workspaces.requireTeamWorkspace(workspaceId);
+        service.reserveDays(workspaceId, request.days().toDays(), admin);
+        return noStore(HttpStatus.NO_CONTENT).build();
+    }
+
+    @PostMapping("/reserved-days/narrowing")
+    @Operation(
+            operationId = "narrowResearchReservedDays",
+            summary = "Make days available that are reserved without an export record",
+            description = "Records the operator's statement that no export without a record here includes the days that"
+                    + " become available. The days of a recorded export stay reserved.")
+    @ApiResponse(responseCode = "204", description = "Changed")
+    @ApiResponse(
+            responseCode = "409",
+            description = "The named days are no longer reserved. Nothing changed.",
+            content = @Content(schema = @Schema(hidden = true)))
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "RESEARCH_RESERVED_DAYS_CHANGED")
+    public ResponseEntity<Void> narrowReservedDays(@Valid @RequestBody NarrowResearchReservedDaysDTO request) {
+        long admin = requireActor();
+        service.narrowReservedDays(
+                parseWorkspaceId(request.workspaceId()),
+                request.reserved().toDays(),
+                request.keep().stream().map(ResearchDaysDTO::toDays).toList(),
+                admin);
         return noStore(HttpStatus.NO_CONTENT).build();
     }
 

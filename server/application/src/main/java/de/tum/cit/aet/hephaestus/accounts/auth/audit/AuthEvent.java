@@ -210,6 +210,8 @@ public class AuthEvent {
         // Recorded before the bytes are sent, so it proves the release, not that a client received it.
         RESEARCH_DATASET_RELEASED,
         RESEARCH_REMOVAL_RECORDED,
+        // An instance admin reserved days against another research export, or made reserved days available.
+        RESEARCH_RESERVED_DAYS_CHANGED,
         // An account approved or refused an MCP client for a workspace; details carry the client, the workspace and
         // the scopes (ADR 0110).
         MCP_CLIENT_APPROVED,

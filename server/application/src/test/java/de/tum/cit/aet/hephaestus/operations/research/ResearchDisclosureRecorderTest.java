@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.ResearchQuestion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -36,7 +37,8 @@ class ResearchDisclosureRecorderTest extends BaseUnitTest {
                 consent,
                 audit,
                 mock(PrivacyJournal.class),
-                new ResearchProperties(21));
+                new ResearchProperties(21),
+                mock(RecoveredResearchPeriods.class));
         var question = new ResearchQuestion("2026-10-04", "AET");
         Map<Long, Long> grants = new HashMap<>();
         Map<Long, String> participants = new HashMap<>();

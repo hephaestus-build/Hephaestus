@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit.Days;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.GrantStanding;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -10,7 +11,10 @@ import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureSubject.R
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureSubjectRepository.SubjectState;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -42,6 +46,7 @@ class ResearchDisclosureRecorder {
     private final ResearchParticipationQuery consent;
     private final ResearchDisclosureAudit audit;
     private final ResearchProperties research;
+    private final RecoveredResearchPeriods periods;
 
     ResearchDisclosureRecorder(
             ResearchDisclosureRepository disclosures,
@@ -49,7 +54,9 @@ class ResearchDisclosureRecorder {
             ResearchParticipationQuery consent,
             ResearchDisclosureAudit audit,
             PrivacyJournal journal,
-            ResearchProperties research) {
+            ResearchProperties research,
+            RecoveredResearchPeriods periods) {
+        this.periods = periods;
         this.research = research;
         this.journal = journal;
         this.disclosures = disclosures;
@@ -82,7 +89,8 @@ class ResearchDisclosureRecorder {
             Release release, ResearchSnapshot snapshot, Map<Long, String> participantKeys, long adminId, Instant now) {
         // A separate READ COMMITTED statement sees the receipt of a release that committed while we waited.
         disclosures.lockReleases(release.workspaceId());
-        if (disclosures.overlaps(release.workspaceId(), release.windowFrom(), release.windowTo())) {
+        if (disclosures.overlaps(release.workspaceId(), release.windowFrom(), release.windowTo())
+                || periods.overlaps(release.workspaceId(), utcDay(release.windowFrom()), utcDay(release.windowTo()))) {
             throw overlap();
         }
         if (!consent.currentQuestion().equals(Optional.of(snapshot.question()))) {
@@ -300,6 +308,57 @@ class ResearchDisclosureRecorder {
         }
     }
 
+    /** @param datasetId the export that used these days up, or null for days reserved without an export record */
+    record ReservedDays(long workspaceId, @Nullable UUID datasetId, Days days) {}
+
+    /** Every workspace's days that no new export may include. */
+    @Transactional(readOnly = true)
+    public List<ReservedDays> reservedDays() {
+        List<ReservedDays> reserved = new ArrayList<>();
+        for (var period : periods.all()) {
+            reserved.add(new ReservedDays(
+                    period.workspaceId(),
+                    null,
+                    new Days(period.first(), period.until().minusDays(1))));
+        }
+        for (var export : disclosures.findExportedDays()) {
+            reserved.add(new ReservedDays(
+                    export.workspaceId(),
+                    export.datasetId(),
+                    new Days(
+                            utcDay(export.windowFrom()),
+                            utcDay(export.windowTo()).minusDays(1))));
+        }
+        return List.copyOf(reserved);
+    }
+
+    /** The release lock makes a release that is being authorised either finish first or see these days. */
+    @Transactional(timeout = 15)
+    public void reserveDays(long workspaceId, Days days, long adminId) {
+        disclosures.lockReleases(workspaceId);
+        periods.reserve(workspaceId, days.firstDay(), days.lastDay().plusDays(1));
+        requireAudited(audit.recordReservedDays(adminId, workspaceId, null, List.of(days)));
+    }
+
+    /** Never frees the days of an export that has a record: {@link ResearchDisclosureRepository#overlaps} keeps them. */
+    @Transactional(timeout = 15)
+    public void narrowReservedDays(long workspaceId, Days reserved, List<Days> keep, long adminId) {
+        disclosures.lockReleases(workspaceId);
+        if (!periods.release(
+                workspaceId, reserved.firstDay(), reserved.lastDay().plusDays(1))) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "These reserved days changed. Check the reserved days again.");
+        }
+        for (Days part : keep) {
+            periods.reserve(workspaceId, part.firstDay(), part.lastDay().plusDays(1));
+        }
+        requireAudited(audit.recordReservedDays(adminId, workspaceId, reserved, keep));
+    }
+
+    private static LocalDate utcDay(Instant midnight) {
+        return LocalDate.ofInstant(midnight, ZoneOffset.UTC);
+    }
+
     private ResearchDisclosure openForUpdate(UUID datasetId) {
         ResearchDisclosure disclosure = disclosures
                 .findByIdForUpdate(datasetId)
@@ -318,7 +377,7 @@ class ResearchDisclosureRecorder {
     private static void requireAudited(boolean audited) {
         if (!audited) {
             throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "The receipt could not be audited. Nothing was recorded.");
+                    HttpStatus.SERVICE_UNAVAILABLE, "The change could not be audited. Nothing was recorded.");
         }
     }
 

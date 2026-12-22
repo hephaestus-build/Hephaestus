@@ -779,7 +779,9 @@ Recovery records no closure and no participant count for the missing disclosure.
 3. The steward checks each dataset against the removals of the incident record.
    The steward then removes the rows that the removals name from the released copy.
 4. Record the workspace and UTC days of each dataset with its ID in the incident record.
-5. For an entry without dates, exclude every day through the day after release.
+5. For an entry without dates, keep only the days of each missing dataset in that period reserved ([Change reserved days](./research-program.mdx#change-reserved-days)).
+   Until then, no export can include a day through the day after release.
+6. Check the reserved days of each workspace against the incident record. A restore also returns changes to reserved days to the state of the backup.
 
 ### The recovery Pod logs `person_data.recovery.failed`
 

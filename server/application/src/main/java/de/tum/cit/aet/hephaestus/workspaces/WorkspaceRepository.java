@@ -37,6 +37,35 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             @Param("first") @Nullable LocalDate first,
             @Param("until") LocalDate until);
 
+    @Modifying
+    @Query(value = """
+        UPDATE workspace SET recovered_research_periods = CAST(
+            CAST(recovered_research_periods AS datemultirange)
+            - datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)')) AS text)
+        WHERE id = :workspaceId AND CAST(recovered_research_periods AS datemultirange)
+            @> daterange(CAST(:first AS date), CAST(:until AS date), '[)')
+        """, nativeQuery = true)
+    int releaseResearchDays(
+            @Param("workspaceId") long workspaceId,
+            @Param("first") @Nullable LocalDate first,
+            @Param("until") LocalDate until);
+
+    @Query(value = """
+        SELECT w.id AS "workspaceId", lower(period) AS "firstDay", upper(period) AS "untilDay"
+        FROM workspace w, unnest(CAST(w.recovered_research_periods AS datemultirange)) AS period
+        ORDER BY w.id, period
+        """, nativeQuery = true)
+    List<RecoveredResearchPeriod> findRecoveredResearchPeriods();
+
+    interface RecoveredResearchPeriod {
+        long getWorkspaceId();
+
+        @Nullable
+        LocalDate getFirstDay();
+
+        LocalDate getUntilDay();
+    }
+
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM workspace WHERE id = :workspaceId
             AND CAST(recovered_research_periods AS datemultirange)
