@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.MappedSuperclass;
@@ -26,6 +27,7 @@ import org.hibernate.type.SqlTypes;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.RepositoryDefinition;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Controller;
 
@@ -36,14 +38,17 @@ import org.springframework.stereotype.Controller;
 class PublishedTypesArchTest extends HephaestusArchitectureTest {
     private static final String ADVICE =
             "A module publishes only interfaces, records, enums, annotations and exceptions (ADR 0188 § Published"
-                    + " interfaces). Do not add a line. Move the type to a package without @NamedInterface, or remove the"
-                    + " annotation from the type. An annotated type also publishes the types in its public methods, unless"
-                    + " it sets propagate = false. If another module needs it, publish what that module asks for: a small"
-                    + " record for facts from an entity, a repository, a projection or a stored JSON type, and an"
-                    + " interface for a Spring bean or a class. No module calls a controller."
+                    + " interfaces). Do not add a line. Move the type to a subpackage without @NamedInterface, or remove"
+                    + " the annotation from the type. An annotated type also publishes the types in its public methods"
+                    + " and constructors, unless it sets propagate = false. If another module needs it, publish what"
+                    + " that module asks for: a small record for facts from an entity, a repository, a projection or a"
+                    + " stored JSON type, and an interface for a Spring bean or a class. No module calls a controller."
                     + " Remove the line of a type that you fixed";
 
-    /** The types of the JSON columns. An enum there is stored as in a plain column, so it stays a value. */
+    /**
+     * The declared types of the JSON columns, not the types inside them. An enum there is stored as in a plain column, so it
+     * stays a value.
+     */
     private static final Set<String> STORED_AS_JSON = classes.stream()
             .flatMap(type -> type.getFields().stream())
             .filter(field -> field.tryGetAnnotationOfType(JdbcTypeCode.class)
@@ -56,8 +61,8 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
 
     /** The interfaces that Spring Data implements over a row. A record that a query fills is a value. */
     private static final Set<String> PROJECTIONS = classes.stream()
-            .filter(type -> type.isAssignableTo(Repository.class))
-            .flatMap(type -> type.getMethods().stream())
+            .filter(PublishedTypesArchTest::isRepository)
+            .flatMap(type -> type.getAllMethods().stream())
             .flatMap(method -> method.getReturnType().getAllInvolvedRawTypes().stream())
             .filter(JavaClass::isInterface)
             .map(JavaClass::getName)
@@ -65,11 +70,10 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldPublishOnlyContractsAndValues() {
-        var published = published().collect(Collectors.toSet());
         LegacyBoundaryBaseline.assertMatches(
                 "published-types",
-                published.stream()
-                        .filter(type -> isOwnEntry(type, published))
+                published()
+                        .filter(PublishedTypesArchTest::isVisible)
                         .flatMap(type -> refusal(type).map(kind -> type.getName() + " is " + kind).stream())
                         .collect(Collectors.toSet()),
                 ADVICE);
@@ -86,6 +90,7 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
     void shouldRefuseWhatCarriesTheOwnersImplementation() {
         assertThat(refusalOf(Connection.class)).contains("an entity");
         assertThat(refusalOf(ConnectionRepository.class)).contains("a repository");
+        assertThat(refusalOf(Lookup.class)).contains("a repository");
         assertThat(refusalOf(WorkspaceRepository.PersonalSpaceRow.class)).contains("a projection");
         assertThat(refusalOf(ConnectionConfig.class)).contains("a stored JSON type");
         assertThat(refusalOf(ConnectionController.class)).contains("a controller");
@@ -96,20 +101,26 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldAcceptContractsAndValues() {
-        assertThat(Stream.of(Contract.class, Fact.class, Choice.class, Marker.class, Refused.class)
+        assertThat(Stream.of(
+                                Contract.class,
+                                Fact.class,
+                                Choice.class,
+                                WorkspaceScopedController.class,
+                                Refused.class)
                         .map(PublishedTypesArchTest::refusalOf))
                 .containsOnly(Optional.empty());
     }
 
     private static final class Helper {}
 
+    @RepositoryDefinition(domainClass = Workspace.class, idClass = Long.class)
+    private interface Lookup {}
+
     private interface Contract {}
 
     private record Fact(String value) {}
 
     private enum Choice {}
-
-    private @interface Marker {}
 
     private static final class Refused extends RuntimeException {
         private static final long serialVersionUID = 1L;
@@ -122,13 +133,15 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
                 .flatMap(named -> named.asJavaClasses());
     }
 
-    /** Java hides a member of a package-private type, and a member of a published type on the list leaves with it. */
-    private static boolean isOwnEntry(JavaClass type, Set<JavaClass> published) {
+    /** Java hides a member of a package-private type, also when the member itself is public. */
+    private static boolean isVisible(JavaClass type) {
         return type.getEnclosingClass()
-                .map(outer -> outer.getModifiers().contains(JavaModifier.PUBLIC)
-                        && !(published.contains(outer) && refusal(outer).isPresent())
-                        && isOwnEntry(outer, published))
+                .map(outer -> outer.getModifiers().contains(JavaModifier.PUBLIC) && isVisible(outer))
                 .orElse(true);
+    }
+
+    private static boolean isRepository(JavaClass type) {
+        return type.isAssignableTo(Repository.class) || type.isAnnotatedWith(RepositoryDefinition.class);
     }
 
     private static Optional<String> refusalOf(Class<?> type) {
@@ -136,10 +149,11 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
     }
 
     private static Optional<String> refusal(JavaClass type) {
+        // An annotation can carry a stereotype for the classes that use it. It is not a bean itself.
+        if (type.isAnnotation()) return Optional.empty();
         if (Stream.of(Entity.class, Embeddable.class, MappedSuperclass.class).anyMatch(type::isAnnotatedWith))
             return Optional.of("an entity");
-        if (type.isAssignableTo(Repository.class)
-                || type.isAnnotatedWith(org.springframework.stereotype.Repository.class))
+        if (isRepository(type) || type.isAnnotatedWith(org.springframework.stereotype.Repository.class))
             return Optional.of("a repository");
         if (type.isMetaAnnotatedWith(Controller.class)) return Optional.of("a controller");
         if (type.isMetaAnnotatedWith(Component.class) || type.isMetaAnnotatedWith(ConfigurationProperties.class))

@@ -180,8 +180,8 @@ Do not edit the list. Change the code:
    [ADR 0188](../../docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) has the permitted dependencies.
 
 An entry of `published-types.txt` names a type that its own module publishes, not a use of it.
-Move the type to a package without `@NamedInterface`, or remove the annotation from the type.
-An annotated type also publishes the types in its public methods, unless it sets `propagate = false`.
+Move the type to a subpackage without `@NamedInterface`, or remove the annotation from the type.
+An annotated type also publishes the types in its public methods and constructors, unless it sets `propagate = false`.
 If another module needs it, publish a record or an interface instead, as in step 3.
 
 A package move can expose a use that was within one module. The gate compares the list with the base commit and accepts the line if:
