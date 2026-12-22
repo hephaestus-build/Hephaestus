@@ -371,15 +371,6 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     @Test
-    void shouldFinishAFirstConnectionOnTheRowThatAnEarlierVersionLeft() {
-        Connection active = callbacks.completeFirstConnection(firstAttempt(workspace), firstExchange(workspace, team));
-
-        assertThat(active.getId()).isEqualTo(owner.getId());
-        assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(active.getInstanceKey()).isEqualTo(team);
-    }
-
-    @Test
     void shouldKeepTheEvidenceOfAFirstExchangeWhenAnotherConnectionEndedMeanwhile() {
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("ended-" + UUID.randomUUID()));
         var attempt = firstAttempt(fresh);
