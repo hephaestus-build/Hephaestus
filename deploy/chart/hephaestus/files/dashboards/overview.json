@@ -128,20 +128,20 @@
 			"panels": [
 				{
 					"title": "Oldest due run",
-					"description": "Work that is ready to start and that no claim has taken yet, per kind.",
-					"expr": ["max by (kind) (agent_run_oldest_due_age_seconds{job=\"hephaestus\"})"],
-					"alias": ["{{kind}}"],
+					"description": "Work that is ready to start and that no claim has taken yet, per kind and band.",
+					"expr": ["max by (kind, band) (agent_run_oldest_due_age_seconds{job=\"hephaestus\"})"],
+					"alias": ["{{kind}} {{band}}"],
 					"unit": "s",
 					"showLegend": true,
 					"width": 6
 				},
 				{
 					"title": "Claim wait p95",
-					"description": "How long the work that did start had waited, per kind. Work that never starts shows only in the oldest due run.",
+					"description": "How long the work that did start had waited, per kind and band. A longer wait shows as one hour. Work that never starts shows only in the oldest due run.",
 					"expr": [
-						"histogram_quantile(0.95, sum by (le, kind) (rate(agent_run_claim_wait_seconds_bucket{job=\"hephaestus\"}[1h])))"
+						"histogram_quantile(0.95, sum by (le, kind, band) (rate(agent_run_claim_wait_seconds_bucket{job=\"hephaestus\"}[1h])))"
 					],
-					"alias": ["{{kind}}"],
+					"alias": ["{{kind}} {{band}}"],
 					"unit": "s",
 					"showLegend": true,
 					"width": 6

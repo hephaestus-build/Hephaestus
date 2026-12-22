@@ -31,10 +31,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Two hours of one busy installation, a minute at a time, against the real claim queries: 5,000 scheduled reviews wait,
- * and event reviews and questions keep arriving. The capacity is that of the chart's small profile. Time passes because
- * each step moves every waiting run one minute into the past, so only the queue is measured: no sandbox starts and no
- * model pool holds a review. Questions have a capacity of their own, as in the product, so their waits show that the
- * backlog takes none of it. Only the reviews compete in one order.
+ * and event reviews and questions keep arriving. The capacity is small: five reviews and three questions at once. Time
+ * passes because each step moves every waiting run one minute into the past, so only the queue is measured: no sandbox
+ * starts and no model pool holds a review. Questions have a capacity of their own, as in the product, so their waits
+ * show that the backlog takes none of it. Only the reviews compete in one order.
  */
 class AgentRunQueueReplayIntegrationTest extends BaseIntegrationTest {
 
@@ -42,10 +42,13 @@ class AgentRunQueueReplayIntegrationTest extends BaseIntegrationTest {
     private static final int SCHEDULED = 5_000;
     private static final int MINUTES = 120;
     private static final int REVIEWS_AT_ONCE = 5;
-    private static final int TURNS_AT_ONCE = 11;
+    private static final int TURNS_AT_ONCE = 3;
     private static final int REVIEW_MINUTES = 13;
     /** One event review in this many minutes takes 87 % of the review capacity. */
     private static final int EVENT_EVERY_MINUTES = 3;
+
+    /** The last event leaves two review lengths to start in, so a late start is never only the end of the replay. */
+    private static final int LAST_EVENT_MINUTE = MINUTES - 2 * REVIEW_MINUTES;
 
     private static final int QUESTIONS_PER_MINUTE = 2;
 
@@ -102,7 +105,7 @@ class AgentRunQueueReplayIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStartEventReviewsBeforeALongScheduledBacklogKeepQuestionsApartFromItAndShowWhatStillWaits() {
+    void shouldStartEventReviewsInTimeBehindALongScheduledBacklogAndShowWhatStillWaits() {
         for (long tenant : tenants)
             transactions.executeWithoutResult(status -> {
                 for (int i = 0; i < SCHEDULED / WORKSPACES; i++)
@@ -111,7 +114,7 @@ class AgentRunQueueReplayIntegrationTest extends BaseIntegrationTest {
         int events = 0;
         for (int minute = 0; minute < MINUTES; minute++) {
             endWork(minute);
-            if (minute % EVENT_EVERY_MINUTES == 0) {
+            if (minute <= LAST_EVENT_MINUTE && minute % EVENT_EVERY_MINUTES == 0) {
                 long tenant = tenants.get(events++ % WORKSPACES);
                 transactions.executeWithoutResult(
                         status -> enqueue(tenant, AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:"));

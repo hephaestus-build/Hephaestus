@@ -899,8 +899,8 @@ groups:
         annotations:
           summary: The agent run gauges failed to refresh more than 10 times in 15 minutes and can show old values
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A turn that has not started after 3 minutes ends as NOT_STARTED, and an answer ends at its deadline. Both then leave
-      # the queue, so the hour above never sees them.
+      # A turn that has not started after 3 minutes ends as NOT_STARTED and leaves the queue, so the hour above never sees it.
+      # No server creates an answer run yet. The rule names the kind so that the first one is covered.
       # A requested review also waits in the interactive band, but its model pool paces it: the hour above covers it.
       - alert: HephaestusInteractiveRunWaiting
         expr: max by (kind) (agent_run_oldest_due_age_seconds{job="hephaestus",band="interactive",kind=~"answer|turn"}) > 60
