@@ -119,7 +119,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     /** What the connection held when GitLab was asked to delete a hook. */
     private volatile @Nullable HookSet heldAtRemoval;
 
-    /** Runs once, while a removal reads the group's hooks. */
+    /** Runs while a removal reads the group's hooks. A read at the same time runs it too, so neither goes on before it. */
     private volatile @Nullable Runnable duringTheRemovalRead;
 
     private volatile int refusal = 401;
@@ -368,8 +368,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         when(provider.listGroupWebhooksWithCredentials(anyString(), anyString(), eq(GROUP)))
                 .thenAnswer(call -> {
                     Runnable step = duringTheRemovalRead;
-                    duringTheRemovalRead = null;
                     if (step != null) step.run();
+                    duringTheRemovalRead = null;
                     return listed();
                 });
         when(provider.deregisterGroupWebhookWithCredentials(anyString(), anyString(), eq(GROUP), anyLong()))
