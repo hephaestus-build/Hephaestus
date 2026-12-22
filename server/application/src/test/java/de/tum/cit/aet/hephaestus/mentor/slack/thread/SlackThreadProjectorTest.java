@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,6 +54,8 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     private SlackThreadProjector projector;
 
+    // The default of the live turns reads the stubbed messages on the mock.
+    @SuppressWarnings("DirectInvocationOnMock")
     @BeforeEach
     void setUp() {
         projector = new SlackThreadProjector(
@@ -81,6 +85,19 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         lenient()
                 .when(messageRepository.countReadableTurns(anyLong(), anyString(), anyString(), anyString()))
                 .thenReturn(1L);
+        // The live turns are the messages that a test stubs, unless it says otherwise.
+        lenient()
+                .when(messageRepository.findLiveTurnTimestamps(anyLong(), anyString(), anyString()))
+                .thenAnswer(call -> messageRepository
+                        .findThreadMessages(
+                                call.<Long>getArgument(0),
+                                "T1",
+                                call.getArgument(1),
+                                call.getArgument(2),
+                                Pageable.unpaged())
+                        .stream()
+                        .map(SlackThreadMessageRow::slackTs)
+                        .toList());
     }
 
     @Mock
@@ -173,6 +190,72 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
         assertThat(conversation.path("messages")).isEmpty();
         assertThat(conversation.path("truncated").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldMarkOnlyTheTurnOfAnAuthorWhoChoseNoAi() {
+        threads(thread("C1", "1760000000.000100"));
+        turnsLiveReadableVisible(2L, 1L, 2L);
+        when(messageRepository.findThreadMessages(WORKSPACE, "T1", "C1", "1760000000.000100", Pageable.unpaged()))
+                .thenReturn(List.of(message("1760000000.000100", DEVELOPER, "Is the release out?")));
+        // Not when(): that would run the default answer, which calls the same mock.
+        doReturn(List.of("1760000000.000100", "1760000060.000200"))
+                .when(messageRepository)
+                .findLiveTurnTimestamps(WORKSPACE, "C1", "1760000000.000100");
+
+        JsonNode conversation = projector
+                .buildPayload(WORKSPACE, DEVELOPER)
+                .path("conversations")
+                .get(0);
+
+        assertThat(conversation.path("messageCount").asInt()).isEqualTo(2);
+        assertThat(conversation.path("messages").get(0).path("text").asString()).isEqualTo("Is the release out?");
+        assertThat(conversation.path("messages").get(1))
+                .as("nothing that leads to the author")
+                .isEqualTo(new ObjectMapper().createObjectNode().put("text", LeftOutWords.MARKER));
+    }
+
+    @Test
+    void shouldMarkNoTurnWhenSlackDisconnectsWhileTheThreadIsRead() {
+        when(connections.findActiveTeamId(WORKSPACE))
+                .thenReturn(Optional.of("T1"))
+                .thenReturn(Optional.empty());
+        lenient()
+                .doReturn(List.of("1760000000.000100"))
+                .when(messageRepository)
+                .findLiveTurnTimestamps(WORKSPACE, "C1", "1760000000.000100");
+
+        assertThat(projector.threadPayload(WORKSPACE, "C1", "1760000000.000100").path("messages"))
+                .as("no marker, which would name an author's choice as the reason")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldWithholdTheThreadWhenMoreThanAnAiChoiceHidesATurn() {
+        turnsLiveReadableVisible(3L, 1L, 2L);
+
+        assertThat(projector.threadReadability(WORKSPACE, "C1", "1760000000.000100"))
+                .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
+        assertThat(projector.threadPayload(WORKSPACE, "C1", "1760000000.000100").path("messages"))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldWithholdAThreadWhoseAuthorsAllChoseNoAi() {
+        turnsLiveReadableVisible(2L, 0L, 2L);
+
+        assertThat(projector.threadReadability(WORKSPACE, "C1", "1760000000.000100"))
+                .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
+    }
+
+    private void turnsLiveReadableVisible(long live, long readable, long visible) {
+        when(messageRepository.countLiveTurns(WORKSPACE, "C1", "1760000000.000100"))
+                .thenReturn(live);
+        when(messageRepository.countReadableTurns(WORKSPACE, "T1", "C1", "1760000000.000100"))
+                .thenReturn(readable);
+        lenient()
+                .when(messageRepository.countVisibleTurns(WORKSPACE, "T1", "C1", "1760000000.000100"))
+                .thenReturn(visible);
     }
 
     @Test

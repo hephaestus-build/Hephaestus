@@ -719,6 +719,7 @@ A practice that reads several sources is withheld whole when any one is refused.
 Preparation captures the other practices again without the refused source, and they run.
 
 On GitHub and GitLab, the **No AI** of a person who is no subject does not refuse a shared item.
+In a Slack thread, the **No AI** of one author does not refuse the thread while another author allows AI.
 Capture puts `LeftOutWords.MARKER` in place of their words, and the rest of the source is reviewed.
 The source is then `PARTIAL` with the limitation `WORDS_LEFT_OUT`.
 Readiness and applicability treat a source with no other limitation as complete (`SourceCaptureState.Available.readsAsComplete`).
@@ -735,7 +736,9 @@ Each adapter refuses where it checks consent:
   The people of the pull request's commits gate its diff, its tree and its commit records.
   An assignee, a merger or a thread resolver is only named, so their AI choice decides nothing.
   Their erasure or a conflicting identity link refuses.
-- Slack refuses when it pins the thread, for each person who wrote in it.
+- Slack refuses when it pins or captures the thread.
+  An author who opted out of message use or is erased refuses the thread.
+  **No AI** of all its authors refuses it too.
 - Outline refuses at the capture of the document, for each person who worked on it.
 
 An optional read must name a supported source.
@@ -1065,7 +1068,7 @@ A Met that names the unread content of its source as its limit is the exception 
 Examples of such limitations are `HIDDEN`, `DRAWING` and `PROTOTYPE` in a design, and `CHANGED_FILE_NOT_CAPTURED` in a diff.
 
 A partial capture or one of unknown completeness counts even when it names no code.
-A truncated Slack thread and a cut list of checks are partial without a code, and linked work items are always partial.
+A cut list of checks is partial without a code, and linked work items are always partial.
 The refusal message names the marker word, quotes its segment, and names the codes, or says that the capture is partial.
 It gives no count, because the capture keeps each code once.
 
@@ -1225,7 +1228,8 @@ Such a result cites a commit record, or its practice declares the diff or the tr
 A result whose sources or practice version are not recorded counts as one that could.
 
 For an Outline document, it refuses AI processing when a person who worked on it chose **No AI** or has a blocked account.
-For a Slack thread, it refuses AI processing when the author of a message in the thread chose **No AI**.
+For a Slack thread, it refuses AI processing when every author chose **No AI**.
+It also refuses when one author opted out of message use or is erased.
 
 ## Compose feedback
 

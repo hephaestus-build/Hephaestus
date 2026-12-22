@@ -99,7 +99,7 @@ public class GeneralReviewCommentContentSource {
         ObjectNode root = collect(request, pullRequestId, limitation != null);
         List<String> missing = new ArrayList<>();
         if (limitation != null) missing.add(limitation);
-        if (LeftOutWords.in(root.path("comments"))) missing.add(LeftOutWords.LIMITATION);
+        if (LeftOutWords.in(root.path("comments"), "body")) missing.add(LeftOutWords.LIMITATION);
         Map<String, byte[]> files = new LinkedHashMap<>();
         files.put(
                 OUTPUT_PREFIX + FILE_NAME,

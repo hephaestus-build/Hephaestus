@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -42,6 +43,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class ThreadCaptureSource {
     public static final SourceKind SOURCE = ThreadItemDescriptor.RECORD_SOURCE;
+    /** The limitation of a thread of which the store does not hold every message. */
+    static final String THREAD_NOT_STORED_WHOLE = "THREAD_NOT_STORED_WHOLE";
+
     public static final String OUTPUT_KEY = "inputs/context/conversation_thread.json";
     private final ObjectMapper mapper;
     private final SlackThreadProjector projection;
@@ -159,13 +163,12 @@ public class ThreadCaptureSource {
         var texts = new ArrayList<CitableText>();
         register(files, texts, OUTPUT_KEY, "context/conversation_thread.json", record);
         registerRecordStrings(payload, "", files, texts);
+        var missing = new ArrayList<String>();
+        if (payload.path("truncated").asBoolean()) missing.add(THREAD_NOT_STORED_WHOLE);
+        if (LeftOutWords.in(payload.path("messages"), "text")) missing.add(LeftOutWords.LIMITATION);
         return new CaptureContribution(
                 files,
-                Map.of(
-                        SOURCE,
-                        payload.path("truncated").asBoolean()
-                                ? SourceCompleteness.PARTIAL
-                                : SourceCompleteness.COMPLETE),
+                Map.of(SOURCE, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL),
                 Map.of(SOURCE, pinned.version().value()),
                 Map.of(),
                 effectiveAt == null ? Map.of() : Map.of(SOURCE, effectiveAt),
@@ -177,7 +180,7 @@ public class ThreadCaptureSource {
                 Map.of(),
                 Map.of(),
                 null,
-                Map.of(),
+                missing.isEmpty() ? Map.of() : Map.of(SOURCE, missing),
                 List.of(),
                 List.of(),
                 texts);

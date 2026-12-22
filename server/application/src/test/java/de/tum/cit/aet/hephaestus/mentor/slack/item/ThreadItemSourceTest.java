@@ -112,6 +112,9 @@ class ThreadItemSourceTest extends BaseUnitTest {
         lenient()
                 .when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(turn("First", "U1", 55L), turn("Second", "U1", 55L)));
+        lenient()
+                .when(messages.findLiveTurnTimestamps(anyLong(), any(), any()))
+                .thenReturn(List.of("1700000000.000000", "1700000001.000000"));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
     }
 
@@ -351,7 +354,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     private static SlackThreadMessageRow turn(String text, String author, @Nullable Long accountId) {
         return new SlackThreadMessageRow(
-                "Second".equals(text) ? "1700000001.000000" : "1700000000.000000",
+                Set.of("Second", "Bot reply").contains(text) ? "1700000001.000000" : "1700000000.000000",
                 "T1",
                 author,
                 accountId,
@@ -389,37 +392,36 @@ class ThreadItemSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountTheHumanStandingWhenOnlyAnAuthorsAiChoiceHidesATurn() {
+    void shouldReadAThreadWhenOnlyAnAuthorsAiChoiceHidesATurn() {
         readableThread();
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
         // One author chose No AI: every AI read sees one of two live turns, the human standing sees both.
         when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(1L);
-        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
-                .thenReturn(2L);
+        when(messages.countVisibleTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(2L);
         for (var purpose : SourceUsePurpose.values()) {
-            assertThat(source.permits(item, purpose)).isFalse();
+            assertThat(source.permits(item, purpose)).isTrue();
             assertThat(source.permits(item, purpose, SourceReadAudience.PROCESSING))
-                    .isFalse();
+                    .isTrue();
         }
+        // Both authors chose No AI: nothing is left to process, and the human standing stays.
+        when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(0L);
+        for (var purpose : SourceUsePurpose.values())
+            assertThat(source.permits(item, purpose)).isFalse();
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
         verify(messages, never()).findThreadMessages(anyLong(), any(), any(), any(), any());
 
         // A turn that visibility hides (opt-out, tombstone, erasure, paused channel) hides the thread here too.
-        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
-                .thenReturn(1L);
+        when(messages.countVisibleTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(1L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
-        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
-                .thenReturn(2L);
+        when(messages.countVisibleTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(2L);
         when(messages.countLiveTurns(7L, "C1", "1700000000.000000")).thenReturn(0L);
-        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
-                .thenReturn(0L);
+        when(messages.countVisibleTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(0L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
         when(messages.countLiveTurns(7L, "C1", "1700000000.000000")).thenReturn(2L);
-        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
-                .thenReturn(2L);
+        when(messages.countVisibleTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(2L);
         when(connections.findActiveRefs(7L)).thenReturn(List.of());
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
