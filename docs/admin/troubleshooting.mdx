@@ -224,9 +224,10 @@ The first `ping` returns `200` even with a wrong secret, so it does not prove th
 
 ## Deliveries return `202`, but nothing changes in the workspace
 
-**Cause:** The connection of the delivery is not active, so the server refuses its work events.
+**Cause:** The server found no active connection that matches the delivery, so it refuses the event.
 The server log shows `Webhook admission refused` with the provider and the reason.
 `connection-not-active` means that the connection ended or never existed.
+`no-subscription` means that no connection of a workspace subscribes to the delivery.
 `work-event-without-source` means that a GitHub work event has no repository or no signed installation.
 `connection-route-mismatch` means that the server, the installation or the route no longer matches.
 
