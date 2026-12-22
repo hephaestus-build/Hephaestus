@@ -78,9 +78,14 @@ public class SourceContractPins {
         return withPins(definition, reads -> accepts(reads) ? moved(reads) : reads);
     }
 
+    /** Whether two definitions are the same, apart from accepted pins of the same sources. */
+    public boolean same(PracticeDefinition one, PracticeDefinition other) {
+        return comparable(one).equals(comparable(other));
+    }
+
     /** Whether two catalog documents are the same, apart from accepted pins of the same sources. */
     public boolean same(@Nullable CatalogPracticeDocument one, @Nullable CatalogPracticeDocument other) {
-        if (one == null || other == null) return one == other;
+        if (one == null || other == null) return one == null && other == null;
         return comparable(one).equals(comparable(other));
     }
 

@@ -109,7 +109,7 @@ public class PracticeVersionService {
 
     /**
      * A version of the practice with this definition to try, beside its current one (ADR 0118 decision 7): the current
-     * version or a tried one when either has the same definition, which brings a dismissed one back; otherwise a new tried version that never becomes
+     * version or a tried one when either has the same definition, whatever accepted pin it was stored with, which brings a dismissed one back; otherwise a new tried version that never becomes
      * current.
      */
     @Transactional
@@ -126,7 +126,7 @@ public class PracticeVersionService {
                 .findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(
                         locked.getWorkspace().getId(), locked.getId())
                 .stream()
-                .filter(version -> version.getDefinition().equals(tree))
+                .filter(version -> pins.same(definitionOf(version), definition))
                 .findFirst();
         if (known.isPresent()) {
             var proposal = known.orElseThrow();

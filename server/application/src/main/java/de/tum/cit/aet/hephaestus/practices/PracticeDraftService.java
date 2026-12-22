@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -42,6 +43,7 @@ public class PracticeDraftService {
     private final JsonMapper mapper;
     private final PracticeService practices;
     private final PracticeVersionService versions;
+    private final SourceContractPins pins;
     private final PracticeDrafts drafts;
     private final PracticeRepository rows;
     private final PracticeGroupRepository groups;
@@ -107,16 +109,26 @@ public class PracticeDraftService {
         return versionRows
                 .proposals(ctx.id(), SecurityUtils.getCurrentAccountId().orElseThrow())
                 .stream()
-                .map(row -> new PracticeProposalDTO(
-                        row.getSlug(),
-                        PracticeState.valueOf(row.getState()),
-                        mapper.readValue(row.getDefinition(), PracticeDefinition.class),
-                        Long.toString(row.getVersionId()),
-                        row.getNumber(),
-                        Long.toString(row.getCurrentId()),
-                        row.getTried(),
-                        row.getOwnTrialId()))
+                .flatMap(row -> proposal(row).stream())
                 .toList();
+    }
+
+    /** Empty when the practice in use already has this definition with another accepted pin: nothing is left to decide. */
+    private Optional<PracticeProposalDTO> proposal(PracticeVersionRepository.Proposal row) {
+        var state = PracticeState.valueOf(row.getState());
+        var definition = mapper.readValue(row.getDefinition(), PracticeDefinition.class);
+        if (state == PracticeState.ACTIVE
+                && pins.same(definition, mapper.readValue(row.getCurrentDefinition(), PracticeDefinition.class)))
+            return Optional.empty();
+        return Optional.of(new PracticeProposalDTO(
+                row.getSlug(),
+                state,
+                definition,
+                Long.toString(row.getVersionId()),
+                row.getNumber(),
+                Long.toString(row.getCurrentId()),
+                row.getTried(),
+                row.getOwnTrialId()));
     }
 
     /**

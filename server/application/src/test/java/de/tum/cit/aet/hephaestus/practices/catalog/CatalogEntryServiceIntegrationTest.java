@@ -287,6 +287,39 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(catalog.practice(original.slug()).position()).isEqualTo(7);
     }
 
+    /** An entry customized before edits kept their pin holds the current contract, while the bundle pins the one before. */
+    @Test
+    void shouldNotCountAMovedPinAsAChangeOfTheInstanceCatalog() {
+        var original = catalog.effectiveCatalog().practices().stream()
+                .filter(offer -> offer.shipped() != null)
+                .findFirst()
+                .orElseThrow();
+        var shipped = Objects.requireNonNull(original.shipped());
+        var definition = shipped.definition();
+        var moved = DefinitionTestFixtures.onCurrentContract(definition);
+        assertThat(moved).isNotEqualTo(definition);
+        var otherLineNotes = DefinitionTestFixtures.withLineNotes(definition, !definition.lineNotes());
+        var row = new CatalogEntry(CatalogEntryType.PRACTICE, original.slug());
+        row.setKind(shipped.kind());
+        row.setDefinition(mapper.valueToTree(new CatalogPracticeDocument(
+                        shipped.kind(),
+                        shipped.groupSlug(),
+                        DefinitionTestFixtures.onCurrentContract(otherLineNotes))
+                .content()));
+        row.setBase(
+                mapper.valueToTree(new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), otherLineNotes)));
+        row = entries.saveAndFlush(row);
+
+        var wording = catalog.practice(original.slug());
+        assertThat(wording.state()).isEqualTo(CatalogEntryState.UPDATE_WAITING);
+        assertThat(wording.changeKind()).isEqualTo(CatalogChangeKind.WORDING);
+
+        row.setBase(mapper.valueToTree(new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), moved)));
+        entries.saveAndFlush(row);
+
+        assertThat(catalog.practice(original.slug()).state()).isEqualTo(CatalogEntryState.EDITED_HERE);
+    }
+
     @Test
     void shouldRefuseResetWhenTheOfferedKindDiffersFromStoredIdentity() {
         var original = catalog.effectiveCatalog().practices().stream()

@@ -112,16 +112,18 @@ public class CatalogService {
                 state = CatalogEntryState.FROM_HEPHAESTUS;
             } else if (original == null) {
                 state = baseNode == null ? CatalogEntryState.YOURS : CatalogEntryState.NO_LONGER_SHIPPED;
-            } else if (Objects.equals(effective, original) || Objects.equals(original, base)) {
+            } else if (same(effective, original) || same(original, base)) {
                 state = CatalogEntryState.EDITED_HERE;
             } else {
                 state = CatalogEntryState.UPDATE_WAITING;
             }
             CatalogChangeKind change = CatalogChangeKind.NONE;
-            if (original != null && !Objects.equals(effective, original)) {
+            if (original != null && !same(effective, original)) {
                 if (effective instanceof CatalogPracticeDocument current
                         && original instanceof CatalogPracticeDocument offered) {
-                    change = reviewDigest.of(current.definition()).equals(reviewDigest.of(offered.definition()))
+                    change = reviewDigest
+                                    .of(pins.comparable(current.definition()))
+                                    .equals(reviewDigest.of(pins.comparable(offered.definition())))
                             ? CatalogChangeKind.WORDING
                             : CatalogChangeKind.REVIEW;
                 } else change = CatalogChangeKind.PRESENTATION;
@@ -152,6 +154,13 @@ public class CatalogService {
         return offers.stream()
                 .sorted(Comparator.comparingInt(CatalogOffer<D>::position).thenComparing(CatalogOffer::slug))
                 .toList();
+    }
+
+    /** A catalog practice whose accepted pin alone moved is the same entry (item-source-contract.mdx). */
+    private <D> boolean same(@Nullable D one, @Nullable D other) {
+        return one instanceof CatalogPracticeDocument practice && other instanceof CatalogPracticeDocument compared
+                ? pins.same(practice, compared)
+                : Objects.equals(one, other);
     }
 
     private CatalogPracticeDocument localPractice(CatalogEntry entry) {

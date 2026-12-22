@@ -33,9 +33,11 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
             practices,
             versions,
             MAPPER,
-            mock(
-                    SourceContractPins.class,
-                    call -> call.getMethod().getName().equals("forEdit") ? call.getArgument(1) : null),
+            mock(SourceContractPins.class, call -> switch (call.getMethod().getName()) {
+                case "forEdit" -> call.getArgument(1);
+                case "same" -> call.getArgument(0).equals(call.getArgument(1));
+                default -> null;
+            }),
             mock(PracticeDrafts.class),
             new PracticeIdentities(),
             digests);

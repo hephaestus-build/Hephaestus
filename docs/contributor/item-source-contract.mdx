@@ -489,9 +489,14 @@ Version 3.1.0 declares 3.0.0.
 - A new version keeps the accepted pin of the current version if the sources and needs are unchanged.
   Edits, proposals, resets, accepted catalog releases and syncs follow this rule, whatever pin they send.
   `reads` and `scan.reads` each keep their own pin.
-- Changed sources pin the current version. A reset or an accepted release takes the pin of the catalog instead.
+- Changed sources pin the current version, unless the definition equals a bundled one.
+  A reset or an accepted release takes the pin of the catalog instead.
+- A copy that an earlier release moved to the current version keeps that pin, also after a reset.
+  Its digest and comparability class then differ from those of a copy with the predecessor pin.
+  A research export does not match it to the bundled definition.
 - A bundled or customized catalog definition keeps its pin when a workspace installs or adopts it.
 - A new authored definition and a new folder of the practice repository save at the current version.
+  A definition that equals a bundled one keeps its pin.
   The save API refuses a new authored definition that pins the predecessor.
 - A catalog comparison ignores a pin when it accepts both pins and the sources are the same.
   A moved pin alone is not a local edit and not an update.

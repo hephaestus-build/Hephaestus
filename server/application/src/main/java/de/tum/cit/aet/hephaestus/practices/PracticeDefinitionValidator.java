@@ -26,8 +26,8 @@ public class PracticeDefinitionValidator {
     }
 
     /**
-     * Validates a definition that the catalog holds or a folder of the practice repository reads, or an unchanged copy
-     * of one. It may keep the predecessor pin while every source it reads is identical in the current contract (item-source-contract.mdx, Compatible predecessor).
+     * Validates a definition that the catalog holds, that a folder of the practice repository reads, or that a new
+     * version keeps from the version before it. It may keep the predecessor pin while every source it reads is identical in the current contract (item-source-contract.mdx, Compatible predecessor).
      */
     public void validateBundled(ItemKind kind, PracticeDefinition definition) {
         validate(kind, definition, true);

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.PracticeProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -27,6 +28,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.json.JsonMapper;
 
 class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -52,6 +54,9 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    JsonMapper mapper;
 
     Scenario scenario;
 
@@ -250,6 +255,35 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(save(slug, folder("Explain the risk.")).versionId()).isEqualTo(proposed.versionId());
         assertThat(proposalIds()).containsExactlyInAnyOrder(proposed.versionId(), kept.versionId());
+    }
+
+    /** An earlier release stored a proposal with another accepted pin than the one that publishing it now saves. */
+    @Test
+    void shouldFindAndCloseAProposalThatWasStoredWithAnotherAcceptedPin() {
+        var practice = scenario.practice();
+        var slug = practice.getSlug();
+        var criteria = "Explain the risk.";
+        var current = versions.definitionOf(practice.getCurrentVersion());
+        var proposed = DefinitionTestFixtures.withCriteria(current, criteria);
+        var otherPin = DefinitionTestFixtures.onPredecessorContract(proposed);
+        assertThat(otherPin).isNotEqualTo(proposed);
+        var stored = versionRows.saveAndFlush(new PracticeVersion(
+                practice,
+                2,
+                mapper.valueToTree(otherPin),
+                null,
+                true,
+                null,
+                Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
+                Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass())));
+        var storedId = Objects.requireNonNull(stored.getId()).toString();
+        assertThat(proposalIds()).containsExactly(storedId);
+
+        assertThat(save(slug, folder(criteria)).versionId()).isEqualTo(storedId);
+
+        var published = versions.append(practice, otherPin, null);
+        assertThat(versions.definitionOf(published)).isEqualTo(proposed);
+        assertThat(proposalIds()).isEmpty();
     }
 
     @Test
