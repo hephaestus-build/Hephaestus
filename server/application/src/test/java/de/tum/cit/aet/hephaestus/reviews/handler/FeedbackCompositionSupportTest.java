@@ -1,10 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -13,11 +17,17 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
+import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
@@ -28,8 +38,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
@@ -38,6 +50,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -50,6 +63,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -130,6 +145,55 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
         assertThat(json.at("/practices/0/occurrences/1/item/label").asString()).isEqualTo("#9");
         assertThat(json.at("/practices/0/occurrences/1/item/url").asString())
                 .isEqualTo("https://example.test/project/pull/9");
+    }
+
+    @Test
+    void shouldRefuseALineNoteThatCleaningWouldEmptyAndCheckItOnceItKeepsWords() {
+        var read = composition.read(job, admitted);
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        var rows = List.of(new AdmittedResultSnapshot(
+                current.resultId(),
+                admitted.getFirst().candidate(),
+                Stream.of(first, second)
+                        .map(id -> new AdmittedProblemSnapshot(id, mock(ProblemCandidate.class)))
+                        .toList()));
+        var anchors = Map.of(
+                new ComposedFeedback.Anchor(first, 0), new FeedbackAnchor("Menu.swift", 4, 4, CitationSide.NEW),
+                new ComposedFeedback.Anchor(second, 0), new FeedbackAnchor("Menu.swift", 9, 9, CitationSide.NEW));
+        Function<String, FeedbackPackage> request = words -> new FeedbackPackage(
+                List.of(current.resultId()),
+                List.of(new ComposedFeedback(
+                        FeedbackDestination.ON_WORK,
+                        List.of(current.resultId()),
+                        null,
+                        List.of(
+                                new ComposedFeedback.Note(first, 0, "Move the decoding out of the view."),
+                                new ComposedFeedback.Note(second, 0, words)),
+                        null,
+                        new FeedbackCompositionTrace(
+                                List.of(note(0, first), note(1, second)), List.of(), null, current.resultId()),
+                        null)),
+                true,
+                null);
+
+        assertThatThrownBy(() ->
+                        composition.check(job, request.apply("The severity is MAJOR."), rows, read, anchors, false))
+                .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
+                    assertThat(refused.rule()).isEqualTo("ONLY_REVIEW_TERMS");
+                    assertThat(refused.field()).isEqualTo("notes[1]");
+                });
+        verify(feedback, never()).checkPackage(anyLong(), any(), any(), any());
+
+        var kept = request.apply("The severity is MAJOR. Keep the failure cause.");
+        composition.check(job, kept, rows, read, anchors, false);
+        verify(feedback).checkPackage(anyLong(), any(), any(), any());
+    }
+
+    private FeedbackCompositionTrace.CopySupport note(int position, UUID problemId) {
+        return new FeedbackCompositionTrace.CopySupport(
+                FeedbackCopyKind.LINE_NOTE,
+                position,
+                List.of(new FeedbackCompositionTrace.Support(current.resultId(), problemId)));
     }
 
     @ParameterizedTest

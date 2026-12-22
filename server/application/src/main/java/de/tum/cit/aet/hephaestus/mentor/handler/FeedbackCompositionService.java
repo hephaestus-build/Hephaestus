@@ -4,7 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.DeveloperTextSanitizer;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.ConversationEligibilityDTO;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.PracticePageSupportDTO;
@@ -182,6 +186,7 @@ public class FeedbackCompositionService {
                         || draft.state() == FeedbackState.WITHHELD
                         || draft.copies().isEmpty()
                         || itemId == null) continue;
+                requireNoteWords(draft);
                 var refusal = feedbackHistory.publicationRefusal(
                         job.getWorkspaceId(),
                         itemId,
@@ -192,6 +197,21 @@ public class FeedbackCompositionService {
             }
         feedback.checkPackage(job.getWorkspaceId(), job.getReviewId(), drafts, context.pageAnswerWindow());
         return drafts;
+    }
+
+    /**
+     * Refuses a line note of which preparation would keep nothing, because it removes each sentence that uses an
+     * internal review term. Preparation would skip that note and send the others, so the composer rewrites it instead.
+     */
+    private static void requireNoteWords(FeedbackDraft draft) {
+        var notes = draft.copies().stream()
+                .filter(copy -> copy.kind() == FeedbackCopyKind.LINE_NOTE)
+                .map(FeedbackCopyInput::body)
+                .toList();
+        for (int index = 0; index < notes.size(); index++)
+            if (DeveloperTextSanitizer.sanitize(notes.get(index)).isBlank())
+                throw new FeedbackTextRefusedException(
+                        draft.destination(), "ONLY_REVIEW_TERMS", "notes[" + index + "]");
     }
 
     /** The review on the work that the job's review prepared, as it was composed. */
