@@ -30,7 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Creates a workspace that a personal access token connects. The route is not workspace-scoped: the workspace does
- * not exist yet. Its token replacement is {@link WorkspaceTokenController}.
+ * not exist yet. Its token replacement is {@link ConnectionTokenController}.
  */
 @RestController
 @ConditionalOnServerRole

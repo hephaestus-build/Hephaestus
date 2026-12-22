@@ -380,7 +380,9 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private String state(Workspace workspace, User caller) {
-        return oauthStateService.issue(workspace.getId(), IntegrationKind.SLACK, accountId(caller));
+        return oauthStateService
+                .issue(workspace.getId(), IntegrationKind.SLACK, accountId(caller))
+                .value();
     }
 
     private User accountHolder(String prefix) {

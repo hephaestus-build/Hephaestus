@@ -153,16 +153,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         lenient()
                 .when(outlineApiClient.validateToken(SERVER_URL, "outline-new-token"))
                 .thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
-        lenient()
-                .when(outlineApiClient.describeToken(SERVER_URL, "outline-new-token"))
-                .thenReturn(Optional.empty());
 
-        replaceRequest("outline-new-token")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.accepted")
-                .isEqualTo(true);
+        replaceRequest("outline-new-token").expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
                 .map(BearerToken::token)
@@ -171,11 +163,11 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(stored.getConfig())
                 .isEqualTo(new ConnectionConfig.OutlineConfig(SERVER_URL, "subscription-1", "route-1", Set.of()));
         assertThat(jdbc.queryForList(
-                        "SELECT event_type FROM connection_audit WHERE workspace_id = ? AND connection_id = ?",
+                        "SELECT new_value::json ->> 'providerKind' FROM config_audit_event"
+                                + " WHERE workspace_id = ? AND entity_type = 'WORKSPACE_TOKEN'",
                         String.class,
-                        workspace.getId(),
-                        connection.getId()))
-                .contains("REPLACE_CREDENTIALS");
+                        workspace.getId()))
+                .containsExactly("OUTLINE");
     }
 
     @Test
@@ -188,7 +180,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         replaceRequest("outline-foreign-token")
                 .expectStatus()
-                .isBadRequest()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo("This key belongs to another Outline team. Use a key of the connected team.");
@@ -259,7 +251,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         disconnect();
         acceptTeam("team-2");
 
-        connectRequest("team-2").expectStatus().isOk().expectBody(Void.class);
+        connectRequest("team-2").expectStatus().isCreated().expectBody(Void.class);
 
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(Connection::getInstanceKey, Connection::getState)
@@ -293,7 +285,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
             answers = List.of(second.get(60, TimeUnit.SECONDS), third.get(60, TimeUnit.SECONDS));
         }
 
-        assertThat(answers).containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.CONFLICT);
+        assertThat(answers).containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.CONFLICT);
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .filteredOn(row -> row.getState() != IntegrationState.UNINSTALLED)
                 .singleElement()
@@ -355,15 +347,17 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(headers)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of(
-                        "kind", "OUTLINE", "userInput", Map.of("server_url", SERVER_URL, "token", team + "-key")))
+                .bodyValue(Map.of("kind", "OUTLINE", "serverUrl", SERVER_URL, "token", team + "-key"))
                 .exchange();
     }
 
     private WebTestClient.ResponseSpec replaceRequest(String token) {
         return webTestClient
                 .put()
-                .uri("/workspaces/{slug}/connections/outline/token", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{slug}/connections/{connectionId}/token",
+                        workspace.getWorkspaceSlug(),
+                        connection.getId())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("token", token))

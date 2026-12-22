@@ -21,7 +21,6 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -32,8 +31,7 @@ import org.junit.jupiter.api.Test;
  * the adapters that an instance enables.
  */
 class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
-    private static final Set<String> A_PERSON_ENTERS_THE_TOKEN =
-            Set.of("PatWorkspaceService", "OutlineConnectionAdminService");
+    private static final String A_PERSON_ENTERS_THE_TOKEN = "ConnectionTokenReplacement";
 
     /**
      * Incoming events are left out: a class cannot prove them, only a mapped path can. {@code
@@ -84,7 +82,7 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                                 type.getMethodCallsFromSelf().stream(), type.getMethodReferencesFromSelf().stream())
                         .anyMatch(access -> access.getTargetOwner().isAssignableTo(ConnectionService.class)
                                 && access.getName().equals("rotateBearerToken")))
-                .filter(type -> !A_PERSON_ENTERS_THE_TOKEN.contains(type.getSimpleName()))
+                .filter(type -> !A_PERSON_ENTERS_THE_TOKEN.equals(type.getSimpleName()))
                 .toList();
 
         assertThat(callers).isNotEmpty().allSatisfy(type -> {

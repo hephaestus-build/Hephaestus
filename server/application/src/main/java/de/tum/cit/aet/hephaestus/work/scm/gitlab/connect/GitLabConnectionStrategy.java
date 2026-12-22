@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightServic
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /**
@@ -60,10 +61,7 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
 
     @Override
     public ConnectInitiation.ReconnectSource initiate(InitiateRequest request) {
-        String token = request.userInput().get("personalAccessToken");
-        if (token == null || token.isBlank()) {
-            throw new InvalidInputException("Enter a personal access token to reconnect GitLab.");
-        }
+        String token = Objects.requireNonNull(request.token());
         String serverUrl = instance.require(null);
         var previous = connections
                 .findReferenced(new IntegrationRef(IntegrationKind.GITLAB, request.workspaceId(), serverUrl))

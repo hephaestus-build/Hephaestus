@@ -64,8 +64,7 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount("group", null)));
         when(preflight.resolveAccountId("fresh", origin, "group")).thenReturn(42L);
 
-        var reconnect = strategy.initiate(
-                new InitiateRequest(11L, IntegrationKind.GITLAB, Map.of("personalAccessToken", "fresh"), 3L));
+        var reconnect = strategy.initiate(new InitiateRequest(11L, IntegrationKind.GITLAB, null, "fresh", 3L));
 
         assertThat(reconnect.instanceKey()).isEqualTo(origin);
         assertThat(reconnect.credentials()).isEqualTo(new BearerToken("fresh", null));

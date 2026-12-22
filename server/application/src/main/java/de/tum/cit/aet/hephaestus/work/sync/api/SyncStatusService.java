@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -214,12 +213,10 @@ public class SyncStatusService {
             long workspaceId, long connectionId, SyncJobType type, @Nullable Long triggeredByAccountId) {
         var connection = requireSource(workspaceId, connectionId);
         if (connection.state() != IntegrationState.ACTIVE) {
-            throw new SyncStateConflictException(
-                    "Cannot trigger a sync. Connection " + connectionId
-                            + " is not ACTIVE. Its state is "
-                            + connection.state()
-                            + ".",
-                    Map.of("connectionId", connectionId, "connectionState", connection.state()));
+            throw new SyncStateConflictException("Cannot trigger a sync. Connection " + connectionId
+                    + " is not ACTIVE. Its state is "
+                    + connection.state()
+                    + ".");
         }
         // Only RECONCILIATION and BACKFILL are client-triggerable. INITIAL is lifecycle-owned: it runs
         // once when a Connection goes ACTIVE and deliberately skips the deletion sweep (a mirror being
@@ -228,8 +225,7 @@ public class SyncStatusService {
         // as an allowlist, so any future non-client type is rejected by default rather than by omission.
         if (type != SyncJobType.RECONCILIATION && type != SyncJobType.BACKFILL) {
             throw new SyncStateConflictException(
-                    "Cannot trigger a " + type + " sync. A client can trigger only RECONCILIATION and BACKFILL syncs.",
-                    Map.of("requestedType", type));
+                    "Cannot trigger a " + type + " sync. A client can trigger only RECONCILIATION and BACKFILL syncs.");
         }
 
         IntegrationSyncRunner runner = runnerFor(connection.kind());
@@ -270,13 +266,6 @@ public class SyncStatusService {
                                 + " sync already runs for connection "
                                 + connectionId
                                 + ".",
-                        Map.of(
-                                "conflictingJobId",
-                                active.getId(),
-                                "conflictingJobType",
-                                active.getType(),
-                                "conflictingJobStatus",
-                                active.getStatus()),
                         e);
             }
             return new TriggerOutcome(SyncJobDTO.from(e.activeJob()), false);

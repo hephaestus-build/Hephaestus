@@ -10,6 +10,10 @@ import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -49,6 +53,44 @@ import org.springframework.web.util.UriComponentsBuilder;
 @ConditionalOnServerRole
 @RestController
 @RequestMapping("/oauth/callback")
+@ApiResponse(
+        responseCode = "302",
+        description = "The page that says whether the integration is connected",
+        headers =
+                @Header(
+                        name = HttpHeaders.LOCATION,
+                        required = true,
+                        schema = @Schema(type = "string", format = "uri")),
+        content = @Content)
+@ApiResponse(
+        responseCode = "400",
+        description = "The caller accepts only JSON, and the request or the provider ended the connection",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "404",
+        description = "The caller accepts only JSON, and this server has no such integration or the workspace is gone",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "409",
+        description =
+                "The caller accepts only JSON, and the connection changed in the meantime or belongs to another workspace",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "503",
+        description = "The caller accepts only JSON, and Hephaestus is updating",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
 public class OAuthCallbackController {
 
     /**

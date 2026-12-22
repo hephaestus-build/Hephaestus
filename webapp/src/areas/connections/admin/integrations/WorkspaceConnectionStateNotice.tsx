@@ -3,6 +3,7 @@ import type * as React from "react";
 
 import type { ConnectionDetail } from "@/api/types.gen";
 import { DocLink } from "@/components/common/DocLink";
+import { definitionFor } from "@/components/common/status-def";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 
 import type { ConnectionState } from "./sync-format";
@@ -30,7 +31,7 @@ interface StateCopy {
  * ACTIVE is absent: the lookup returning `undefined` is what makes {@link WorkspaceConnectionStateNotice}
  * render nothing for the steady state.
  */
-const STATE_COPY: Partial<Record<ConnectionState, StateCopy>> = {
+const STATE_COPY: Readonly<Record<string, StateCopy>> = {
 	PENDING: {
 		icon: <CircleDashedIcon />,
 		title: "Finishing setup",
@@ -93,7 +94,10 @@ export function WorkspaceConnectionStateNotice({
 	displayName,
 	className,
 }: WorkspaceConnectionStateNoticeProps) {
-	const copy = connectionState ? STATE_COPY[connectionState] : undefined;
+	const copy =
+		connectionState === undefined
+			? undefined
+			: definitionFor(STATE_COPY, connectionState, undefined);
 	return (
 		<AlertRegion className={className}>
 			{credentialsUnreadableSince && (

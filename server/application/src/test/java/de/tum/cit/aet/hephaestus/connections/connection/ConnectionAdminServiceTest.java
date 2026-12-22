@@ -10,11 +10,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.CatalogRow;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
@@ -99,25 +100,31 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.FIGMA, IntegrationKind.SLACK));
         when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
         when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
-        var live = new CatalogRow(
+        var live = new SummaryRow(
                 12,
                 IntegrationKind.GITHUB,
                 IntegrationState.ACTIVE,
+                null,
+                Instant.EPOCH,
                 Instant.EPOCH,
                 false,
                 true,
                 null,
-                Problem.CREDENTIAL_REVOKED);
-        var removed = new CatalogRow(
+                Problem.CREDENTIAL_REVOKED,
+                4L);
+        var removed = new SummaryRow(
                 13,
                 IntegrationKind.GITHUB,
                 IntegrationState.UNINSTALLED,
+                null,
+                Instant.EPOCH.plusSeconds(1),
                 Instant.EPOCH.plusSeconds(1),
                 true,
                 false,
                 null,
-                null);
-        when(connectionRepository.findCatalogRows(1L)).thenReturn(List.of(removed, live));
+                null,
+                2L);
+        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(removed, live));
 
         assertThat(service.catalog(1L, Set.of(IntegrationKind.GITHUB)))
                 .containsExactly(
@@ -131,18 +138,39 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 false,
                                 true,
                                 null,
-                                Problem.CREDENTIAL_REVOKED),
+                                Problem.CREDENTIAL_REVOKED,
+                                "\"4\""),
                         new IntegrationCatalogEntryDTO(
-                                IntegrationKind.SLACK, "Slack", false, false, null, null, false, false, null, null));
+                                IntegrationKind.SLACK,
+                                "Slack",
+                                false,
+                                false,
+                                null,
+                                null,
+                                false,
+                                false,
+                                null,
+                                null,
+                                null));
     }
 
     @Test
     void disabledGitLabKeepsTheRemovedGroupVisibleWithoutOfferingReconnect() {
         when(providerNames.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
-        var removed = new CatalogRow(
-                8, IntegrationKind.GITLAB, IntegrationState.UNINSTALLED, Instant.EPOCH, false, false, null, null);
-        when(connectionRepository.findCatalogRows(1L)).thenReturn(List.of(removed));
+        var removed = new SummaryRow(
+                8,
+                IntegrationKind.GITLAB,
+                IntegrationState.UNINSTALLED,
+                null,
+                Instant.EPOCH,
+                Instant.EPOCH,
+                false,
+                false,
+                null,
+                null,
+                2L);
+        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(removed));
 
         assertThat(service.catalog(1L, Set.of()))
                 .containsExactly(new IntegrationCatalogEntryDTO(
@@ -155,7 +183,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         false,
                         false,
                         null,
-                        null));
+                        null,
+                        "\"2\""));
     }
 
     @Test
@@ -163,19 +192,32 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(providerNames.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         when(providerNames.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
         when(providerNames.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
-        var older = new CatalogRow(
-                8, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED, Instant.EPOCH, false, true, null, null);
+        var older = new SummaryRow(
+                8,
+                IntegrationKind.GITHUB,
+                IntegrationState.UNINSTALLED,
+                null,
+                Instant.EPOCH,
+                Instant.EPOCH,
+                false,
+                true,
+                null,
+                null,
+                2L);
         // Older versions could store an installation identity in the credential column.
-        var latest = new CatalogRow(
+        var latest = new SummaryRow(
                 9,
                 IntegrationKind.GITHUB,
                 IntegrationState.UNINSTALLED,
+                null,
+                Instant.EPOCH.plusSeconds(1),
                 Instant.EPOCH.plusSeconds(1),
                 true,
                 true,
                 Instant.EPOCH,
-                null);
-        when(connectionRepository.findCatalogRows(1L)).thenReturn(List.of(older, latest));
+                null,
+                6L);
+        when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(older, latest));
 
         assertThat(service.catalog(1L, Set.of(IntegrationKind.GITLAB)))
                 .containsExactly(
@@ -189,16 +231,76 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 true,
                                 false,
                                 null,
-                                null),
+                                null,
+                                "\"6\""),
                         new IntegrationCatalogEntryDTO(
-                                IntegrationKind.GITLAB, "GitLab", false, true, null, null, false, false, null, null));
+                                IntegrationKind.GITLAB,
+                                "GitLab",
+                                false,
+                                true,
+                                null,
+                                null,
+                                false,
+                                false,
+                                null,
+                                null,
+                                null));
     }
 
     @Test
-    void listForWorkspace_delegatesToRepo() {
-        long workspaceId = 7L;
-        when(connectionRepository.findByWorkspaceId(workspaceId)).thenReturn(List.of());
-        assertThat(service.listForWorkspace(workspaceId)).isEmpty();
+    void shouldReportAnUnreadableCredentialOnlyForAConnectionThatUsesOne() {
+        Instant failed = Instant.EPOCH.plusSeconds(3);
+        when(connectionRepository.findSummaryRows(7L))
+                .thenReturn(List.of(
+                        new SummaryRow(
+                                11,
+                                IntegrationKind.GITHUB,
+                                IntegrationState.ACTIVE,
+                                "acme",
+                                Instant.EPOCH,
+                                Instant.EPOCH.plusSeconds(1),
+                                true,
+                                true,
+                                failed,
+                                null,
+                                4L),
+                        new SummaryRow(
+                                12,
+                                IntegrationKind.OUTLINE,
+                                IntegrationState.ACTIVE,
+                                null,
+                                Instant.EPOCH,
+                                Instant.EPOCH.plusSeconds(2),
+                                false,
+                                true,
+                                failed,
+                                Problem.CREDENTIAL_REVOKED,
+                                5L)));
+
+        assertThat(service.listForWorkspace(7L))
+                .containsExactly(
+                        new ConnectionSummaryDTO(
+                                11L,
+                                IntegrationKind.GITHUB,
+                                IntegrationFamily.SCM,
+                                IntegrationState.ACTIVE,
+                                "acme",
+                                Instant.EPOCH,
+                                Instant.EPOCH.plusSeconds(1),
+                                null,
+                                null,
+                                "\"4\""),
+                        new ConnectionSummaryDTO(
+                                12L,
+                                IntegrationKind.OUTLINE,
+                                IntegrationKind.OUTLINE.family(),
+                                IntegrationState.ACTIVE,
+                                null,
+                                Instant.EPOCH,
+                                Instant.EPOCH.plusSeconds(2),
+                                failed,
+                                Problem.CREDENTIAL_REVOKED,
+                                "\"5\""));
     }
 
     @Test
@@ -251,7 +353,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                     return conn;
                 });
 
-        Connection result = service.createInlineConnection(
+        var inline = service.createInlineConnection(
                 workspaceId,
                 IntegrationKind.OUTLINE,
                 new ConnectInitiation.Install(
@@ -260,6 +362,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of())),
                 42L);
 
+        assertThat(inline.created()).isTrue();
+        Connection result = inline.connection();
         assertThat(result.getId()).isEqualTo(99L);
         assertThat(result.getKind()).isEqualTo(IntegrationKind.OUTLINE);
         assertThat(result.getInstanceKey()).isEqualTo("200");

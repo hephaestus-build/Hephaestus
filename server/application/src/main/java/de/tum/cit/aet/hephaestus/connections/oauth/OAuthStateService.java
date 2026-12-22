@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -20,12 +21,12 @@ import org.jspecify.annotations.Nullable;
  */
 public interface OAuthStateService {
     /** Mints a state parameter binding the OAuth flow to {@code workspaceId} + {@code kind}. */
-    default String issue(long workspaceId, IntegrationKind kind) {
+    default SignedState issue(long workspaceId, IntegrationKind kind) {
         return issue(workspaceId, kind, null);
     }
 
     /** Binds the exact initiating account, or null for a system flow. */
-    String issue(long workspaceId, IntegrationKind kind, @Nullable Long actorAccountId);
+    SignedState issue(long workspaceId, IntegrationKind kind, @Nullable Long actorAccountId);
 
     /** Verifies the state; returns the binding if valid and not expired+used; throws otherwise. */
     StateBinding consume(String state);

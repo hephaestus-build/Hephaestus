@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
-import { definePractices } from "./e2e-setup.ts";
+import { definePractices, replaceScmToken } from "./e2e-setup.ts";
 import { asArray, asRecord, parseJson } from "./lib/json.ts";
 
 void test("E2E setup writes complete final definitions and preserves the optimistic version string", async () => {
@@ -52,4 +52,26 @@ void test("E2E setup writes complete final definitions and preserves the optimis
 		.filter((write) => write.path.endsWith("/feedback-mode"))
 		.map((write) => asRecord(write.body, "Mode").feedbackMode);
 	assert.deepEqual(modes, ["OFF", "AUTOMATIC", "AUTOMATIC", "AUTOMATIC"]);
+});
+
+void test("E2E setup replaces the token of the active connection to its own provider", async () => {
+	const writes: unknown[] = [];
+	const connections = [
+		{ id: 3, kind: "GITLAB", state: "UNINSTALLED" },
+		{ id: 5, kind: "OUTLINE", state: "ACTIVE" },
+		{ id: 7, kind: "GITLAB", state: "ACTIVE" },
+	];
+	await replaceScmToken(
+		async (method, path, body) => {
+			if (method === "GET") {
+				return path === "/workspaces/test/connections" ? connections : [];
+			}
+			writes.push({ method, path, body });
+			return null;
+		},
+		{ workspaceSlug: "test", provider: "gitlab", pat: "example" },
+	);
+	assert.deepEqual(writes, [
+		{ method: "PUT", path: "/workspaces/test/connections/7/token", body: { token: "example" } },
+	]);
 });

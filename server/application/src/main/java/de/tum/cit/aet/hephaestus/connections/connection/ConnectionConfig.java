@@ -55,6 +55,23 @@ public sealed interface ConnectionConfig
         };
     }
 
+    /** The provider's own ID of the one group that the connection follows, or null for a kind without one. */
+    default @Nullable Long followedGroupId() {
+        return this instanceof ConnectionConfig.GitLabConfig c ? c.gitlabGroupId() : null;
+    }
+
+    /** Whether an admin enters the token of this connection. The others get their access from the provider. */
+    default boolean takesPastedToken() {
+        return switch (this) {
+            case GitHubPatConfig ignored -> true;
+            case GitLabConfig ignored -> true;
+            case OutlineConfig ignored -> true;
+            case GitHubAppConfig ignored -> false;
+            case SlackConfig ignored -> false;
+            case FigmaConfig ignored -> false;
+        };
+    }
+
     default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
         return PersonSourceNamespace.from(kind.name(), configuredUrl());
     }

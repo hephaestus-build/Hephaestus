@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Objects;
 import java.util.Optional;
@@ -77,11 +76,6 @@ public class OutlineConnectionResolver implements OutlineAccess {
                                 grant.connection().credentialGeneration())
                         .isPresent()
                 && current(grant).isPresent();
-    }
-
-    public Connection requireActiveConnection(long workspaceId) {
-        return active(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
     }
 
     private Optional<Connection> active(long workspaceId) {

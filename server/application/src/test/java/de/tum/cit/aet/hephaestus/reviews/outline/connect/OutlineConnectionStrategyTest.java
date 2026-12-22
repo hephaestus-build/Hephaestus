@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -61,8 +60,8 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
                 documentFeedbackErasure);
     }
 
-    private InitiateRequest request(Map<String, String> userInput) {
-        return new InitiateRequest(1L, IntegrationKind.OUTLINE, userInput, 42L);
+    private InitiateRequest request(String serverUrl) {
+        return new InitiateRequest(1L, IntegrationKind.OUTLINE, serverUrl, "tok-123", 42L);
     }
 
     @Test
@@ -71,7 +70,7 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
                 .thenReturn(new OutlineIdentity("team-9", "Acme", "user-1"));
         OutlineConnectionStrategy strategy = strategy();
 
-        var inline = strategy.initiate(request(Map.of("server_url", "https://app.getoutline.com", "token", "tok-123")));
+        var inline = strategy.initiate(request("https://app.getoutline.com"));
 
         assertThat(inline.config())
                 .isEqualTo(new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of()));
@@ -81,16 +80,8 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
     }
 
     @Test
-    void initiate_rejectsMissingToken() {
-        assertThatThrownBy(() -> strategy().initiate(request(Map.of("server_url", "https://app.getoutline.com"))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("token");
-    }
-
-    @Test
     void initiate_rejectsAnOriginOutsideTheOperatorAllowlist() {
-        assertThatThrownBy(() -> strategy()
-                        .initiate(request(Map.of("server_url", "https://outline.example.com", "token", "tok-123"))))
+        assertThatThrownBy(() -> strategy().initiate(request("https://outline.example.com")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("is not approved");
 

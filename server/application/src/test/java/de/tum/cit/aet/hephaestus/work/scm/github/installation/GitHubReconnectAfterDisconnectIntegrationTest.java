@@ -137,7 +137,8 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var account = account(accountType, admin);
         var workspace = disconnectedWorkspace(admin, account);
         long installation = newId();
-        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin));
+        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
+                .value();
 
         deliver(created(installation, account));
         assertThat(workspaces.findByInstallationId(installation))
@@ -156,7 +157,8 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var account = account(accountType, admin);
         var workspace = disconnectedWorkspace(admin, account);
         long installation = newId();
-        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin));
+        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
+                .value();
 
         URI landing = callback(state, installation, account);
         deliver(created(installation, account));

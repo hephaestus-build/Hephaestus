@@ -60,7 +60,7 @@ public class GitLabPreflightService implements SelectedRepositoryVerifier {
     private static final int VERIFY_CONCURRENCY = 4;
     private static final String NEXT_PAGE_HEADER = "X-Next-Page";
     /** Group verification needs no project bodies; project discovery uses its paginated endpoint below. */
-    private static final String GROUP_IDENTITY_PATH = "/api/v4/groups/{groupPath}?with_projects=false";
+    static final String GROUP_IDENTITY_PATH = "/api/v4/groups/{groupPath}?with_projects=false";
 
     /** The group's own and its subgroups' projects, without those only shared into it. */
     private static final String GROUP_PROJECTS_PATH = "/api/v4/groups/{group}/projects?include_subgroups=true"

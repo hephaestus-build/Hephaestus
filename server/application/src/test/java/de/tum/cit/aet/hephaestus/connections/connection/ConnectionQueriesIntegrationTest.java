@@ -86,8 +86,8 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         long foreignId = foreign.getId();
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         session.clear();
-        assertThat(connections.findCatalogRows(mine.getId()))
-                .extracting(ConnectionRepository.CatalogRow::id)
+        assertThat(connections.findSummaryRows(mine.getId()))
+                .extracting(ConnectionRepository.SummaryRow::id)
                 .containsExactlyInAnyOrder(active.getId(), former.getId());
         assertThat(syncConnections.findForSync(mine.getId(), foreignId)).isEmpty();
         assertThat(syncConnections.holdForSync(mine.getId(), foreignId)).isEmpty();
@@ -193,11 +193,11 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
 
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         session.clear();
-        var rows = connections.findCatalogRows(workspace.getId());
+        var rows = connections.findSummaryRows(workspace.getId());
         assertThat(session.getStatistics().getEntityCount()).isZero();
         assertThat(rows)
-                .filteredOn(ConnectionRepository.CatalogRow::appInstallation)
-                .extracting(ConnectionRepository.CatalogRow::id)
+                .filteredOn(ConnectionRepository.SummaryRow::appInstallation)
+                .extracting(ConnectionRepository.SummaryRow::id)
                 .containsExactly(app.getId());
         assertThat(rows)
                 .filteredOn(row -> row.kind() == IntegrationKind.OUTLINE)
@@ -210,11 +210,11 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
 
         assertThat(rows)
                 .filteredOn(row -> !row.appInstallation() && row.credentialPresent())
-                .extracting(ConnectionRepository.CatalogRow::id)
+                .extracting(ConnectionRepository.SummaryRow::id)
                 .containsExactly(unreadable.getId());
         assertThat(rows)
                 .filteredOn(row -> !row.credentialPresent())
-                .extracting(ConnectionRepository.CatalogRow::id)
+                .extracting(ConnectionRepository.SummaryRow::id)
                 .containsExactly(withoutCredential.getId());
         assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.GITHUB))
                 .containsExactly("100");

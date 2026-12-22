@@ -22,10 +22,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
-import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceService;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
@@ -95,6 +95,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test")));
 
     @Autowired
+    private ConnectionService connectionService;
+
+    @Autowired
     private ConnectionAdminService connectionAdmin;
 
     @Autowired
@@ -108,9 +111,6 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IntegrationAttentionService attention;
-
-    @Autowired
-    private PatWorkspaceService patWorkspaces;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -377,7 +377,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                                         old.getWorkspace().getId(),
                                         old.getId()))
                                 .isEqualTo(old.getId())));
-        assertThat(reconnect.get(20, TimeUnit.SECONDS).getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(reconnect.get(20, TimeUnit.SECONDS).connection().getState()).isEqualTo(IntegrationState.ACTIVE);
     }
 
     @ParameterizedTest
@@ -477,9 +477,11 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         long generation = old.getCredentialsGeneration();
         long lifecycle = old.getLifecycleGeneration();
 
-        Connection reconnected = connectionAdmin.createInlineConnection(
+        var result = connectionAdmin.createInlineConnection(
                 old.getWorkspace().getId(), kind, provider.inline(old, "restored-" + UUID.randomUUID()), null);
+        Connection reconnected = result.connection();
 
+        assertThat(result.created()).isFalse();
         assertThat(reconnected.getId()).isEqualTo(old.getId());
         assertThat(reconnected.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(reconnected.getLifecycleGeneration()).isEqualTo(lifecycle + 1);
@@ -501,7 +503,13 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         attention.observeCredential(IntegrationKind.GITLAB, workspace, provider.oldRemoteKey(), true);
         assertThat(current(owner).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
 
-        patWorkspaces.replaceToken(workspace, owner.getWorkspace().getWorkspaceSlug(), "fresh-" + UUID.randomUUID());
+        var refused = current(owner);
+        assertThat(connectionService.rotateBearerToken(
+                        workspace,
+                        IntegrationKind.GITLAB,
+                        new BearerToken("fresh-" + UUID.randomUUID(), null),
+                        refused.grant()))
+                .isPresent();
 
         Connection replaced = current(owner);
         assertThat(replaced.getState()).isEqualTo(IntegrationState.ACTIVE);

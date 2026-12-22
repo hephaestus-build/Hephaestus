@@ -26,7 +26,7 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
     private static final String QUERY_DOCUMENT = "GetRepository";
 
     /** The only origin the GraphQL client asks; a token for another origin is never sent through it. */
-    private static final String CLIENT_ORIGIN = "https://github.com";
+    static final String CLIENT_ORIGIN = "https://github.com";
 
     private final GitHubGraphQlClientProvider clients;
     private final ConnectionService connections;

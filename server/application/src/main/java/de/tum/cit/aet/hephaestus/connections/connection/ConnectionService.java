@@ -347,13 +347,16 @@ public class ConnectionService {
      * Replace the credential blob on the workspace's ACTIVE Connection. Empty when no ACTIVE row
      * exists. A GitHub App connection runs on its installation, not on a stored token, so it refuses
      * one here, inside the write, rather than in a caller's earlier look at a row that may since have
-     * changed mode. A non-null {@code expected} admits a provider answer only for the credential and
-     * lifecycle that authorized its request.
+     * changed mode. A non-null {@code expected} names the connection, and admits a provider answer only for the
+     * credential and lifecycle that authorized its request.
      */
     @Transactional
     public Optional<BearerTokenReplacement> rotateBearerToken(
             long workspaceId, IntegrationKind kind, BearerToken bundle, @Nullable ConnectionGrant expected) {
-        return connectionRepository.findActive(workspaceId, kind).flatMap(c -> {
+        Optional<Connection> target = expected == null
+                ? connectionRepository.findActive(workspaceId, kind)
+                : connectionRepository.findByIdAndWorkspaceId(expected.connectionId(), workspaceId);
+        return target.flatMap(c -> {
             if (c.getConfig() instanceof ConnectionConfig.GitHubAppConfig) {
                 throw new ConnectionModeConflictException("The GitHub connection of workspace "
                         + workspaceId
@@ -575,11 +578,33 @@ public class ConnectionService {
      */
     @Transactional(noRollbackFor = ConnectionBusyException.class)
     public Connection disconnect(Connection connection, TransitionRequest req, @Nullable ConnectionStrategy strategy) {
+        return disconnectAdmitted(connection, req, strategy, locked -> {});
+    }
+
+    /**
+     * As {@link #disconnect(Connection, TransitionRequest, ConnectionStrategy)}. {@code admit} may refuse the connection
+     * by throwing. It sees the row under the lifecycle lock, before a running job is asked to stop and before anything is
+     * erased.
+     */
+    @Transactional(noRollbackFor = ConnectionBusyException.class)
+    public Connection disconnect(
+            Connection connection,
+            TransitionRequest req,
+            @Nullable ConnectionStrategy strategy,
+            Consumer<Connection> admit) {
+        return disconnectAdmitted(connection, req, strategy, admit);
+    }
+
+    private Connection disconnectAdmitted(
+            Connection connection,
+            TransitionRequest req,
+            @Nullable ConnectionStrategy strategy,
+            Consumer<Connection> admit) {
         if (req.next() != IntegrationState.UNINSTALLED) {
             throw new IllegalArgumentException("Disconnect must transition to UNINSTALLED");
         }
         if (strategy == null && !connection.getKind().readerOnly()) {
-            throw new IllegalStateException(
+            throw new ConnectionModeConflictException(
                     "We could not disconnect this integration because it is turned off on this instance. "
                             + "Ask your instance operator to turn it on, then disconnect again.");
         }
@@ -587,6 +612,7 @@ public class ConnectionService {
         return applyTransition(
                 connection,
                 req,
+                admit,
                 strategy == null
                         ? null
                         : locked -> {
@@ -645,6 +671,17 @@ public class ConnectionService {
             @Nullable Consumer<Connection> beforeLocalTransition,
             boolean fenceOnActiveSyncJob,
             boolean retainForTeardown) {
+        return applyTransition(
+                requested, req, locked -> {}, beforeLocalTransition, fenceOnActiveSyncJob, retainForTeardown);
+    }
+
+    private Connection applyTransition(
+            Connection requested,
+            TransitionRequest req,
+            Consumer<Connection> admit,
+            @Nullable Consumer<Connection> beforeLocalTransition,
+            boolean fenceOnActiveSyncJob,
+            boolean retainForTeardown) {
         // An activation registers the connection's namespace, which waits for the copy fence. The fence comes before
         // the identity coordination and the connection row (ProviderSyncLocks).
         if (req.next() == IntegrationState.ACTIVE) sourceNamespaces.holdBeforeConnection();
@@ -683,6 +720,10 @@ public class ConnectionService {
             if (!Objects.equals(connection.getVersion(), persistedVersion)) {
                 Objects.requireNonNull(entityManager).refresh(connection);
             }
+            // Before the comparison of provider resources: a reconnect changes those too, and the caller then has to
+            // read
+            // the connection again, not send the same request again.
+            admit.accept(connection);
             resourceRepairs.requireCoordinated(
                     identities,
                     resourceRepairs.resources(

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubUserAuthorizationExce
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationReconnection;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import java.net.URI;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -86,14 +88,15 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldWeaveTheInitiatingAdministratorIntoTheStateWhenInitiating() {
         when(userAuthorization.isConfigured()).thenReturn(true);
-        when(oauthStateService.issue(7L, IntegrationKind.GITHUB, 42L)).thenReturn("state-xyz");
+        var state = new SignedState("state-xyz", Instant.parse("2026-12-01T09:10:00Z"));
+        when(oauthStateService.issue(7L, IntegrationKind.GITHUB, 42L)).thenReturn(state);
 
-        var initiation =
-                strategy().initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, Map.of(), 42L));
+        var initiation = strategy()
+                .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, null, null, 42L));
 
         assertThat(initiation)
                 .isEqualTo(new ConnectionStrategy.ConnectInitiation.RedirectToVendor(
-                        URI.create(INSTALL_URL + "?state=state-xyz"), "state-xyz"));
+                        URI.create(INSTALL_URL + "?state=state-xyz"), state));
     }
 
     @Test
@@ -101,7 +104,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         when(userAuthorization.isConfigured()).thenReturn(false);
 
         assertThatThrownBy(() -> strategy()
-                        .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, Map.of(), 7L)))
+                        .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, null, null, 7L)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("sign-in is not set up");
         verifyNoInteractions(oauthStateService);
@@ -110,7 +113,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldRefuseToInitiateWhenNoInstallationUrlIsConfigured() {
         assertThatThrownBy(() -> strategy(null)
-                        .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, Map.of(), 7L)))
+                        .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, null, null, 7L)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("We could not start the GitHub App installation");
     }
@@ -118,7 +121,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldRefuseToInitiateWhenTheAppHasNoSigningKey() {
         assertThatThrownBy(() -> strategy(INSTALL_URL, null)
-                        .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, Map.of(), 7L)))
+                        .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, null, null, 7L)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("We could not start the GitHub App installation");
         verifyNoInteractions(oauthStateService);
