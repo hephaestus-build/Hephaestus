@@ -103,7 +103,7 @@ including of any rows a drift sweep had tombstoned.
 
 **Erasure is orphan-guarded because SCM rows are shared.** `ScmWorkspaceContentEraser` removes
 *this* workspace's `repository_to_monitor` rows, flushes, and delegates each repository to
-`WorkspaceRepositoryMonitorService#deleteRepositoryIfOrphaned`, which drops the shared row only when
+`UnusedRepositories#deleteIfUnused`, which drops the shared row only when
 no monitor anywhere still points at it. A repository another tenant still monitors survives — the
 surviving tenant's basis persists, while the erased tenant's access path (monitor row, NATS consumer
 filter, and every workspace-scoped query) is gone. The org tier (`team`, `team_membership`,

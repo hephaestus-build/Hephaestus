@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.time.Instant;
 import java.util.List;
@@ -157,14 +158,15 @@ public class GitHubRepositoryMessageHandler extends AbstractIntegrationMessageHa
 
         log.info("Processing repository deletion: repoName={}, installationId={}", safeFullName, installationId);
 
-        // The mirror row stays while another workspace monitors the repository. A deleted repository is visible to no
-        // one, so the row stops showing it public, which narrows every workspace's monitor in the same write.
-        handlePrivatized(event.repository() == null ? null : event.repository().id(), fullName, arrivedAt);
-
         provisioning.onRepositoriesRemoved(
                 installationId,
-                List.of(new GitHubWorkspaceProvisioningAdapter.RepositoryRemoval(
+                List.of(new RepositoryRemoval(
                         event.repository() == null ? null : event.repository().id(), fullName)));
+
+        // The mirror row stays while another workspace monitors the repository. A deleted repository is visible to no
+        // one, so the row stops showing it public, which narrows every workspace's monitor in the same write. It comes
+        // after the removal: a removal takes its lock before the rows of the mirror and its monitors.
+        handlePrivatized(event.repository() == null ? null : event.repository().id(), fullName, arrivedAt);
 
         log.info("Completed repository deletion cleanup: repoName={}, installationId={}", safeFullName, installationId);
     }

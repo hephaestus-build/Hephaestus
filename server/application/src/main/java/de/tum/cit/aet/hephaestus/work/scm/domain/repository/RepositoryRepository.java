@@ -65,6 +65,14 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     Optional<Long> acquireDeletionClaim(@Param("repositoryId") long repositoryId);
 
+    /** One lock of {@link UnusedRepositories#lockForRemoval}. */
+    @Query(
+            value = "SELECT count(pg_advisory_xact_lock(hashtextextended("
+                    + "'repository-removal:' || CAST(:repositoryId AS text), 0)))",
+            nativeQuery = true)
+    @Transactional(propagation = Propagation.MANDATORY)
+    long acquireRemovalLock(@Param("repositoryId") long repositoryId);
+
     /** A repository by its full name on any provider. Only tests call it; production code also names the provider. */
     @WorkspaceAgnostic(
             "Reads a shared mirror row by name on any provider; only tests call it, to check what sync stored")

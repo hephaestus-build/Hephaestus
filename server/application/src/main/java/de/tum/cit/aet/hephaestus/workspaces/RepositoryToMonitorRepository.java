@@ -181,9 +181,8 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
      * Remaining monitors of this exact source repository; a foreign same-named repository does not
      * count.
      */
-    @WorkspaceAgnostic(
-            "deleteRepositoryIfOrphaned deletes a shared mirror repository only when no workspace monitors it, so it"
-                    + " counts the monitors of every workspace")
+    @WorkspaceAgnostic("A shared mirror repository is deleted only when no workspace monitors it, so the deletion"
+            + " counts the monitors of every workspace")
     @Query(
             value = "SELECT COUNT(*) FROM repository_to_monitor rtm JOIN repository r ON"
                     + " r.name_with_owner = rtm.name_with_owner WHERE r.id = :repositoryId AND "

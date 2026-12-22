@@ -179,7 +179,7 @@ under *Which reads honor a drift tombstone*.
 
 SCM tables carry no `workspace_id`: `repository` and its cascade are instance-global and shared
 between workspaces monitoring the same source repository. Thus, `ScmWorkspaceContentEraser` removes *this* workspace's `repository_to_monitor` rows, then flushes.
-It delegates each repository to `WorkspaceRepositoryMonitorService#deleteRepositoryIfOrphaned`.
+It delegates each repository to `UnusedRepositories#deleteIfUnused`.
 **Only** if no monitor anywhere points to the repository, this method deletes the local clone.
 It then publishes `RepositoryAboutToBeDeletedEvent` and drops the row.
 

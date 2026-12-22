@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops.Stopp
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +42,7 @@ public class GitLabStoppedProjectService {
     private final GitLabProjectStops stops;
     private final ConnectionChangeLog changes;
     private final ScmItemQueryRepository items;
-    private final WorkspaceRepositoryMonitorService repositoryMonitorService;
+    private final UnusedRepositories unusedRepositories;
     private final ApplicationEventPublisher eventPublisher;
     private final PrivacyJournal journal;
 
@@ -78,11 +78,12 @@ public class GitLabStoppedProjectService {
                     HttpStatus.CONFLICT,
                     "This project was added or stopped again after the list was loaded. Reload and try again.");
         }
+        unusedRepositories.lockForRemoval(List.of(project.repositoryId()));
         // The project stays stopped, and the receipt is spent.
         stops.stop(workspaceId, project.nativeId(), null);
         // The workspace no longer monitors the source, so this unindexes its repository item.
         eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, List.of(project.repositoryId())));
-        repositoryMonitorService.deleteRepositoryIfOrphaned(project.repositoryId());
+        unusedRepositories.deleteIfUnused(project.repositoryId());
         journal.record(
                 stopReceipt,
                 PrivacyJournalKind.REPOSITORY_REMOVED,

@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +46,9 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private RepositoryRepository repositories;
+
+    @Autowired
+    private UnusedRepositories unusedRepositories;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -253,14 +259,33 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         long first = publicMonitor("deleted-first");
         long second = publicMonitor("deleted-second");
 
-        deliver(new GitHubRepositoryEventDTO(
-                "deleted",
-                new GitHubRepositoryRefDTO(OLD_ID, "R_fixture", "shared-repo", NAME, false, null, "main"),
-                null,
-                null,
-                new GitHubRepositoryEventDTO.InstallationRef(1L, "I_unknown")));
+        deliver(deletedFor(1L));
 
         assertThat(List.of(proof(first), proof(second))).containsOnly("UNPROVEN PENDING AWAITING_READERS");
+    }
+
+    /** Another workspace's removal of the repository holds the removal lock and still has to delete the row. */
+    @Test
+    void shouldNotHoldTheRepositoryRowWhileADeletedEventWaitsForAnotherRemoval() throws Exception {
+        long stored = Objects.requireNonNull(
+                repository(ensureGitHubProvider(), OLD_ID).getId());
+        long installation = randomInstallation();
+        publicMonitor("deleted-waiting", installation);
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var removal = HeldTransaction.holdIn(
+                    transactions, jdbc, () -> unusedRepositories.lockForRemoval(List.of(stored)));
+            var delivery = CompletableFuture.runAsync(() -> deliver(deletedFor(installation)), executor);
+            removal.commitAfter(delivery, () -> {
+                assertThat(delivery).isNotDone();
+                assertThat(jdbc.queryForObject(
+                                "SELECT id FROM repository WHERE id = ? FOR UPDATE NOWAIT", Long.class, stored))
+                        .isEqualTo(stored);
+            });
+            delivery.get(20, TimeUnit.SECONDS);
+        }
+
+        assertThat(repositories.findById(stored)).isEmpty();
     }
 
     /**
@@ -321,7 +346,10 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     /** A monitor of {@link #OLD_ID} in a new GitHub workspace, which GitHub last showed public. */
     private long publicMonitor(String slug) {
-        long installation = ThreadLocalRandom.current().nextLong(1_000_000L, Long.MAX_VALUE / 2);
+        return publicMonitor(slug, randomInstallation());
+    }
+
+    private long publicMonitor(String slug, long installation) {
         Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.installationWorkspace(installation, slug), installation);
         long id = Objects.requireNonNull(
@@ -336,6 +364,10 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
                         Objects.requireNonNull(ensureGitHubProvider().getId())),
                 true);
         return id;
+    }
+
+    private static long randomInstallation() {
+        return ThreadLocalRandom.current().nextLong(1_000_000L, Long.MAX_VALUE / 2);
     }
 
     private long monitorScope(long monitorId) {
@@ -374,6 +406,15 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
                 null,
                 null,
                 null);
+    }
+
+    private static GitHubRepositoryEventDTO deletedFor(long installation) {
+        return new GitHubRepositoryEventDTO(
+                "deleted",
+                new GitHubRepositoryRefDTO(OLD_ID, "R_fixture", "shared-repo", NAME, false, null, "main"),
+                null,
+                null,
+                new GitHubRepositoryEventDTO.InstallationRef(installation, "I_fixture"));
     }
 
     private void deliver(GitHubRepositoryEventDTO event) {

@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -1137,12 +1138,15 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 new GitHubAppConfig(installationId, "shared-org", null)));
         ConnectionFixtures.connect(connectionLifecycle, pending);
         RepositoryToMonitor monitor = monitor(workspace, NATIVE_ID + 1);
-        monitorService.removeRepositoryMonitorForInstallation(installationId, NAME, NATIVE_ID);
+        monitorService.removeRepositoryMonitorsForInstallation(
+                installationId, List.of(new RepositoryRemoval(NATIVE_ID, NAME)));
         assertThat(monitors.findById(monitor.getId())).isPresent();
         assertThat(repositories.findById(replacement.getId())).isPresent();
-        monitorService.removeRepositoryMonitorForInstallation(installationId, NAME, NATIVE_ID);
+        monitorService.removeRepositoryMonitorsForInstallation(
+                installationId, List.of(new RepositoryRemoval(NATIVE_ID, NAME)));
         assertThat(monitors.findById(monitor.getId())).isPresent();
-        monitorService.removeRepositoryMonitorForInstallation(installationId, NAME, NATIVE_ID + 1);
+        monitorService.removeRepositoryMonitorsForInstallation(
+                installationId, List.of(new RepositoryRemoval(NATIVE_ID + 1, NAME)));
         assertThat(monitors.findById(monitor.getId())).isEmpty();
         assertThat(repositories.findById(replacement.getId())).isEmpty();
     }

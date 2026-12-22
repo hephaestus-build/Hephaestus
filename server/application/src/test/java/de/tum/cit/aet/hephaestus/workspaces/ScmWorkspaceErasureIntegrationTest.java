@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.ScmWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -161,9 +162,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 departingWorkspace);
         if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
-        else
-            provisioningAdapter.onRepositoriesRemoved(
-                    5001L, List.of(new GitHubWorkspaceProvisioningAdapter.RepositoryRemoval(9001L, SHARED_REPO)));
+        else provisioningAdapter.onRepositoriesRemoved(5001L, List.of(new RepositoryRemoval(9001L, SHARED_REPO)));
 
         if (!purge) {
             assertThat(jdbcTemplate.queryForList(

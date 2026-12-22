@@ -13,10 +13,16 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -28,11 +34,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class GitHubInstallationRepositoriesMessageHandlerIntegrationTest extends BaseIntegrationTest {
@@ -54,6 +65,21 @@ class GitHubInstallationRepositoriesMessageHandlerIntegrationTest extends BaseIn
 
     @Autowired
     private RepositoryToMonitorRepository monitorRepository;
+
+    @Autowired
+    private RepositoryRepository repositoryRepository;
+
+    @Autowired
+    private UnusedRepositories unusedRepositories;
+
+    @Autowired
+    private RepositoryObservationStore observations;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -144,6 +170,41 @@ class GitHubInstallationRepositoriesMessageHandlerIntegrationTest extends BaseIn
                 .containsExactlyInAnyOrderElementsOf(monitored);
     }
 
+    /** Another workspace's removal of the repository holds the removal lock, and may need any row of the mirror. */
+    @Test
+    void shouldNotHoldAnAddedRepositoryWhileARemovedOneWaitsForAnotherRemoval() throws Exception {
+        var installation =
+                required(loadPayload("installation_repositories.added").installation());
+        Workspace workspace = setupTestWorkspace(installation.id(), "HephaestusTest");
+        Repository added = mirrored("added", 910_001L);
+        Repository removed = mirrored("removed", 910_002L);
+        monitorRepository.save(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, removed.getNameWithOwner(), required(removed.getNativeId())));
+        var event = new GitHubInstallationRepositoriesEventDTO(
+                "added", installation, List.of(reference(added)), List.of(reference(removed)), null);
+        long addedId = required(added.getId());
+        long removedId = required(removed.getId());
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var removal = HeldTransaction.holdIn(
+                    transactions, jdbc, () -> unusedRepositories.lockForRemoval(List.of(removedId)));
+            var delivery = CompletableFuture.runAsync(
+                    () -> handler.dispatchEvent(event, observations.databaseTime()), executor);
+            removal.commitAfter(delivery, () -> {
+                assertThat(delivery).isNotDone();
+                assertThat(jdbc.queryForObject(
+                                "SELECT id FROM repository WHERE id = ? FOR UPDATE NOWAIT", Long.class, addedId))
+                        .isEqualTo(addedId);
+            });
+            delivery.get(20, TimeUnit.SECONDS);
+        }
+
+        assertThat(monitorRepository.findByWorkspaceId(workspace.getId()))
+                .extracting(RepositoryToMonitor::getNativeId)
+                .containsExactly(added.getNativeId());
+        assertThat(repositoryRepository.findById(removedId)).isEmpty();
+    }
+
     @Test
     void shouldHandleNullInstallationGracefully() {
         // Given - event with null installation
@@ -180,6 +241,31 @@ class GitHubInstallationRepositoriesMessageHandlerIntegrationTest extends BaseIn
                                 workspace, repository.fullName(), required(repository.id())))
                         .getNativeId())
                 .toList();
+    }
+
+    private Repository mirrored(String name, long nativeId) {
+        Repository repository = new Repository();
+        repository.setProviderId(required(gitProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseThrow()
+                .getId()));
+        repository.setNativeId(nativeId);
+        repository.setName(name);
+        repository.setNameWithOwner("HephaestusTest/" + name);
+        repository.setHtmlUrl("https://github.com/HephaestusTest/" + name);
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        return repositoryRepository.saveAndFlush(repository);
+    }
+
+    private static GitHubRepositoryRefDTO reference(Repository repository) {
+        return new GitHubRepositoryRefDTO(
+                repository.getNativeId(),
+                "R_fixture",
+                repository.getName(),
+                repository.getNameWithOwner(),
+                true,
+                null,
+                null);
     }
 
     private GitHubInstallationRepositoriesEventDTO loadPayload(String filename) throws IOException {

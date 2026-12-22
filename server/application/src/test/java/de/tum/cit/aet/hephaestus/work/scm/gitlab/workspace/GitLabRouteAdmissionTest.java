@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotF
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
@@ -109,6 +111,7 @@ class GitLabRouteAdmissionTest {
     private final GitLabRepositoryMonitors repositoryMonitors = mock(GitLabRepositoryMonitors.class);
     private final GitLabProjectSyncService projectSync = mock(GitLabProjectSyncService.class);
     private final RepositoryObservationStore observations = mock(RepositoryObservationStore.class);
+    private final UnusedRepositories unusedRepositories = mock(UnusedRepositories.class);
     private final GitLabTeamSyncService teamSync = mock(GitLabTeamSyncService.class);
     private final GitLabUserService userService = mock(GitLabUserService.class);
     private final SyncTargetProvider syncTargets = mock(SyncTargetProvider.class);
@@ -148,7 +151,8 @@ class GitLabRouteAdmissionTest {
                 properties,
                 transactionManager,
                 projectAdmission,
-                observations);
+                observations,
+                unusedRepositories);
         admission = new GitLabRouteAdmission(
                 routeHold,
                 hookAuthority,
@@ -463,6 +467,34 @@ class GitLabRouteAdmissionTest {
             verify(projectSync, never()).isPublicProjectMissing(anyLong());
             verify(projectSync, never()).persistProject(any(), any());
             verify(repositoryRepository, never()).delete(any());
+        }
+
+        /** The removal waits for its lock before the restriction holds the repository row. */
+        @Test
+        void shouldLockTheRemovalBeforeTheRepositoryIsRestrictedWhenGitLabNoLongerReportsTheProject() {
+            String path = GROUP + "/a";
+            var project = repository(PROJECT_A, path);
+            var own = monitor(55L, path);
+            own.setNativeId(PROJECT_A);
+            when(monitors.monitorsOf(WORKSPACE_ID, PROJECT_A)).thenReturn(List.of(own));
+            var credential = new Credential(CONNECTION_ID, 1, 1);
+            var read = new ReadersRead(WORKSPACE_ID, own.getId(), PROJECT_A, PROVIDER_ID, 1, Instant.EPOCH, credential);
+            when(projectAdmission.beginRepositoryReads(any()))
+                    .thenReturn(new RepositoryReads(
+                            WORKSPACE_ID, PROVIDER_ID, Instant.EPOCH, Map.of(PROJECT_A, read), credential));
+            when(repositoryRepository.findByNativeIdAndProviderId(PROJECT_A, PROVIDER_ID))
+                    .thenReturn(Optional.of(project));
+            when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A)).thenReturn(Optional.empty());
+            when(observations.databaseTime()).thenReturn(Instant.EPOCH);
+            when(projectSync.isPublicProjectMissing(PROJECT_A)).thenReturn(true);
+
+            assertProjectNotAdmitted(projectEvent("project_destroy", PROJECT_A, path));
+
+            var order = inOrder(unusedRepositories, observations, syncTargets);
+            order.verify(unusedRepositories).lockForRemoval(List.of(PROJECT_A));
+            order.verify(observations).restrictPublicAccess(PROVIDER_ID, PROJECT_A, Instant.EPOCH);
+            order.verify(syncTargets).removeSyncTarget(55L);
+            order.verify(unusedRepositories).deleteIfUnused(PROJECT_A);
         }
 
         @Test

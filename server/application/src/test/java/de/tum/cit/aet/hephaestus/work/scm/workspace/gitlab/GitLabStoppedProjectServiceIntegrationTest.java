@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -331,6 +332,39 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         eraser.eraseWorkspaceScmMirror(keeping.getId());
         assertThat(active(keeping, kept)).isFalse();
         assertThat(repositories.findById(repository.getId())).isEmpty();
+    }
+
+    /** Neither workspace monitors the project any more, so only the kept items of the two hold the shared source. */
+    @Test
+    void shouldEraseTheSharedSourceWhenTheLastTwoWorkspacesRemoveTheirKeptWorkAtTheSameTime() throws Exception {
+        var first = gitLabWorkspace();
+        var second = gitLabWorkspace();
+        var repository = repository(first.getAccountLogin() + "/shared");
+        long pullId = pull(repository);
+        long firstRoot = monitorAndIndex(first, repository);
+        long secondRoot = monitorAndIndex(second, repository);
+        stop(first, repository);
+        stop(second, repository);
+        UUID firstReceipt = receipt(first, firstRoot);
+        UUID secondReceipt = receipt(second, secondRoot);
+        long actor = actor();
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var held = HeldTransaction.holdIn(
+                    transactions,
+                    jdbc,
+                    () -> stoppedProjects.removeStoppedProject(first.getId(), firstRoot, firstReceipt, actor));
+            var following = CompletableFuture.runAsync(
+                    () -> stoppedProjects.removeStoppedProject(second.getId(), secondRoot, secondReceipt, actor),
+                    executor);
+            held.commitAfter(following);
+            following.get(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        }
+
+        assertThat(active(first, firstRoot)).isFalse();
+        assertThat(active(second, secondRoot)).isFalse();
+        assertThat(repositories.findById(repository.getId())).isEmpty();
+        assertThat(pulls.findById(pullId)).isEmpty();
     }
 
     /**

@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredEx
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryManagementNotAllowedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -229,8 +230,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         Long version = connection.getVersion();
         repositoryEnumerator.answers(id -> {
-            workspaceRepositoryMonitorService.removeRepositoryMonitorForInstallation(
-                    INSTALLATION_ID, removed.getNameWithOwner(), removed.getNativeId());
+            workspaceRepositoryMonitorService.removeRepositoryMonitorsForInstallation(
+                    INSTALLATION_ID, List.of(new RepositoryRemoval(removed.getNativeId(), removed.getNameWithOwner())));
             assertThat(connectionRepository
                             .findById(connection.getId())
                             .orElseThrow()
@@ -257,8 +258,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Repository retained = persistGitHubRepository(97L, "HephaestusTest/already-present");
         monitorWithScope(workspace, retained.getNameWithOwner(), retained.getNativeId());
         repositoryEnumerator.answers(id -> {
-            workspaceRepositoryMonitorService.removeRepositoryMonitorForInstallation(
-                    INSTALLATION_ID, "HephaestusTest/revoked-before-discovery", 98L);
+            workspaceRepositoryMonitorService.removeRepositoryMonitorsForInstallation(
+                    INSTALLATION_ID, List.of(new RepositoryRemoval(98L, "HephaestusTest/revoked-before-discovery")));
             return List.of(
                     snapshot(97L, retained.getNameWithOwner(), retained.getName(), true),
                     snapshot(98L, "HephaestusTest/revoked-before-discovery", "revoked-before-discovery", true));
@@ -688,12 +689,49 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Repository mirror = persistGitHubRepository(84L, "HephaestusTest/kept");
         RepositoryToMonitor monitor = monitorWithScope(workspace, "HephaestusTest/kept", 84L);
 
-        assertThat(workspaceRepositoryMonitorService.removeRepositoryMonitorForInstallation(
-                        INSTALLATION_ID, "HephaestusTest/kept", null))
-                .isEmpty();
+        workspaceRepositoryMonitorService.removeRepositoryMonitorsForInstallation(
+                INSTALLATION_ID, List.of(new RepositoryRemoval(null, "HephaestusTest/kept")));
 
         assertThat(repositoryToMonitorRepository.findById(monitor.getId())).isPresent();
         assertThat(repositoryRepository.findById(mirror.getId())).isPresent();
+    }
+
+    /** Its workspace is the last user, so an accepted removal would erase the repository. */
+    @Test
+    void shouldLeaveARefusedRemovalToTheFirstSyncOfTheNextInstallation() {
+        long nextInstallationId = INSTALLATION_ID + 1;
+        Workspace workspace = persistWorkspace(RepositorySelection.SELECTED);
+        Repository removed = persistGitHubRepository(85L, "HephaestusTest/removed-too-late");
+        RepositoryToMonitor monitor = monitorWithScope(workspace, removed.getNameWithOwner(), 85L);
+        ConnectionFixtures.end(
+                connectionLifecycle,
+                connectionRepository
+                        .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                        .orElseThrow());
+
+        workspaceRepositoryMonitorService.removeRepositoryMonitorsForInstallation(
+                INSTALLATION_ID, List.of(new RepositoryRemoval(85L, removed.getNameWithOwner())));
+
+        assertThat(repositoryToMonitorRepository.findById(monitor.getId())).isPresent();
+        assertThat(repositoryRepository.findById(removed.getId())).isPresent();
+
+        Connection next = new Connection(
+                workspace.getId(),
+                IntegrationKind.GITHUB,
+                Long.toString(nextInstallationId),
+                new ConnectionConfig.GitHubAppConfig(nextInstallationId, "HephaestusTest", null, Set.of()));
+        ConnectionFixtures.reachState(next, IntegrationState.ACTIVE);
+        connectionRepository.saveAndFlush(next);
+        repositoryEnumerator.answers(id -> List.of(snapshot(86L, "HephaestusTest/covered", "covered", true)));
+
+        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+                        nextInstallationId, null, true))
+                .isTrue();
+
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
+                .extracting(RepositoryToMonitor::getNativeId)
+                .containsExactly(86L);
+        assertThat(repositoryRepository.findById(removed.getId())).isEmpty();
     }
 
     @Test
@@ -706,10 +744,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         reusedPath.setNativeId(83L);
         reusedPath = repositoryToMonitorRepository.saveAndFlush(reusedPath);
 
-        workspaceRepositoryMonitorService.removeRepositoryMonitorForInstallation(
-                INSTALLATION_ID, "HephaestusTest/current-name", 82L);
-        workspaceRepositoryMonitorService.removeRepositoryMonitorForInstallation(
-                INSTALLATION_ID, "HephaestusTest/shared-path", 84L);
+        workspaceRepositoryMonitorService.removeRepositoryMonitorsForInstallation(
+                INSTALLATION_ID, List.of(new RepositoryRemoval(82L, "HephaestusTest/current-name")));
+        workspaceRepositoryMonitorService.removeRepositoryMonitorsForInstallation(
+                INSTALLATION_ID, List.of(new RepositoryRemoval(84L, "HephaestusTest/shared-path")));
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getId)
@@ -806,8 +844,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         WorkspaceStatusFixture.markPurged(workspace);
         workspaceRepository.saveAndFlush(workspace);
 
-        workspaceRepositoryMonitorService.removeRepositoryMonitorForInstallation(
-                INSTALLATION_ID, "HephaestusTest/retained", null);
+        workspaceRepositoryMonitorService.removeRepositoryMonitorsForInstallation(
+                INSTALLATION_ID, List.of(new RepositoryRemoval(null, "HephaestusTest/retained")));
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNameWithOwner)

@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -296,10 +297,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         reconcile(monitor(other, fixture.repository()), fixture.repository());
 
         if (type == IdentityProviderType.GITHUB) {
-            monitorService.removeRepositoryMonitorForInstallation(
+            monitorService.removeRepositoryMonitorsForInstallation(
                     installationId(fixture.workspace()),
-                    fixture.repository().getNameWithOwner(),
-                    fixture.repository().getNativeId());
+                    List.of(new RepositoryRemoval(
+                            fixture.repository().getNativeId(),
+                            fixture.repository().getNameWithOwner())));
         } else {
             monitorService.removeRepositoryFromMonitor(
                     fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());
@@ -321,10 +323,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         if (type == IdentityProviderType.GITHUB) {
             changesBefore = monitoringChanges(fixture);
-            monitorService.removeRepositoryMonitorForInstallation(
+            monitorService.removeRepositoryMonitorsForInstallation(
                     installationId(fixture.workspace()),
-                    fixture.repository().getNameWithOwner(),
-                    fixture.repository().getNativeId());
+                    List.of(new RepositoryRemoval(
+                            fixture.repository().getNativeId(),
+                            fixture.repository().getNameWithOwner())));
         } else {
             monitorService.removeRepositoryFromMonitor(
                     fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());

@@ -994,6 +994,26 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertMoveOutStopsOnlyThisWorkspacesMonitor(false);
     }
 
+    @Test
+    void shouldEraseAProjectMovedOutWhenNoOtherWorkspaceMonitorsIt() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        Repository project = discoveredRepository();
+        String moved = "othergroup/demo-repository";
+        doReturn(Optional.of(reported(project.getNativeId(), moved)))
+                .when(projectSyncService)
+                .fetchProjectById(connected.getId(), project.getNativeId());
+        ObjectNode transfer = (ObjectNode) projectCreate(moved, project.getNativeId());
+        transfer.put("event_name", "project_transfer");
+
+        deliver(connected, transfer, "moved-out-of-the-last-workspace");
+
+        awaitAcknowledged();
+        assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNativeId(connected.getId(), project.getNativeId()))
+                .isEmpty();
+        assertThat(repositoryRepository.findById(project.getId())).isEmpty();
+    }
+
     private void assertMoveOutStopsOnlyThisWorkspacesMonitor(boolean destinationFirst) throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();

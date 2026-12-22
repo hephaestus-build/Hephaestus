@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotF
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.AdmittedRoute;
@@ -62,6 +63,7 @@ public class GitLabRouteWrites {
     private final TransactionTemplate transaction;
     private final GitLabProjectAdmission projectAdmission;
     private final RepositoryObservationStore observations;
+    private final UnusedRepositories unusedRepositories;
 
     public GitLabRouteWrites(
             GitLabRouteHold routeHold,
@@ -75,7 +77,8 @@ public class GitLabRouteWrites {
             GitLabProperties gitLabProperties,
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
-            RepositoryObservationStore observations) {
+            RepositoryObservationStore observations,
+            UnusedRepositories unusedRepositories) {
         this.routeHold = routeHold;
         this.hookAuthority = hookAuthority;
 
@@ -89,6 +92,7 @@ public class GitLabRouteWrites {
         this.transaction = new TransactionTemplate(transactionManager);
         this.projectAdmission = projectAdmission;
         this.observations = observations;
+        this.unusedRepositories = unusedRepositories;
     }
 
     /**
@@ -261,7 +265,7 @@ public class GitLabRouteWrites {
                             .orElse(null)
                     : null;
             if (!inside) {
-                removeOriginalMonitors(route, read, nativeId);
+                removeOriginalMonitors(route, read, nativeId, lockForRemoval(route, nativeId));
             }
             if (stored == null) {
                 return false;
@@ -309,6 +313,8 @@ public class GitLabRouteWrites {
             String step = unavailable ? "gitlab.route.unavailable." : "gitlab.route.project.";
             if (!holdActive(route) || !DeliveryInbox.current().claim(step + nativeId)) return;
 
+            // The removal below needs its lock before the restriction writes the repository row.
+            Optional<Long> removable = unavailable ? Optional.empty() : lockForRemoval(route, nativeId);
             // The scoped loss takes the repository observation lock first.
             if (unavailable) syncTargetProvider.recordRepositoryLoss(metadata);
             if (missing && projectAdmission.hold(Objects.requireNonNull(project))) {
@@ -319,17 +325,34 @@ public class GitLabRouteWrites {
                             route.providerId(), project.repositoryId(), Objects.requireNonNull(checkedAt));
                 }
             }
-            if (!unavailable) removeOriginalMonitors(route, read, nativeId);
+            if (!unavailable) removeOriginalMonitors(route, read, nativeId, removable);
         });
         log.info("Skipped GitLab project event: reason=projectNotReported, projectId={}", nativeId);
     }
 
+    /** The stored repository of the project, locked for {@link #removeOriginalMonitors}. */
+    private Optional<Long> lockForRemoval(AdmittedRoute route, long nativeId) {
+        Optional<Long> repositoryId = repositoryRepository
+                .findByNativeIdAndProviderId(nativeId, route.providerId())
+                .map(Repository::getId);
+        repositoryId.ifPresent(id -> unusedRepositories.lockForRemoval(List.of(id)));
+        return repositoryId;
+    }
+
+    /** Unlike a Stop, the workspace keeps no work of a project that left its group. */
     private void removeOriginalMonitors(
-            AdmittedRoute route, GitLabProjectAdmission.ConnectionRead read, long nativeId) {
-        ownMonitors(route, nativeId).stream()
-                .filter(monitor ->
-                        read.originalMonitors().values().stream().anyMatch(ids -> ids.contains(monitor.getId())))
-                .forEach(monitor -> syncTargetProvider.removeSyncTarget(monitor.getId()));
+            AdmittedRoute route,
+            GitLabProjectAdmission.ConnectionRead read,
+            long nativeId,
+            Optional<Long> lockedRepositoryId) {
+        List<Long> removed = ownMonitors(route, nativeId).stream()
+                .map(RepositoryToMonitor::getId)
+                .filter(id -> read.originalMonitors().values().stream().anyMatch(ids -> ids.contains(id)))
+                .toList();
+        removed.forEach(syncTargetProvider::removeSyncTarget);
+        if (!removed.isEmpty()) {
+            lockedRepositoryId.ifPresent(unusedRepositories::deleteIfUnused);
+        }
     }
 
     private static long extractId(GitLabProjectResponse project) {

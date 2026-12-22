@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositorySync
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -414,7 +415,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void shouldRemoveWhatAWorkspaceKeptWhenItStoppedMonitoringBeforeTheSetting() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
-        monitors.removeRepositoryMonitorForInstallation(INSTALLATION, PRIVATE, PRIVATE_ID);
+        monitors.removeRepositoryMonitorsForInstallation(
+                INSTALLATION, List.of(new RepositoryRemoval(PRIVATE_ID, PRIVATE)));
         // Stopping keeps the history; only the repository item goes.
         assertThat(number(
                         "SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ? AND native_id = ?",
@@ -458,7 +460,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 below);
         jdbc.update("UPDATE item SET removed_at = now() WHERE id = ?", item);
         jdbc.update("DELETE FROM activity_event WHERE workspace_id = ?", workspace.getId());
-        monitors.removeRepositoryMonitorForInstallation(INSTALLATION, PRIVATE, PRIVATE_ID);
+        monitors.removeRepositoryMonitorsForInstallation(
+                INSTALLATION, List.of(new RepositoryRemoval(PRIVATE_ID, PRIVATE)));
 
         save(PRIVATE);
 

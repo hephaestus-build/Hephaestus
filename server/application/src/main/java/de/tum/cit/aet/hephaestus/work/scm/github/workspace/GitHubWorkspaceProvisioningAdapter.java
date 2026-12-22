@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import java.time.Instant;
@@ -104,14 +105,8 @@ public class GitHubWorkspaceProvisioningAdapter implements ProvisioningListener 
         log.info("Added repositories to monitor: installationId={}, repoCount={}", installationId, allowedRepos.size());
     }
 
-    /** A removal keeps the native repository id carried by the payload; null only for a payload that omitted it. */
-    public record RepositoryRemoval(@Nullable Long nativeId, String nameWithOwner) {}
-
     public void onRepositoriesRemoved(long installationId, List<RepositoryRemoval> repositories) {
-        for (RepositoryRemoval repository : repositories) {
-            repositoryMonitorService.removeRepositoryMonitorForInstallation(
-                    installationId, repository.nameWithOwner(), repository.nativeId());
-        }
+        repositoryMonitorService.removeRepositoryMonitorsForInstallation(installationId, repositories);
         log.info("Handled repository removals: installationId={}, repoCount={}", installationId, repositories.size());
     }
 

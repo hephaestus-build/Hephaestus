@@ -20,8 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryAboutToBeDeletedEvent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
@@ -40,6 +39,7 @@ import io.micrometer.common.util.StringUtils;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -72,7 +72,7 @@ public class WorkspaceRepositoryMonitorService {
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryMonitorSources monitorSources;
     private final RepositoryMonitorCommands monitorCommands;
-    private final RepositoryRepository repositoryRepository;
+    private final UnusedRepositories unusedRepositories;
     private final IdentityProviderLookup identityProviders;
 
     private final WorkspaceScopeFilter workspaceScopeFilter;
@@ -102,7 +102,7 @@ public class WorkspaceRepositoryMonitorService {
             WorkspaceRepositoryMonitors monitors,
             RepositoryMonitorSources monitorSources,
             RepositoryMonitorCommands monitorCommands,
-            RepositoryRepository repositoryRepository,
+            UnusedRepositories unusedRepositories,
             IdentityProviderLookup identityProviders,
             WorkspaceScopeFilter workspaceScopeFilter,
             SourceConnections sources,
@@ -125,7 +125,7 @@ public class WorkspaceRepositoryMonitorService {
         this.monitors = monitors;
         this.monitorSources = monitorSources;
         this.monitorCommands = monitorCommands;
-        this.repositoryRepository = repositoryRepository;
+        this.unusedRepositories = unusedRepositories;
         this.identityProviders = identityProviders;
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.sources = sources;
@@ -242,15 +242,16 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(nameWithOwner),
                     workspace.getId());
 
-            List<Long> repositoryIds = monitorSources.sourceRepositoryIds(repositoryToMonitor.getId());
+            MonitorRemoval removal = removalOf(repositoryToMonitor, false);
+            unusedRepositories.lockForRemoval(removal.repositoryIds());
             if (gitLab) {
                 if (!stops.stop(workspace.getId(), repositoryToMonitor.getNativeId(), UUID.randomUUID())) {
                     throw new RepositoryProviderNotConnectedException(slug);
                 }
             }
             // A GitLab Stop keeps the work the workspace indexed; Remove on the stopped project releases it.
-            deleteRepositoryMonitor(workspace, repositoryToMonitor, gitLab);
-            repositoryIds.forEach(this::deleteRepositoryIfOrphaned);
+            deleteRepositoryMonitor(workspace.getId(), removal.monitorId(), gitLab);
+            removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
         });
     }
 
@@ -259,34 +260,39 @@ public class WorkspaceRepositoryMonitorService {
         removeRepositoryFromMonitor(requireSlug(workspaceContext), nameWithOwner);
     }
 
+    /** A removal keeps the native repository id carried by the payload; null only for a payload that omitted it. */
+    public record RepositoryRemoval(@Nullable Long nativeId, String nameWithOwner) {}
+
     /**
-     * Provider events preserve the native identity; a reused path is not the removed repository.
+     * Provider events preserve the native identity; a reused path is not the removed repository. A removal for an
+     * installation that the workspace no longer uses changes nothing. The erasure of the ended connection takes the
+     * repository later, or the first sync of the next connection removes what its installation does not cover.
      */
     @Transactional
-    public Optional<Workspace> removeRepositoryMonitorForInstallation(
-            long installationId, String nameWithOwner, @Nullable Long expectedNativeId) {
-        return removeRepositoryMonitorInTransaction(installationId, nameWithOwner, expectedNativeId);
-    }
-
-    private Optional<Workspace> removeRepositoryMonitorInTransaction(
-            long installationId, String nameWithOwner, @Nullable Long expectedNativeId) {
-        if (StringUtils.isBlank(nameWithOwner)) {
-            return Optional.empty();
-        }
-
+    public void removeRepositoryMonitorsForInstallation(long installationId, List<RepositoryRemoval> repositories) {
         var workspaceOpt = workspaceLocks.lockActiveByInstallation(installationId);
         if (workspaceOpt.isEmpty()) {
-            return Optional.empty();
+            return;
         }
         Workspace workspace = workspaceOpt.get();
         Long workspaceId = workspace.getId();
-        // A path can have been reused since the event. An omitted ID cannot authorize removal.
-        if (expectedNativeId == null) {
-            log.warn(
-                    "Skipped repository removal: reason=missingNativeId, installationId={}, workspaceId={}",
-                    installationId,
-                    workspaceId);
-            return Optional.empty();
+        Set<Long> nativeIds = new LinkedHashSet<>();
+        for (var repository : repositories) {
+            Long nativeId = repository.nativeId();
+            // A path can have been reused since the event. An omitted ID cannot authorize removal.
+            if (nativeId == null) {
+                log.warn(
+                        "Skipped repository removal: reason=missingNativeId, installationId={}, workspaceId={},"
+                                + " repoName={}",
+                        installationId,
+                        workspaceId,
+                        LoggingUtils.sanitizeForLog(repository.nameWithOwner()));
+            } else {
+                nativeIds.add(nativeId);
+            }
+        }
+        if (nativeIds.isEmpty()) {
+            return;
         }
         // The workspace may only have used this installation before, and another one may own its monitors now.
         if (installations.fenceActiveInstallation(workspaceId, installationId).isEmpty()) {
@@ -294,30 +300,57 @@ public class WorkspaceRepositoryMonitorService {
                     "Skipped repository removal: reason=installationNotConnected, installationId={}, workspaceId={}",
                     installationId,
                     workspaceId);
-            return Optional.empty();
+            return;
         }
-        var monitorOpt = monitors.monitorOf(workspaceId, expectedNativeId);
-        if (monitorOpt.isEmpty()) {
-            log.debug("Skipped repository removal: reason=notMonitored, workspaceId={}", workspaceId);
-            return workspaceOpt;
+        List<MonitorRemoval> removals = nativeIds.stream()
+                .flatMap(nativeId -> monitors.monitorOf(workspaceId, nativeId).stream())
+                .map(monitor -> removalOf(monitor, false))
+                .toList();
+        if (removals.size() < nativeIds.size()) {
+            log.debug(
+                    "Skipped repository removals: reason=notMonitored, workspaceId={}, count={}",
+                    workspaceId,
+                    nativeIds.size() - removals.size());
         }
-        removeMonitorAndOrphanedRepositories(workspace, monitorOpt.get());
-        return workspaceOpt;
+        removeMonitors(workspaceId, removals);
     }
 
-    private void removeMonitorAndOrphanedRepositories(Workspace workspace, RepositoryToMonitor monitor) {
-        List<Long> repositoryIds = monitorSources.sourceRepositoryIds(monitor.getId());
-        deleteRepositoryMonitor(workspace, monitor, false);
-        repositoryIds.forEach(this::deleteRepositoryIfOrphaned);
+    /**
+     * A monitor to remove and the mirrored repositories that can lose their last use by it. A withdrawal, unlike a
+     * stopped monitor, also removes the history, so the workspace keeps nothing of the repository.
+     */
+    private record MonitorRemoval(long monitorId, List<Long> repositoryIds, boolean withdrawal) {}
+
+    private MonitorRemoval removalOf(RepositoryToMonitor monitor, boolean withdrawal) {
+        long monitorId = monitor.getId();
+        return new MonitorRemoval(
+                monitorId,
+                withdrawal
+                        ? monitorSources.withdrawalRepositoryIds(monitorId)
+                        : monitorSources.sourceRepositoryIds(monitorId),
+                withdrawal);
+    }
+
+    /** A caller passes all removals of its transaction in one call: {@link UnusedRepositories#lockForRemoval}. */
+    private void removeMonitors(long workspaceId, List<MonitorRemoval> removals) {
+        unusedRepositories.lockForRemoval(removals.stream()
+                .flatMap(removal -> removal.repositoryIds().stream())
+                .toList());
+        for (MonitorRemoval removal : removals) {
+            if (removal.withdrawal()) {
+                eventPublisher.publishEvent(
+                        new RepositoryWithdrawnFromWorkspaceEvent(workspaceId, removal.repositoryIds()));
+            }
+            deleteRepositoryMonitor(workspaceId, removal.monitorId(), false);
+            removal.repositoryIds().forEach(unusedRepositories::deleteIfUnused);
+        }
     }
 
     void withdrawExcludedRepository(Long workspaceId, Long monitorId) {
         // The project of an active GitLab connection on the same path is another repository, and is kept.
         // An uninstalled one is history, and its workspace may monitor GitHub now.
         if (sources.findActive(workspaceId, IntegrationKind.GITLAB).isPresent()) return;
-        Workspace workspace = workspaceLocks
-                .lock(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
+        if (workspaceLocks.lock(workspaceId).isEmpty()) throw new EntityNotFoundException("Workspace", workspaceId);
         // Re-read under the workspace lock, and ask the exclusion again: the destination may have been replaced, or the
         // monitor renamed, since the caller looked.
         monitorSources
@@ -330,16 +363,8 @@ public class WorkspaceRepositoryMonitorService {
                             "Removed an excluded repository from a workspace: workspaceId={}, syncTargetId={}",
                             workspaceId,
                             monitorId);
-                    withdrawRepository(workspace, monitor);
+                    removeMonitors(workspaceId, List.of(removalOf(monitor, true)));
                 });
-    }
-
-    /** Unlike a stopped monitor, this also removes the history, so the workspace keeps nothing of the repository. */
-    private void withdrawRepository(Workspace workspace, RepositoryToMonitor monitor) {
-        List<Long> repositoryIds = monitorSources.withdrawalRepositoryIds(monitor.getId());
-        eventPublisher.publishEvent(new RepositoryWithdrawnFromWorkspaceEvent(workspace.getId(), repositoryIds));
-        deleteRepositoryMonitor(workspace, monitor, false);
-        repositoryIds.forEach(this::deleteRepositoryIfOrphaned);
     }
 
     @Transactional
@@ -349,15 +374,13 @@ public class WorkspaceRepositoryMonitorService {
 
     private Optional<Workspace> removeAllRepositoriesInTransaction(long installationId, boolean deleteRepositories) {
         var workspaceOpt = workspaceLocks.lockActiveByInstallation(installationId);
-        workspaceOpt.ifPresent(workspace -> {
-            List<RepositoryToMonitor> existing = monitors.monitors(workspace.getId());
-            for (RepositoryToMonitor monitor : existing) {
-                List<Long> repositoryIds =
-                        deleteRepositories ? monitorSources.sourceRepositoryIds(monitor.getId()) : List.of();
-                deleteRepositoryMonitor(workspace, monitor, false);
-                repositoryIds.forEach(this::deleteRepositoryIfOrphaned);
-            }
-        });
+        workspaceOpt.ifPresent(workspace -> removeMonitors(
+                workspace.getId(),
+                monitors.monitors(workspace.getId()).stream()
+                        .map(monitor -> deleteRepositories
+                                ? removalOf(monitor, false)
+                                : new MonitorRemoval(monitor.getId(), List.of(), false))
+                        .toList()));
         return workspaceOpt;
     }
 
@@ -507,21 +530,19 @@ public class WorkspaceRepositoryMonitorService {
 
         // Removal runs first so a path the installation now uses for another repository is free before it is
         // monitored. A monitor with a native id is kept by that id, so a renamed repository keeps its monitor.
-        monitors.monitors(workspace.getId()).stream()
+        List<MonitorRemoval> removals = monitors.monitors(workspace.getId()).stream()
                 .filter(monitor -> !StringUtils.isBlank(monitor.getNameWithOwner()))
                 .filter(monitor -> {
                     String name = monitor.getNameWithOwner().toLowerCase(Locale.ENGLISH);
                     boolean listed = desiredIds.contains(monitor.getNativeId());
                     return excludedIds.contains(monitor.getNativeId()) || (!listed && !protectedNames.contains(name));
                 })
-                .forEach(monitor -> {
-                    if (excludedIds.contains(monitor.getNativeId())
-                            || workspaceScopeFilter.isExcluded(monitor.getNameWithOwner())) {
-                        withdrawRepository(workspace, monitor);
-                    } else {
-                        removeMonitorAndOrphanedRepositories(workspace, monitor);
-                    }
-                });
+                .map(monitor -> removalOf(
+                        monitor,
+                        excludedIds.contains(monitor.getNativeId())
+                                || workspaceScopeFilter.isExcluded(monitor.getNameWithOwner())))
+                .toList();
+        removeMonitors(workspace.getId(), removals);
 
         allowedSnapshots.forEach(snapshot -> {
             if (ensureRepositoryFromSnapshot(
@@ -532,36 +553,6 @@ public class WorkspaceRepositoryMonitorService {
                     snapshot.isPrivate())) {
                 ensureRepositoryMonitorInternal(workspace, snapshot.id(), snapshot.nameWithOwner(), deferSync);
             }
-        });
-    }
-
-    /**
-     * Deletes an exact source repository only after its last matching monitor is removed and no
-     * workspace still keeps it indexed, as a stopped GitLab project is kept until its work is
-     * removed. Callers capture its internal id before removal and flush that removal before this
-     * check. A same-named row on another provider is neither a deletion target nor proof that this
-     * source remains monitored.
-     */
-    public void deleteRepositoryIfOrphaned(Long repositoryId) {
-        long monitorCount = monitorSources.countForRepository(repositoryId);
-        if (monitorCount > 0) {
-            log.debug(
-                    "Skipped repository deletion: reason=stillMonitored, repositoryId={}," + " monitorCount={}",
-                    repositoryId,
-                    monitorCount);
-            return;
-        }
-        if (repositoryRepository.acquireDeletionClaim(repositoryId).isEmpty()) return;
-        // A publisher can claim the source between the fast check and our deletion claim.
-        if (monitorSources.countForRepository(repositoryId) > 0) return;
-        if (repositoryRepository.isIndexedByAnyWorkspace(repositoryId)) {
-            log.debug("Skipped repository deletion: reason=stillIndexed, repositoryId={}", repositoryId);
-            return;
-        }
-        repositoryRepository.findById(repositoryId).ifPresent(repository -> {
-            eventPublisher.publishEvent(new RepositoryAboutToBeDeletedEvent(repositoryId));
-            repositoryRepository.delete(repository);
-            log.debug("Deleted orphaned repository: repositoryId={}", repositoryId);
         });
     }
 
@@ -606,9 +597,7 @@ public class WorkspaceRepositoryMonitorService {
         }
     }
 
-    private void deleteRepositoryMonitor(Workspace workspace, RepositoryToMonitor monitor, boolean retainIndex) {
-        long workspaceId = workspace.getId();
-        long monitorId = monitor.getId();
+    private void deleteRepositoryMonitor(long workspaceId, long monitorId, boolean retainIndex) {
         List<Long> repositoryIds = monitorSources.sourceRepositoryIds(monitorId);
         monitorCommands.remove(workspaceId, monitorId);
         if (!retainIndex) {

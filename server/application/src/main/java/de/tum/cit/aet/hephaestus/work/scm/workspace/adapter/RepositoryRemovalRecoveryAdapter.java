@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Removes a repository from a restored workspace again with the live removal's own writes and events, and with no
- * journal fact, no connection-state guard and no stop receipt check. The workspace lock is not needed: recovery runs
- * with background work off, so nothing else writes.
+ * journal fact, no connection-state guard and no stop receipt check. The workspace lock and the removal lock are not
+ * needed: recovery runs with background work off, so nothing else writes.
  */
 @Component
 @ConditionalOnServerRole
@@ -29,7 +29,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     private final RepositoryMonitorCommands monitorCommands;
     private final RepositoryMonitorSources monitorSources;
     private final RepositoryRepository repositories;
-    private final WorkspaceRepositoryMonitorService monitorService;
+    private final UnusedRepositories unusedRepositories;
     private final GitLabProjectStops stops;
     private final ApplicationEventPublisher events;
 
@@ -79,6 +79,6 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     private void unindexAndDeleteOrphans(long workspaceId, List<Long> repositoryIds) {
         if (!repositoryIds.isEmpty())
             events.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, repositoryIds));
-        repositoryIds.forEach(monitorService::deleteRepositoryIfOrphaned);
+        repositoryIds.forEach(unusedRepositories::deleteIfUnused);
     }
 }

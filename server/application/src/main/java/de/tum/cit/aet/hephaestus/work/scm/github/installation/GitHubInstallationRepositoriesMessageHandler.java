@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -76,6 +77,19 @@ public class GitHubInstallationRepositoriesMessageHandler
 
         long installationId = installation.id();
 
+        // The removed repositories come first: a removal takes its locks before the rows of a mirrored repository and
+        // its monitors, and an addition writes those rows.
+        if (!removed.isEmpty()) {
+            List<RepositoryRemoval> removedNames = removed.stream()
+                    .map(ref -> new RepositoryRemoval(ref.id(), ref.fullName()))
+                    .toList();
+            provisioning.onRepositoriesRemoved(installationId, removedNames);
+            log.info(
+                    "Removed repositories from installation: installationId={}, repoCount={}",
+                    installationId,
+                    removedNames.size());
+        }
+
         if (!added.isEmpty()) {
             List<RepositorySnapshot> addedSnapshots = added.stream()
                     .map(ref -> new RepositorySnapshot(
@@ -86,17 +100,6 @@ public class GitHubInstallationRepositoriesMessageHandler
                     "Added repositories to installation: installationId={}, repoCount={}",
                     installationId,
                     addedSnapshots.size());
-        }
-
-        if (!removed.isEmpty()) {
-            List<GitHubWorkspaceProvisioningAdapter.RepositoryRemoval> removedNames = removed.stream()
-                    .map(ref -> new GitHubWorkspaceProvisioningAdapter.RepositoryRemoval(ref.id(), ref.fullName()))
-                    .toList();
-            provisioning.onRepositoriesRemoved(installationId, removedNames);
-            log.info(
-                    "Removed repositories from installation: installationId={}, repoCount={}",
-                    installationId,
-                    removedNames.size());
         }
     }
 }
