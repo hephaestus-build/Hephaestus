@@ -17,12 +17,10 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
@@ -568,10 +566,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 new StaticListableBeanFactory().getBeanProvider(IntegrationAttention.class));
         var webClient =
                 config.gitLabGraphQlWebClient(omittingNulls, WebClient.builder().filter(health.filter()));
-        return config.gitLabGraphQlClient(
-                        webClient,
-                        new SilentModeGraphQlClientFactory(
-                                new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class))))
+        return config.gitLabGraphQlClient(webClient, new ProviderGraphQlClientFactory())
                 .mutate()
                 .url("https://gitlab.example.test/api/graphql")
                 .interceptor(new GraphQlClientInterceptor() {

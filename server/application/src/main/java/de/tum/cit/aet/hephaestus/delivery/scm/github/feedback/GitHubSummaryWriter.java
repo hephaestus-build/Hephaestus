@@ -100,7 +100,7 @@ public class GitHubSummaryWriter implements SummaryWriter {
             if (review && target.commandCommentId() != null)
                 body = reviewBody(targets, target, parseSubjectExternalId(subject), body);
             response = gitHubProvider
-                    .forScope(scopeId)
+                    .forWrites(scopeId, egressGuard::requireDeliveryAllowed)
                     .documentName(review ? "UpdateFeedbackReview" : "UpdateIssueComment")
                     .variable("id", externalId)
                     .variable("body", body)

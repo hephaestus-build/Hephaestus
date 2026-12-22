@@ -90,7 +90,7 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
     public String reply(long workspaceId, long itemId, Target target, String text, String marker) {
         String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
         egressGuard.requireDeliveryAllowed("github.answer-request-comment");
-        var response = gitHub.forScope(workspaceId)
+        var response = gitHub.forWrites(workspaceId, egressGuard::requireDeliveryAllowed)
                 .documentName("AddPullRequestComment")
                 .variable("subjectId", target.subject())
                 .variable("body", body)

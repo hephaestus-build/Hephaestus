@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -65,7 +66,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
                         new SummaryHandle("IC_comment456", null),
                         ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
-        verify(gitHubProvider, never()).forScope(anyLong());
+        verify(gitHubProvider, never()).forWrites(anyLong(), any());
     }
 
     @Test
@@ -76,7 +77,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitHubProvider.forScope(1L)).thenReturn(client);
+        when(gitHubProvider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
         ClientGraphQlResponse response = mockGraphQlResponse("updateIssueComment.issueComment.id", "IC_edited");
@@ -108,7 +109,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitHubProvider.forScope(1L)).thenReturn(client);
+        when(gitHubProvider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.documentName("UpdateFeedbackReview")).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
         ClientGraphQlResponse response =
@@ -161,7 +162,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitHubProvider.forScope(1L)).thenReturn(client);
+        when(gitHubProvider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
 

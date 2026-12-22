@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -221,7 +222,9 @@ public final class ScriptedGitLabNotes {
 
     ScriptedGitLabNotes(OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
         provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(anyLong())).thenReturn(ScriptedGraphQlClient.of(this::answer));
+        var client = ScriptedGraphQlClient.of(this::answer);
+        when(provider.forScope(anyLong())).thenReturn(client);
+        when(provider.forWrites(anyLong(), any())).thenReturn(client);
         channel = new GitLabSummaryWriter(provider, egressGuard, targets, ScmFeedbackFixtures.formatter());
     }
 

@@ -16,8 +16,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -114,7 +114,7 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
                 breaker,
                 rateLimitTracker,
                 mock(GitHubRestRateLimitSeeder.class),
-                mock(SilentModeGraphQlClientFactory.class)));
+                mock(ProviderGraphQlClientFactory.class)));
         lenient().doReturn(client).when(provider).forScope(SCOPE_ID);
     }
 

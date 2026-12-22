@@ -54,6 +54,12 @@ public class ScriptedGitLabTransport {
                                         && call.getArguments().length == 3
                                         && ScriptedGitLabNotes.SERVER.equals(call.getArgument(2)))
                                     return gitlab.getObject().provider().forScope(call.<Long>getArgument(0));
+                                if (method.equals("forWrites")) {
+                                    var scoped = ((GitLabGraphQlClientProvider) call.getMock())
+                                            .forScope(call.<Long>getArgument(0));
+                                    // The scripted client sends no HTTP attempt that could ask the guard.
+                                    if (Mockito.mockingDetails(scoped).isMock()) return scoped;
+                                }
                                 if (method.equals("forRestoreRead")
                                         && call.<ActiveScm>getArgument(0).kind() == IntegrationKind.GITLAB
                                         && ScriptedGitLabNotes.SERVER.equals(call.<ActiveScm>getArgument(0)

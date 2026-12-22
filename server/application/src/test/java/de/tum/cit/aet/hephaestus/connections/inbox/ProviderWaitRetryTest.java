@@ -11,14 +11,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineResilienceConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ResilienceConfig;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
@@ -196,7 +196,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
                 mock(GitLabTokenService.class),
                 breaker,
                 mock(GitLabRateLimitTracker.class),
-                mock(SilentModeGraphQlClientFactory.class),
+                mock(ProviderGraphQlClientFactory.class),
                 mock(GitLabCredentialHealthFilter.class));
         return failureOf(clients::acquirePermission);
     }

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -68,6 +69,9 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
     @Autowired
     protected HttpGraphQlClient gitHubGraphQlClient;
 
+    @Autowired
+    private ProviderGraphQlClientFactory graphQlClients;
+
     protected final List<String> repositoriesToDelete = new ArrayList<>();
     protected final List<TeamToDelete> teamsToDelete = new ArrayList<>();
 
@@ -86,10 +90,8 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
                 .getInstallationTokenDetails(githubInstallationId())
                 .token();
         fixtureService = new GitHubTestFixtureService(
-                gitHubGraphQlClient
-                        .mutate()
-                        .header("Authorization", "Bearer " + token)
-                        .build(),
+                graphQlClients.withWriteGuard(
+                        graphQlClients.withBearerToken(gitHubGraphQlClient, token), operation -> {}),
                 token);
     }
 

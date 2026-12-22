@@ -80,7 +80,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
             String body = formatter.footer(target.item()).summary(content);
             egressGuard.requireDeliveryAllowed("gitlab.update-summary");
             response = gitLabProvider
-                    .forScope(scopeId)
+                    .forWrites(scopeId, egressGuard::requireDeliveryAllowed)
                     .documentName("UpdateNote")
                     .variable("id", externalId)
                     .variable("body", body)

@@ -1,7 +1,8 @@
-package de.tum.cit.aet.hephaestus.connections.egress;
+package de.tum.cit.aet.hephaestus.work.scm.common;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ProviderWriteGuard;
 import graphql.language.OperationDefinition;
 import graphql.parser.Parser;
 import java.util.List;
@@ -10,22 +11,21 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
-import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
-@Component
-public class SilentModeGraphQlInterceptor implements GraphQlClientInterceptor {
+/**
+ * Refuses a mutation unless the client carries a {@link ProviderWriteGuard} that allows it. The interceptor recognizes
+ * the mutation and the filter asks the guard, so a retry inside the transport asks again.
+ */
+public final class MutationGuardInterceptor implements GraphQlClientInterceptor {
 
     private static final Object MUTATION_OPERATION = new Object();
 
-    private final OutboundEgressGuard egressGuard;
+    static final String WRITE_GUARD_ATTRIBUTE = MutationGuardInterceptor.class.getName() + ".writeGuard";
+
     private final Cache<String, List<OperationDefinition>> operationsByDocument =
             Caffeine.newBuilder().maximumSize(256).build();
-
-    public SilentModeGraphQlInterceptor(OutboundEgressGuard egressGuard) {
-        this.egressGuard = egressGuard;
-    }
 
     @Override
     public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
@@ -40,7 +40,11 @@ public class SilentModeGraphQlInterceptor implements GraphQlClientInterceptor {
     ExchangeFilterFunction httpAttemptFilter() {
         return (request, next) -> Mono.deferContextual(context -> {
             if (context.hasKey(MUTATION_OPERATION)) {
-                egressGuard.requireDeliveryAllowed("scm.graphql." + context.get(MUTATION_OPERATION));
+                String operation = "scm.graphql." + context.get(MUTATION_OPERATION);
+                if (!(request.attributes().get(WRITE_GUARD_ATTRIBUTE) instanceof ProviderWriteGuard guard)) {
+                    throw new IllegalStateException("The client may only read: operation=" + operation);
+                }
+                guard.requireAllowed(operation);
             }
             return next.exchange(request);
         });

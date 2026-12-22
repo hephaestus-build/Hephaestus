@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assumptions.assumeThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -76,6 +77,7 @@ class GitHubReadbackLiveTest {
                 String.valueOf(head.get("headRefOid")));
         var provider = mock(GitHubGraphQlClientProvider.class);
         when(provider.forScope(anyLong())).thenReturn(client);
+        when(provider.forWrites(anyLong(), any())).thenReturn(client);
         var nodeIds = mock(GitHubPrNodeIdResolver.class);
         when(nodeIds.resolve(1L, pr.owner(), pr.name(), pr.number())).thenReturn(String.valueOf(head.get("id")));
         var current = writer(provider, nodeIds, ScmFeedbackFixtures.formatter("readback"));

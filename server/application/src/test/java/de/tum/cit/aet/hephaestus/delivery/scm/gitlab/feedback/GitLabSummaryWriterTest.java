@@ -63,7 +63,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
                         new SummaryHandle("gid://gitlab/Note/789", null),
                         ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
-        verify(gitLabProvider, never()).forScope(anyLong());
+        verify(gitLabProvider, never()).forWrites(anyLong(), any());
     }
 
     @Test
@@ -73,7 +73,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
 
@@ -110,7 +110,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
 
@@ -195,7 +195,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     private void stubMutationErrors(List<String> errors) {
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
         ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
@@ -214,7 +214,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
 

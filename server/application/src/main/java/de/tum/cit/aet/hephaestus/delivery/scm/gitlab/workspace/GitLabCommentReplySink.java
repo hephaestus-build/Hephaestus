@@ -102,7 +102,7 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
     public String reply(long workspaceId, long itemId, Target target, String text, String marker) {
         String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
         egressGuard.requireDeliveryAllowed("gitlab.answer-request-comment");
-        var response = gitLab.forScope(workspaceId)
+        var response = gitLab.forWrites(workspaceId, egressGuard::requireDeliveryAllowed)
                 .documentName("CreateMergeRequestDiscussionReply")
                 .variable("noteableId", target.subject())
                 .variable("discussionId", Objects.requireNonNull(target.thread()))

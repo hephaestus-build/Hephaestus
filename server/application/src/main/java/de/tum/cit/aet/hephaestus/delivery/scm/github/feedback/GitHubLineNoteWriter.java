@@ -266,7 +266,9 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private ClientGraphQlResponse execute(long workspace, String document, Map<String, Object> variables) {
-        var request = gitHubProvider.forScope(workspace).documentName(document);
+        var request = gitHubProvider
+                .forWrites(workspace, egressGuard::requireDeliveryAllowed)
+                .documentName(document);
         variables.forEach(request::variable);
         var response = request.execute().block(GRAPHQL_TIMEOUT);
         if (response == null || !response.getErrors().isEmpty())
@@ -682,7 +684,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                         ? "updateIssueComment.issueComment"
                         : "updatePullRequestReviewComment.pullRequestReviewComment";
                 ClientGraphQlResponse response = gitHubProvider
-                        .forScope(workspaceId)
+                        .forWrites(workspaceId, egressGuard::requireDeliveryAllowed)
                         .document(
                                 fileCopy
                                         ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"

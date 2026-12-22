@@ -100,7 +100,7 @@ class GitHubCommentReplySinkTest extends BaseUnitTest {
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
-        when(provider.forScope(1L)).thenReturn(client);
+        when(provider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.documentName("AddPullRequestComment")).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));

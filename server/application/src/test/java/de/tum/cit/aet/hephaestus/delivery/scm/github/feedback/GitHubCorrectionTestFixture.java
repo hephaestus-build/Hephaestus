@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +18,7 @@ public final class GitHubCorrectionTestFixture {
     public static LineNoteWriter writer(HttpGraphQlClient client) {
         var provider = mock(GitHubGraphQlClientProvider.class);
         when(provider.forScope(1L)).thenReturn(client);
+        lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
         return new GitHubLineNoteWriter(
                 provider,
                 mock(GitHubPrNodeIdResolver.class),

@@ -16,10 +16,8 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
@@ -63,7 +61,7 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     private GitHubRestRateLimitSeeder rateLimitSeeder;
 
     @Mock
-    private SilentModeGraphQlClientFactory clientFactory;
+    private ProviderGraphQlClientFactory clientFactory;
 
     private GitHubGraphQlClientProvider provider;
 
@@ -133,8 +131,7 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
                             .build());
                 })
                 .build();
-        var factory =
-                new SilentModeGraphQlClientFactory(new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
+        var factory = new ProviderGraphQlClientFactory();
         var bound = new GitHubGraphQlClientProvider(
                 factory.create(transport, name -> Mono.just("query Probe { probe }")),
                 tokenProvider,

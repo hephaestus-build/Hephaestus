@@ -103,7 +103,7 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "Silent Mode holds the change");
             String field = resolved ? "resolveReviewThread" : "unresolveReviewThread";
             var written = gitHubProvider
-                    .forScope(workspaceId)
+                    .forWrites(workspaceId, egressGuard::requireDeliveryAllowed)
                     .document(
                             resolved
                                     ? "mutation ResolveFeedbackThread($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}"

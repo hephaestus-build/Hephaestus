@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -95,6 +96,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                 provider, resolver, guard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
         var client = mock(HttpGraphQlClient.class);
         lenient().when(provider.forScope(1L)).thenReturn(client);
+        lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
         lenient().when(resolver.resolve(1L, "owner", "repo", 42)).thenReturn("PR_42");
         lenient().when(client.documentName(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
@@ -123,6 +125,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         var copy = new CopyReceipt(replacement.copyId(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
         var client = mock(HttpGraphQlClient.class);
         when(provider.forScope(1L)).thenReturn(client);
+        lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.document(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
             var request = mock(GraphQlClient.RequestSpec.class);
@@ -471,7 +474,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         when(provider.isRateLimitCritical(1L)).thenReturn(true);
         providerHead = "c".repeat(40);
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
-        verify(provider, never()).forScope(anyLong());
+        verify(provider, never()).forWrites(anyLong(), any());
     }
 
     @Test

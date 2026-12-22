@@ -5,10 +5,11 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ProviderWriteGuard;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Instant;
@@ -25,7 +26,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
-/** Creates authenticated GitLab GraphQL clients from the guarded base client. */
+/** Creates authenticated GitLab GraphQL clients. Only {@link #forWrites} gives one that may send a mutation. */
 @Component
 @Slf4j
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -36,14 +37,14 @@ public class GitLabGraphQlClientProvider {
     private final GitLabTokenService tokenService;
     private final CircuitBreaker circuitBreaker;
     private final GitLabRateLimitTracker rateLimitTracker;
-    private final SilentModeGraphQlClientFactory clientFactory;
+    private final ProviderGraphQlClientFactory clientFactory;
 
     public GitLabGraphQlClientProvider(
             @Qualifier("gitLabGraphQlClient") HttpGraphQlClient gitLabGraphQlClient,
             GitLabTokenService tokenService,
             @Qualifier("gitlabGraphQlCircuitBreaker") CircuitBreaker circuitBreaker,
             GitLabRateLimitTracker rateLimitTracker,
-            SilentModeGraphQlClientFactory clientFactory,
+            ProviderGraphQlClientFactory clientFactory,
             GitLabCredentialHealthFilter credentialHealth) {
         this.credentialHealth = credentialHealth;
         this.baseClient = gitLabGraphQlClient;
@@ -105,6 +106,11 @@ public class GitLabGraphQlClientProvider {
      */
     public HttpGraphQlClient forScope(Long scopeId) {
         return forScope(scopeId, tokenService.getAccessToken(scopeId), tokenService.resolveServerUrl(scopeId));
+    }
+
+    /** As {@link #forScope(Long)}, for a caller that writes: every attempt of a mutation asks {@code guard} first. */
+    public HttpGraphQlClient forWrites(Long scopeId, ProviderWriteGuard guard) {
+        return clientFactory.withWriteGuard(forScope(scopeId), guard);
     }
 
     /** The request attribute that names a {@link ProviderReply.Exchange} for the response's status and headers. */

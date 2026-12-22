@@ -73,8 +73,7 @@ class GitLabNotesApi {
 
     // A status is an answer; only transport failures and timeouts leave the outcome unknown to the caller.
     Answer exchange(long scopeId, HttpMethod method, Request target, @Nullable Map<String, Object> body) {
-        // Every REST write consults Silent Mode here too, as every GraphQL mutation does in
-        // SilentModeGraphQlInterceptor.
+        // Every REST write asks here too, as every attempt of a GraphQL mutation asks its ProviderWriteGuard.
         if (!HttpMethod.GET.equals(method))
             egressGuard.requireDeliveryAllowed(
                     "scm.rest.gitlab." + method.name().toLowerCase(Locale.ROOT));

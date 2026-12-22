@@ -5,13 +5,14 @@ import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService.InstallationToken;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ProviderWriteGuard;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Instant;
@@ -23,7 +24,7 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
 
-/** Creates authenticated GitHub GraphQL clients from the guarded base client. */
+/** Creates authenticated GitHub GraphQL clients. Only {@link #forWrites} gives one that may send a mutation. */
 @Component
 @Slf4j
 public class GitHubGraphQlClientProvider {
@@ -34,7 +35,7 @@ public class GitHubGraphQlClientProvider {
     private final CircuitBreaker circuitBreaker;
     private final RateLimitTracker rateLimitTracker;
     private final GitHubRestRateLimitSeeder rateLimitSeeder;
-    private final SilentModeGraphQlClientFactory clientFactory;
+    private final ProviderGraphQlClientFactory clientFactory;
 
     public GitHubGraphQlClientProvider(
             HttpGraphQlClient gitHubGraphQlClient,
@@ -43,7 +44,7 @@ public class GitHubGraphQlClientProvider {
             @Qualifier("githubGraphQlCircuitBreaker") CircuitBreaker circuitBreaker,
             RateLimitTracker rateLimitTracker,
             GitHubRestRateLimitSeeder rateLimitSeeder,
-            SilentModeGraphQlClientFactory clientFactory) {
+            ProviderGraphQlClientFactory clientFactory) {
         this.baseClient = gitHubGraphQlClient;
         this.tokenProvider = tokenProvider;
         this.appTokens = appTokens;
@@ -121,6 +122,11 @@ public class GitHubGraphQlClientProvider {
         return access.connection().authMode() == AuthMode.INSTALLATION_APP && installationId != null
                 ? clientFactory.withAttribute(client, ProviderGraphQlThrottle.INSTALLATION_ATTRIBUTE, installationId)
                 : client;
+    }
+
+    /** As {@link #forScope(Long)}, for a caller that writes: every attempt of a mutation asks {@code guard} first. */
+    public HttpGraphQlClient forWrites(Long scopeId, ProviderWriteGuard guard) {
+        return clientFactory.withWriteGuard(forScope(scopeId), guard);
     }
 
     /** The request attribute that names a {@link ProviderReply.Exchange} for the response's status and headers. */

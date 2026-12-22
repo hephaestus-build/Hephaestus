@@ -1,22 +1,18 @@
-package de.tum.cit.aet.hephaestus.connections.egress;
+package de.tum.cit.aet.hephaestus.work.scm.common;
 
+import de.tum.cit.aet.hephaestus.work.scm.spi.ProviderWriteGuard;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.graphql.support.DocumentSource;
 import org.springframework.http.HttpHeaders;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
+/** Builds every provider GraphQL client. A client sends a mutation only after its {@link ProviderWriteGuard} allows it. */
 @Component
-@NamedInterface(name = "api", propagate = false)
-public class SilentModeGraphQlClientFactory {
+public class ProviderGraphQlClientFactory {
 
-    private final SilentModeGraphQlInterceptor interceptor;
-
-    public SilentModeGraphQlClientFactory(SilentModeGraphQlInterceptor interceptor) {
-        this.interceptor = interceptor;
-    }
+    private final MutationGuardInterceptor interceptor = new MutationGuardInterceptor();
 
     public HttpGraphQlClient create(
             WebClient webClient, DocumentSource documentSource, GraphQlClientInterceptor... responseInterceptors) {
@@ -27,6 +23,11 @@ public class SilentModeGraphQlClientFactory {
                 .interceptor(interceptor)
                 .interceptor(responseInterceptors)
                 .build();
+    }
+
+    /** The client that may also write. Each HTTP attempt of a mutation asks {@code guard} again. */
+    public HttpGraphQlClient withWriteGuard(HttpGraphQlClient client, ProviderWriteGuard guard) {
+        return withAttribute(client, MutationGuardInterceptor.WRITE_GUARD_ATTRIBUTE, guard);
     }
 
     public HttpGraphQlClient withBearerToken(HttpGraphQlClient baseClient, String token) {
@@ -60,12 +61,6 @@ public class SilentModeGraphQlClientFactory {
                 .webClient(
                         builder -> builder.defaultRequest(request -> request.attribute(attributeName, attributeValue)))
                 .build();
-    }
-
-    public HttpGraphQlClient withBearerTokenAndAttribute(
-            HttpGraphQlClient baseClient, String url, String token, String attributeName, Object attributeValue) {
-        return withBearerTokenAndAttribute(
-                baseClient, url, token, attributeName, attributeValue, new GraphQlClientInterceptor[0]);
     }
 
     public HttpGraphQlClient withBearerTokenAndAttribute(

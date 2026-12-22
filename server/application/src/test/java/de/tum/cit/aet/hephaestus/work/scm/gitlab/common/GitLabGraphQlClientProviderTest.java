@@ -17,11 +17,9 @@ import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -61,7 +59,7 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
     private GitLabRateLimitTracker rateLimitTracker;
 
     @Mock
-    private SilentModeGraphQlClientFactory clientFactory;
+    private ProviderGraphQlClientFactory clientFactory;
 
     private GitLabGraphQlClientProvider provider;
 
@@ -145,8 +143,7 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
                                 .build());
                     })
                     .build();
-            var factory = new SilentModeGraphQlClientFactory(
-                    new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
+            var factory = new ProviderGraphQlClientFactory();
             var credentialHealth = mock(GitLabCredentialHealthFilter.class);
             when(credentialHealth.observe(7L, TOKEN, false)).thenReturn(Mono.empty());
             var bound = new GitLabGraphQlClientProvider(

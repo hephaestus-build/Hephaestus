@@ -229,7 +229,6 @@ de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox is a Spring bean
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventIntake is a Spring bean
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore is a Spring bean
 de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard is a Spring bean
-de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory is a Spring bean
 de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer is a Spring bean
 de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry is a Spring bean
 de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker is a Spring bean
@@ -493,7 +492,6 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits$Permit is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxGatewayRateLimitFilter is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.UpstreamHeaders is a class
-de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle is a class
 de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler is a class
 de.tum.cit.aet.hephaestus.connections.api.ProviderReply$Exchange is a class
 de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys is a class

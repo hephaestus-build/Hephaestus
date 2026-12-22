@@ -6,12 +6,10 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
@@ -132,8 +130,7 @@ class ProviderSyncThrottleTest {
                     .header(HttpHeaders.RETRY_AFTER, "2400")
                     .build());
         });
-        var factory =
-                new SilentModeGraphQlClientFactory(new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
+        var factory = new ProviderGraphQlClientFactory();
         var base = client("github", clock, builders)
                 .mutate()
                 .url("https://provider.example.test/graphql")
@@ -164,8 +161,7 @@ class ProviderSyncThrottleTest {
     private static HttpGraphQlClient client(String provider, Clock clock, WebClient.Builder builders) {
         var metrics = new SimpleMeterRegistry();
         var mapper = JsonMapper.builder().build();
-        var factory =
-                new SilentModeGraphQlClientFactory(new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
+        var factory = new ProviderGraphQlClientFactory();
         if (provider.equals("github")) {
             var config = new GitHubGraphQlConfig(metrics, clock);
             var refusalFilter = new GitHubCredentialRefusalFilter(mock(IntegrationAttention.class));

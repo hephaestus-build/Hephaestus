@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -53,6 +54,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         writer = new GitHubThreadResolutionWriter(provider, guard, ScmFeedbackFixtures.resolver());
         var client = mock(HttpGraphQlClient.class);
         lenient().when(provider.forScope(1L)).thenReturn(client);
+        lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
         lenient().when(client.document(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
             var request = mock(GraphQlClient.RequestSpec.class);

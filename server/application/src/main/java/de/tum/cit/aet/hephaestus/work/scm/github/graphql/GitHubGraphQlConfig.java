@@ -5,10 +5,10 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
@@ -190,7 +190,7 @@ public class GitHubGraphQlConfig {
 
     @Bean
     public HttpGraphQlClient gitHubGraphQlClient(
-            WebClient gitHubGraphQlWebClient, SilentModeGraphQlClientFactory clientFactory) {
+            WebClient gitHubGraphQlWebClient, ProviderGraphQlClientFactory clientFactory) {
         // Operations are loaded from graphql/github/operations/ by name.
         // Shared fragments are appended selectively: only those actually referenced (transitively via
         // ...FragmentName spreads) are included, which is what satisfies GraphQL spec §5.5.1.4

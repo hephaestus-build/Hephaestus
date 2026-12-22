@@ -147,7 +147,6 @@ de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java GITHUB x4
 de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java GITLAB x3
 de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java OUTLINE x3
 de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java SLACK x3
-de/tum/cit/aet/hephaestus/connections/egress/SilentModeGraphQlInterceptor.java scm.graphql x1
 de/tum/cit/aet/hephaestus/workspaces/resource/MonitoredRepositoryScope.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/resource/MonitoredRepositoryScope.java GITLAB x1
 de/tum/cit/aet/hephaestus/work/itemevent/ItemEventLedgerProperties.java scm.pull_request x1
