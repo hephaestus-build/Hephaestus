@@ -73,7 +73,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         when(source.pin(item, null))
                 .thenReturn(ItemFixtures.snapshot(item, Map.of("state", "open"))
                         .version(new ItemVersion("v1", null))
-                        .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null))
+                        .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L))
                         .label(ItemFixtures.label()
                                 .itemId(item.itemId())
                                 .title("Change")

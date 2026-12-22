@@ -152,11 +152,13 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                         .put("base_ref_oid", "b".repeat(40)),
                 workspaceId,
                 false);
+        long connectionId =
+                connections.findActiveId(workspaceId, IntegrationKind.GITLAB).orElseThrow();
         var previous = context.pinned();
         context = new ScmCaptureContext(
                 ItemFixtures.snapshot(previous.item(), previous.state())
                         .version(previous.version())
-                        .integration(new IntegrationRef(IntegrationKind.GITLAB, workspaceId, null))
+                        .integration(new IntegrationRef(IntegrationKind.GITLAB, workspaceId, null, connectionId))
                         .roles(previous.roles())
                         .label(previous.label())
                         .build(),

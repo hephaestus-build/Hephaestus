@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.BoundBot;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
@@ -1298,8 +1297,6 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
     }
 
     private Optional<String> resolveToken(long workspaceId) {
-        return credentialProvider
-                .resolve(new IntegrationRef(IntegrationKind.SLACK, workspaceId, null))
-                .flatMap(b -> b instanceof BearerToken bt ? Optional.of(bt.token()) : Optional.empty());
+        return credentialProvider.resolveActive(workspaceId).map(BearerToken::token);
     }
 }

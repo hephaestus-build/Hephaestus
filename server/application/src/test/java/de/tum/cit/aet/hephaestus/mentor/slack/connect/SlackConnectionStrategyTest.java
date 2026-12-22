@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
@@ -70,15 +71,15 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.test"))));
     }
 
-    private static IntegrationRef ref() {
-        return new IntegrationRef(IntegrationKind.SLACK, 42L, null);
+    private static ConnectionTarget target() {
+        return new ConnectionTarget(IntegrationKind.SLACK, 42L, null, null);
     }
 
     @Test
     void finalize_oauthClientThrows_returnsFailedWithItsOwnSentence() {
         when(oauthClient.exchangeCode(eq("c1"), any())).thenThrow(new SlackOAuthException("invalid_code"));
 
-        ConnectFinalization r = strategy.finalizeConnect(ref(), Map.of("code", "c1"));
+        ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c1"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Failed.class);
         assertThat(((ConnectFinalization.Failed) r).reason())
@@ -97,7 +98,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                         /* expiresIn */ 43200,
                         /* refreshToken */ "xoxe-refresh"));
 
-        ConnectFinalization r = strategy.finalizeConnect(ref(), Map.of("code", "c"));
+        ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Failed.class);
         assertThat(((ConnectFinalization.Failed) r).reason()).contains("token rotation");
@@ -108,7 +109,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         when(oauthClient.exchangeCode(eq("c"), any()))
                 .thenReturn(new OAuthV2Access(true, null, "xoxb", null, null, null));
 
-        ConnectFinalization r = strategy.finalizeConnect(ref(), Map.of("code", "c"));
+        ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Failed.class);
         assertThat(((ConnectFinalization.Failed) r).reason()).contains("has no team");
@@ -122,7 +123,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 .thenReturn(new OAuthV2Access(
                         true, null, "xoxb-abc", new OAuthV2Access.Team("T9", "Hephaestus Test"), null, null));
 
-        ConnectFinalization r = strategy.finalizeConnect(ref(), Map.of("code", "c"));
+        ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Completed.class);
         ConnectFinalization.Completed c = (ConnectFinalization.Completed) r;
@@ -163,7 +164,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void eraseLocalData_erasesWorkspaceContentWithoutCallingSlack() {
-        strategy.eraseLocalData(ref());
+        strategy.eraseLocalData(new IntegrationRef(IntegrationKind.SLACK, 42L, "T1", 7L));
 
         verify(workspaceContentEraser).eraseWorkspace(42L);
         verifyNoInteractions(oauthClient);
@@ -213,7 +214,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 .getQueryParams()
                 .getFirst("redirect_uri"));
         assertThat(URLDecoder.decode(encoded, StandardCharsets.UTF_8)).isEqualTo(expected);
-        assertThat(callbackStrategy.finalizeConnect(ref(), Map.of("code", "code")))
+        assertThat(callbackStrategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(ConnectFinalization.Failed.class);
         verify(oauthClient).exchangeCode("code", expected);
     }

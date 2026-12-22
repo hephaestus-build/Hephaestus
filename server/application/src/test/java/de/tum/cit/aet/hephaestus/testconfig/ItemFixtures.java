@@ -27,7 +27,7 @@ public final class ItemFixtures {
             @Nullable IntegrationRef integration,
             @Nullable List<RoleHolder> roles,
             @Nullable ItemLabel label) {
-        var provider = integration == null ? new IntegrationRef(IntegrationKind.GITHUB, 1, null) : integration;
+        var provider = integration == null ? new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L) : integration;
         return new ItemSnapshot(
                 item,
                 version == null ? new ItemVersion("v1", null) : version,

@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -143,8 +143,8 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         });
     }
 
-    private IntegrationRef ref() {
-        return new IntegrationRef(IntegrationKind.SLACK, workspace.getId(), owner.getInstanceKey(), owner.getId());
+    private ConnectionTarget target() {
+        return ConnectionTarget.of(owner.toRef());
     }
 
     private UUID attemptId() {
@@ -166,7 +166,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                     .isEqualTo(1);
             throw new SimulatedCrash();
         });
-        assertThatThrownBy(() -> strategy.finalizeConnect(ref(), Map.of("code", "code")))
+        assertThatThrownBy(() -> strategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(SimulatedCrash.class);
         assertThat(rows.findById(attemptId()).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.REGISTERING);
@@ -176,7 +176,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @ValueSource(strings = {"transport_failure", "internal_error", "fatal_error"})
     void shouldKeepExchangeIntentForErrorsThatCanFollowAPartialSuccess(String reason) {
         when(client.exchangeCode(anyString(), anyString())).thenThrow(new SlackOAuthException(reason));
-        assertThatThrownBy(() -> strategy.finalizeConnect(ref(), Map.of("code", "code")))
+        assertThatThrownBy(() -> strategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(SlackOAuthException.class);
         assertThat(rows.findById(attemptId()).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
@@ -186,7 +186,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @ValueSource(strings = {"invalid_code", "access_denied", "bad_client_secret"})
     void shouldRetireAnExchangeThatSlackDefinitivelyRefused(String reason) {
         when(client.exchangeCode(anyString(), anyString())).thenThrow(new SlackOAuthException(reason));
-        assertThat(strategy.finalizeConnect(ref(), Map.of("code", "code")))
+        assertThat(strategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(ConnectFinalization.Failed.class);
         assertThat(references.findByWorkspaceIdAndConnection_Id(workspace.getId(), owner.getId()))
                 .isEmpty();
@@ -203,7 +203,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                     .isEqualTo(fingerprint);
             throw new SlackOAuthException("transport_failure");
         });
-        assertThatThrownBy(() -> strategy.finalizeConnect(ref(), Map.of("code", "code")))
+        assertThatThrownBy(() -> strategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(SlackOAuthException.class);
         assertThat(rows.findById(attemptId()).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
@@ -211,7 +211,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 .isTrue();
         assertThatThrownBy(() -> new TransactionTemplate(manager)
                         .executeWithoutResult(status -> coordination.requireAdoptable(
-                                new IntegrationRef(IntegrationKind.SLACK, workspace.getId() + 1, team),
+                                new ConnectionTarget(IntegrationKind.SLACK, workspace.getId() + 1, team, null),
                                 new ConnectionConfig.SlackConfig(team, "U-BOT", fingerprint, "Team", null, Set.of()),
                                 new BearerToken(token, null))))
                 .isInstanceOf(ResponseStatusException.class);
@@ -224,7 +224,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 owner.getInstanceKey(), "U-EXISTING", null, "Existing", null, Set.of()));
         ConnectionFixtures.reachState(owner, IntegrationState.ACTIVE);
         owner = connections.saveAndFlush(owner);
-        var completed = strategy.finalizeConnect(ref(), Map.of("code", "code"));
+        var completed = strategy.finalizeConnect(target(), Map.of("code", "code"));
         assertThat(completed).isInstanceOf(ConnectFinalization.Completed.class);
         assertThatThrownBy(() ->
                         callbacks.completeConnection(owner, (ConnectFinalization.Completed) completed, actorAccountId))
@@ -271,7 +271,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         holder.setCredentials(new BearerToken(token, null), converter);
         holder = connections.saveAndFlush(holder);
         if (!otherWorkspace) owner = holder;
-        var first = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "old"));
+        var first = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "old"));
         UUID firstId = Objects.requireNonNull(first.exchangeAttemptId());
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             var edited = connections.findById(owner.getId()).orElseThrow();
@@ -295,8 +295,8 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                         "U-BOT"));
         when(client.botIdentity(replacement)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
         Connection freshHolder = connections.findById(holder.getId()).orElseThrow();
-        var holderRef = new IntegrationRef(IntegrationKind.SLACK, heldWorkspace.getId(), team, freshHolder.getId());
-        var next = (ConnectFinalization.Completed) strategy.finalizeConnect(holderRef, Map.of("code", "new"));
+        var next = (ConnectFinalization.Completed)
+                strategy.finalizeConnect(ConnectionTarget.of(freshHolder.toRef()), Map.of("code", "new"));
         Connection active = callbacks.completeConnection(freshHolder, next, actorAccountId);
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(((ConnectionConfig.SlackConfig) active.getConfig()).botTokenFingerprint())
@@ -309,7 +309,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldMarkAnUnrelatedDatabaseRefusalAsAnUncertainSlackExchange() {
-        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "code"));
+        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "code"));
         UUID attempt = Objects.requireNonNull(completed.exchangeAttemptId());
         var invalid = new ConnectFinalization.Completed(
                 completed.instanceKey(), completed.credentials(), "x".repeat(300), completed.config(), attempt);
@@ -351,7 +351,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldRemoveExchangeEvidenceAtomicallyWithSuccessfulLocalAdoption() {
-        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "code"));
+        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "code"));
         UUID attempt = Objects.requireNonNull(completed.exchangeAttemptId());
         Connection active = callbacks.completeConnection(owner, completed, actorAccountId);
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -476,7 +476,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldNotFinishAFirstConnectionWithTheExchangeOfAnotherConnection() {
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("foreign-" + UUID.randomUUID()));
-        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "code"));
+        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "code"));
 
         assertThatThrownBy(() -> callbacks.completeFirstConnection(firstAttempt(fresh), completed))
                 .isInstanceOf(IllegalStateException.class)
@@ -555,7 +555,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                         "U-BOT"));
         when(client.botIdentity(issued)).thenReturn(new SlackOAuthClient.BotIdentity(true, chosenTeam, "U-BOT", null));
         var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(
-                new IntegrationRef(IntegrationKind.SLACK, target.getId(), null), Map.of("code", "code"));
+                new ConnectionTarget(IntegrationKind.SLACK, target.getId(), null, null), Map.of("code", "code"));
         unowned.add(Objects.requireNonNull(completed.exchangeAttemptId()));
         return completed;
     }
@@ -569,7 +569,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldKeepAnObservedExchangeWhenItsConnectionIsUninstalledBeforeLocalCompletion() {
-        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "code"));
+        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "code"));
         UUID attempt = Objects.requireNonNull(completed.exchangeAttemptId());
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             Connection current = connections.findById(owner.getId()).orElseThrow();
@@ -595,7 +595,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldKeepThePersistedFingerprintAcrossRestartAndCredentialKeyRotation() {
         String fingerprint = ProviderResourceAdapter.slackTokenFingerprint(token);
-        UUID attempt = exchanges.begin(ref());
+        UUID attempt = exchanges.begin(target());
         exchanges.observed(attempt, team, "U-BOT", fingerprint);
         var firstProcess = new CredentialBundleConverter("a".repeat(32));
         owner.setCredentials(new BearerToken(token, null), firstProcess);

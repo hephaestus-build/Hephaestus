@@ -307,19 +307,29 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
                 c.id, c.kind, c.state, c.config, c.instanceKey, c.displayName)
             FROM Connection c
+            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.id = :connectionId
+            """)
+    Optional<ConnectionQueries.ConnectionView> findView(long workspaceId, IntegrationKind kind, long connectionId);
+
+    /** At most one row: {@code uq_connection}. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
+                c.id, c.kind, c.state, c.config, c.instanceKey, c.displayName)
+            FROM Connection c
+            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.instanceKey = :instanceKey
+            """)
+    Optional<ConnectionQueries.ConnectionView> findViewByInstanceKey(
+            long workspaceId, IntegrationKind kind, String instanceKey);
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
+                c.id, c.kind, c.state, c.config, c.instanceKey, c.displayName)
+            FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind
-              AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
-                OR (:connectionId IS NULL AND :instanceKey IS NOT NULL AND c.instanceKey = :instanceKey)
-                OR (:connectionId IS NULL AND :instanceKey IS NULL
-                    AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE))
+              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
             ORDER BY c.createdAt DESC
             """)
-    List<ConnectionQueries.ConnectionView> findReferencedViews(
-            long workspaceId,
-            IntegrationKind kind,
-            @Nullable Long connectionId,
-            @Nullable String instanceKey,
-            Limit limit);
+    List<ConnectionQueries.ConnectionView> findActiveViews(long workspaceId, IntegrationKind kind, Limit limit);
 
     @Query("SELECT c FROM Connection c WHERE c.workspaceId = :workspaceId")
     List<Connection> findByWorkspaceId(@Param("workspaceId") long workspaceId);

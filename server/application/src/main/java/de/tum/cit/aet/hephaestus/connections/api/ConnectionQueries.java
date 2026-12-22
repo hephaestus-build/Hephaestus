@@ -17,11 +17,16 @@ public interface ConnectionQueries {
 
     List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state);
 
+    /** The connection that is active now. A step that waits after this keeps the ID that it got. */
     Optional<ConnectionSnapshot> findActive(long workspaceId, IntegrationKind kind);
 
     boolean hasConnectionInState(long workspaceId, IntegrationKind kind, IntegrationState state);
 
+    /** The connection that the reference names, whatever its state. */
     Optional<ConnectionView> findReferenced(IntegrationRef ref);
+
+    /** The workspace's connection to this account at the provider, whatever its state. */
+    Optional<ConnectionView> findByInstanceKey(long workspaceId, IntegrationKind kind, String instanceKey);
 
     /** The recorder caches the ID and checks it again under a lock before each write. */
     interface Activity {

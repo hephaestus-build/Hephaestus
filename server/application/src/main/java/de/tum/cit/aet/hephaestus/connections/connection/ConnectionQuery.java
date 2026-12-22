@@ -101,13 +101,11 @@ public class ConnectionQuery
 
     @Override
     public Optional<ConnectionView> findReferenced(IntegrationRef ref) {
-        return referenced(ref);
+        return connections.findView(ref.workspaceId(), ref.kind(), ref.connectionId());
     }
 
-    private Optional<ConnectionView> referenced(IntegrationRef ref) {
-        return connections
-                .findReferencedViews(ref.workspaceId(), ref.kind(), ref.connectionId(), ref.instanceKey(), Limit.of(1))
-                .stream()
-                .findFirst();
+    @Override
+    public Optional<ConnectionView> findByInstanceKey(long workspaceId, IntegrationKind kind, String instanceKey) {
+        return connections.findViewByInstanceKey(workspaceId, kind, instanceKey);
     }
 }

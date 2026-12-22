@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -120,9 +119,15 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     @Test
     void shouldCloseTheWorkspaceAndEraseNothingWhenGitHubReportsTheUninstallOfItsInstallation() {
         Workspace workspace = workspace(11L, "acme");
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
-        when(uninstalls.record(eq(ref), anyString(), anyString(), anyString())).thenReturn(true);
+        when(uninstalls.record(
+                        eq(11L),
+                        eq(IntegrationKind.GITHUB),
+                        eq(Long.toString(INSTALLATION_ID)),
+                        anyString(),
+                        anyString(),
+                        anyString()))
+                .thenReturn(true);
 
         assertThat(listener.closeWorkspaceForInstallation(INSTALLATION_ID)).contains(workspace);
 
@@ -133,9 +138,15 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     @Test
     void shouldCloseNothingWhenTheUninstallEndsNoActiveConnection() {
         Workspace workspace = workspace(11L, "acme");
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
-        when(uninstalls.record(eq(ref), anyString(), anyString(), anyString())).thenReturn(false);
+        when(uninstalls.record(
+                        eq(11L),
+                        eq(IntegrationKind.GITHUB),
+                        eq(Long.toString(INSTALLATION_ID)),
+                        anyString(),
+                        anyString(),
+                        anyString()))
+                .thenReturn(false);
 
         assertThat(listener.closeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
 
@@ -301,8 +312,8 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 Long.toString(INSTALLATION_ID),
                 null);
         lenient()
-                .when(connections.findReferenced(
-                        new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), Long.toString(INSTALLATION_ID))))
+                .when(connections.findByInstanceKey(
+                        workspace.getId(), IntegrationKind.GITHUB, Long.toString(INSTALLATION_ID)))
                 .thenReturn(Optional.of(inUse));
         lenient().when(connections.findByWorkspaceId(workspace.getId())).thenReturn(List.of(inUse));
     }

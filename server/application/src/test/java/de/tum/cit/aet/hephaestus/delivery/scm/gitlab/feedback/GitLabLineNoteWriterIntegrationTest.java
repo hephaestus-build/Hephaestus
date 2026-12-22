@@ -86,7 +86,8 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var snapshot = mock(ItemSnapshot.class);
         when(source.supports(any())).thenReturn(true);
         when(source.pin(any(), any())).thenReturn(snapshot);
-        when(snapshot.integration()).thenReturn(new IntegrationRef(IntegrationKind.GITLAB, workspace.getId(), null));
+        when(snapshot.integration())
+                .thenReturn(new IntegrationRef(IntegrationKind.GITLAB, workspace.getId(), null, 1L));
         var resolution = new FeedbackTargetResolver(
                 basis, context.getBean(FeedbackReviews.class), new ItemSourceRegistry(List.of(source)));
         assertThat(context.getBean(ReviewSnapshotQuery.class).requestedByComment(workspace.getId(), reviewId, itemId))

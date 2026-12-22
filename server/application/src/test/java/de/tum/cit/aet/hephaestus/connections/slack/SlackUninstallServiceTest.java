@@ -56,7 +56,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
     private static final long WORKSPACE = 42L;
     private static final String TEAM = "T1";
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.SLACK, WORKSPACE, TEAM);
+    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.SLACK, WORKSPACE, TEAM, 7L);
     private static final BearerToken TOKEN = new BearerToken("xoxb-stored", null);
     private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
 
@@ -95,7 +95,11 @@ class SlackUninstallServiceTest extends BaseUnitTest {
         lenient().when(connection.getId()).thenReturn(7L);
         lenient().when(connection.grant()).thenReturn(CHECKED);
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
-        lenient().when(connectionService.findReferenced(REF)).thenReturn(Optional.of(connection));
+        lenient().when(connection.getWorkspaceId()).thenReturn(WORKSPACE);
+        lenient().when(connection.toRef()).thenReturn(REF);
+        lenient()
+                .when(connectionService.findByInstanceKey(WORKSPACE, IntegrationKind.SLACK, TEAM))
+                .thenReturn(Optional.of(connection));
         lenient().when(credentials.credentialsOf(connection)).thenReturn(Optional.of(TOKEN));
     }
 
@@ -232,7 +236,8 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
     @Test
     void shouldAskSlackNothingWhenTheWorkspaceHasNoConnectionToTheTeam() {
-        when(connectionService.findReferenced(REF)).thenReturn(Optional.empty());
+        when(connectionService.findByInstanceKey(WORKSPACE, IntegrationKind.SLACK, TEAM))
+                .thenReturn(Optional.empty());
 
         uninstall(service(), "app_uninstalled", "EvUnknown");
 

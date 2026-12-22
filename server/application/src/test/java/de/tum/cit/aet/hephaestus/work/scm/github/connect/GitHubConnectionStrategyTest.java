@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
@@ -44,7 +45,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 class GitHubConnectionStrategyTest extends BaseUnitTest {
 
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.GITHUB, 7L, null, 9L);
+    private static final ConnectionTarget TARGET = new ConnectionTarget(IntegrationKind.GITHUB, 7L, null, 9L);
     private static final String INSTALL_URL = "https://github.com/apps/heph/installations/new";
 
     @Mock
@@ -147,7 +148,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         var live = live(77L, "acme", AccountType.ORGANIZATION);
         when(installations.read(4242L)).thenReturn(live);
 
-        ConnectFinalization result = strategy().finalizeConnect(REF, installCallback("4242"));
+        ConnectFinalization result = strategy().finalizeConnect(TARGET, installCallback("4242"));
 
         assertThat(result)
                 .isEqualTo(new ConnectFinalization.Completed(
@@ -187,7 +188,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         when(userAuthorization.userId("user-token")).thenReturn(31L);
         when(installations.read(4242L)).thenReturn(live(31L, "octocat", AccountType.USER));
 
-        ConnectFinalization result = strategy().finalizeConnect(REF, installCallback("4242"));
+        ConnectFinalization result = strategy().finalizeConnect(TARGET, installCallback("4242"));
 
         assertThat(result).isInstanceOf(ConnectFinalization.Completed.class);
         assertThat(((ConnectFinalization.Completed) result).instanceKey()).isEqualTo("4242");
@@ -196,7 +197,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldRefuseAForgedInstallationIdThatCarriesNoAuthorization() {
         ConnectFinalization result =
-                strategy().finalizeConnect(REF, Map.of("installation_id", "4242", "setup_action", "install"));
+                strategy().finalizeConnect(TARGET, Map.of("installation_id", "4242", "setup_action", "install"));
 
         assertThat(result).isInstanceOf(ConnectFinalization.Failed.class);
         assertThat(((ConnectFinalization.Failed) result).reason())
@@ -209,7 +210,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         when(userAuthorization.exchangeCode("code-1")).thenReturn("user-token");
         when(userAuthorization.findAccessibleInstallation("user-token", 4242L)).thenReturn(Optional.empty());
 
-        ConnectFinalization result = strategy().finalizeConnect(REF, installCallback("4242"));
+        ConnectFinalization result = strategy().finalizeConnect(TARGET, installCallback("4242"));
 
         assertThat(result)
                 .isEqualTo(new ConnectFinalization.Failed(
@@ -221,7 +222,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         givenAccessible(organizationInstallation(4242L, "acme"));
         when(userAuthorization.ownsOrganization("user-token", "acme")).thenReturn(false);
 
-        ConnectFinalization result = strategy().finalizeConnect(REF, installCallback("4242"));
+        ConnectFinalization result = strategy().finalizeConnect(TARGET, installCallback("4242"));
 
         assertThat(result)
                 .isEqualTo(new ConnectFinalization.Failed(
@@ -233,7 +234,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         givenAccessible(new UserInstallation(4242L, "User", new UserInstallation.Account(31L, "octocat")));
         when(userAuthorization.userId("user-token")).thenReturn(99L);
 
-        assertThat(strategy().finalizeConnect(REF, installCallback("4242")))
+        assertThat(strategy().finalizeConnect(TARGET, installCallback("4242")))
                 .isInstanceOf(ConnectFinalization.Failed.class);
     }
 
@@ -241,7 +242,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     void shouldRefuseAnInstallationOnAnAccountThatIsNeitherAnOrganizationNorAPerson() {
         givenAccessible(new UserInstallation(4242L, "Enterprise", new UserInstallation.Account(5L, null)));
 
-        assertThat(strategy().finalizeConnect(REF, installCallback("4242")))
+        assertThat(strategy().finalizeConnect(TARGET, installCallback("4242")))
                 .isInstanceOf(ConnectFinalization.Failed.class);
         verify(userAuthorization, never()).ownsOrganization(anyString(), anyString());
     }
@@ -249,7 +250,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldReportAnInstallationThatAwaitsAnOwnersApproval() {
         ConnectFinalization result =
-                strategy().finalizeConnect(REF, Map.of("code", "code-1", "setup_action", "request"));
+                strategy().finalizeConnect(TARGET, Map.of("code", "code-1", "setup_action", "request"));
 
         assertThat(((ConnectFinalization.Failed) result).reason()).contains("must approve the installation request");
         verifyNoInteractions(userAuthorization);
@@ -257,7 +258,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnInstallationIdThatIsNotANumber() {
-        assertThat(strategy().finalizeConnect(REF, Map.of("code", "code-1", "installation_id", "4242abc")))
+        assertThat(strategy().finalizeConnect(TARGET, Map.of("code", "code-1", "installation_id", "4242abc")))
                 .isInstanceOf(ConnectFinalization.Failed.class);
         verifyNoInteractions(userAuthorization);
     }
@@ -268,7 +269,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                 .thenThrow(new GitHubUserAuthorizationException(
                         "GitHub refused the code exchange: bad_verification_code"));
 
-        ConnectFinalization result = strategy().finalizeConnect(REF, installCallback("4242"));
+        ConnectFinalization result = strategy().finalizeConnect(TARGET, installCallback("4242"));
 
         assertThat(result)
                 .isEqualTo(new ConnectFinalization.Failed(

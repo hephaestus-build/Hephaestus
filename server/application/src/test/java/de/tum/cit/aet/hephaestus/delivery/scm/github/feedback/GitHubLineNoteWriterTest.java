@@ -74,8 +74,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
     private static final String COMMIT = "b".repeat(40);
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
-    private static final FeedbackTarget TARGET =
-            ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", COMMIT);
+    private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
+            new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", COMMIT);
     private final GitHubGraphQlClientProvider provider = mock(GitHubGraphQlClientProvider.class);
     private final GitHubPrNodeIdResolver resolver = mock(GitHubPrNodeIdResolver.class);
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);

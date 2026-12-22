@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.connect;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -76,7 +77,7 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
     }
 
     @Override
-    public ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams) {
+    public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
         return new ConnectFinalization.Failed(
                 "GitLab has no vendor callback. You make a GitLab connection when you create a GitLab workspace.");
     }

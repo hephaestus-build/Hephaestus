@@ -473,7 +473,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                                 .getType()
                                 .name()),
                         assignment.item().workspaceId(),
-                        null))
+                        null,
+                        1L))
                 .version(assignment.version())
                 .build();
         when(source.supports(assignment.item())).thenReturn(true);

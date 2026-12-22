@@ -76,21 +76,17 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
                 new OutlineDocumentSyncScheduler(queries, access, syncService, collectionRepository, syncJobService);
     }
 
-    private static IntegrationRef workspace(long id) {
-        return new IntegrationRef(IntegrationKind.OUTLINE, id, null);
-    }
-
     private static Grant grant(IntegrationRef ref) {
         return new Grant(
                 ref.workspaceId(),
                 Objects.requireNonNull(ref.instanceKey()),
                 "https://wiki.example.test",
-                new ConnectionGrant(Objects.requireNonNull(ref.connectionId()), IntegrationKind.OUTLINE, 2L, 6L));
+                new ConnectionGrant(ref.connectionId(), IntegrationKind.OUTLINE, 2L, 6L));
     }
 
     private void active(IntegrationRef ref) {
         var install = new OutlineAccess.Install(grant(ref), Optional::empty);
-        when(access.find(workspace(ref.workspaceId()))).thenReturn(Optional.of(install));
+        when(access.findActive(ref.workspaceId())).thenReturn(Optional.of(install));
     }
 
     private void runJobsSynchronously() {
@@ -162,7 +158,7 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
     void syncAllNow_workspaceLostItsActiveConnectionMeanwhile_isSilentlySkipped() {
         when(queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, IntegrationState.ACTIVE))
                 .thenReturn(List.of(WORKSPACE_1));
-        when(access.find(workspace(WORKSPACE_1))).thenReturn(Optional.empty());
+        when(access.findActive(WORKSPACE_1)).thenReturn(Optional.empty());
 
         int attempted = scheduler.syncAllNow();
 

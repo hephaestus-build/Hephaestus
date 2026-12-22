@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
@@ -185,8 +185,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
                     cause,
                     Ending.DISCONNECTED,
                     admit,
-                    locked ->
-                            eraseAndRecord(locked, () -> strategy.eraseLocalData(ProviderResourceRepairs.ref(locked))));
+                    locked -> eraseAndRecord(locked, () -> strategy.eraseLocalData(locked.toRef())));
         }
         if (!connection.getKind().readerOnly()) {
             throw new ConnectionModeConflictException(
@@ -238,12 +237,18 @@ public class ConnectionLifecycle implements ProviderUninstalls {
 
     @Override
     @Transactional
-    public boolean record(IntegrationRef ref, String eventType, String correlationId, String detail) {
+    public boolean record(
+            long workspaceId,
+            IntegrationKind kind,
+            String instanceKey,
+            String eventType,
+            String correlationId,
+            String detail) {
         return connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(ref.workspaceId(), ref.kind(), ref.instanceKey())
+                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
                 .filter(connection -> end(
                         connection,
-                        new Cause(eventType, "PROVIDER", ref.kind().name(), correlationId, detail),
+                        new Cause(eventType, "PROVIDER", kind.name(), correlationId, detail),
                         Ending.REMOVED_AT_PROVIDER,
                         locked -> {},
                         locked -> {}))
@@ -289,7 +294,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         // the identity coordination and the connection row (ProviderSyncLocks).
         sourceNamespaces.holdBeforeConnection();
         var credential = resourceRepairs.retainedCredential(requested);
-        var ref = ProviderResourceRepairs.ref(requested);
+        var ref = requested.toRef();
         long seenGeneration = requested.getLifecycleGeneration();
         ConnectionConfig next = requested.getState() == IntegrationState.ACTIVE
                 ? requested.getConfig()
@@ -325,7 +330,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             Ending ending,
             Consumer<Connection> admit,
             Consumer<Connection> beforeEnding) {
-        var ref = ProviderResourceRepairs.ref(requested);
+        var ref = requested.toRef();
         long workspaceId = ref.workspaceId();
         long seenGeneration = requested.getLifecycleGeneration();
         List<Resource> identities =
@@ -386,9 +391,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         resourceRepairs.requireCoordinated(
                 identities,
                 resourceRepairs.resources(
-                        ProviderResourceRepairs.ref(connection),
-                        connection.getConfig(),
-                        resourceRepairs.retainedCredential(connection)));
+                        connection.toRef(), connection.getConfig(), resourceRepairs.retainedCredential(connection)));
         return connection;
     }
 

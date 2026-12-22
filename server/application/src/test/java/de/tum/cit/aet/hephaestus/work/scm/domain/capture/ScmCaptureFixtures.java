@@ -21,6 +21,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class ScmCaptureFixtures {
+    /** The connection that {@link #context} pins. */
+    public static final long CONNECTION_ID = 11L;
+
     private ScmCaptureFixtures() {}
 
     /**
@@ -75,7 +78,7 @@ public final class ScmCaptureFixtures {
                 review == null ? null : source,
                 null);
         var version = new ItemVersion(fixture.path("itemVersion").asString("fixture"), null);
-        var integration = new IntegrationRef(providerKind, workspaceId, null);
+        var integration = new IntegrationRef(providerKind, workspaceId, null, CONNECTION_ID);
         var snapshot = ItemFixtures.snapshot(item, Map.of())
                 .version(version)
                 .integration(integration)

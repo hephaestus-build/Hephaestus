@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -237,9 +236,11 @@ public class SlackUserPreferencesService {
     }
 
     private Optional<SlackBinding> activeBinding(long workspaceId) {
-        return connectionQueries
-                .findReferenced(new IntegrationRef(IntegrationKind.SLACK, workspaceId, null))
-                .filter(view -> view.state() == IntegrationState.ACTIVE && hasText(view.instanceKey()))
+        return connectionQueries.findByWorkspaceId(workspaceId).stream()
+                .filter(view -> view.kind() == IntegrationKind.SLACK
+                        && view.state() == IntegrationState.ACTIVE
+                        && hasText(view.instanceKey()))
+                .findFirst()
                 .map(view -> new SlackBinding(
                         workspaceId, view.id(), Objects.requireNonNull(view.instanceKey()), view.displayName()));
     }

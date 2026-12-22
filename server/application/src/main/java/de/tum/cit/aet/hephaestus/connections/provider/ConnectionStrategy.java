@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -38,7 +39,7 @@ public interface ConnectionStrategy extends CapabilityImplementation {
      * Complete a redirect-style flow: the vendor sent the user back via
      * callback with code/state/etc.
      */
-    ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams);
+    ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams);
 
     /**
      * Stores the connection of a verified callback, in the transaction that completes it. The caller holds the copy

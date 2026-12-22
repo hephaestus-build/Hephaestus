@@ -171,7 +171,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         target = new FeedbackTarget(
                 new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
-                new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), "https://example.test"),
+                new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
                 new ItemVersion("v1", null));
         provider = new Provider();
         sender = newSender();

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.outline.connect;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
@@ -92,7 +93,7 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
     }
 
     @Override
-    public ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams) {
+    public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
         return new ConnectFinalization.Failed("Outline connects with an API token. It has no vendor callback.");
     }
 

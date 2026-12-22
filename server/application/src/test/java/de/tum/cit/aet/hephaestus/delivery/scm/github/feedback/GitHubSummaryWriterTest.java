@@ -62,7 +62,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> channel.updateSummary(
                         ScmFeedbackFixtures.target(
-                                new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", null),
+                                new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null),
                         new SummaryHandle("IC_comment456", null),
                         ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
@@ -71,8 +71,8 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
     @Test
     void updateSummary_editsInPlace_returnsEdited() {
-        FeedbackTarget target =
-                ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", null);
+        FeedbackTarget target = ScmFeedbackFixtures.target(
+                new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
         when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(false);
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
@@ -103,8 +103,8 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void updateSummary_reviewSummary_editsTheReviewBodyInPlace(boolean command) {
-        FeedbackTarget target =
-                ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", null);
+        FeedbackTarget target = ScmFeedbackFixtures.target(
+                new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
         when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(false);
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
@@ -134,8 +134,8 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
     @Test
     void updateSummary_blankExternalId_throws() {
-        FeedbackTarget target =
-                ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", null);
+        FeedbackTarget target = ScmFeedbackFixtures.target(
+                new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
         assertThatThrownBy(() -> channel.updateSummary(
                         target, new SummaryHandle("  ", null), ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -144,8 +144,8 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
     @Test
     void updateSummary_rateLimitCritical_isTransient_notRepost() {
-        FeedbackTarget target =
-                ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", null);
+        FeedbackTarget target = ScmFeedbackFixtures.target(
+                new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
         when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(true);
 
         var outcome = channel.updateSummary(
@@ -156,8 +156,8 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
     @Test
     void updateSummary_deletedComment_isGone_soCallerReposts() {
-        FeedbackTarget target =
-                ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", null);
+        FeedbackTarget target = ScmFeedbackFixtures.target(
+                new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
         when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(false);
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);

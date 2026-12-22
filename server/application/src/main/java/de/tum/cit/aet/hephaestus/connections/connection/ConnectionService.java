@@ -76,19 +76,18 @@ public class ConnectionService {
         return connectionRepository.findByIdAndWorkspaceId(connectionId, workspaceId);
     }
 
-    /** Resolves by connection id, then instance key, then active connection. */
+    /** The connection that the reference names, whatever its state. */
     @Transactional(readOnly = true)
     public Optional<Connection> findReferenced(IntegrationRef ref) {
-        if (ref.connectionId() != null) {
-            return connectionRepository
-                    .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
-                    .filter(c -> c.getKind() == ref.kind());
-        }
-        if (ref.instanceKey() != null) {
-            return connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(
-                    ref.workspaceId(), ref.kind(), ref.instanceKey());
-        }
-        return connectionRepository.findActive(ref.workspaceId(), ref.kind());
+        return connectionRepository
+                .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
+                .filter(c -> c.getKind() == ref.kind());
+    }
+
+    /** The workspace's connection to this account at the provider, whatever its state. */
+    @Transactional(readOnly = true)
+    public Optional<Connection> findByInstanceKey(long workspaceId, IntegrationKind kind, String instanceKey) {
+        return connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey);
     }
 
     /**

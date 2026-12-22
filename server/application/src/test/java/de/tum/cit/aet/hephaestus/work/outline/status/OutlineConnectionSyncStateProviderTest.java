@@ -32,7 +32,8 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private static final long WORKSPACE = 7L;
     private static final long CONNECTION_ID = 42L;
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1");
+    private static final IntegrationRef REF =
+            new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", CONNECTION_ID);
     private static final Clock NOON = Clock.fixed(Instant.parse("2026-07-01T12:00:00Z"), ZoneOffset.UTC);
 
     /** {@code localTime} in the zone the server schedules in. */

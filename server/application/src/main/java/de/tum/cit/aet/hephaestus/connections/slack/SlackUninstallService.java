@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
@@ -93,9 +92,8 @@ class SlackUninstallService implements SlackRemoval {
         long workspaceId = IntegrationDispatchScope.current()
                 .flatMap(scope -> Optional.ofNullable(scope.workspaceId()))
                 .orElseThrow(() -> new IllegalStateException("A Slack removal requires the workspace of its event"));
-        var ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId, teamId);
         var live = connectionService
-                .findReferenced(ref)
+                .findByInstanceKey(workspaceId, IntegrationKind.SLACK, teamId)
                 .filter(connection -> connection.getState() == IntegrationState.ACTIVE);
         if (live.isEmpty()) {
             log.info("Slack {} for team {} — no live connection, nothing to tear down", eventType, teamId);
@@ -116,22 +114,22 @@ class SlackUninstallService implements SlackRemoval {
                         teamId,
                         uninstallCorrelationId(teamId, eventType, eventId),
                         "Slack " + eventType + " received");
-                remove(ref, connection, checked, cause);
+                remove(connection, checked, cause);
             } else {
                 keep(connection, eventType);
             }
         });
     }
 
-    private void remove(IntegrationRef ref, Connection connection, ConnectionGrant refused, Cause cause) {
+    private void remove(Connection connection, ConnectionGrant refused, Cause cause) {
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.claim(STEP)) return;
             // Slack sends both notices for one removal, in any order. Only the one that ends the connection reports it.
             if (!connectionLifecycle.uninstallFromProvider(connection, cause, refused)) return;
             long connectionId = connection.getId();
-            connectionStrategy.eraseLocalData(ref);
-            ConnectionErasures.record(journal, connectionId, ref.workspaceId());
-            attention.report(connectionId, ref.workspaceId(), Problem.CREDENTIAL_REVOKED, false);
+            connectionStrategy.eraseLocalData(connection.toRef());
+            ConnectionErasures.record(journal, connectionId, connection.getWorkspaceId());
+            attention.report(connectionId, connection.getWorkspaceId(), Problem.CREDENTIAL_REVOKED, false);
         });
     }
 

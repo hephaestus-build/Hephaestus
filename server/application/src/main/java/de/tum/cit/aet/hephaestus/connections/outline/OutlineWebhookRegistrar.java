@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.outline;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
@@ -150,8 +148,7 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
         if (!credential.isConfigured()) {
             return;
         }
-        var install = access.find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null))
-                .orElse(null);
+        var install = access.findActive(workspaceId).orElse(null);
         String token = install == null ? null : install.token().orElse(null);
         if (install == null || token == null) {
             return;

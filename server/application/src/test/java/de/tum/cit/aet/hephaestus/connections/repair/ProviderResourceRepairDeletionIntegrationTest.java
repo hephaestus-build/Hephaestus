@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -213,7 +213,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
         assertThat(provider.removals).containsExactly(target.resourceId());
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> repairs.requireAdoptable(
-                        new IntegrationRef(IntegrationKind.OUTLINE, 1, "provider"),
+                        new ConnectionTarget(IntegrationKind.OUTLINE, 1, "provider", null),
                         new ConnectionConfig.OutlineConfig(target.origin(), target.resourceId(), "key/route", Set.of()),
                         null)))
                 .isInstanceOf(ResponseStatusException.class);
@@ -224,14 +224,14 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo(ProviderResourceRepair.State.CONFIRMATION_REQUIRED);
         provider.upstream.put(target.resourceId(), "replacement with reused ID");
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> repairs.requireAdoptable(
-                        new IntegrationRef(IntegrationKind.OUTLINE, 1, "provider"),
+                        new ConnectionTarget(IntegrationKind.OUTLINE, 1, "provider", null),
                         new ConnectionConfig.OutlineConfig(
                                 target.origin(), target.resourceId(), "new-key/new-route", Set.of()),
                         null)))
                 .isInstanceOf(ResponseStatusException.class);
         String freshId = target.resourceId() + "-fresh";
         transactions.executeWithoutResult(status -> repairs.requireAdoptable(
-                new IntegrationRef(IntegrationKind.OUTLINE, 1, "provider"),
+                new ConnectionTarget(IntegrationKind.OUTLINE, 1, "provider", null),
                 new ConnectionConfig.OutlineConfig(target.origin(), freshId, "new-key/fresh-route", Set.of()),
                 null));
         provider.upstream.put(freshId, "fresh adopted subscription");
@@ -428,7 +428,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo(ProviderResourceRepair.State.CONFIRMATION_REQUIRED);
         assertThat(provider.removals).isEmpty();
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> repairs.requireAdoptable(
-                        new IntegrationRef(target.kind(), 1, "provider"),
+                        new ConnectionTarget(target.kind(), 1, "provider", null),
                         new ConnectionConfig.OutlineConfig(
                                 target.origin(), target.resourceId(), "key/new-route", Set.of()),
                         null)))

@@ -34,6 +34,9 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
+    private ConnectionService connectionService;
+
+    @Autowired
     private ConnectionQueries queries;
 
     @Autowired
@@ -138,20 +141,65 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                                 new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), "wrong-key", former.getId()))
                         .map(ConnectionQueries.ConnectionView::id))
                 .contains(former.getId());
-        assertThat(queries.findReferenced(
-                                new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), former.getInstanceKey()))
+        String formerKey = "team-" + suffix;
+        assertThat(queries.findByInstanceKey(mine.getId(), IntegrationKind.OUTLINE, formerKey)
                         .map(ConnectionQueries.ConnectionView::id))
                 .contains(former.getId());
-        assertThat(queries.findReferenced(new IntegrationRef(IntegrationKind.OUTLINE, mine.getId(), null)))
+        assertThat(queries.findByInstanceKey(mine.getId(), IntegrationKind.SLACK, formerKey))
                 .isEmpty();
-        assertThat(queries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, mine.getId(), null))
-                        .map(ConnectionQueries.ConnectionView::id))
-                .contains(active.getId());
+        assertThat(queries.findByInstanceKey(other.getId(), IntegrationKind.OUTLINE, formerKey))
+                .isEmpty();
+        assertThat(queries.findByInstanceKey(mine.getId(), IntegrationKind.SLACK, "foreign-" + suffix))
+                .isEmpty();
         assertThat(session.getStatistics().getEntityCount()).isZero();
 
         mine.suspend();
         workspaces.saveAndFlush(mine);
         assertThat(slack.findActiveRefs(mine.getId())).isEmpty();
+    }
+
+    /** A step can hold its reference while the workspace disconnects the tool and connects another account. */
+    @Test
+    void shouldNeverFindTheNewConnectionThroughAReferenceToTheOneItReplaced() {
+        String suffix = UUID.randomUUID().toString();
+        long workspaceId = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("replaced-" + suffix))
+                .getId();
+        Connection old = slackConnection(workspaceId, "T-OLD-" + suffix);
+        IntegrationRef held = old.toRef();
+        ConnectionFixtures.reachState(old, IntegrationState.UNINSTALLED);
+        connections.saveAndFlush(old);
+        Connection replacement = slackConnection(workspaceId, "T-NEW-" + suffix);
+        Objects.requireNonNull(entityManager).clear();
+
+        assertThat(queries.findReferenced(held)).hasValueSatisfying(found -> {
+            assertThat(found.id()).isEqualTo(old.getId()).isNotEqualTo(replacement.getId());
+            assertThat(found.state()).isEqualTo(IntegrationState.UNINSTALLED);
+        });
+        assertThat(connectionService.findReferenced(held))
+                .hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(old.getId()));
+        assertThat(queries.findActive(workspaceId, IntegrationKind.SLACK).map(ConnectionQueries.ConnectionSnapshot::id))
+                .contains(replacement.getId());
+        assertThat(activeSources
+                        .findActiveSource(workspaceId, IntegrationKind.SLACK)
+                        .map(ConnectionQueries.ActiveSource::connectionId))
+                .contains(replacement.getId());
+
+        // Once the old row is gone, the reference finds nothing.
+        connections.deleteById(old.getId());
+        connections.flush();
+        assertThat(queries.findReferenced(held)).isEmpty();
+        assertThat(connectionService.findReferenced(held)).isEmpty();
+    }
+
+    private Connection slackConnection(long workspaceId, String team) {
+        var connection = new Connection(
+                workspaceId,
+                IntegrationKind.SLACK,
+                team,
+                new ConnectionConfig.SlackConfig(team, "Engineering", null, Set.of()));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        return connections.saveAndFlush(connection);
     }
 
     @Test

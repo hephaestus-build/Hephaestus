@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
@@ -204,7 +204,7 @@ public class ConnectionAdminService {
             case ConnectInitiation.ReconnectSource reconnect ->
                 reconnectSource(workspaceId, workspace.active(), kind, reconnect);
         };
-        repairs.requireAdoptable(new IntegrationRef(kind, workspaceId, instanceKey), config, credentials);
+        repairs.requireAdoptable(new ConnectionTarget(kind, workspaceId, instanceKey, null), config, credentials);
         // Reconnect-friendly upsert: (workspace, kind, instance_key) is unique, so a previous
         // UNINSTALLED install of the same vendor instance is revived with fresh config +
         // credentials instead of colliding. The check that made `inline` allows the lifecycle to do so.

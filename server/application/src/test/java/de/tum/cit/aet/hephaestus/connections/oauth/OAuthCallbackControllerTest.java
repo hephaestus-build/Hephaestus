@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -129,6 +130,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         // before handoff so vendors don't accidentally double-log.
         assertThat(slackStrategy.lastCallbackParams).doesNotContainKey("state");
         assertThat(slackStrategy.lastCallbackParams).containsEntry("code", "vendor-code");
+        assertThat(slackStrategy.lastTarget).isEqualTo(new ConnectionTarget(IntegrationKind.SLACK, 42L, null, 7L));
     }
 
     @Test
@@ -143,6 +145,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
                 "slack", state, null, Map.of("code", "c", "state", state), htmlRequest(), servletResponse);
 
         assertThat(response.getHeaders().getLocation()).hasToString(PROPS.successRedirect() + "&workspaceSlug=team");
+        assertThat(slackStrategy.lastTarget).isEqualTo(new ConnectionTarget(IntegrationKind.SLACK, 42L, null, null));
         verify(callbackService).completeFirstConnection(binding, completed);
         verify(callbackService, never()).completeConnection(any(), any(), anyLong());
     }
@@ -735,6 +738,9 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         int finalizeCalls = 0;
 
         @Nullable
+        ConnectionTarget lastTarget;
+
+        @Nullable
         Map<String, String> lastCallbackParams;
 
         @Nullable
@@ -760,8 +766,9 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         }
 
         @Override
-        public ConnectFinalization finalizeConnect(@Nullable IntegrationRef ref, Map<String, String> callbackParams) {
+        public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
             finalizeCalls++;
+            lastTarget = target;
             lastCallbackParams = callbackParams;
             if (throwOnFinalize != null) throw throwOnFinalize;
             if (nextFinalization == null) {

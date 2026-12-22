@@ -83,7 +83,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     void setUp() {
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
-        ref = new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, String.valueOf(INSTALLATION_ID));
+        ref = new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, String.valueOf(INSTALLATION_ID), CONNECTION_ID);
     }
 
     private GitHubConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {

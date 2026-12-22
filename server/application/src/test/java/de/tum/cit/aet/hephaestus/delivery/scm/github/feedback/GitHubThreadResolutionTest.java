@@ -41,7 +41,7 @@ import reactor.core.publisher.Mono;
 /** The GitHub side of the thread resolution contract: read the thread, change it only when needed, confirm it. */
 class GitHubThreadResolutionTest extends BaseUnitTest {
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
-            new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", "b".repeat(40));
+            new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", "b".repeat(40));
     private static final String THREAD = "PRRT_1";
     private static final String NOTE = "PRRC_1";
     private static final String BOT = "41898282";

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -312,15 +312,15 @@ public class OAuthCallbackController {
                             wantsJson),
                     binding);
         }
-        IntegrationRef ref = connection == null
-                ? new IntegrationRef(kind, binding.workspaceId(), null)
-                : new IntegrationRef(kind, binding.workspaceId(), connection.getInstanceKey(), connection.getId());
+        ConnectionTarget target = connection == null
+                ? new ConnectionTarget(kind, binding.workspaceId(), null, null)
+                : ConnectionTarget.of(connection.toRef());
 
         ConnectFinalization result;
         try {
             Map<String, String> callbackParams = new HashMap<>(allParams == null ? Map.of() : allParams);
             callbackParams.remove("state");
-            result = strategy.finalizeConnect(ref, callbackParams);
+            result = strategy.finalizeConnect(target, callbackParams);
         } catch (MaintenanceInProgressException updating) {
             // The exchange never ran, so nothing reached the provider: the person starts again after the update.
             log.info("OAuth callback for kind={} arrived during a database migration", kind);

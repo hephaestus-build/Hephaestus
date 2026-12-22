@@ -28,14 +28,14 @@ class GitHubCredentialProviderTest extends BaseUnitTest {
         when(credentials.gitHubCredential(17L, 42L)).thenReturn(Optional.of(installation));
 
         var provider = new GitHubCredentialProvider(credentials, appTokenService);
-        assertThat(provider.resolve(new IntegrationRef(IntegrationKind.GITHUB, 17L, "100")))
+        assertThat(provider.resolve(new IntegrationRef(IntegrationKind.GITHUB, 17L, "100", 1L)))
                 .contains(installation);
     }
 
     @Test
     void shouldNotResolveAnotherProvider() {
         var provider = new GitHubCredentialProvider(credentials, appTokenService);
-        assertThat(provider.resolve(new IntegrationRef(IntegrationKind.GITLAB, 17L, null)))
+        assertThat(provider.resolve(new IntegrationRef(IntegrationKind.GITLAB, 17L, null, 1L)))
                 .isEmpty();
         verifyNoInteractions(credentials, appTokenService);
     }

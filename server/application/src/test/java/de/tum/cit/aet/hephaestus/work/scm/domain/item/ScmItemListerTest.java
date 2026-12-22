@@ -27,7 +27,7 @@ class ScmItemListerTest extends BaseUnitTest {
         var holder = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null);
         var version = new ItemVersion("a".repeat(40), null);
         var key = new RepositoryKey(1L, 3L);
-        var integration = new IntegrationRef(IntegrationKind.GITHUB, 1, "test");
+        var integration = new IntegrationRef(IntegrationKind.GITHUB, 1, "test", 1L);
         var snapshot = ItemFixtures.snapshot(holder, Map.of())
                 .version(version)
                 .integration(integration)

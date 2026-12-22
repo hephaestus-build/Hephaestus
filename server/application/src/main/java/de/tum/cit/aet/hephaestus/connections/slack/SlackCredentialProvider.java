@@ -36,9 +36,19 @@ public class SlackCredentialProvider implements ApiCredentialProvider {
 
     @Override
     public Optional<CredentialBundle> resolve(IntegrationRef ref) {
-        Optional<Connection> connection = connectionService.findReferenced(ref);
+        return credentials(connectionService.findReferenced(ref), ref.workspaceId());
+    }
+
+    /** The bot token of the workspace's Slack connection that is active now. */
+    public Optional<BearerToken> resolveActive(long workspaceId) {
+        return credentials(connectionService.findActive(workspaceId, IntegrationKind.SLACK), workspaceId)
+                .filter(BearerToken.class::isInstance)
+                .map(BearerToken.class::cast);
+    }
+
+    private Optional<CredentialBundle> credentials(Optional<Connection> connection, long workspaceId) {
         if (connection.isEmpty()) {
-            log.debug("Slack credential resolve: no Connection for workspace={}", ref.workspaceId());
+            log.debug("Slack credential resolve: no Connection for workspace={}", workspaceId);
             return Optional.empty();
         }
         Connection conn = connection.get();

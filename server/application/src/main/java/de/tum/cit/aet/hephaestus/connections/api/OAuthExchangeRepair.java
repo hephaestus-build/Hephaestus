@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 
 /** Durable evidence of an external authorization exchange, independent of its local completion. */
 public interface OAuthExchangeRepair {
-    UUID begin(IntegrationRef owner);
+    UUID begin(ConnectionTarget target);
 
     void observed(UUID attemptId, String teamId, @Nullable String botUserId, String tokenFingerprint);
 

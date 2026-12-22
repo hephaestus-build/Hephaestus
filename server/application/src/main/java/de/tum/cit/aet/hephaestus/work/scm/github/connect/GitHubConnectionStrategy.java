@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
@@ -120,7 +121,7 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
     }
 
     @Override
-    public ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams) {
+    public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
         if (SETUP_ACTION_REQUEST.equals(callbackParams.get(CALLBACK_PARAM_SETUP_ACTION))) {
             return new ConnectFinalization.Failed(
                     "An owner of the GitHub account must approve the installation request. When the owner approves it, connect GitHub again.");
@@ -135,11 +136,11 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
                     "GitHub did not confirm who installed the app, so Hephaestus cannot connect the installation. The GitHub App must request user authorization during installation.");
         }
         try {
-            return verify(ref, installationId.get(), code);
+            return verify(target, installationId.get(), code);
         } catch (GitHubUserAuthorizationException e) {
             log.warn(
                     "GitHub installation verification failed: workspaceId={}, installationId={}, error={}",
-                    ref.workspaceId(),
+                    target.workspaceId(),
                     installationId.get(),
                     e.getClass().getSimpleName());
             return notConfirmed();
@@ -151,14 +152,14 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
         return binding.connect(Objects.requireNonNull(verified.installation()), workspaceId, connection);
     }
 
-    private ConnectFinalization verify(IntegrationRef ref, long installationId, String code) {
+    private ConnectFinalization verify(ConnectionTarget target, long installationId, String code) {
         String userToken = userAuthorization.exchangeCode(code);
         Optional<UserInstallation> installation =
                 userAuthorization.findAccessibleInstallation(userToken, installationId);
         if (installation.isEmpty()) {
             log.warn(
                     "Rejected GitHub installation the authorizing user cannot access: workspaceId={}, installationId={}",
-                    ref.workspaceId(),
+                    target.workspaceId(),
                     installationId);
             return new ConnectFinalization.Failed("Your GitHub account cannot access this installation of the app.");
         }
@@ -169,7 +170,7 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
                 || !owns(userToken, installation.get().targetType(), account.id(), login)) {
             log.warn(
                     "Rejected GitHub installation the authorizing user does not own: workspaceId={}, installationId={}",
-                    ref.workspaceId(),
+                    target.workspaceId(),
                     installationId);
             return new ConnectFinalization.Failed("Only an owner of the GitHub account "
                     + (login == null ? "" : login + " ")

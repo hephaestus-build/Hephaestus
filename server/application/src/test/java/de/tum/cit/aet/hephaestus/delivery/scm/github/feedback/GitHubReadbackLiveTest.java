@@ -71,7 +71,7 @@ class GitHubReadbackLiveTest {
                 .toEntity(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .block(TIMEOUT));
         FeedbackTarget target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITHUB, 1L, null),
+                new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L),
                 pull,
                 String.valueOf(head.get("baseRefOid")),
                 String.valueOf(head.get("headRefOid")));

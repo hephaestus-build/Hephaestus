@@ -50,12 +50,29 @@ class SlackCredentialProviderTest extends BaseUnitTest {
                 new ConnectionConfig.SlackConfig("T12345", "Acme", null, Set.of()));
         connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId, "T12345");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId, "T12345", 1L);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
 
         Optional<CredentialBundle> resolved = provider.resolve(ref);
 
         assertThat(resolved).contains(new BearerToken("xoxb-secret-bot-token", null));
+    }
+
+    @Test
+    void shouldReadTheTokenOfTheConnectionThatIsActiveNow() {
+        long workspaceId = 17L;
+        Connection connection = new Connection(
+                workspaceId,
+                IntegrationKind.SLACK,
+                "T12345",
+                new ConnectionConfig.SlackConfig("T12345", "Acme", null, Set.of()));
+        connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
+        when(connectionService.findActive(workspaceId, IntegrationKind.SLACK))
+                .thenReturn(Optional.of(connection))
+                .thenReturn(Optional.empty());
+
+        assertThat(provider.resolveActive(workspaceId)).contains(new BearerToken("xoxb-secret-bot-token", null));
+        assertThat(provider.resolveActive(workspaceId)).isEmpty();
     }
 
     @Test

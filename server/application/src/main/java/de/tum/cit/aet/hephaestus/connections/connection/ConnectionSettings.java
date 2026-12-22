@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import jakarta.persistence.EntityManager;
@@ -40,9 +41,9 @@ public class ConnectionSettings {
             if (plannedMove) sourceNamespaces.holdBeforeConnection();
             Class<?> mode = connection.getConfig().getClass();
             var credential = resourceRepairs.retainedCredential(connection);
-            var identities = new ArrayList<>(resourceRepairs.resources(
-                    ProviderResourceRepairs.ref(connection), connection.getConfig(), credential));
-            identities.addAll(resourceRepairs.resources(ProviderResourceRepairs.ref(connection), planned, credential));
+            var identities =
+                    new ArrayList<>(resourceRepairs.resources(connection.toRef(), connection.getConfig(), credential));
+            identities.addAll(resourceRepairs.resources(connection.toRef(), planned, credential));
             resourceRepairs.requireAdoptableChange(connection, planned, credential);
             connectionRepository.acquireLifecycleLock(connection.getId(), workspaceId);
             Objects.requireNonNull(entityManager).refresh(connection);
@@ -51,11 +52,11 @@ public class ConnectionSettings {
                 throw new TransientDataAccessResourceException("The connection mode changed during its config update");
             ConnectionConfig next = connection.getConfig().updatedBy(mutator);
             var currentCredential = resourceRepairs.retainedCredential(connection);
-            var current = new ArrayList<>(resourceRepairs.resources(
-                    ProviderResourceRepairs.ref(connection), connection.getConfig(), currentCredential));
-            current.addAll(resourceRepairs.resources(ProviderResourceRepairs.ref(connection), next, currentCredential));
+            var current = new ArrayList<>(
+                    resourceRepairs.resources(connection.toRef(), connection.getConfig(), currentCredential));
+            current.addAll(resourceRepairs.resources(connection.toRef(), next, currentCredential));
             resourceRepairs.requireCoordinated(identities, current);
-            resourceRepairs.requireAdoptable(ProviderResourceRepairs.ref(connection), next, currentCredential);
+            resourceRepairs.requireAdoptable(ConnectionTarget.of(connection.toRef()), next, currentCredential);
             boolean namespaceChanged = movesNamespace(connection.getConfig(), next);
             // The copy fence was not taken before the lock, and it cannot be taken after it.
             if (namespaceChanged && !plannedMove)

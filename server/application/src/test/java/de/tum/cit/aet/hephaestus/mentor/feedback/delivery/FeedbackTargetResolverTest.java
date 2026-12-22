@@ -121,7 +121,7 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
 
     private void pinned(IntegrationKind kind) {
         var snapshot = mock(ItemSnapshot.class);
-        when(snapshot.integration()).thenReturn(new IntegrationRef(kind, 1L, null));
+        when(snapshot.integration()).thenReturn(new IntegrationRef(kind, 1L, null, 1L));
         // The stub can replace one that throws, which a when() call would run.
         doReturn(snapshot).when(source).pin(any(), any());
     }

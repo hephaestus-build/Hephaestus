@@ -66,7 +66,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
                 new BackfillProperties(true, 50, 100, 60),
                 new FilterProperties(Set.of(), Set.of()));
         runner = new GitHubIntegrationSyncRunner(scopeSync, syncTargetProvider, backfillService, properties);
-        ref = new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100");
+        ref = new IntegrationRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", 1L);
     }
 
     private static SyncTarget pendingTarget(long id, String repoName) {

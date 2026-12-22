@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
@@ -48,38 +48,38 @@ public class ProviderOAuthExchangeRepairs implements OAuthExchangeRepair {
 
     @Override
     @Transactional
-    public UUID begin(IntegrationRef owner) {
-        if (owner.kind() != IntegrationKind.SLACK) throw new IllegalArgumentException("Not a Slack exchange");
+    public UUID begin(ConnectionTarget target) {
+        if (target.kind() != IntegrationKind.SLACK) throw new IllegalArgumentException("Not a Slack exchange");
         // The exchange calls Slack across transactions, so none starts during a migration.
         if (!repairs.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
         var resource = new Resource(
                 IntegrationKind.SLACK,
                 "https://slack.com",
                 ResourceType.OAUTH_EXCHANGE,
-                owner.instanceKey() == null ? "" : owner.instanceKey(),
+                target.instanceKey() == null ? "" : target.instanceKey(),
                 UUID.randomUUID().toString(),
                 null);
         coordination.coordinate(List.of(resource));
-        if (owner.connectionId() == null) {
-            // A first connection has no row that could own the evidence, so only an instance admin sees and releases
-            // it.
+        if (target.connectionId() == null) {
+            // A first connection has no row that could own the evidence, so only an instance admin sees and
+            // releases it.
             var unowned = repairs.save(new ProviderResourceRepair(resource, clock.instant()));
             log.info(
                     "Started a first Slack authorization: workspaceId={}, repairId={}",
-                    owner.workspaceId(),
+                    target.workspaceId(),
                     unowned.getId());
             return unowned.getId();
         }
         if (connections
-                .findAndLockLifecycleConnection(owner.connectionId(), owner.workspaceId())
+                .findAndLockLifecycleConnection(target.connectionId(), target.workspaceId())
                 .isEmpty()) {
             throw new IllegalStateException("The connection request was superseded");
         }
         var connection = connections
-                .findByIdAndWorkspaceId(owner.connectionId(), owner.workspaceId())
+                .findByIdAndWorkspaceId(target.connectionId(), target.workspaceId())
                 .orElseThrow();
         if (connection.getKind() != IntegrationKind.SLACK) throw new IllegalArgumentException("Not a Slack connection");
-        if (!Objects.equals(connection.getInstanceKey(), owner.instanceKey()))
+        if (!Objects.equals(connection.getInstanceKey(), target.instanceKey()))
             throw new IllegalStateException("The connection request was superseded");
         var row = repairs.save(new ProviderResourceRepair(resource, clock.instant()));
         references.save(new ConnectionProviderRepair(connection, row));

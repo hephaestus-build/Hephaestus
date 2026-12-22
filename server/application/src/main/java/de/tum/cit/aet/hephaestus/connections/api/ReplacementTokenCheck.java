@@ -12,7 +12,6 @@ public interface ReplacementTokenCheck {
 
     /**
      * External lookup only, with no local write. Callers recheck the connection before they store the token.
-     * {@code connection} always has its ID.
      *
      * @param serverUrl the provider server that the connection names, or null when it names none
      * @param groupId the provider's ID of the one group that the connection follows, or null for a kind without one

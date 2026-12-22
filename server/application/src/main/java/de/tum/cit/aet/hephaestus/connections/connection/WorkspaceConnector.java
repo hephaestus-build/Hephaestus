@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubPatConfig;
@@ -42,9 +42,10 @@ public class WorkspaceConnector implements ConnectWorkspace {
         String instanceKey = Long.toString(installationId);
         // It may retire one connection and then activate this one, which registers its namespace.
         sourceNamespaces.holdBeforeConnection();
-        var ref = new IntegrationRef(IntegrationKind.GITHUB, workspaceId, instanceKey);
         resourceRepairs.requireAdoptable(
-                ref, new GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()), null);
+                new ConnectionTarget(IntegrationKind.GITHUB, workspaceId, instanceKey, null),
+                new GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()),
+                null);
 
         // Invariant: one ACTIVE GitHub Connection per workspace.
         for (Connection existing : connectionRepository.findByWorkspaceIdAndStateAndKindIn(

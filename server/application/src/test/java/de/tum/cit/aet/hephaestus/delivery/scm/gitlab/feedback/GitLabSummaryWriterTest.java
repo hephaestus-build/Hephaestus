@@ -234,8 +234,8 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
         assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.GONE);
     }
 
-    private static final FeedbackTarget MR_TARGET =
-            ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITLAB, 1L, null), "group/project!42", null);
+    private static final FeedbackTarget MR_TARGET = ScmFeedbackFixtures.target(
+            new IntegrationRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", null);
 
     @Test
     void blankNativeSummaryIdCannotAcknowledgeDelivery() {

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -80,7 +79,7 @@ public class GitHubInstallationRequests {
 
     private boolean waits(long workspaceId, long installationId) {
         return connections
-                .findReferenced(new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId)))
+                .findByInstanceKey(workspaceId, IntegrationKind.GITHUB, Long.toString(installationId))
                 .filter(connection -> connection.state() == IntegrationState.UNINSTALLED)
                 .isPresent();
     }

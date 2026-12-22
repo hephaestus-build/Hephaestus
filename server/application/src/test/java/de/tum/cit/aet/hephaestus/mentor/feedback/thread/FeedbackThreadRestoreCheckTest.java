@@ -41,7 +41,7 @@ class FeedbackThreadRestoreCheckTest {
         var writer = mock(ThreadResolutionWriter.class);
         var target = new FeedbackTarget(
                 new ItemRef(1L, 2L, new ItemKind("scm.pull_request"), 3L, null, null),
-                new IntegrationRef(kind, 1L, "https://example.test"),
+                new IntegrationRef(kind, 1L, "https://example.test", 1L),
                 new ItemVersion("v1", null));
         when(steps.checkPlan(1L, ask)).thenReturn(new FeedbackThreadSteps.Plan(feedback, copy, true));
         when(targets.resolveExisting(feedback)).thenReturn(target);

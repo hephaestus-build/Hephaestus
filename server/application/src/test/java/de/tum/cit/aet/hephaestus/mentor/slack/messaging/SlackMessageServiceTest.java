@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,7 +14,6 @@ import com.slack.api.SlackConfig;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.BoundBot;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -203,7 +202,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
 
     @Test
     void postMessage_noToken_throwsSlackSendException() {
-        when(credentialProvider.resolve(any(IntegrationRef.class))).thenReturn(Optional.empty());
+        when(credentialProvider.resolveActive(anyLong())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.postAdmitted(
                         7L,
@@ -220,7 +219,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRejectAPostWhenSilentModeEngagesDuringCredentialResolution() {
-        when(credentialProvider.resolve(any(IntegrationRef.class))).thenAnswer(invocation -> {
+        when(credentialProvider.resolveActive(anyLong())).thenAnswer(invocation -> {
             silentModeEngaged = true;
             return Optional.of(new BearerToken("token", null));
         });
@@ -530,7 +529,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
 
     private SlackMessageService localService(SlackConfig config) {
         // A token the SDK has not seen, so its team id cache asks auth.test first, as for a new workspace.
-        when(credentialProvider.resolve(any(IntegrationRef.class)))
+        when(credentialProvider.resolveActive(anyLong()))
                 .thenReturn(Optional.of(new BearerToken("xoxb-" + UUID.randomUUID(), null)));
         return serviceWithLocalSlack(config);
     }
@@ -622,7 +621,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 assertThat(route.readPost("opaque", 1).ts()).containsExactly("110.000001");
                 assertThat(posts).hasValue(1);
                 verify(credentialProvider).resolveActiveBinding(7L, 42L, "T1");
-                verify(credentialProvider, never()).resolve(any(IntegrationRef.class));
+                verify(credentialProvider, never()).resolveActive(anyLong());
             }
         }
     }
@@ -844,7 +843,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         SlackSendException.class,
                         error -> assertThat(error.slackError()).isEqualTo("no_active_slack_connection"));
-        verify(credentialProvider, never()).resolve(any(IntegrationRef.class));
+        verify(credentialProvider, never()).resolveActive(anyLong());
     }
 
     @Test

@@ -174,7 +174,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     private static ItemSnapshot snapshot(ItemRef item, Map<String, String> state, String version) {
         return ItemFixtures.snapshot(item, state)
                 .version(new ItemVersion(version, null))
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null))
+                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L))
                 .label(ItemFixtures.label()
                         .itemId(item.itemId())
                         .title("Change")

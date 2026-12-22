@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions.Stored;
@@ -98,8 +97,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
 
     private void stubActiveConnection(Stored stored) {
         var install = new Install(GRANT, () -> Optional.of(new BearerToken("tok", null)));
-        when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, null)))
-                .thenReturn(Optional.of(install));
+        when(access.findActive(WORKSPACE_ID)).thenReturn(Optional.of(install));
         lenient().when(access.current(GRANT)).thenReturn(Optional.of(install));
         when(subscriptions.find(GRANT)).thenReturn(Optional.of(stored));
     }
@@ -376,7 +374,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
 
     @Test
     void shouldSendNoKeyWhenTheWorkspaceHasNoSingleUsableConnection() {
-        when(access.find(any())).thenReturn(Optional.empty());
+        when(access.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
 

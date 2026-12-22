@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
@@ -115,12 +116,12 @@ public class SlackConnectionStrategy implements ConnectionStrategy {
     }
 
     @Override
-    public ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams) {
+    public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
         String code = callbackParams == null ? null : callbackParams.get("code");
         if (code == null || code.isBlank()) {
             return new ConnectFinalization.Failed("Slack did not send an authorization code.");
         }
-        UUID attempt = exchangeRepairs.begin(ref);
+        UUID attempt = exchangeRepairs.begin(target);
         boolean tokenReturned = false;
         try {
             OAuthV2Access response = oauthClient.exchangeCode(code, redirectUri);
@@ -152,7 +153,7 @@ public class SlackConnectionStrategy implements ConnectionStrategy {
             }
             exchangeRepairs.observed(attempt, response.team().id(), identity.userId(), fingerprint);
             // This installation may be a different Slack app: the bot identity cached for the workspace is the old one.
-            messageService.evictBot(ref.workspaceId());
+            messageService.evictBot(target.workspaceId());
             ConnectionConfig.SlackConfig config = new ConnectionConfig.SlackConfig(
                     response.team().id(),
                     identity.userId(),

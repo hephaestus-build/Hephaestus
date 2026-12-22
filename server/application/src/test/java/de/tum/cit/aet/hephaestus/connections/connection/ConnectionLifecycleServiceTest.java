@@ -278,16 +278,20 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void findReferenced_resolvesAnExplicitDisconnectedConnection() {
+    void shouldFindTheReferencedConnectionByItsIdAfterItEnded() {
         Connection connection = connection(
                 58L, IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("team-1", "Acme", null, Set.of()));
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
-        IntegrationRef ref = new IntegrationRef(
-                IntegrationKind.SLACK, workspace.getId(), connection.getInstanceKey(), connection.getId());
+        IntegrationRef ref = connection.toRef();
 
         var connections = new ConnectionService(connectionRepository, mock(CredentialReader.class));
 
         assertThat(connections.findReferenced(ref)).contains(connection);
+        assertThat(connections.findReferenced(new IntegrationRef(
+                        IntegrationKind.OUTLINE, workspace.getId(), ref.instanceKey(), ref.connectionId())))
+                .isEmpty();
+        verify(connectionRepository, never()).findActive(anyLong(), any());
+        verify(connectionRepository, never()).findByWorkspaceIdAndKindAndInstanceKey(anyLong(), any(), any());
     }
 
     /** Only an admin's disconnect waits for a sync. A sync must never keep a credential that has to go. */
@@ -502,7 +506,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                                 7L, connection.getKind(), "100"))
                         .thenReturn(Optional.of(connection));
                 yield connectionLifecycle.record(
-                        new IntegrationRef(connection.getKind(), 7L, "100"), "PROVIDER_UNINSTALLED", "removal", "gone");
+                        7L, connection.getKind(), "100", "PROVIDER_UNINSTALLED", "removal", "gone");
             }
             case DISCONNECT -> connectionLifecycle.disconnect(connection, cause, mock(ConnectionStrategy.class));
             case ERASURE -> connectionLifecycle.disconnectForErasure(connection, cause);

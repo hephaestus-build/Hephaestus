@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
@@ -131,7 +132,9 @@ public class GitHubInstallationLifecycle {
      */
     private boolean recordUninstall(long workspaceId, long installationId) {
         return uninstalls.record(
-                GitHubInstallationUsage.ref(workspaceId, installationId),
+                workspaceId,
+                IntegrationKind.GITHUB,
+                Long.toString(installationId),
                 "PROVIDER_UNINSTALLED",
                 "provider-uninstall-github-" + installationId,
                 "GitHub reported the installation was deleted");

@@ -59,7 +59,8 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(pullRequests.findReviewRepository(3L))
                 .thenReturn(Optional.of(new PullRequestRepository.ReviewRepository(2L, 4L, "owner/repo")));
         when(repositories.isMonitored(1L, 2L)).thenReturn(true);
-        when(connections.findActive(1L)).thenReturn(Optional.of(gitHubToken(11L, "https://scm.example")));
+        when(connections.findActive(1L))
+                .thenReturn(Optional.of(gitHubToken(ScmCaptureFixtures.CONNECTION_ID, "https://scm.example")));
         when(tokens.kind()).thenReturn(IntegrationKind.GITHUB);
         when(tokens.serverUrl(1L)).thenReturn(Optional.of("https://scm.example"));
         when(tokens.accessToken(1L)).thenReturn(Optional.of("test-token"));
@@ -143,12 +144,12 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAPinFromAnotherConnection() {
-        assertRefused(new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 12L));
+        assertRefused(new IntegrationRef(IntegrationKind.GITHUB, 1L, null, ScmCaptureFixtures.CONNECTION_ID + 1));
     }
 
     @Test
     void shouldRefuseAPinFromAnotherWorkspace() {
-        assertRefused(new IntegrationRef(IntegrationKind.GITHUB, 2L, null, 11L));
+        assertRefused(new IntegrationRef(IntegrationKind.GITHUB, 2L, null, ScmCaptureFixtures.CONNECTION_ID));
     }
 
     private void assertRefused(IntegrationRef integration) {

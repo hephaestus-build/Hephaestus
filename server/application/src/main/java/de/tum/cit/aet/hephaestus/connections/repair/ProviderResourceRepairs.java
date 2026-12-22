@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.repair;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -70,7 +71,15 @@ public class ProviderResourceRepairs {
 
     public List<Resource> resources(
             IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        return HeldProviderResources.of(ref, config, credential, urls).stream()
+        return resources(ref.kind(), ref.instanceKey(), config, credential);
+    }
+
+    private List<Resource> resources(
+            IntegrationKind kind,
+            @Nullable String instanceKey,
+            ConnectionConfig config,
+            @Nullable CredentialBundle credential) {
+        return HeldProviderResources.of(kind, instanceKey, config, credential, urls).stream()
                 .sorted(Comparator.comparing(Resource::identity))
                 .toList();
     }
@@ -81,7 +90,7 @@ public class ProviderResourceRepairs {
     }
 
     void lockIdentities(Connection connection) {
-        lockIdentities(resources(ref(connection), connection.getConfig(), retainedCredential(connection)));
+        lockIdentities(resources(connection.toRef(), connection.getConfig(), retainedCredential(connection)));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -110,30 +119,31 @@ public class ProviderResourceRepairs {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requireAdoptable(IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        checkAdoption(ref, config, credential);
+    public void requireAdoptable(
+            ConnectionTarget target, ConnectionConfig config, @Nullable CredentialBundle credential) {
+        checkAdoption(target, config, credential);
     }
 
-    void checkAdoption(IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        checkAdoption(ref, config, credential, null);
+    void checkAdoption(ConnectionTarget target, ConnectionConfig config, @Nullable CredentialBundle credential) {
+        checkAdoption(target, config, credential, null);
     }
 
     private void checkAdoption(
-            IntegrationRef ref,
+            ConnectionTarget target,
             ConnectionConfig config,
             @Nullable CredentialBundle credential,
             @Nullable UUID exchangeAttempt) {
-        List<Resource> targets = adoptionIdentities(resources(ref, config, credential));
+        List<Resource> targets = adoptionIdentities(resources(target.kind(), target.instanceKey(), config, credential));
         lockIdentities(targets);
         // A removal that its connection requested before its resources were captured has no repair row yet.
         boolean uncapturedRemoval =
                 connections.findByStateAndProviderTeardownRequestedAtNotNull(IntegrationState.UNINSTALLED).stream()
                         .filter(owner -> !owner.providerRepairWasCaptured())
-                        .flatMap(owner -> resources(ref(owner), owner.getConfig(), null).stream())
+                        .flatMap(owner -> resources(owner.toRef(), owner.getConfig(), null).stream())
                         .anyMatch(old -> targets.stream().anyMatch(candidate -> overlaps(candidate, old)));
         boolean pendingExchange = config instanceof ConnectionConfig.SlackConfig slack
                 && slack.teamId() != null
-                && !alreadyHoldsSlackTeam(ref, slack)
+                && !alreadyHoldsSlackTeam(target, slack)
                 && repairs.hasUnresolvedSlackExchange(
                         ProviderResourceAdapter.ResourceType.OAUTH_EXCHANGE,
                         slack.teamId(),
@@ -151,11 +161,11 @@ public class ProviderResourceRepairs {
         }
     }
 
-    private boolean alreadyHoldsSlackTeam(IntegrationRef ref, ConnectionConfig.SlackConfig next) {
-        if (ref.connectionId() == null) return false;
+    private boolean alreadyHoldsSlackTeam(ConnectionTarget target, ConnectionConfig.SlackConfig next) {
+        if (target.connectionId() == null) return false;
         // Exchange intent cannot revoke anything. It must not stop the existing team holder from reauthorizing.
         return connections
-                .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
+                .findByIdAndWorkspaceId(target.connectionId(), target.workspaceId())
                 .filter(owner -> owner.getState() == IntegrationState.ACTIVE)
                 .map(Connection::getConfig)
                 .filter(config -> config instanceof ConnectionConfig.SlackConfig)
@@ -240,8 +250,8 @@ public class ProviderResourceRepairs {
             ConnectionConfig next,
             @Nullable CredentialBundle credential,
             @Nullable UUID exchangeAttempt) {
-        var targets = new ArrayList<>(resources(ref(owner), owner.getConfig(), retainedCredential(owner)));
-        targets.addAll(resources(ref(owner), next, credential));
+        var targets = new ArrayList<>(resources(owner.toRef(), owner.getConfig(), retainedCredential(owner)));
+        targets.addAll(resources(owner.toRef(), next, credential));
         if (exchangeAttempt != null) {
             var attempt = repairs.findById(exchangeAttempt).orElseThrow();
             // The exchange of a first connection has no owner. One with an owner completes only that connection.
@@ -256,7 +266,7 @@ public class ProviderResourceRepairs {
             targets.add(attempt.resource());
         }
         lockIdentities(adoptionIdentities(targets));
-        checkAdoption(ref(owner), next, credential, exchangeAttempt);
+        checkAdoption(ConnectionTarget.of(owner.toRef()), next, credential, exchangeAttempt);
     }
 
     static boolean overlaps(Resource owned, Resource target) {
@@ -288,10 +298,7 @@ public class ProviderResourceRepairs {
 
     public boolean replacementInUse(ConnectionProviderRepairRepository.OwnerRow owner, Resource old) {
         if (owner.state() != IntegrationState.ACTIVE) return false;
-        List<Resource> current = resources(
-                new IntegrationRef(old.kind(), owner.workspaceId(), owner.instanceKey(), owner.connectionId()),
-                owner.config(),
-                null);
+        List<Resource> current = resources(old.kind(), owner.instanceKey(), owner.config(), null);
         if (old.type() == ProviderResourceAdapter.ResourceType.REGISTRATION) {
             return old.ownershipHash() != null
                     && current.stream()
@@ -312,11 +319,6 @@ public class ProviderResourceRepairs {
         } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
             return null;
         }
-    }
-
-    public static IntegrationRef ref(Connection connection) {
-        return new IntegrationRef(
-                connection.getKind(), connection.getWorkspaceId(), connection.getInstanceKey(), connection.getId());
     }
 
     public Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {

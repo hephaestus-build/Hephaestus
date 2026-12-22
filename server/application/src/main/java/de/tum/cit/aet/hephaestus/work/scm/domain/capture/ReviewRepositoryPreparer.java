@@ -143,8 +143,7 @@ public class ReviewRepositoryPreparer {
                 .map(SourceConnection::connectionId)
                 .orElseThrow(() ->
                         new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection is unavailable"));
-        if (integration.workspaceId() != workspaceId
-                || (integration.connectionId() != null && integration.connectionId() != connectionId))
+        if (integration.workspaceId() != workspaceId || integration.connectionId() != connectionId)
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection changed");
         var source = tokenSources.stream()
                 .filter(candidate -> candidate.kind() == integration.kind())

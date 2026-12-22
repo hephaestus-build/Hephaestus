@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -22,7 +21,7 @@ class GitHubInstallationUsage {
     /** The connection of the installation, if it is active. One that ended waits for a person. */
     Optional<Long> activeConnection(long workspaceId, long installationId) {
         return connections
-                .findReferenced(ref(workspaceId, installationId))
+                .findByInstanceKey(workspaceId, IntegrationKind.GITHUB, Long.toString(installationId))
                 .filter(connection -> connection.state() == IntegrationState.ACTIVE)
                 .map(ConnectionSnapshot::id);
     }
@@ -63,9 +62,5 @@ class GitHubInstallationUsage {
                 .filter(row -> row.kind() == IntegrationKind.GITHUB)
                 .filter(row -> Long.toString(installationId).equals(row.instanceKey()))
                 .findFirst();
-    }
-
-    static IntegrationRef ref(long workspaceId, long installationId) {
-        return new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId));
     }
 }

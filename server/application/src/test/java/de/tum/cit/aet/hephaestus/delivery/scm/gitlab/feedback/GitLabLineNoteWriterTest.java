@@ -670,7 +670,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     }
 
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
-            new IntegrationRef(IntegrationKind.GITLAB, 1L, null), "group/project!42", REVIEWED);
+            new IntegrationRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", REVIEWED);
 
     private static FeedbackTarget target() {
         return TARGET;

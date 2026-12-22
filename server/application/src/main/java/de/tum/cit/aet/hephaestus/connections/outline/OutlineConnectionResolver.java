@@ -38,24 +38,31 @@ public class OutlineConnectionResolver implements OutlineAccess {
     private final WorkspaceSummaryQuery workspaceStates;
 
     @Override
+    public Optional<Install> findActive(long workspaceId) {
+        return active(workspaceId).map(row -> install(workspaceId, row));
+    }
+
+    @Override
     public Optional<Install> find(IntegrationRef ref) {
         if (ref.kind() != IntegrationKind.OUTLINE) return Optional.empty();
         return active(ref.workspaceId())
-                .filter(row -> ref.connectionId() == null || ref.connectionId().equals(row.getId()))
+                .filter(row -> row.getId() == ref.connectionId())
                 .filter(row -> ref.instanceKey() == null || ref.instanceKey().equals(row.getInstanceKey()))
-                .map(row -> {
-                    var config = (ConnectionConfig.OutlineConfig) row.getConfig();
-                    return new Install(
-                            new Grant(
-                                    ref.workspaceId(),
-                                    Objects.requireNonNull(row.getInstanceKey()),
-                                    Objects.requireNonNull(config.serverUrl()),
-                                    row.grant()),
-                            () -> credentials
-                                    .credentialsOf(row)
-                                    .filter(BearerToken.class::isInstance)
-                                    .map(BearerToken.class::cast));
-                });
+                .map(row -> install(ref.workspaceId(), row));
+    }
+
+    private Install install(long workspaceId, Connection row) {
+        var config = (ConnectionConfig.OutlineConfig) row.getConfig();
+        return new Install(
+                new Grant(
+                        workspaceId,
+                        Objects.requireNonNull(row.getInstanceKey()),
+                        Objects.requireNonNull(config.serverUrl()),
+                        row.grant()),
+                () -> credentials
+                        .credentialsOf(row)
+                        .filter(BearerToken.class::isInstance)
+                        .map(BearerToken.class::cast));
     }
 
     @Override

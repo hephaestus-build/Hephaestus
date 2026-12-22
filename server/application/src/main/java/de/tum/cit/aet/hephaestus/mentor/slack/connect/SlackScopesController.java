@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -46,9 +44,8 @@ public class SlackScopesController {
             summary = "List the Slack scopes that Hephaestus requests and the workspace's Slack token does not hold")
     public ResponseEntity<SlackScopesDTO> getSlackScopes(WorkspaceContext workspace) {
         String token = credentials
-                .resolve(new IntegrationRef(IntegrationKind.SLACK, workspace.id(), null))
-                .filter(BearerToken.class::isInstance)
-                .map(bundle -> ((BearerToken) bundle).token())
+                .resolveActive(workspace.id())
+                .map(BearerToken::token)
                 .orElseThrow(() -> new SlackSendException(workspace.id(), "", "no_active_slack_connection"));
         Set<String> granted;
         try {

@@ -230,7 +230,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         long workspaceId = workspace.getId();
         provider.kind = kind;
         target = new FeedbackTarget(
-                target.item(), new IntegrationRef(kind, workspaceId, "https://example.test"), target.version());
+                target.item(), new IntegrationRef(kind, workspaceId, "https://example.test", 1L), target.version());
         sender = newSender();
         UUID withheld = restoredNote();
         var base = draft(true);

@@ -229,8 +229,8 @@ class GitLabFeedbackCopyReaderTest {
         nodes.addObject().put("id", "gid://gitlab/DiscussionNote/87");
         nodes.addObject().put("id", "gid://gitlab/Note/1");
         var copy = new CopyReadRequest(COPY, "gid://gitlab/Note/1", "gid://gitlab/Discussion/1", MARKER, null);
-        var target =
-                ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITLAB, 1, null), "group/repo!3", HEAD);
+        var target = ScmFeedbackFixtures.target(
+                new IntegrationRef(IntegrationKind.GITLAB, 1, null, 1L), "group/repo!3", HEAD);
         var command = new FeedbackTarget(target.item(), target.integration(), target.version(), 87L);
         var reader = reader(data(note), request -> Mono.just(answer(rest())));
         assertThat(reader.read(command, List.of(copy)).getFirst().status()).isEqualTo(CopyReadback.Status.FOUND);
@@ -344,7 +344,7 @@ class GitLabFeedbackCopyReaderTest {
             ObjectNode data, ExchangeFunction rest, boolean issue, List<CopyReadRequest> copies) {
         var reader = reader(data, rest);
         var target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITLAB, 1, "https://scm.example.test"),
+                new IntegrationRef(IntegrationKind.GITLAB, 1, "https://scm.example.test", 1L),
                 issue ? "group/repo#3" : "group/repo!3",
                 HEAD);
         return reader.read(target, copies);

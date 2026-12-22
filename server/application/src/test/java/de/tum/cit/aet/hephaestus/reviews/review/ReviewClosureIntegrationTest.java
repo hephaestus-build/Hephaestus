@@ -323,7 +323,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         var pinned = new ItemSnapshot(
                 ref,
                 version,
-                new IntegrationRef(IntegrationKind.GITHUB, workspace, null),
+                new IntegrationRef(IntegrationKind.GITHUB, workspace, null, 1L),
                 Map.of(),
                 List.of(),
                 new ItemLabel(ref.itemId(), "Work", "Work", "pull request", 1, null, null, IntegrationKind.GITHUB));

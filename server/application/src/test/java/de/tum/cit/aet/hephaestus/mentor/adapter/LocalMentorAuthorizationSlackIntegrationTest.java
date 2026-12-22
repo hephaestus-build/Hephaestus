@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -773,8 +773,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                         true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
         when(slack.botIdentity(token)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
         Connection current = connection();
-        var ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId(), current.getInstanceKey(), connection);
-        var completed = strategy.finalizeConnect(ref, Map.of("code", "code-" + token));
+        var completed = strategy.finalizeConnect(ConnectionTarget.of(current.toRef()), Map.of("code", "code-" + token));
         assertThat(completed).isInstanceOf(ConnectFinalization.Completed.class);
         callbacks.completeConnection(current, (ConnectFinalization.Completed) completed, installer());
     }

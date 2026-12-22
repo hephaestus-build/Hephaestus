@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
 import static de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs.overlaps;
-import static de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs.ref;
 
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -108,7 +108,7 @@ public class ProviderResourceRegistrations {
 
     private void captureRemoval(Connection connection) {
         List<Resource> targets = coordination.resources(
-                ref(connection), connection.getConfig(), coordination.retainedCredential(connection));
+                connection.toRef(), connection.getConfig(), coordination.retainedCredential(connection));
         coordination.lockIdentities(targets);
         boolean earlierCallUntracked = !connection.providerRepairWasCaptured()
                 && connection.getState() == IntegrationState.UNINSTALLED
@@ -142,7 +142,7 @@ public class ProviderResourceRegistrations {
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElseThrow();
         Long expectedVersion = owner.getVersion();
         var locks = new ArrayList<>(
-                coordination.resources(ref(owner), owner.getConfig(), coordination.retainedCredential(owner)));
+                coordination.resources(owner.toRef(), owner.getConfig(), coordination.retainedCredential(owner)));
         locks.add(registration);
         coordination.lockIdentities(locks);
         connections.acquireLifecycleLock(connectionId, workspaceId);
@@ -166,10 +166,10 @@ public class ProviderResourceRegistrations {
         Connection owner = reference.getConnection();
         ConnectionConfig next = update.apply(owner.getConfig());
         var credential = coordination.retainedCredential(owner);
-        var targets = coordination.resources(ref(owner), next, credential);
+        var targets = coordination.resources(owner.toRef(), next, credential);
         var locks = new ArrayList<>(targets);
         locks.add(reference.getRepair().resource());
-        locks.addAll(coordination.resources(ref(owner), owner.getConfig(), credential));
+        locks.addAll(coordination.resources(owner.toRef(), owner.getConfig(), credential));
         coordination.lockIdentities(locks);
         connections.acquireLifecycleLock(connectionId, workspaceId);
         Objects.requireNonNull(entityManager).refresh(owner);
@@ -178,13 +178,13 @@ public class ProviderResourceRegistrations {
                 && owner.getLifecycleGeneration() == reference.getLifecycleGeneration()
                 && owner.getCredentialsGeneration() == reference.getCredentialsGeneration();
         if (adopt) {
-            coordination.checkAdoption(ref(owner), next, credential);
+            coordination.checkAdoption(ConnectionTarget.of(owner.toRef()), next, credential);
             owner.setConfig(update.apply(owner.getConfig()));
         } else {
             // A concurrent registration of the active connection may have recorded the same hook: that one stays.
             var held = owner.getState() != IntegrationState.ACTIVE
                     ? Set.<String>of()
-                    : coordination.resources(ref(owner), owner.getConfig(), credential).stream()
+                    : coordination.resources(owner.toRef(), owner.getConfig(), credential).stream()
                             .map(Resource::identity)
                             .collect(Collectors.toSet());
             for (Resource target : targets) {
@@ -213,8 +213,8 @@ public class ProviderResourceRegistrations {
         if (owner.getState() != IntegrationState.ACTIVE || !Objects.equals(owner.getVersion(), version)) return false;
         ConnectionConfig next = update.apply(owner.getConfig());
         var credential = coordination.retainedCredential(owner);
-        if (!identities(coordination.resources(ref(owner), next, credential))
-                .equals(identities(coordination.resources(ref(owner), owner.getConfig(), credential)))) {
+        if (!identities(coordination.resources(owner.toRef(), next, credential))
+                .equals(identities(coordination.resources(owner.toRef(), owner.getConfig(), credential)))) {
             throw new IllegalArgumentException(
                     "Recording ownership must not change which resources a connection holds");
         }
@@ -266,7 +266,7 @@ public class ProviderResourceRegistrations {
         Connection owner =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElseThrow();
         var locks = new ArrayList<>(
-                coordination.resources(ref(owner), owner.getConfig(), coordination.retainedCredential(owner)));
+                coordination.resources(owner.toRef(), owner.getConfig(), coordination.retainedCredential(owner)));
         locks.addAll(released);
         coordination.lockIdentities(locks);
         connections.acquireLifecycleLock(connectionId, workspaceId);
@@ -274,7 +274,9 @@ public class ProviderResourceRegistrations {
         if (owner.getState() != IntegrationState.ACTIVE) return;
         // The held resource carries the ownership proof the adapter derives, such as a legacy hook's.
         var held =
-                coordination.resources(ref(owner), owner.getConfig(), coordination.retainedCredential(owner)).stream()
+                coordination
+                        .resources(owner.toRef(), owner.getConfig(), coordination.retainedCredential(owner))
+                        .stream()
                         .collect(Collectors.toMap(Resource::identity, resource -> resource, (first, second) -> first));
         for (Resource resource : released) {
             Resource current = held.get(resource.identity());
@@ -296,7 +298,7 @@ public class ProviderResourceRegistrations {
                             || resource.type() == ProviderResourceAdapter.ResourceType.PROJECT_HOOK
                             || resource.type() == ProviderResourceAdapter.ResourceType.SUBSCRIPTION)
                     && coordination
-                            .resources(ref(owner), owner.getConfig(), coordination.retainedCredential(owner))
+                            .resources(owner.toRef(), owner.getConfig(), coordination.retainedCredential(owner))
                             .stream()
                             .anyMatch(current -> current.identity().equals(resource.identity()))) {
                 owner.detachProviderWebhook();
@@ -323,7 +325,7 @@ public class ProviderResourceRegistrations {
     private boolean heldByLiveConnection(@Nullable Long removingId, Resource target) {
         return connections.findAllByKindAndState(target.kind(), IntegrationState.ACTIVE).stream()
                 .filter(owner -> !Objects.equals(owner.getId(), removingId))
-                .flatMap(owner -> coordination.resources(ref(owner), owner.getConfig(), null).stream())
+                .flatMap(owner -> coordination.resources(owner.toRef(), owner.getConfig(), null).stream())
                 .anyMatch(owned -> overlaps(owned, target));
     }
 }

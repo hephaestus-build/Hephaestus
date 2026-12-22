@@ -14,9 +14,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
@@ -355,9 +355,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         HeldTransaction identity = HeldTransaction.holdIn(
                 context.transactions(),
                 jdbc,
-                () -> context.repairs()
-                        .coordinate(
-                                context.repairs().resources(ProviderResourceRepairs.ref(old), old.getConfig(), null)));
+                () -> context.repairs().coordinate(context.repairs().resources(old.toRef(), old.getConfig(), null)));
         var reconnect = CompletableFuture.supplyAsync(() -> connectionAdmin.createInlineConnection(
                 old.getWorkspaceId(),
                 IntegrationKind.GITLAB,
@@ -513,7 +511,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(provider.oldId);
         assertThat(references.findByWorkspaceIdAndConnection_Id(workspace, owner.getId()))
                 .isEmpty();
-        assertThat(context.repairs().resources(ProviderResourceRepairs.ref(replaced), replaced.getConfig(), null))
+        assertThat(context.repairs().resources(replaced.toRef(), replaced.getConfig(), null))
                 .isNotEmpty()
                 .allSatisfy(hook ->
                         assertThat(rows.findByIdentityHash(hook.identity())).isEmpty());
@@ -604,7 +602,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             CredentialBundle credential = provider.credential(fresh);
             context.repairs()
                     .requireAdoptable(
-                            new IntegrationRef(provider.kind, workspace.getId(), provider.instanceKey(fresh)),
+                            new ConnectionTarget(provider.kind, workspace.getId(), provider.instanceKey(fresh), null),
                             config,
                             credential);
             Connection connection =

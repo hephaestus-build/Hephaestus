@@ -266,9 +266,20 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFindNothingThroughTheOldReferenceAfterTheWorkspaceConnectedAnotherTeam() {
+        var held = grant().ref();
+        retireConnection();
+        long other = otherTeam(IntegrationState.ACTIVE);
+
+        assertThat(access.find(held)).isEmpty();
+        assertThat(access.findActive(workspaceId).map(OutlineAccess.Install::connectionId))
+                .contains(other);
+    }
+
+    @Test
     void shouldKeepWorkingAfterTheWorkspaceDisconnectedAnotherTeam() {
         saveBody(connectionId, COLLECTION_ID, "current body");
-        long former = formerTeam();
+        long former = otherTeam(IntegrationState.UNINSTALLED);
         saveBody(former, COLLECTION_ID, "former body");
 
         scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, docOneUpdate());
@@ -284,14 +295,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .getBodyMarkdown();
     }
 
-    private long formerTeam() {
+    private long otherTeam(IntegrationState state) {
         var other = new Connection(
                 workspaceId,
                 IntegrationKind.OUTLINE,
                 "team-2",
                 new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
-        ConnectionFixtures.reachState(other, IntegrationState.UNINSTALLED);
+        if (state != IntegrationState.ACTIVE) ConnectionFixtures.reachState(other, state);
         return connectionRepository.saveAndFlush(other).getId();
     }
 

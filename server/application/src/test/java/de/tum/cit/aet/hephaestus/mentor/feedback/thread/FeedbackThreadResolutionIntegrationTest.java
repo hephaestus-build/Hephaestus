@@ -198,7 +198,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         42L,
                         null,
                         null),
-                new IntegrationRef(IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test"),
+                new IntegrationRef(IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test", 1L),
                 new ItemVersion("v1", null));
         when(targets.resolveExisting(any())).thenAnswer(call -> target);
         // A proxy applies the steps' own transaction boundaries, as the bean's proxy does.
@@ -459,7 +459,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     void shouldKeepAGitLabThreadResolvedWhenItsProblemComesBack() {
         target = new FeedbackTarget(
                 target.item(),
-                new IntegrationRef(IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com"),
+                new IntegrationRef(
+                        IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
                 target.version());
         provider.kind = IntegrationKind.GITLAB;
         var first = sealed("g1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
@@ -528,7 +529,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     void shouldNotLandADeferredGitLabResolveAfterTheProblemComesBack() {
         target = new FeedbackTarget(
                 target.item(),
-                new IntegrationRef(IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com"),
+                new IntegrationRef(
+                        IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
                 target.version());
         provider.kind = IntegrationKind.GITLAB;
         var first = sealed("h1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);

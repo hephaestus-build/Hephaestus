@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -242,7 +241,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                     new ConnectionConfig.SlackConfig(team, "Slack", null, Set.of()));
             ConnectionFixtures.reachState(slackConnection, IntegrationState.ACTIVE);
             connectionRepository.save(slackConnection);
-            when(credentials.resolve(new IntegrationRef(IntegrationKind.SLACK, each.getId(), null)))
+            when(credentials.resolveActive(each.getId()))
                     .thenReturn(Optional.of(new BearerToken("xoxb-test-" + team, null)));
             when(identities.resolveActiveAccountId(each.getId(), team, SLACK_USER))
                     .thenReturn(Optional.of(developerId));

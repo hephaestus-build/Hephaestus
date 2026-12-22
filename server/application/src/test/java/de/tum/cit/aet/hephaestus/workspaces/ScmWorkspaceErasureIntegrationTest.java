@@ -362,7 +362,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO)).isPresent();
 
         // Trigger A — the GitHub disconnect's local erase.
-        githubConnectionStrategy.eraseLocalData(new IntegrationRef(IntegrationKind.GITHUB, tenantB.getId(), "5002"));
+        githubConnectionStrategy.eraseLocalData(
+                new IntegrationRef(IntegrationKind.GITHUB, tenantB.getId(), "5002", 1L));
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
                 .isEmpty();
@@ -375,7 +376,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("GitLab disconnect erases the mirror too — its only erase trigger")
     void gitlabDisconnect_erasesTheMirror() {
-        gitlabConnectionStrategy.eraseLocalData(new IntegrationRef(IntegrationKind.GITLAB, tenantA.getId(), "group-1"));
+        gitlabConnectionStrategy.eraseLocalData(
+                new IntegrationRef(IntegrationKind.GITLAB, tenantA.getId(), "group-1", 1L));
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
                 .isEmpty();

@@ -129,7 +129,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         var item = productItems.require(event.workspaceId(), event.itemId());
         var author = new PersonIdentity(event.providerId(), Long.toString(event.authorNativeId()), null);
         var pinned = ItemFixtures.snapshot(item, Map.of("state", "OPEN", "draft", "false"))
-                .integration(new IntegrationRef(kind, event.workspaceId(), null))
+                .integration(new IntegrationRef(kind, event.workspaceId(), null, 1L))
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, author, true, false)))
                 .build();
         doReturn(pinned).when(productItems).pin(eq(item), nullable(ItemVersion.class));

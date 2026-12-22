@@ -44,7 +44,7 @@ class GitLabCredentialProviderTest extends BaseUnitTest {
         Connection connection = newGitlabConnection(workspaceId);
         connection.setCredentials(new BearerToken("glpat-secret", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, workspaceId, "200");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, workspaceId, "200", 1L);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
 
         Optional<CredentialBundle> resolved = provider.resolve(ref);
@@ -57,7 +57,7 @@ class GitLabCredentialProviderTest extends BaseUnitTest {
         long workspaceId = 17L;
         Connection connection = newGitlabConnection(workspaceId);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, workspaceId, "200");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, workspaceId, "200", 1L);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
 
         assertThat(provider.resolve(ref)).isEmpty();
@@ -65,7 +65,7 @@ class GitLabCredentialProviderTest extends BaseUnitTest {
 
     @Test
     void wrongKindRef_returnsEmpty() {
-        assertThat(provider.resolve(new IntegrationRef(IntegrationKind.GITHUB, 17L, "100")))
+        assertThat(provider.resolve(new IntegrationRef(IntegrationKind.GITHUB, 17L, "100", 1L)))
                 .isEmpty();
         verifyNoInteractions(connectionService);
     }

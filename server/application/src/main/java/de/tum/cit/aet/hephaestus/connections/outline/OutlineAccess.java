@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.outline;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
@@ -14,6 +13,10 @@ import org.springframework.modulith.NamedInterface;
 /** The workspace's only usable Outline binding. Every supplied identifier must match it. */
 @NamedInterface(name = "api", propagate = false)
 public interface OutlineAccess {
+    /** The binding that is active now. A step that waits after this keeps the grant that it got. */
+    Optional<Install> findActive(long workspaceId);
+
+    /** The binding of the connection that the reference names, while it is the usable one. */
     Optional<Install> find(IntegrationRef ref);
 
     /** Check the admitted grant before reading its credential. A mismatch must never select a replacement. */
@@ -33,7 +36,7 @@ public interface OutlineAccess {
     Optional<Grant> forDelivery(String subscriptionId, @Nullable String route);
 
     default Install require(long workspaceId) {
-        return find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null))
+        return findActive(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
     }
 

@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -157,19 +156,26 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndTheConnectionEachTimeTheProviderReportsARemovalWithTheSameId() {
         var original = connection();
-        var ref = new IntegrationRef(IntegrationKind.GITHUB, original.getWorkspaceId(), "pat");
-        assertThat(connectionLifecycle.record(ref, "PROVIDER_UNINSTALLED", "removal-of-one-installation", "Removed"))
-                .isTrue();
+        assertThat(removedAtProvider(original)).isTrue();
         ConnectionFixtures.connect(connectionLifecycle, current(original));
 
-        assertThat(connectionLifecycle.record(ref, "PROVIDER_UNINSTALLED", "removal-of-one-installation", "Removed"))
-                .isTrue();
+        assertThat(removedAtProvider(original)).isTrue();
 
         assertThat(current(original).getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(auditCount(original)).isEqualTo(3);
-        assertThat(connectionLifecycle.record(ref, "PROVIDER_UNINSTALLED", "removal-of-one-installation", "Removed"))
+        assertThat(removedAtProvider(original))
                 .as("a delivery of the removal that already ended it")
                 .isFalse();
+    }
+
+    private boolean removedAtProvider(Connection connection) {
+        return connectionLifecycle.record(
+                connection.getWorkspaceId(),
+                IntegrationKind.GITHUB,
+                "pat",
+                "PROVIDER_UNINSTALLED",
+                "removal-of-one-installation",
+                "Removed");
     }
 
     @Test

@@ -757,7 +757,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var currentCall = new AtomicReference<Call>();
         var listener = new EventListener() {
             @Override
@@ -866,7 +866,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenAnswer(invocation -> {
+        when(credentials.resolveActive(anyLong())).thenAnswer(invocation -> {
             // The adapter has built the reply. Commit deletion before the gateway authorizes its write.
             entries.deleteMessage(workspace.getId(), asked.question().getId());
             return Optional.of(new BearerToken("xoxb-test", null));
@@ -905,7 +905,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .toList();
         var credentials = mock(SlackCredentialProvider.class);
         var redacted = new AtomicBoolean();
-        when(credentials.resolve(any())).thenAnswer(invocation -> {
+        when(credentials.resolveActive(anyLong())).thenAnswer(invocation -> {
             // The adapter has built the reply. Commit the redaction before the gateway admits its write.
             if (redacted.compareAndSet(false, true))
                 transactions.executeWithoutResult(status -> redaction.redact(answers));
@@ -987,7 +987,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         end(claims.claim(asked.turn()), "Complete reply");
         var actionId = action(asked);
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var silentModeEngaged = new AtomicBoolean();
         var guard = EgressGuards.of(silentModeEngaged::get, () -> false);
 
@@ -1024,7 +1024,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var metrics = new SimpleMeterRegistry();
         var throttles = new SlackRateLimitTracker(metrics);
 
@@ -1071,7 +1071,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
@@ -1103,7 +1103,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var requests = new AtomicInteger();
         var deleted = new AtomicBoolean();
         var listener = new EventListener() {
@@ -1275,7 +1275,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "See <https://example.test/item> and https://example.test/figure.png");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
@@ -1298,7 +1298,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var firstRequest = new AtomicBoolean(true);
 
         try (var slackApi = new MockWebServer()) {
