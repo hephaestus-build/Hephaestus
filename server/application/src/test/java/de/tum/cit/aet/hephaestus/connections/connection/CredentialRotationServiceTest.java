@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
@@ -110,7 +110,7 @@ class CredentialRotationServiceTest extends BaseUnitTest {
         assertThat(orphaned.getCredentialsRotationFailedAt()).isEqualTo(NOW);
         assertThat(stale.getCredentialsKeyVersion()).isEqualTo(2);
         assertThat(meterRegistry
-                        .counter(IntegrationCoreMetrics.CREDENTIAL_ROTATION_FAILURES)
+                        .counter(ConnectionMetrics.CREDENTIAL_ROTATION_FAILURES)
                         .count())
                 .isEqualTo(1);
     }
@@ -130,7 +130,7 @@ class CredentialRotationServiceTest extends BaseUnitTest {
 
         assertThat(orphaned.getCredentialsRotationFailedAt()).isEqualTo(NOW);
         assertThat(meterRegistry
-                        .counter(IntegrationCoreMetrics.CREDENTIAL_ROTATION_FAILURES)
+                        .counter(ConnectionMetrics.CREDENTIAL_ROTATION_FAILURES)
                         .count())
                 .isEqualTo(1);
     }
@@ -150,7 +150,7 @@ class CredentialRotationServiceTest extends BaseUnitTest {
         assertThat(orphaned.getCredentialsEncrypted()).isEqualTo(blob);
         assertThat(orphaned.getCredentialsKeyVersion()).isEqualTo(99);
         assertThat(meterRegistry
-                        .counter(IntegrationCoreMetrics.CREDENTIAL_ROTATION_FAILURES)
+                        .counter(ConnectionMetrics.CREDENTIAL_ROTATION_FAILURES)
                         .count())
                 .isZero();
     }
@@ -172,7 +172,7 @@ class CredentialRotationServiceTest extends BaseUnitTest {
         assertThatThrownBy(service::rotateBatch).isInstanceOf(EncryptionException.class);
         assertThat(stale.getCredentialsRotationFailedAt()).isNull();
         assertThat(meterRegistry
-                        .counter(IntegrationCoreMetrics.CREDENTIAL_ROTATION_FAILURES)
+                        .counter(ConnectionMetrics.CREDENTIAL_ROTATION_FAILURES)
                         .count())
                 .isZero();
     }

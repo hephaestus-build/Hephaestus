@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallback
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -46,7 +46,7 @@ public class CredentialRotationService {
         this.converter = converter;
         this.properties = properties;
         this.clock = clock;
-        this.failureCounter = Counter.builder(IntegrationCoreMetrics.CREDENTIAL_ROTATION_FAILURES)
+        this.failureCounter = Counter.builder(ConnectionMetrics.CREDENTIAL_ROTATION_FAILURES)
                 .description("Credentials newly quarantined because key rotation could not decrypt them")
                 .register(meterRegistry);
     }

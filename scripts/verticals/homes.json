@@ -420,7 +420,6 @@
 		"config.ApplicationProperties": "platform.web",
 		"config.CacheConfig": "platform.cache",
 		"config.CorsProperties": "platform.web",
-		"config.CredentialReadabilityExecutor": "platform.async",
 		"config.FeedbackLaneExecutor": "platform.async",
 		"config.HibernateJacksonFormatMapperConfig": "platform.persistence",
 		"config.JsonbColumnComparator": "platform.persistence",

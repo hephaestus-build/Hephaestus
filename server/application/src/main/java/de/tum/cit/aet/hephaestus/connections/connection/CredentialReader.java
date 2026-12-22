@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.platform.async.CredentialReadabilityExecutor;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Clock;
@@ -36,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>The record is written by a conditional update bound to the exact ciphertext that failed, so a
  * credential replaced between the failed read and the write is never marked, and it is handed to
- * {@link CredentialReadabilityExecutor} rather than run on the caller's thread, so a burst of failing
+ * {@link CredentialReadabilityConfiguration#EXECUTOR} rather than run on the caller's thread, so a burst of failing
  * reads never holds two pooled connections each and a stalled database never delays the answer. It
  * skips a row another transaction holds locked rather than waiting, and a failure to write it is
  * logged; neither ever replaces the answer.
@@ -56,7 +55,7 @@ public class CredentialReader {
             ConnectionRepository connectionRepository,
             CredentialBundleConverter converter,
             PlatformTransactionManager transactionManager,
-            @Qualifier(CredentialReadabilityExecutor.BEAN_NAME) TaskExecutor recorder,
+            @Qualifier(CredentialReadabilityConfiguration.EXECUTOR) TaskExecutor recorder,
             Clock clock) {
         this.connectionRepository = connectionRepository;
         this.converter = converter;

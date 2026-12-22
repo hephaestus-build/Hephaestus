@@ -8,7 +8,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -56,7 +56,7 @@ class ItemEventServiceInvalidRecordTest extends BaseUnitTest {
         }
 
         assertThat(meters.counter(
-                                IntegrationCoreMetrics.PRACTICE_REVIEW_REFUSED,
+                                CoreMetrics.PRACTICE_REVIEW_REFUSED,
                                 "phase",
                                 "submission",
                                 "reason",
@@ -77,7 +77,6 @@ class ItemEventServiceInvalidRecordTest extends BaseUnitTest {
         assertThatThrownBy(() -> events.reportInvalidRecord(
                         7L, 11L, UUID.randomUUID(), new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "x")))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(meters.find(IntegrationCoreMetrics.PRACTICE_REVIEW_REFUSED).counters())
-                .isEmpty();
+        assertThat(meters.find(CoreMetrics.PRACTICE_REVIEW_REFUSED).counters()).isEmpty();
     }
 }

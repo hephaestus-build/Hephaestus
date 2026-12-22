@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -138,10 +138,10 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
             assertThat(post(forged(delivery)))
                     .as("the signature of %s is checked first", event)
                     .isEqualTo(HttpStatus.UNAUTHORIZED);
-            var unhandled = meters.counter(
-                    IntegrationCoreMetrics.WEBHOOK_UNHANDLED, "provider", provider(), "event_type", label);
+            var unhandled =
+                    meters.counter(ConnectionMetrics.WEBHOOK_UNHANDLED, "provider", provider(), "event_type", label);
             var published =
-                    meters.counter(IntegrationCoreMetrics.WEBHOOK_PUBLISH, "stream", provider(), "outcome", "success");
+                    meters.counter(ConnectionMetrics.WEBHOOK_PUBLISH, "stream", provider(), "outcome", "success");
             double before = unhandled.count();
             double publishedBefore = published.count();
 
@@ -228,7 +228,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     }
 
     protected final double rejected(String reason) {
-        return meters.counter(IntegrationCoreMetrics.WEBHOOK_REJECTED, "provider", provider(), "reason", reason)
+        return meters.counter(ConnectionMetrics.WEBHOOK_REJECTED, "provider", provider(), "reason", reason)
                 .count();
     }
 

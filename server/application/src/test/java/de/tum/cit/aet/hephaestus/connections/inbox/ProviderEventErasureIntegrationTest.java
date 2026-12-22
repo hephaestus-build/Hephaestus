@@ -21,11 +21,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelDeletedMessageHandler;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -206,13 +206,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                                 origin,
                                 "%private-" + unique + "%"))
                         .isZero();
-                assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_MESSAGE_DROPPED)
+                assertThat(registry.get(ConnectionMetrics.INTEGRATION_MESSAGE_DROPPED)
                                 .tag("kind", prefix)
                                 .tag("reason", "erased-during-processing")
                                 .counter()
                                 .count())
                         .isEqualTo(1);
-                assertThat(registry.find(IntegrationCoreMetrics.INTEGRATION_CONSUMER_RETRY)
+                assertThat(registry.find(ConnectionMetrics.INTEGRATION_CONSUMER_RETRY)
                                 .counter())
                         .isNull();
                 assertThat(exists(held.id())).isFalse();
@@ -429,13 +429,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
             consumer.handle(event);
             assertThat(exists(event.id())).isFalse();
             assertThat(store.hasStep(event.id(), "slack.channel.erase")).isFalse();
-            assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
+            assertThat(registry.get(ConnectionMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
                             .tag("kind", "slack")
                             .tag("outcome", "completed")
                             .timer()
                             .count())
                     .isEqualTo(1);
-            assertThat(registry.find(IntegrationCoreMetrics.INTEGRATION_MESSAGE_DROPPED)
+            assertThat(registry.find(ConnectionMetrics.INTEGRATION_MESSAGE_DROPPED)
                             .counter())
                     .isNull();
             verify(activity).recordEventProcessed(workspace.getId(), IntegrationKind.SLACK, "channel_deleted");

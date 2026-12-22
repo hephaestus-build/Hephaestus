@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectParser;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -105,7 +105,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
             assertThat(refused.getHeaders().getFirst("Retry-After")).isEqualTo("30");
         }
         verify(publisher, never()).receive(any(), any(), any(), any(), any());
-        assertThat(meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
                         .tag("reason", "busy")
                         .counter()
                         .count())
@@ -234,7 +234,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     }
 
     private static double unverified(MeterRegistry meters) {
-        return meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        return meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
                 .tags("provider", "github", "reason", "unverified")
                 .counter()
                 .count();
@@ -466,7 +466,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                 .contains("Signature check failed for kind=SLACK: "
                         + fault.apply("").getClass().getName())
                 .doesNotContain("canary");
-        assertThat(meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
                         .tags("provider", "slack", "reason", "unverified")
                         .counter()
                         .count())

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.platform.web.CorsProperties;
 import io.micrometer.core.instrument.Gauge;
@@ -80,13 +80,13 @@ class PrometheusSecurityIntegrationTest {
                     .isEqualTo("::1");
             var registry = context.getBean(MeterRegistry.class);
             String listenerId = registerListenerProbe(registry);
-            registry.counter(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON, "kind", "github")
+            registry.counter(ConnectionMetrics.INTEGRATION_CONSUMER_POISON, "kind", "github")
                     .increment();
             registry.counter(AgentMetrics.LLM_BUDGET_EXHAUSTED).increment();
             registry.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "agent_job", "cap", "instance")
                     .increment();
             registry.counter(AgentMetrics.AGENT_JOB_TOTAL, "outcome", "failed").increment();
-            Gauge.builder(IntegrationCoreMetrics.INTEGRATION_CONSUMER_OLDEST_DUE_SECONDS, () -> 0.0)
+            Gauge.builder(ConnectionMetrics.INTEGRATION_CONSUMER_OLDEST_DUE_SECONDS, () -> 0.0)
                     .tag("provider", "github")
                     .register(registry);
 

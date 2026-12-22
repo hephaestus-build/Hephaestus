@@ -83,7 +83,7 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
@@ -663,7 +663,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         .count())
                 .isZero();
         assertThat(metrics.counter(
-                                IntegrationCoreMetrics.PRACTICE_REVIEW_REFUSED,
+                                CoreMetrics.PRACTICE_REVIEW_REFUSED,
                                 "phase",
                                 "execution",
                                 "reason",

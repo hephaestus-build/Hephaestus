@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.repair;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -28,7 +28,7 @@ public final class ProviderResourceRepairMetrics {
         for (IntegrationKind kind : IntegrationKind.values()) {
             for (ProviderResourceRepair.State state : ProviderResourceRepair.State.values()) {
                 Gauge.builder(
-                                IntegrationCoreMetrics.INTEGRATION_PROVIDER_REPAIR_OPEN,
+                                ConnectionMetrics.INTEGRATION_PROVIDER_REPAIR_OPEN,
                                 this,
                                 owner -> owner.open(kind, state))
                         .description("Provider resources whose removal or registration is unresolved")

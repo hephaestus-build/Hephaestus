@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -207,7 +207,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         var sampler = new ProviderEventBacklogSampler(events, meters);
         try {
             sampler.sample();
-            return meters.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_OLDEST_LOCK_WAIT_SECONDS)
+            return meters.get(ConnectionMetrics.INTEGRATION_CONSUMER_OLDEST_LOCK_WAIT_SECONDS)
                     .tag("provider", "github")
                     .gauge()
                     .value();
@@ -504,7 +504,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private static long newestDead(SimpleMeterRegistry meters, String provider) {
-        return (long) meters.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_NEWEST_DEAD_TIMESTAMP_SECONDS)
+        return (long) meters.get(ConnectionMetrics.INTEGRATION_CONSUMER_NEWEST_DEAD_TIMESTAMP_SECONDS)
                 .tag("provider", provider)
                 .gauge()
                 .value();

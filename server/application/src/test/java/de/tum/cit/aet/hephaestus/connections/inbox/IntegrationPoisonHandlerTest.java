@@ -13,8 +13,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -172,7 +172,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
 
         verify(store).dead(1L, 1, badGateway.getClass().getName(), Duration.ZERO);
         verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
-        assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
+        assertThat(registry.get(ConnectionMetrics.INTEGRATION_CONSUMER_POISON)
                         .counter()
                         .count())
                 .isEqualTo(1);

@@ -49,16 +49,3 @@ de.tum.cit.aet.hephaestus.delivery.adapter.SlackReplyDeleteAdapter -> de.tum.cit
 de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
 
-# de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics still holds these meter names in platform.metrics.IntegrationCoreMetrics. Move each name to the module that records it.
-de.tum.cit.aet.hephaestus.connections.connection.CredentialRotationService -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairMetrics -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageMeters -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.inbox.IntegrationPoisonHandler -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventBacklogSampler -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceCleanupJob -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics

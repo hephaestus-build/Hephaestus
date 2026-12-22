@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -253,7 +253,7 @@ public class ProviderEventReceiver {
 
     private void rejected(String provider, String reason) {
         log.info("Webhook admission refused: provider={}, reason={}", provider, reason);
-        meters.counter(IntegrationCoreMetrics.WEBHOOK_REJECTED, "provider", provider, "reason", reason)
+        meters.counter(ConnectionMetrics.WEBHOOK_REJECTED, "provider", provider, "reason", reason)
                 .increment();
     }
 

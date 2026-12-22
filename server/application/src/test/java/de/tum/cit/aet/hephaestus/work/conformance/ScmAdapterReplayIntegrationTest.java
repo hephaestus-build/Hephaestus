@@ -15,10 +15,10 @@ import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -224,7 +224,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
 
         private double unhandled() {
             return meters
-                    .find(IntegrationCoreMetrics.WEBHOOK_UNHANDLED)
+                    .find(ConnectionMetrics.WEBHOOK_UNHANDLED)
                     .tag("provider", kind.name().toLowerCase(Locale.ROOT))
                     .counters()
                     .stream()

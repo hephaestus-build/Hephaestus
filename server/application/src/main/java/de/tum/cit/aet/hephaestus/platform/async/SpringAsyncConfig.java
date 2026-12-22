@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.platform.async;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadPoolExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
@@ -99,31 +98,6 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         // EntityManagerFactory closes.
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(30);
-        return executor;
-    }
-
-    /**
-     * The lane every record of a stored credential's readability is written on.
-     *
-     * <p>One worker and a shallow queue that discards: the record is best effort, a later read of the
-     * same credential makes it again, and a stalled database must not turn a burst of failing reads
-     * into retained work or into a second pooled connection per caller. Off {@link
-     * #applicationTaskExecutor} so it does not queue behind provider synchronization or compete for the shared queue.
-     *
-     * <p>Waits only briefly on shutdown, so a record already in flight lands before the
-     * EntityManagerFactory closes while a stalled one is abandoned like any other.
-     */
-    @Bean(name = CredentialReadabilityExecutor.BEAN_NAME)
-    public AsyncTaskExecutor credentialReadabilityExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(1);
-        executor.setMaxPoolSize(1);
-        executor.setQueueCapacity(64);
-        executor.setThreadNamePrefix("credential-readability-");
-        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
-        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
-        executor.setWaitForTasksToCompleteOnShutdown(true);
-        executor.setAwaitTerminationSeconds(2);
         return executor;
     }
 

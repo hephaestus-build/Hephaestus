@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.metrics.InboxMetrics;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -62,7 +62,7 @@ public class IntegrationMessageMeters {
         this.claimFailures = Counter.builder(InboxMetrics.CLAIM_FAILURES)
                 .description("Provider event claims that failed before handling")
                 .register(registry);
-        this.retentionFailures = Counter.builder(IntegrationCoreMetrics.INBOX_RETENTION_FAILURES)
+        this.retentionFailures = Counter.builder(ConnectionMetrics.INBOX_RETENTION_FAILURES)
                 .description("Provider event retention passes that failed")
                 .register(registry);
         // A series that a timeout creates starts at 1, and increase() reads that first sample as no increase.
@@ -87,7 +87,7 @@ public class IntegrationMessageMeters {
     void received(ProviderEvent event, int attempt) {
         try {
             if (attempt > 1) return;
-            Timer.builder(IntegrationCoreMetrics.INTEGRATION_MESSAGE_LAG)
+            Timer.builder(ConnectionMetrics.INTEGRATION_MESSAGE_LAG)
                     .description("How long an event waited in the inbox before its first handling")
                     .tag("kind", IntegrationPoisonHandler.kindTag(event.subject()))
                     .serviceLevelObjectives(LAG_BOUNDS)
@@ -127,7 +127,7 @@ public class IntegrationMessageMeters {
     }
 
     void dropped(ProviderEvent event, ProviderEventFenceException.Reason reason, long nanos) {
-        Counter.builder(IntegrationCoreMetrics.INTEGRATION_MESSAGE_DROPPED)
+        Counter.builder(ConnectionMetrics.INTEGRATION_MESSAGE_DROPPED)
                 .description("Provider event attempts dropped by the erasure or lease fence")
                 .tag("kind", IntegrationPoisonHandler.kindTag(event.subject()))
                 .tag("reason", reason.tag)
@@ -137,7 +137,7 @@ public class IntegrationMessageMeters {
     }
 
     private Timer processTimer(String kind, Outcome outcome) {
-        return Timer.builder(IntegrationCoreMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
+        return Timer.builder(ConnectionMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
                 .description("How long the handling of one delivery took")
                 .tag("kind", kind)
                 .tag("outcome", outcome.tag)

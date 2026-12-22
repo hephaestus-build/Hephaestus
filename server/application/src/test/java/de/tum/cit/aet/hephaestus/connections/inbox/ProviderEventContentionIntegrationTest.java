@@ -13,10 +13,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -224,12 +224,12 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                         .isZero();
                 assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
                 assertThat(captureLogs.messagesAtLeast(Level.WARN)).isEmpty();
-                assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_RETRY)
+                assertThat(registry.get(ConnectionMetrics.INTEGRATION_CONSUMER_RETRY)
                                 .tag("kind", provider)
                                 .counter()
                                 .count())
                         .isEqualTo(1);
-                assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
+                assertThat(registry.get(ConnectionMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
                                 .tags("kind", provider, "outcome", "retried")
                                 .timer()
                                 .count())

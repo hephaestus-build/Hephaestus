@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -293,7 +293,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     void shouldRejectWorkWithoutAnInstallationBeforePatFanout() {
         Workspace recipient = patWorkspace("missing-installation", 20008L, "https://github.com");
         var refused = meters.counter(
-                IntegrationCoreMetrics.WEBHOOK_REJECTED, "provider", "github", "reason", "work-event-without-source");
+                ConnectionMetrics.WEBHOOK_REJECTED, "provider", "github", "reason", "work-event-without-source");
         double before = refused.count();
 
         assertThat(receiver.receive(IntegrationKind.GITHUB, SUBJECT, "missing-installation", Map.of(), BODY))

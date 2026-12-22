@@ -5,12 +5,12 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookPublishGate;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
@@ -114,7 +114,7 @@ public class WebhookIngestPipeline {
 
     private Counter unverified(IntegrationKind kind) {
         return meterRegistry.counter(
-                IntegrationCoreMetrics.WEBHOOK_REJECTED,
+                ConnectionMetrics.WEBHOOK_REJECTED,
                 "provider",
                 kind.name().toLowerCase(Locale.ROOT),
                 "reason",
@@ -199,7 +199,7 @@ public class WebhookIngestPipeline {
             if (!holding.add(body.length * WebhookInFlightBudget.PUBLISH_HEAP_PER_BODY_BYTE)) {
                 String provider = kind.name().toLowerCase(Locale.ROOT);
                 meterRegistry
-                        .counter(IntegrationCoreMetrics.WEBHOOK_REJECTED, "provider", provider, "reason", BUSY_REASON)
+                        .counter(ConnectionMetrics.WEBHOOK_REJECTED, "provider", provider, "reason", BUSY_REASON)
                         .increment();
                 return busy();
             }
@@ -245,7 +245,7 @@ public class WebhookIngestPipeline {
         } catch (IllegalArgumentException invalid) {
             meterRegistry
                     .counter(
-                            IntegrationCoreMetrics.WEBHOOK_REJECTED,
+                            ConnectionMetrics.WEBHOOK_REJECTED,
                             "provider",
                             kind.name().toLowerCase(Locale.ROOT),
                             "reason",
@@ -259,7 +259,7 @@ public class WebhookIngestPipeline {
         if (dispatcher.dispatch(subject).isEmpty()) {
             meterRegistry
                     .counter(
-                            IntegrationCoreMetrics.WEBHOOK_UNHANDLED,
+                            ConnectionMetrics.WEBHOOK_UNHANDLED,
                             "provider",
                             provider,
                             "event_type",
@@ -307,7 +307,7 @@ public class WebhookIngestPipeline {
             stored = receiver.receive(kind, subject, dedupId, storedHeaders, body);
         } catch (DataAccessException | TransactionException e) {
             meterRegistry
-                    .counter(IntegrationCoreMetrics.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
+                    .counter(ConnectionMetrics.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
                     .increment();
             log.atError()
                     .addKeyValue("event.name", "webhook.publish.failed")
@@ -319,7 +319,7 @@ public class WebhookIngestPipeline {
             return problem(HttpStatus.SERVICE_UNAVAILABLE, "store-failed");
         }
         meterRegistry
-                .counter(IntegrationCoreMetrics.WEBHOOK_PUBLISH, "stream", provider, "outcome", "success")
+                .counter(ConnectionMetrics.WEBHOOK_PUBLISH, "stream", provider, "outcome", "success")
                 .increment();
         log.info(
                 "Stored {} webhook: subject={} dedupId={} events={}",

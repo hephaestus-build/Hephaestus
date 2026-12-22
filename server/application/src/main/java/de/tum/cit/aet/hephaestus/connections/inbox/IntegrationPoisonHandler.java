@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import io.micrometer.core.instrument.Counter;
@@ -243,7 +243,7 @@ public class IntegrationPoisonHandler {
         String kindTag = kindTag(subject);
         return retryCounters.computeIfAbsent(
                 kindTag,
-                k -> Counter.builder(IntegrationCoreMetrics.INTEGRATION_CONSUMER_RETRY)
+                k -> Counter.builder(ConnectionMetrics.INTEGRATION_CONSUMER_RETRY)
                         .tag("kind", k)
                         .register(meterRegistry));
     }
@@ -252,7 +252,7 @@ public class IntegrationPoisonHandler {
         String kindTag = kindTag(subject);
         return poisonCounters.computeIfAbsent(
                 kindTag,
-                k -> Counter.builder(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
+                k -> Counter.builder(ConnectionMetrics.INTEGRATION_CONSUMER_POISON)
                         .tag("kind", k)
                         .register(meterRegistry));
     }

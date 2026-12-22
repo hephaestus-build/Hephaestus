@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -337,8 +337,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                                 BODY))
                 .isZero();
         assertThat(onlyArrival().deliveryKey()).isEqualTo("duplicate");
-        assertThat(meters.find(IntegrationCoreMetrics.WEBHOOK_REJECTED).counter())
-                .isNull();
+        assertThat(meters.find(ConnectionMetrics.WEBHOOK_REJECTED).counter()).isNull();
     }
 
     @Test
@@ -428,7 +427,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     }
 
     private void rejected(IntegrationKind kind, String reason) {
-        assertThat(meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
                         .tags("provider", kind.name().toLowerCase(Locale.ROOT), "reason", reason)
                         .counter()
                         .count())

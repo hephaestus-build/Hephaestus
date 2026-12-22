@@ -7,7 +7,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -148,7 +148,7 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
                 .anySatisfy(
                         pair -> assertThat(pair.value).isEqualTo("Retained occasion evidence is unreadable: eventId=9"))
                 .noneSatisfy(pair -> assertThat(String.valueOf(pair.value)).contains("private words"));
-        assertThat(meters.get(IntegrationCoreMetrics.PRACTICE_REVIEW_REFUSED)
+        assertThat(meters.get(CoreMetrics.PRACTICE_REVIEW_REFUSED)
                         .tag("phase", "submission")
                         .tag("reason", "STORED_RECORD_INVALID")
                         .counter()

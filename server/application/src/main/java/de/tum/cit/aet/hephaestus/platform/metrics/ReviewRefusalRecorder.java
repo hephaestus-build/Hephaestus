@@ -9,7 +9,7 @@ public final class ReviewRefusalRecorder {
     private ReviewRefusalRecorder() {}
 
     public static void record(MeterRegistry registry, String phase, String reason) {
-        registry.counter(IntegrationCoreMetrics.PRACTICE_REVIEW_REFUSED, "phase", phase, "reason", reason)
+        registry.counter(CoreMetrics.PRACTICE_REVIEW_REFUSED, "phase", phase, "reason", reason)
                 .increment();
     }
 }

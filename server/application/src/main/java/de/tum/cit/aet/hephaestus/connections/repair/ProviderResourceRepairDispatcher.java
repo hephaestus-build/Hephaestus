@@ -5,11 +5,11 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -99,7 +99,7 @@ public class ProviderResourceRepairDispatcher {
                             repairId, adapter.discoverRegistration(attempt.resource(), attempt.credential()));
             } catch (RuntimeException failure) {
                 metrics.counter(
-                                IntegrationCoreMetrics.INTEGRATION_PROVIDER_REPAIR_ATTEMPTS,
+                                ConnectionMetrics.INTEGRATION_PROVIDER_REPAIR_ATTEMPTS,
                                 "kind",
                                 attempt.resource().kind().name().toLowerCase(Locale.ROOT),
                                 "outcome",
@@ -126,7 +126,7 @@ public class ProviderResourceRepairDispatcher {
         Removal outcome = result;
         transactions.executeWithoutResult(status -> finish(attempt, repairId, outcome));
         metrics.counter(
-                        IntegrationCoreMetrics.INTEGRATION_PROVIDER_REPAIR_ATTEMPTS,
+                        ConnectionMetrics.INTEGRATION_PROVIDER_REPAIR_ATTEMPTS,
                         "kind",
                         attempt.resource().kind().name().toLowerCase(Locale.ROOT),
                         "outcome",
