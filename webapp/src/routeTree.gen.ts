@@ -33,6 +33,7 @@ import { Route as JoinWorkspaceSlugRouteImport } from './routes/join.$workspaceS
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin.index'
 import { Route as AuthenticatedAdminAuditRouteImport } from './routes/_authenticated/admin.audit'
 import { Route as AuthenticatedAdminCatalogRouteImport } from './routes/_authenticated/admin.catalog'
+import { Route as AuthenticatedAdminFailedEventsRouteImport } from './routes/_authenticated/admin.failed-events'
 import { Route as AuthenticatedAdminFeedbackRouteImport } from './routes/_authenticated/admin.feedback'
 import { Route as AuthenticatedAdminGithubInstallationsRouteImport } from './routes/_authenticated/admin.github-installations'
 import { Route as AuthenticatedAdminLoginProvidersRouteImport } from './routes/_authenticated/admin.login-providers'
@@ -77,6 +78,7 @@ import { Route as AuthenticatedWWorkspaceSlugAdminUsageRouteImport } from './rou
 import { Route as AuthenticatedWWorkspaceSlugFeedbackItemIdRouteImport } from './routes/_authenticated/w/$workspaceSlug/feedback.$itemId'
 import { Route as AuthenticatedWWorkspaceSlugTeamsIndexRouteImport } from './routes/_authenticated/w/$workspaceSlug/teams/index'
 import { Route as AuthenticatedWWorkspaceSlugAdminIntegrationsIndexRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/integrations/index'
+import { Route as AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/integrations/failed-events'
 import { Route as AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/integrations/outline'
 import { Route as AuthenticatedWWorkspaceSlugAdminIntegrationsScmRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/integrations/scm'
 import { Route as AuthenticatedWWorkspaceSlugAdminIntegrationsSlackRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/integrations/slack'
@@ -219,6 +221,12 @@ const AuthenticatedAdminCatalogRoute =
   AuthenticatedAdminCatalogRouteImport.update({
     id: '/catalog',
     path: '/catalog',
+    getParentRoute: () => AuthenticatedAdminRoute,
+  } as any)
+const AuthenticatedAdminFailedEventsRoute =
+  AuthenticatedAdminFailedEventsRouteImport.update({
+    id: '/failed-events',
+    path: '/failed-events',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedAdminFeedbackRoute =
@@ -481,6 +489,12 @@ const AuthenticatedWWorkspaceSlugAdminIntegrationsIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedWWorkspaceSlugAdminIntegrationsRoute,
   } as any)
+const AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRoute =
+  AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRouteImport.update({
+    id: '/failed-events',
+    path: '/failed-events',
+    getParentRoute: () => AuthenticatedWWorkspaceSlugAdminIntegrationsRoute,
+  } as any)
 const AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRoute =
   AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRouteImport.update({
     id: '/outline',
@@ -634,6 +648,7 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceSlug': typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
+  '/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
   '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
@@ -677,6 +692,7 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceSlug/feedback/$itemId': typeof AuthenticatedWWorkspaceSlugFeedbackItemIdRoute
   '/w/$workspaceSlug/admin/': typeof AuthenticatedWWorkspaceSlugAdminIndexRoute
   '/w/$workspaceSlug/teams/': typeof AuthenticatedWWorkspaceSlugTeamsIndexRoute
+  '/w/$workspaceSlug/admin/integrations/failed-events': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRoute
   '/w/$workspaceSlug/admin/integrations/outline': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRoute
   '/w/$workspaceSlug/admin/integrations/scm': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsScmRoute
   '/w/$workspaceSlug/admin/integrations/slack': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsSlackRoute
@@ -721,6 +737,7 @@ export interface FileRoutesByTo {
   '/join/$workspaceSlug': typeof JoinWorkspaceSlugRoute
   '/w/$workspaceSlug': typeof WWorkspaceSlugIndexRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
+  '/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
   '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
@@ -760,6 +777,7 @@ export interface FileRoutesByTo {
   '/w/$workspaceSlug/feedback/$itemId': typeof AuthenticatedWWorkspaceSlugFeedbackItemIdRoute
   '/w/$workspaceSlug/admin': typeof AuthenticatedWWorkspaceSlugAdminIndexRoute
   '/w/$workspaceSlug/teams': typeof AuthenticatedWWorkspaceSlugTeamsIndexRoute
+  '/w/$workspaceSlug/admin/integrations/failed-events': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRoute
   '/w/$workspaceSlug/admin/integrations/outline': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRoute
   '/w/$workspaceSlug/admin/integrations/scm': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsScmRoute
   '/w/$workspaceSlug/admin/integrations/slack': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsSlackRoute
@@ -806,6 +824,7 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceSlug': typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
   '/_authenticated/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/_authenticated/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
+  '/_authenticated/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
   '/_authenticated/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/_authenticated/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/_authenticated/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
@@ -849,6 +868,7 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceSlug/feedback/$itemId': typeof AuthenticatedWWorkspaceSlugFeedbackItemIdRoute
   '/_authenticated/w/$workspaceSlug/admin/': typeof AuthenticatedWWorkspaceSlugAdminIndexRoute
   '/_authenticated/w/$workspaceSlug/teams/': typeof AuthenticatedWWorkspaceSlugTeamsIndexRoute
+  '/_authenticated/w/$workspaceSlug/admin/integrations/failed-events': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRoute
   '/_authenticated/w/$workspaceSlug/admin/integrations/outline': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRoute
   '/_authenticated/w/$workspaceSlug/admin/integrations/scm': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsScmRoute
   '/_authenticated/w/$workspaceSlug/admin/integrations/slack': typeof AuthenticatedWWorkspaceSlugAdminIntegrationsSlackRoute
@@ -897,6 +917,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug'
     | '/admin/audit'
     | '/admin/catalog'
+    | '/admin/failed-events'
     | '/admin/feedback'
     | '/admin/github-installations'
     | '/admin/login-providers'
@@ -940,6 +961,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/feedback/$itemId'
     | '/w/$workspaceSlug/admin/'
     | '/w/$workspaceSlug/teams/'
+    | '/w/$workspaceSlug/admin/integrations/failed-events'
     | '/w/$workspaceSlug/admin/integrations/outline'
     | '/w/$workspaceSlug/admin/integrations/scm'
     | '/w/$workspaceSlug/admin/integrations/slack'
@@ -984,6 +1006,7 @@ export interface FileRouteTypes {
     | '/join/$workspaceSlug'
     | '/w/$workspaceSlug'
     | '/admin/audit'
+    | '/admin/failed-events'
     | '/admin/feedback'
     | '/admin/github-installations'
     | '/admin/login-providers'
@@ -1023,6 +1046,7 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug/feedback/$itemId'
     | '/w/$workspaceSlug/admin'
     | '/w/$workspaceSlug/teams'
+    | '/w/$workspaceSlug/admin/integrations/failed-events'
     | '/w/$workspaceSlug/admin/integrations/outline'
     | '/w/$workspaceSlug/admin/integrations/scm'
     | '/w/$workspaceSlug/admin/integrations/slack'
@@ -1068,6 +1092,7 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceSlug'
     | '/_authenticated/admin/audit'
     | '/_authenticated/admin/catalog'
+    | '/_authenticated/admin/failed-events'
     | '/_authenticated/admin/feedback'
     | '/_authenticated/admin/github-installations'
     | '/_authenticated/admin/login-providers'
@@ -1111,6 +1136,7 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceSlug/feedback/$itemId'
     | '/_authenticated/w/$workspaceSlug/admin/'
     | '/_authenticated/w/$workspaceSlug/teams/'
+    | '/_authenticated/w/$workspaceSlug/admin/integrations/failed-events'
     | '/_authenticated/w/$workspaceSlug/admin/integrations/outline'
     | '/_authenticated/w/$workspaceSlug/admin/integrations/scm'
     | '/_authenticated/w/$workspaceSlug/admin/integrations/slack'
@@ -1322,6 +1348,13 @@ declare module '@tanstack/react-router' {
       path: '/catalog'
       fullPath: '/admin/catalog'
       preLoaderRoute: typeof AuthenticatedAdminCatalogRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
+    '/_authenticated/admin/failed-events': {
+      id: '/_authenticated/admin/failed-events'
+      path: '/failed-events'
+      fullPath: '/admin/failed-events'
+      preLoaderRoute: typeof AuthenticatedAdminFailedEventsRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/feedback': {
@@ -1632,6 +1665,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsIndexRouteImport
       parentRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsRoute
     }
+    '/_authenticated/w/$workspaceSlug/admin/integrations/failed-events': {
+      id: '/_authenticated/w/$workspaceSlug/admin/integrations/failed-events'
+      path: '/failed-events'
+      fullPath: '/w/$workspaceSlug/admin/integrations/failed-events'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRouteImport
+      parentRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsRoute
+    }
     '/_authenticated/w/$workspaceSlug/admin/integrations/outline': {
       id: '/_authenticated/w/$workspaceSlug/admin/integrations/outline'
       path: '/outline'
@@ -1792,6 +1832,7 @@ const AuthenticatedAdminCatalogRouteWithChildren =
 interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminAuditRoute: typeof AuthenticatedAdminAuditRoute
   AuthenticatedAdminCatalogRoute: typeof AuthenticatedAdminCatalogRouteWithChildren
+  AuthenticatedAdminFailedEventsRoute: typeof AuthenticatedAdminFailedEventsRoute
   AuthenticatedAdminFeedbackRoute: typeof AuthenticatedAdminFeedbackRoute
   AuthenticatedAdminGithubInstallationsRoute: typeof AuthenticatedAdminGithubInstallationsRoute
   AuthenticatedAdminLoginProvidersRoute: typeof AuthenticatedAdminLoginProvidersRoute
@@ -1810,6 +1851,7 @@ interface AuthenticatedAdminRouteChildren {
 const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminAuditRoute: AuthenticatedAdminAuditRoute,
   AuthenticatedAdminCatalogRoute: AuthenticatedAdminCatalogRouteWithChildren,
+  AuthenticatedAdminFailedEventsRoute: AuthenticatedAdminFailedEventsRoute,
   AuthenticatedAdminFeedbackRoute: AuthenticatedAdminFeedbackRoute,
   AuthenticatedAdminGithubInstallationsRoute:
     AuthenticatedAdminGithubInstallationsRoute,
@@ -1831,6 +1873,7 @@ const AuthenticatedAdminRouteWithChildren =
   AuthenticatedAdminRoute._addFileChildren(AuthenticatedAdminRouteChildren)
 
 interface AuthenticatedWWorkspaceSlugAdminIntegrationsRouteChildren {
+  AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRoute
   AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRoute
   AuthenticatedWWorkspaceSlugAdminIntegrationsScmRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsScmRoute
   AuthenticatedWWorkspaceSlugAdminIntegrationsSlackRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsSlackRoute
@@ -1839,6 +1882,8 @@ interface AuthenticatedWWorkspaceSlugAdminIntegrationsRouteChildren {
 
 const AuthenticatedWWorkspaceSlugAdminIntegrationsRouteChildren: AuthenticatedWWorkspaceSlugAdminIntegrationsRouteChildren =
   {
+    AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRoute:
+      AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRoute,
     AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRoute:
       AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRoute,
     AuthenticatedWWorkspaceSlugAdminIntegrationsScmRoute:
