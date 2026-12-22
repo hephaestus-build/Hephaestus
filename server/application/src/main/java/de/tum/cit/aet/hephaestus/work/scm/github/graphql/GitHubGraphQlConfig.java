@@ -6,9 +6,9 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 
 import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.graphql.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
+import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;

@@ -268,7 +268,8 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			connected: hasConnection,
 			connectionState: outlineConnection?.state,
 			connectionLabel: outlineConnection?.displayName,
-			tokenStatus: tokenQuery.data,
+			// The query keeps its last answer after a failed check, but only a check says the key works now.
+			tokenStatus: tokenQuery.isError ? undefined : tokenQuery.data,
 			tokenState: isConnectionActive ? tokenState : undefined,
 			connectPending: connect.isPending,
 			disconnectPending: disconnect.isPending,

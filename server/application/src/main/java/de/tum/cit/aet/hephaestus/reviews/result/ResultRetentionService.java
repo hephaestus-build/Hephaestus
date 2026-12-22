@@ -27,15 +27,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the window that conversations use too: feedback counted from its delivery or, when it was never delivered, its
  * creation, then the raw proof of the scans that ended before, then every result that no remaining feedback cites and
  * no running review reads, counted from when it was recorded. A result therefore stays as long as the latest delivery
- * that cites it. It also clears the report of each trial once
- * {@link PracticeTrialProperties#retention()} has passed since the trial ended.
+ * that cites it. The versions of an edited feedback go together, counted from the newest (ADR 0184). It also clears the
+ * report of each trial once {@link PracticeTrialProperties#retention()} has passed since the trial ended.
  */
 @Slf4j
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ResultRetentionService {
-    static final int FEEDBACK_BATCH = 500;
     static final int RESULT_BATCH = 500;
 
     private final ReviewRepository reviews;
@@ -72,10 +71,7 @@ public class ResultRetentionService {
     public void purgeWorkspace(long workspaceId, Instant cutoff) {
         var transaction = new TransactionTemplate(transactions);
         // Feedback first: a result stays while any feedback that cites it is kept.
-        Integer expired;
-        do {
-            expired = transaction.execute(status -> erasure.eraseExpired(workspaceId, cutoff, FEEDBACK_BATCH));
-        } while (expired != null && expired == FEEDBACK_BATCH);
+        erasure.deleteExpired(workspaceId, cutoff);
         transaction.executeWithoutResult(status -> {
             for (var scan : reviews.expiredScanIds(workspaceId, cutoff)) reports.expire(workspaceId, scan);
         });

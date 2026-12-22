@@ -273,7 +273,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     void historyRetainsMarkedAndEndedFactsWithoutResurrectingTheirClaims() {
         var old = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(120));
         data.end(old, Instant.now().minusSeconds(60));
-        var current = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var current = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         marks.create(
                 current.getWorkspaceId(),
                 current.getId(),

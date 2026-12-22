@@ -135,6 +135,34 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepAnErasedAuthorOffAnExistingCommitWhenAPushArrives() {
+        String sha = "a".repeat(40);
+        var unknown = new CommitObservation.Actor(null, null);
+        new CommitObservation(repository, sha, "Stored", null, null, Instant.EPOCH, Instant.EPOCH, unknown, unknown)
+                .storeProviderCommit(commits, 0, 0, 0);
+
+        new CommitObservation(
+                        repository,
+                        sha,
+                        "Pushed",
+                        null,
+                        null,
+                        Instant.EPOCH,
+                        Instant.EPOCH,
+                        new CommitObservation.Actor(erasedUser, null),
+                        new CommitObservation.Actor(liveUser, null))
+                .storePush(commits, false, 1);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT author_id, committer_id, message FROM git_commit WHERE repository_id=? AND sha=?",
+                        repository,
+                        sha))
+                .containsEntry("author_id", null)
+                .containsEntry("committer_id", liveUser)
+                .containsEntry("message", "Stored");
+    }
+
+    @Test
     void shouldKeepALinkCorrectionAuditRowWithoutTheErasedPerson() {
         jdbc.update(
                 "INSERT INTO commit_identity_change(target, row_id, old_user_id, new_user_id, outcome, changed_at)"

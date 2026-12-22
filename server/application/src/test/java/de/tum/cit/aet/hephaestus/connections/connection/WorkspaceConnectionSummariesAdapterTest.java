@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.Outline
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.addresses.PublicWorkspaceHostProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries.Listing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries.Summary;
 import java.util.List;
@@ -30,8 +29,6 @@ import org.mockito.Mock;
 
 class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
 
-    private static final String WEBAPP = "https://hephaestus.example.org";
-
     @Mock
     private ConnectionRepository connections;
 
@@ -39,8 +36,7 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var linkHosts = new ModelLinkHosts(connections, WEBAPP, new PublicWorkspaceHostProperties(false, ""));
-        adapter = new WorkspaceConnectionSummariesAdapter(connections, linkHosts);
+        adapter = new WorkspaceConnectionSummariesAdapter(connections);
     }
 
     @Test
@@ -57,10 +53,9 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
         assertThat(adapter.listings(List.of(1L, 2L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         1L,
-                        new Listing(
-                                null, Set.of("hephaestus.example.org", "slack.com", ".slack.com", "docs.example.org")),
+                        new Listing(null, Set.of("slack.com", ".slack.com", "docs.example.org")),
                         2L,
-                        new Listing(null, Set.of("hephaestus.example.org"))));
+                        new Listing(null, Set.of())));
         verify(connections, times(1)).findActiveWorkspaceConfigs(any());
     }
 
@@ -74,11 +69,8 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
                         new WorkspaceConfigRow(3L, IntegrationKind.GITLAB, gitlab)));
 
         assertThat(adapter.listings(List.of(3L)))
-                .containsExactlyEntriesOf(Map.of(
-                        3L,
-                        new Listing(
-                                IntegrationKind.GITHUB,
-                                Set.of("hephaestus.example.org", "github.com", "gitlab.example.org"))));
+                .containsExactlyEntriesOf(
+                        Map.of(3L, new Listing(IntegrationKind.GITHUB, Set.of("github.com", "gitlab.example.org"))));
     }
 
     @Test

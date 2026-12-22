@@ -14,7 +14,7 @@ import { DrawerBody } from "@/components/ui/drawer";
 import { hasText } from "@/lib/text";
 
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
-import { TRACE_STAGE_LABELS } from "./lineage-story";
+import { TRACE_COVERS, TRACE_STAGE_LABELS } from "./lineage-story";
 import { Step } from "./LineageStep";
 import type { RecordRef } from "./review-layers";
 import type { TraceNode } from "./review-trace";
@@ -118,9 +118,10 @@ function TraceBody({
 		}
 		case "none": {
 			return (
-				<p className="text-sm text-muted-foreground">
-					Nothing was recorded about this record, so there is no trace to show.
-				</p>
+				<div className="space-y-1 text-sm">
+					<p className="font-medium">No trace listed</p>
+					<p className="text-muted-foreground">{TRACE_COVERS}</p>
+				</div>
 			);
 		}
 		case "unreviewed": {

@@ -13,9 +13,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 /**
- * The searches over results. None returns, counts or places a result of a team review ({@code TeamAudience}). A list
- * or a problem search reads the no-setup lineage only, unless it names one review: a setup lineage is read through its
- * own reviews.
+ * The searches over results. Staff lists and counts admit operational findings and the reader's current teams.
+ * Personal histories exclude team reviews. A list or a problem search reads the no-setup lineage only, unless it
+ * names one review.
  */
 public interface ResultQueries {
     Page<Result> list(

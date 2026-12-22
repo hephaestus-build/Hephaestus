@@ -7070,11 +7070,12 @@ export const IntegrationCatalogEntrySchema = {
 		connectionId: {
 			type: "integer",
 			format: "int64",
-			description: "Connection id, if connected",
+			description:
+				"ID of the selected connection, including a disconnected one when it is the last on record",
 		},
 		connectionState: {
 			$ref: "#/components/schemas/IntegrationState",
-			description: "Connection state, if connected",
+			description: "State of the selected connection, including UNINSTALLED after disconnect",
 		},
 		credentialsStored: {
 			type: "boolean",
@@ -22029,8 +22030,10 @@ export const TriggerSyncJobRequestSchema = {
 	description: "Manual sync trigger request body",
 	properties: {
 		type: {
-			$ref: "#/components/schemas/SyncJobType",
-			description: "RECONCILIATION for a full re-sync, BACKFILL for historical data",
+			type: "string",
+			description:
+				"Use RECONCILIATION for a full sync or BACKFILL for historical data. INITIAL belongs to activation. A manual request for it returns 409.",
+			enum: ["INITIAL", "RECONCILIATION", "BACKFILL"],
 		},
 	},
 	required: ["type"],

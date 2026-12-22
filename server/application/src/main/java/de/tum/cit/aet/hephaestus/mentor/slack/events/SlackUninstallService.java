@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy;
@@ -34,7 +34,7 @@ public class SlackUninstallService {
     private final SlackWorkspaceResolver workspaceResolver;
     private final ConnectionService connectionService;
     private final SlackConnectionStrategy connectionStrategy;
-    private final IntegrationAttentionService attention;
+    private final IntegrationAttention attention;
 
     private final PrivacyJournal journal;
 
@@ -42,7 +42,7 @@ public class SlackUninstallService {
             SlackWorkspaceResolver workspaceResolver,
             ConnectionService connectionService,
             SlackConnectionStrategy connectionStrategy,
-            IntegrationAttentionService attention,
+            IntegrationAttention attention,
             PrivacyJournal journal) {
         this.journal = journal;
         this.workspaceResolver = workspaceResolver;
