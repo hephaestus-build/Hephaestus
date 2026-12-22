@@ -86,9 +86,6 @@ de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper -> de.tum.ci
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper$Run -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x4
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome x3
 
-# Connections has no interface with connections.connection.ActiveConnectionGuard yet.
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver -> de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard x3
-
 # Connections has no interface with connections.connection.ActiveScmConnections yet.
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections x4
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob -> de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections x3
@@ -114,7 +111,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleServic
 # Connections has no interface with connections.connection.Connection yet.
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
 de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
 de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
 de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x5
 de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
@@ -253,9 +249,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorHandoff -> de.tum.cit.
 # Connections has no interface with connections.connection.ConnectionConfig$WebhookFailure yet.
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$WebhookFailure x2
 
-# Connections has no interface with connections.connection.ConnectionErasures yet.
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures x1
-
 # Connections has no interface with connections.connection.ConnectionLoginErasure yet.
 de.tum.cit.aet.hephaestus.work.scm.privacy.ErasedNamespaces -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionLoginErasure x8
 
@@ -279,8 +272,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService -> de.
 de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackJoinAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
 de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x3
 de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
 de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService x4
@@ -335,7 +326,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleServic
 de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookMessageHandler -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService$OutlineSubscription x3
 
 # Connections has no interface with connections.connection.ConnectionService$TransitionRequest yet.
-de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService$TransitionRequest x1
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService$TransitionRequest x1
 
 # Connections has no interface with connections.connection.CredentialReader yet.
