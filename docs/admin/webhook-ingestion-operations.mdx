@@ -33,6 +33,7 @@ A workspace handles the events of one resource, such as a repository or a Slack 
 | --- | --- | --- |
 | `202` | The inbox stored the delivery. A duplicate, or a delivery that no active connection admits, adds no event. | `Stored <kind> webhook`, or `Webhook admission refused` with the reason |
 | `202` with `status: dropped` | No handler reads the event, or the Slack channel has no consent to ingest messages. The inbox adds no event. | For an unhandled event, `webhook.unhandled` increases. |
+| `401` with the detail `invalid` | No configured signing secret made the signature. | `Webhook rejected for kind=<kind>`. `webhook.rejected` counts `reason=unverified`, but not for the press of a button in Slack. |
 | `503` with the detail `store-failed` | PostgreSQL did not store the delivery in time. | `event.name=webhook.publish.failed`. The message names the exception class. |
 | `503` with the detail `gate-unavailable` | The publish gate of the provider could not read the database. | `Publish gate for kind=<kind> unavailable` |
 | `503` with the detail `busy` and `Retry-After: 30` | Large deliveries fill the memory that the receiver holds for them. See [Payload size](#payload-size). | None. `webhook.rejected` counts `reason=busy`. |
@@ -118,7 +119,7 @@ The server exports these meters on its private management listener.
 | Meter | Type | What it counts | Shipped alert |
 | --- | --- | --- | --- |
 | `webhook.publish` | counter | Deliveries that the inbox stored (`outcome=success`) or did not store (`outcome=failure`), by `stream`, which names the provider. | `HephaestusWebhookPublishFailing` |
-| `webhook.rejected` | counter | Deliveries that the receiver refused, by `provider` and `reason`, such as `busy`, `too-slow` or `connection-not-active`. | `HephaestusWebhookReceiverBusy` (`reason=busy`) |
+| `webhook.rejected` | counter | Deliveries that the receiver refused, by `provider` and `reason`, such as `busy`, `too-slow`, `unverified` or `connection-not-active`. | `HephaestusWebhookReceiverBusy` (`reason=busy`), `HephaestusWebhookSignatureRefused` (`reason=unverified`) |
 | `integration.consumer.oldest.due.seconds` | gauge (s) | Seconds since the oldest due event of a `provider` became due. 0 when none is due. | `HephaestusProviderEventsWaiting` |
 | `integration.message.lag` | timer | How long an event waited in the inbox before its first handling, by `kind`. | `HephaestusEventsDelayed` |
 | `integration.message.process.duration` | timer | How long the handling of one event took, by `kind` and `outcome`: `completed`, `failed`, `retried`, `dropped` or `timed_out`. | `HephaestusConsumerHandlerTimedOut` (`outcome=timed_out`) |

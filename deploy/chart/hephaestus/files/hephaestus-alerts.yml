@@ -267,6 +267,14 @@ groups:
         annotations:
           summary: The webhook receiver refuses deliveries because large ones fill its memory
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusWebhookSignatureRefused
+        expr: >-
+          sum by (namespace, provider) (increase(webhook_rejected_total{job="hephaestus",reason="unverified"}[1h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: The webhook receiver refused at least three deliveries of {{ $labels.provider }} in one hour because of their signature
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusGitLabWebhookDeliveryFailed
         expr: sum(increase(gitlab_webhook_delivery_failures_total{job="hephaestus"}[30m])) > 0
         labels:
