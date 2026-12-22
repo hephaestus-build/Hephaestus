@@ -34,6 +34,7 @@ public class WorkspaceQueryService {
     private final MembershipRepository workspaceMembershipRepository;
     private final WorkspaceSourceConnection sourceConnection;
     private final WorkspaceConnectionSummaries connectionSummaries;
+    private final ModelLinkHosts linkHosts;
     private final PublicActivityPolicy publicActivityPolicy;
 
     private final Map<IntegrationKind, WorkspaceProviderAvailability> providerAvailability;
@@ -46,6 +47,7 @@ public class WorkspaceQueryService {
             MembershipRepository workspaceMembershipRepository,
             WorkspaceSourceConnection sourceConnection,
             WorkspaceConnectionSummaries connectionSummaries,
+            ModelLinkHosts linkHosts,
             PublicActivityPolicy publicActivityPolicy,
             WorkspaceProperties workspaceProperties,
             @Value("${hephaestus.webapp.url}") String webappUrl,
@@ -54,6 +56,7 @@ public class WorkspaceQueryService {
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.sourceConnection = sourceConnection;
         this.connectionSummaries = connectionSummaries;
+        this.linkHosts = linkHosts;
         this.publicActivityPolicy = publicActivityPolicy;
         this.workspaceProperties = workspaceProperties;
         this.webappUrl = webappUrl;
@@ -98,7 +101,8 @@ public class WorkspaceQueryService {
                                     .orElse(null),
                             workspaceAddress(workspace.workspaceSlug()),
                             publicActivityAllowed,
-                            listing.map(WorkspaceConnectionSummaries.Listing::linkHosts)
+                            listing.map(WorkspaceConnectionSummaries.Listing::providerHosts)
+                                    .map(linkHosts::withInstanceHosts)
                                     .orElse(Set.of()));
                 })
                 .toList();

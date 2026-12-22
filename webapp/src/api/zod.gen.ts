@@ -7494,7 +7494,7 @@ export const zTrial = z.object({
  * Manual sync trigger request body
  */
 export const zTriggerSyncJobRequest = z.object({
-	type: zSyncJobType,
+	type: z.enum(["INITIAL", "RECONCILIATION", "BACKFILL"]),
 });
 
 /**

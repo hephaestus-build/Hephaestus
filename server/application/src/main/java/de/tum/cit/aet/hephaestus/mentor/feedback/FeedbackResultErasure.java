@@ -19,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>The step first locks the results in the id order of every advice redaction. A feedback write that waits on one
  * finds it gone, and a write that committed first is found by its basis. Then the feedback and its copies are locked, in
- * the order of {@link FeedbackCopyCleanupCustody}.
+ * the order of {@link FeedbackCopyCleanupCustody}. Feedback goes with its whole quiet-edit lineage, because a withdrawal
+ * of one revision hides the later ones (ADR 0184).
  */
 @Component
 @ConditionalOnServerRole
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class FeedbackResultErasure {
     private final ResultRepository results;
     private final FeedbackRepository feedback;
+    private final FeedbackLineages lineages;
     private final FeedbackCopyRepository copies;
     private final AgentActions actions;
 
@@ -37,14 +39,15 @@ public class FeedbackResultErasure {
     }
 
     /**
-     * Deletes the feedback that cites these results, and the named feedback, with its basis, copies, sends, decisions
+     * Deletes the lineages of the feedback that cites these results and of the named feedback, with their basis, copies, sends, decisions
      * and responses, and returns how many. Feedback with a copy that may be outside Hephaestus refuses the step instead:
      * the frozen selection does not name that copy, so the erasure cannot ask for its removal. Resume rebuilds the
      * selection, which then lists it ({@link PersonDataSelectionIncomplete}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int delete(long workspaceId, Collection<UUID> resultIds, Collection<UUID> feedbackIds) {
-        var citing = feedback.lockNamedOrCitingResults(workspaceId, distinct(feedbackIds), distinct(resultIds));
+        var citing = lineages.lock(
+                workspaceId, feedback.namedOrCitingResults(workspaceId, distinct(feedbackIds), distinct(resultIds)));
         if (citing.isEmpty()) return 0;
         for (UUID id : citing)
             for (var copy : copies.lockByFeedbackId(workspaceId, id))

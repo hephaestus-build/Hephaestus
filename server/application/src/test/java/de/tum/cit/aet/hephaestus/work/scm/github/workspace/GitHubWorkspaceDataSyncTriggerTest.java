@@ -145,7 +145,7 @@ class GitHubWorkspaceDataSyncTriggerTest extends BaseUnitTest {
         activeConnection(new ConnectionConfig.GitHubAppConfig(INSTALLATION_ID, null, null, Set.of()));
         SyncJob activeJob = mock(SyncJob.class);
         when(activeJob.getId()).thenReturn(7L);
-        when(activeJob.getConnection()).thenReturn(connection);
+        when(activeJob.getConnectionId()).thenReturn(CONNECTION_ID);
         doThrow(new SyncJobConflictException(activeJob)).when(syncJobService).run(any(SyncJobRequest.class), any());
 
         startupTrigger(optionalProvider(syncJobService)).syncOnStartup(WORKSPACE_ID, true);

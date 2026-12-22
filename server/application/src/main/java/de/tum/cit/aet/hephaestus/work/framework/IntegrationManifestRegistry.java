@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * {@link IntegrationManifest} beans; duplicate-kind declarations fail-fast.
  */
 @Component
-public class IntegrationManifestRegistry implements ProviderNames {
+public class IntegrationManifestRegistry implements ProviderNames.Registered {
 
     private final Map<IntegrationKind, IntegrationManifest> byKind;
 
@@ -31,6 +31,7 @@ public class IntegrationManifestRegistry implements ProviderNames {
                 }));
     }
 
+    @Override
     public Set<IntegrationKind> registeredKinds() {
         return byKind.keySet();
     }

@@ -25,6 +25,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrationTest {
+    private static final UUID FIRST = new UUID(0, 0);
+
     @Autowired
     FeedbackCopyCleanupCustody custody;
 
@@ -119,14 +121,14 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
                 .hasMessageContaining("in review " + parent.getReviewId())
                 .hasMessageContaining("(workspace " + workspace.getId() + ")")
                 .hasMessageContaining("select Check delivery");
-        assertThat(feedback.expiredIds(workspace.getId(), AT, 100))
+        assertThat(feedback.expiredIds(workspace.getId(), AT, FIRST, 100))
                 .as("retention reads the same rule")
                 .doesNotContain(parent.getId());
         assertThat(copies.findById(copy.getId())).isPresent();
         copies.recordAbsent(workspace.getId(), parent.getId(), copy.getId(), "Exact provider readback");
         assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(parent.getId())))
                 .doesNotThrowAnyException();
-        assertThat(feedback.expiredIds(workspace.getId(), AT, 100)).contains(parent.getId());
+        assertThat(feedback.expiredIds(workspace.getId(), AT, FIRST, 100)).contains(parent.getId());
     }
 
     @Test
@@ -138,7 +140,7 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
 
         assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(parent.getId())))
                 .doesNotThrowAnyException();
-        assertThat(feedback.expiredIds(workspace.getId(), AT, 100)).contains(parent.getId());
+        assertThat(feedback.expiredIds(workspace.getId(), AT, FIRST, 100)).contains(parent.getId());
     }
 
     /** Only a conversation copy that a receipt settled passes with an error; a provider write still needs custody. */
@@ -162,6 +164,6 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
 
         assertThatThrownBy(() -> custody.requireAcknowledged(workspace.getId(), List.of(parent.getId())))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThat(feedback.expiredIds(workspace.getId(), AT, 100)).doesNotContain(parent.getId());
+        assertThat(feedback.expiredIds(workspace.getId(), AT, FIRST, 100)).doesNotContain(parent.getId());
     }
 }

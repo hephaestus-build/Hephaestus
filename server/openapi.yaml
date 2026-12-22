@@ -10037,7 +10037,7 @@ paths:
       summary: "Every integration kind this workspace could connect, joined against\
         \ existing connections"
       tags:
-      - Sync
+      - Connections
   /workspaces/{workspaceSlug}/connections/outline/token:
     get:
       description: "Probes Outline directly. Reports whether the token is still accepted\
@@ -28134,10 +28134,12 @@ components:
         connectionId:
           type: integer
           format: int64
-          description: "Connection id, if connected"
+          description: "ID of the selected connection, including a disconnected one\
+            \ when it is the last on record"
         connectionState:
           $ref: "#/components/schemas/IntegrationState"
-          description: "Connection state, if connected"
+          description: "State of the selected connection, including UNINSTALLED after\
+            \ disconnect"
         credentialsStored:
           type: boolean
           description: Whether a credential is stored for the connection that this
@@ -40479,9 +40481,13 @@ components:
       description: Manual sync trigger request body
       properties:
         type:
-          $ref: "#/components/schemas/SyncJobType"
-          description: "RECONCILIATION for a full re-sync, BACKFILL for historical\
-            \ data"
+          type: string
+          description: Use RECONCILIATION for a full sync or BACKFILL for historical
+            data. INITIAL belongs to activation. A manual request for it returns 409.
+          enum:
+          - INITIAL
+          - RECONCILIATION
+          - BACKFILL
       required:
       - type
     UnverifiableReason:

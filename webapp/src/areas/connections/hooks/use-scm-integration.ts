@@ -37,7 +37,7 @@ import {
 	type ConnectionSyncOptions,
 	useConnectionSync,
 } from "@/areas/connections/hooks/use-connection-sync";
-import { scmProviderOf } from "@/areas/connections/lib/scm-provider";
+import { offersGitLabReconnect, scmProviderOf } from "@/areas/connections/lib/scm-provider";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -58,7 +58,7 @@ function workspaceScmProvider(
 }
 
 function isDisconnectedGitLab(entry: IntegrationCatalogEntry | undefined) {
-	return entry?.kind === "GITLAB" && entry.connectionState === "UNINSTALLED";
+	return entry?.kind === "GITLAB" && !entry.connected && entry.connectionState === "UNINSTALLED";
 }
 
 function readRefused(state: { status: string; error: unknown } | undefined) {
@@ -136,8 +136,9 @@ export function useScmIntegration(
 	const entry = catalog?.find((e) => e.kind === kind);
 	const isAppInstallationWorkspace = entry?.appInstallation === true;
 	const hasConnection = entry?.connected === true;
-	const isConnectionActive = entry?.connectionState === "ACTIVE";
-	const canReconnectGitLab = isDisconnectedGitLab(entry);
+	const isConnectionActive =
+		hasConnection && entry.connectionId != null && entry.connectionState === "ACTIVE";
+	const canReconnectGitLab = offersGitLabReconnect(entry);
 	const repairConnectionId = entry?.connectionId;
 	const connectionId = hasConnection ? entry.connectionId : undefined;
 

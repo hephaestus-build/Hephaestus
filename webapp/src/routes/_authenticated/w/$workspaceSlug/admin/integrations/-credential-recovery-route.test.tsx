@@ -167,7 +167,10 @@ describe("source-control credential recovery", () => {
 			tokenExpiresAt: new Date("2030-01-02T12:00:00Z"),
 			tokenExpiryCheckedAt: new Date("2029-01-02T12:00:00Z"),
 		});
-		renderRouteAt("/w/acme/admin/integrations/scm", queryClient);
+		renderRouteAt("/w/acme/admin/integrations", queryClient);
+		await userEvent
+			.setup()
+			.click(await screen.findByRole("link", { name: "Reconnect GitLab" }, ROUTE_RENDER_WAIT));
 		const reconnect = await screen.findByRole(
 			"button",
 			{ name: "Reconnect GitLab" },
@@ -206,7 +209,10 @@ describe("source-control credential recovery", () => {
 				),
 			),
 		);
-		renderRouteAt("/w/acme/admin/integrations/scm");
+		renderRouteAt("/w/acme/admin/integrations");
+		await userEvent
+			.setup()
+			.click(await screen.findByRole("link", { name: "Reconnect GitLab" }, ROUTE_RENDER_WAIT));
 		const reconnect = await screen.findByRole(
 			"button",
 			{ name: "Reconnect GitLab" },
@@ -220,6 +226,31 @@ describe("source-control credential recovery", () => {
 		expect(input).toHaveProperty("value", "refused-token");
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 	});
+	it.each(["/w/acme/admin/integrations", "/w/acme/admin/integrations/scm"])(
+		"does not offer a disabled GitLab reconnect at %s",
+		async (page) => {
+			const { entry, workspace } = mockConnection("GITLAB");
+			server.use(
+				http.get("*/workspaces/acme", () => HttpResponse.json({ ...workspace, kind: undefined })),
+				http.get("*/workspaces/acme/connections/catalog", () =>
+					HttpResponse.json([
+						{
+							...entry,
+							connected: false,
+							connectable: false,
+							connectionState: "UNINSTALLED",
+							credentialsUnreadableSince: undefined,
+						},
+					]),
+				),
+			);
+			renderRouteAt(page);
+			await screen.findByRole("heading", { name: "GitLab" }, ROUTE_RENDER_WAIT);
+			expect(screen.queryByRole("link", { name: "Reconnect GitLab" })).toBeNull();
+			expect(screen.queryByLabelText("New personal access token")).toBeNull();
+		},
+	);
+
 	it.each(["GITHUB", "GITLAB"] as const)(
 		"replaces an unreadable %s token and restores sync controls",
 		async (kind) => {
@@ -2438,6 +2469,29 @@ describe("integration sync history", () => {
 			await screen.findByText("No syncs yet");
 		},
 	);
+});
+
+describe("sync status on the integration overview", () => {
+	it("withdraws health and controls if a status refresh refuses access", async () => {
+		const { entry } = mockConnection("GITLAB");
+		entry.credentialsUnreadableSince = undefined;
+		const client = testQueryClient();
+		const key = getConnectionSyncStatusQueryKey({
+			path: { workspaceSlug: "acme", connectionId: 7 },
+		});
+		renderRouteAt("/w/acme/admin/integrations", client);
+		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
+		expect(client.getQueryData(key)).toBeDefined();
+		server.use(
+			http.get("*/workspaces/acme/connections/7/sync", () =>
+				problem(403, "You cannot manage this workspace."),
+			),
+		);
+		await act(async () => client.invalidateQueries({ queryKey: key }));
+		await waitFor(() => expect(client.getQueryData(key)).toBeUndefined());
+		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+		expect(screen.queryByRole("status", { name: /connection health/iu })).toBeNull();
+	});
 });
 
 describe("canceled sync recovery on the integration overview", () => {

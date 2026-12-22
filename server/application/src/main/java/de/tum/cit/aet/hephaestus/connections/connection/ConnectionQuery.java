@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
@@ -21,6 +23,7 @@ public class ConnectionQuery
         implements ConnectionQueries,
                 ConnectionQueries.SourceRemoval,
                 ConnectionQueries.Activity,
+                SyncConnections,
                 IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
     private final ConnectionAuditRepository audit;
@@ -46,12 +49,11 @@ public class ConnectionQuery
     }
 
     @Override
-    public List<ConnectionSetup> findSetups(long workspaceId) {
-        return connections.findByWorkspaceId(workspaceId).stream()
-                .map(connection -> {
-                    boolean app = connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig;
-                    return new ConnectionSetup(connection.getId(), app, !app && connection.hasCredentials());
-                })
+    public List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind) {
+        return connections.findViewsByWorkspaceId(workspaceId).stream()
+                .filter(row -> row.kind() == kind && row.config() instanceof ConnectionConfig.GitHubAppConfig)
+                .map(ConnectionView::instanceKey)
+                .filter(Objects::nonNull)
                 .toList();
     }
 
@@ -59,6 +61,20 @@ public class ConnectionQuery
     @WorkspaceAgnostic("Enumerates subscribed workspaces; each subscriber check binds its workspace")
     public List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state) {
         return connections.findWorkspaceIdsByKindAndState(kind, state);
+    }
+
+    @Override
+    public Optional<Source> findForSync(long workspaceId, long connectionId) {
+        return connections.findSyncSource(workspaceId, connectionId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Source> holdForSync(long workspaceId, long connectionId) {
+        // A managed entity can predate the wait for the lock. Read the columns again once we hold it.
+        return connections
+                .findAndLockLifecycleConnection(connectionId, workspaceId)
+                .flatMap(id -> connections.findSyncSource(workspaceId, id));
     }
 
     @Override

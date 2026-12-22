@@ -59,6 +59,9 @@ public class GitHubAccessReader {
     record Account(@Nullable String login) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    record TeamIdentity(@Nullable Long id, @Nullable String slug) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record Membership(@Nullable String state, @Nullable String role) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -87,6 +90,13 @@ public class GitHubAccessReader {
                 .filter(membership -> "active".equals(membership.state()))
                 .flatMap(membership -> Optional.ofNullable(membership.role()))
                 .filter(ORGANIZATION_ROLES::contains);
+    }
+
+    /** A slug can be reassigned before its webhook arrives. A redirect to a renamed team is not a match. */
+    public boolean teamMatches(long scopeId, String organization, String slug, long nativeId) {
+        return get(scopeId, TeamIdentity.class, "/orgs/{org}/teams/{team}", organization, slug)
+                .filter(team -> Objects.equals(team.id(), nativeId) && slug.equalsIgnoreCase(team.slug()))
+                .isPresent();
     }
 
     /** The person's role in the team, {@code member} or {@code maintainer}. An open invitation is not membership. */

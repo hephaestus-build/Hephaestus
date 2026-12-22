@@ -72,18 +72,6 @@
 		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
-		"id": "base>connections:open-enum-registries.test>WorkspaceIntegrationOverviewCard",
-		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses WorkspaceIntegrationOverviewCard from connections.",
-		"removeWhen": "open-enum-registries.test no longer renders or reads WorkspaceIntegrationOverviewCard."
-	},
-	{
-		"id": "base>connections:open-enum-registries.test>sync-format",
-		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses sync-format from connections.",
-		"removeWhen": "open-enum-registries.test no longer renders or reads sync-format."
-	},
-	{
 		"id": "base>mentor:Header.stories>ConversationPanel",
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses ConversationPanel from mentor.",

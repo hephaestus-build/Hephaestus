@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -246,10 +247,17 @@ public class GitHubTeamSyncService {
                 teamsReceived += response.getNodes().size();
 
                 for (var graphQlTeam : response.getNodes()) {
-                    fetched.add(new FetchedTeam(
-                            graphQlTeam,
-                            memberEdges(client, graphQlTeam, organizationLogin, scopeId),
-                            repositoryEdges(client, graphQlTeam, organizationLogin, scopeId)));
+                    var members = memberEdges(client, graphQlTeam, organizationLogin, scopeId);
+                    if (members != null && members.status() == Listing.TEAM_CHANGED) {
+                        log.warn("Discarded team listing: reason=memberPageTeamChanged, scopeId={}", logScopeId);
+                        return 0;
+                    }
+                    var repositories = repositoryEdges(client, graphQlTeam, organizationLogin, scopeId);
+                    if (repositories != null && repositories.status() == Listing.TEAM_CHANGED) {
+                        log.warn("Discarded team listing: reason=repositoryPageTeamChanged, scopeId={}", logScopeId);
+                        return 0;
+                    }
+                    fetched.add(new FetchedTeam(graphQlTeam, members, repositories));
                 }
 
                 var pageInfo = response.getPageInfo();
@@ -308,7 +316,14 @@ public class GitHubTeamSyncService {
      * what it does not hold: a list cut short by a rate limit, an error or the page limit would remove members and
      * permissions that still exist.
      */
-    private record Edges<T>(List<T> edges, boolean complete) {}
+    private record Edges<T>(List<T> edges, Listing status) {}
+
+    /** A different team at the slug invalidates the whole organization snapshot, including its deletion set. */
+    private enum Listing {
+        COMPLETE,
+        PARTIAL,
+        TEAM_CHANGED
+    }
 
     private record TeamWrite(int teams, int permissions) {}
 
@@ -381,7 +396,8 @@ public class GitHubTeamSyncService {
      */
     private @Nullable Team processTeam(GHTeam graphQlTeam, String organizationLogin, ProcessingContext context) {
         GitHubTeamEventDTO.GitHubTeamDTO dto = convertToDTO(graphQlTeam);
-        Team team = teamProcessor.process(dto, organizationLogin, context);
+        Team team = teamProcessor.process(
+                dto, organizationLogin, Objects.requireNonNull(context.providerId()), EventContext.from(context));
 
         if (team != null) {
             // NOTE: parentId resolution is deferred to resolveParentReferences()
@@ -511,7 +527,7 @@ public class GitHubTeamSyncService {
             }
         }
 
-        if (memberEdges.complete()) {
+        if (memberEdges.status() == Listing.COMPLETE) {
             removeStaleTeamMemberships(team, syncedMemberIds);
         } else {
             log.warn(
@@ -581,7 +597,7 @@ public class GitHubTeamSyncService {
 
         // Save permissions via cascade
         int existingCount = team.getRepoPermissions().size();
-        if (repoEdges.complete()) {
+        if (repoEdges.status() == Listing.COMPLETE) {
             team.clearAndAddRepoPermissions(freshPermissions);
         } else {
             log.warn(
@@ -626,16 +642,16 @@ public class GitHubTeamSyncService {
         List<GHTeamMemberEdge> allMemberEdges = new ArrayList<>(membersConnection.getEdges());
         var membersPageInfo = membersConnection.getPageInfo();
         if (membersPageInfo == null || !Boolean.TRUE.equals(membersPageInfo.getHasNextPage())) {
-            return new Edges<>(allMemberEdges, true);
+            return new Edges<>(allMemberEdges, Listing.COMPLETE);
         }
         log.debug(
                 "Fetching additional team members: teamSlug={}, totalCount={}",
                 sanitizeForLog(graphQlTeam.getSlug()),
                 membersConnection.getTotalCount());
         Edges<GHTeamMemberEdge> rest = fetchAllTeamMemberEdges(
-                client, organizationLogin, graphQlTeam.getSlug(), membersPageInfo.getEndCursor(), scopeId);
+                client, organizationLogin, graphQlTeam, membersPageInfo.getEndCursor(), scopeId);
         allMemberEdges.addAll(rest.edges());
-        return new Edges<>(allMemberEdges, rest.complete());
+        return new Edges<>(allMemberEdges, rest.status());
     }
 
     /** The repository edges of a team, paginating past the first page; null if GitHub sent no repositories connection. */
@@ -652,16 +668,16 @@ public class GitHubTeamSyncService {
         List<GHTeamRepositoryEdge> allRepoEdges = new ArrayList<>(reposConnection.getEdges());
         var reposPageInfo = reposConnection.getPageInfo();
         if (reposPageInfo == null || !Boolean.TRUE.equals(reposPageInfo.getHasNextPage())) {
-            return new Edges<>(allRepoEdges, true);
+            return new Edges<>(allRepoEdges, Listing.COMPLETE);
         }
         log.debug(
                 "Fetching additional team repositories: teamSlug={}, totalCount={}",
                 sanitizeForLog(graphQlTeam.getSlug()),
                 reposConnection.getTotalCount());
         Edges<GHTeamRepositoryEdge> rest = fetchAllTeamRepositoryEdges(
-                client, organizationLogin, graphQlTeam.getSlug(), reposPageInfo.getEndCursor(), scopeId);
+                client, organizationLogin, graphQlTeam, reposPageInfo.getEndCursor(), scopeId);
         allRepoEdges.addAll(rest.edges());
-        return new Edges<>(allRepoEdges, rest.complete());
+        return new Edges<>(allRepoEdges, rest.status());
     }
 
     /**
@@ -669,12 +685,13 @@ public class GitHubTeamSyncService {
      *
      * @param client            the GraphQL client
      * @param organizationLogin the organization login
-     * @param teamSlug          the team slug
+     * @param team              the team from the first page
      * @param startCursor       the cursor to start from
      * @return the remaining member edges with roles, and whether the read reached the last page
      */
     private Edges<GHTeamMemberEdge> fetchAllTeamMemberEdges(
-            HttpGraphQlClient client, String organizationLogin, String teamSlug, String startCursor, Long scopeId) {
+            HttpGraphQlClient client, String organizationLogin, GHTeam team, String startCursor, Long scopeId) {
+        String teamSlug = team.getSlug();
         List<GHTeamMemberEdge> allMemberEdges = new ArrayList<>();
         String cursor = startCursor;
         boolean hasNextPage = true;
@@ -741,6 +758,13 @@ public class GitHubTeamSyncService {
                 break;
             }
 
+            // The follow-up query resolves a slug, which may now identify a different team.
+            Integer pageTeamId =
+                    graphQlResponse.field("organization.team.databaseId").getValue();
+            if (pageTeamId == null || !pageTeamId.equals(team.getDatabaseId())) {
+                return new Edges<>(List.of(), Listing.TEAM_CHANGED);
+            }
+
             // Track rate limit from response
             graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
 
@@ -778,7 +802,7 @@ public class GitHubTeamSyncService {
                     "teamMembers", allMemberEdges.size(), reportedTotalCount, hasNextPage, "teamSlug=" + teamSlug);
         }
 
-        return new Edges<>(allMemberEdges, !hasNextPage);
+        return new Edges<>(allMemberEdges, hasNextPage ? Listing.PARTIAL : Listing.COMPLETE);
     }
 
     /**
@@ -786,12 +810,13 @@ public class GitHubTeamSyncService {
      *
      * @param client            the GraphQL client
      * @param organizationLogin the organization login
-     * @param teamSlug          the team slug
+     * @param team              the team from the first page
      * @param startCursor       the cursor to start from
      * @return the remaining repository edges with permissions, and whether the read reached the last page
      */
     private Edges<GHTeamRepositoryEdge> fetchAllTeamRepositoryEdges(
-            HttpGraphQlClient client, String organizationLogin, String teamSlug, String startCursor, Long scopeId) {
+            HttpGraphQlClient client, String organizationLogin, GHTeam team, String startCursor, Long scopeId) {
+        String teamSlug = team.getSlug();
         List<GHTeamRepositoryEdge> allEdges = new ArrayList<>();
         String cursor = startCursor;
         boolean hasNextPage = true;
@@ -858,6 +883,13 @@ public class GitHubTeamSyncService {
                 break;
             }
 
+            // The follow-up query resolves a slug, which may now identify a different team.
+            Integer pageTeamId =
+                    graphQlResponse.field("organization.team.databaseId").getValue();
+            if (pageTeamId == null || !pageTeamId.equals(team.getDatabaseId())) {
+                return new Edges<>(List.of(), Listing.TEAM_CHANGED);
+            }
+
             // Track rate limit from response
             graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
 
@@ -893,7 +925,7 @@ public class GitHubTeamSyncService {
                     "teamRepositories", allEdges.size(), reportedTotalCount, hasNextPage, "teamSlug=" + teamSlug);
         }
 
-        return new Edges<>(allEdges, !hasNextPage);
+        return new Edges<>(allEdges, hasNextPage ? Listing.PARTIAL : Listing.COMPLETE);
     }
 
     /**
@@ -928,13 +960,14 @@ public class GitHubTeamSyncService {
      */
     private void removeDeletedTeams(String organizationLogin, Set<Long> syncedTeamIds, ProcessingContext context) {
         // Only teams on this provider: a same-login GitLab group must not be swept by a GitHub sync.
-        List<Team> existingTeams = teamRepository.findAllByOrganizationIgnoreCaseAndProviderId(
-                organizationLogin, Objects.requireNonNull(context.providerId()));
+        long providerId = Objects.requireNonNull(context.providerId());
+        List<Team> existingTeams =
+                teamRepository.findAllByOrganizationIgnoreCaseAndProviderId(organizationLogin, providerId);
         int removed = 0;
 
         for (Team team : existingTeams) {
             if (!syncedTeamIds.contains(team.getNativeId())) {
-                teamProcessor.delete(team.getNativeId(), context);
+                teamProcessor.delete(team.getNativeId(), providerId, EventContext.from(context));
                 removed++;
             }
         }
