@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.spi;
+package de.tum.cit.aet.hephaestus.work.framework;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

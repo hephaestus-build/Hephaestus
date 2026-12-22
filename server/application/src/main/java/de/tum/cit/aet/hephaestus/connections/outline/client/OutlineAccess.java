@@ -9,8 +9,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /** The workspace's only usable Outline binding. Every supplied identifier must match it. */
+@NamedInterface(name = "api", propagate = false)
 public interface OutlineAccess {
     Optional<Install> find(IntegrationRef ref);
 
@@ -29,6 +31,7 @@ public interface OutlineAccess {
     }
 
     /** A queued operation carries the binding, never the credential or a supplier that can decrypt it. */
+    @NamedInterface(name = "api", propagate = false)
     record Grant(IntegrationRef ref, String serverUrl, long lifecycleGeneration, long credentialsGeneration) {
         // Paging and resilience retries are synchronous. Bind only the check for this call,
         // never the credential or a transaction spanning the network.
@@ -67,6 +70,7 @@ public interface OutlineAccess {
     }
 
     /** Local mirror reads and removal need no key. Decrypt only for a provider call, from the row that supplied the URL. */
+    @NamedInterface(name = "api", propagate = false)
     record Install(Grant grant, Supplier<Optional<BearerToken>> readCredential) {
         public long workspaceId() {
             return grant.workspaceId();

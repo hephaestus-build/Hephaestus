@@ -10,6 +10,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
  * shadow one handler with another.
  */
 @Component
+@NamedInterface(name = "api", propagate = false)
 public class IntegrationMessageHandlerRegistry {
 
     private static final Logger log = LoggerFactory.getLogger(IntegrationMessageHandlerRegistry.class);

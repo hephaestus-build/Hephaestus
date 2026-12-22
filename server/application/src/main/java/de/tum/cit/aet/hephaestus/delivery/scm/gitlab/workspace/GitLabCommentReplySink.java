@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiscussionNotes;

@@ -92,7 +92,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("connections.oauth.SlackOAuthCallbackConflictIntegrationTest", "slack-signed"),
             assignment("work.sync.api.SyncControllerIntegrationTest", "sync-controller-focused"),
             assignment("practices.repository.PracticeRepositorySyncIntegrationTest", "practice-repository-checkout"),
-            assignment("delivery.framework.DeclaredWebhookRoutesIntegrationTest", "outline-enabled"),
+            assignment("work.framework.DeclaredWebhookRoutesIntegrationTest", "outline-enabled"),
             assignment("work.conformance.InboundDeliveryContract", "outline-enabled"),
             assignment("work.outline.OutlineFrameworkRegistrationIntegrationTest", "outline-enabled"),
             assignment("work.outline.collection.OutlineCollectionAdminControllerIntegrationTest", "outline-enabled"),
@@ -438,7 +438,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "testconfig.RealAuthIntegrationTest");
 
     private static final Set<String> PROPERTY_SOURCE_TESTS = names(
-            "delivery.framework.DeclaredWebhookRoutesIntegrationTest",
+            "work.framework.DeclaredWebhookRoutesIntegrationTest",
             "work.scm.github.installation.adoption.GitHubInstallationAdoptionIntegrationTest",
             "accounts.auth.webauthn.TestInstanceAssuranceIntegrationTest",
             "accounts.auth.webauthn.PasskeyLifecycleIntegrationTest",

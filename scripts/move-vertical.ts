@@ -8,6 +8,8 @@ import { prove } from "./verticals/proof.ts";
 import { migrationPath } from "./verticals/publication-migration.ts";
 import { rewrite } from "./verticals/rewrite.ts";
 
+import settled from "./verticals/settled-by-hand.json" with { type: "json" };
+
 const reports = ".context/verticals";
 
 type Purpose = "move" | "rebase";
@@ -28,6 +30,25 @@ function hasPublicationStop(files: Sources) {
 	return false;
 }
 
+/** Takes out the open names that a person settles in the commit after the move. An entry that no name needs stays open. */
+export function settleByHand(
+	blocked: readonly string[],
+	decisions: Readonly<Record<string, string>>,
+) {
+	const open = new Set(blocked);
+	return {
+		blocked: [
+			...blocked.filter((name) => !Object.hasOwn(decisions, name)),
+			...Object.keys(decisions)
+				.filter((name) => !open.has(name))
+				.map((name) => `settled by hand, but not open: ${name}`),
+		],
+		entries: Object.entries(decisions)
+			.filter(([name]) => open.has(name))
+			.map(([name, decision]) => `settle by hand ${name}: ${decision}`),
+	};
+}
+
 export function moveReport(files: Sources, move: Move, purpose: Purpose) {
 	const report = inventory(files, move);
 	// A rebase drops the temporary move commit. Its historical inputs predate the release notice.
@@ -42,6 +63,11 @@ export function moveReport(files: Sources, move: Move, purpose: Purpose) {
 function inspect(files: Sources, purpose: Purpose) {
 	const move = plan(files);
 	const report = moveReport(files, move, purpose);
+	if (purpose === "move") {
+		const { blocked, entries } = settleByHand(report.blocked, settled);
+		report.blocked = blocked;
+		report.entries.push(...entries);
+	}
 	mkdirSync(reports, { recursive: true });
 	const { change, changes } = report.registry;
 	const preview = `${reports}/publications.xml`;

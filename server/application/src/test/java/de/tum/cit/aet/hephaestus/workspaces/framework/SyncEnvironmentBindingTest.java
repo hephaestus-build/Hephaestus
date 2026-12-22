@@ -1,8 +1,7 @@
-package de.tum.cit.aet.hephaestus.work.framework;
+package de.tum.cit.aet.hephaestus.workspaces.framework;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
 import java.io.IOException;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;

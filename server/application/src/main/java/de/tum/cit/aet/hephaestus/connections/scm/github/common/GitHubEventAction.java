@@ -1,17 +1,20 @@
 package de.tum.cit.aet.hephaestus.connections.scm.github.common;
 
 import java.util.Locale;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Sealed interface hierarchy for type-safe GitHub webhook actions.
  * Each event type has its own enum with only the valid actions for that event.
  */
+@NamedInterface(name = "api", propagate = false)
 public sealed interface GitHubEventAction {
     /** The raw action string from the webhook payload. */
     String value();
 
     // Repository Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum Repository implements GitHubEventAction {
         CREATED,
         DELETED,
@@ -48,6 +51,7 @@ public sealed interface GitHubEventAction {
 
     // Issue Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum Issue implements GitHubEventAction {
         OPENED,
         CLOSED,
@@ -102,6 +106,7 @@ public sealed interface GitHubEventAction {
 
     // Pull Request Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum PullRequest implements GitHubEventAction {
         OPENED,
         CLOSED,
@@ -158,6 +163,7 @@ public sealed interface GitHubEventAction {
 
     // Pull Request Review Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum PullRequestReview implements GitHubEventAction {
         SUBMITTED,
         EDITED,
@@ -182,6 +188,7 @@ public sealed interface GitHubEventAction {
 
     // Pull Request Review Comment Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum PullRequestReviewComment implements GitHubEventAction {
         CREATED,
         EDITED,
@@ -206,6 +213,7 @@ public sealed interface GitHubEventAction {
 
     // Pull Request Review Thread Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum PullRequestReviewThread implements GitHubEventAction {
         RESOLVED,
         UNRESOLVED,
@@ -228,6 +236,7 @@ public sealed interface GitHubEventAction {
 
     // Issue Comment Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum IssueComment implements GitHubEventAction {
         CREATED,
         EDITED,
@@ -252,6 +261,7 @@ public sealed interface GitHubEventAction {
 
     // Label Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum Label implements GitHubEventAction {
         CREATED,
         EDITED,
@@ -276,6 +286,7 @@ public sealed interface GitHubEventAction {
 
     // Milestone Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum Milestone implements GitHubEventAction {
         CREATED,
         CLOSED,
@@ -304,6 +315,7 @@ public sealed interface GitHubEventAction {
 
     // Installation Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum Installation implements GitHubEventAction {
         CREATED,
         DELETED,
@@ -332,6 +344,7 @@ public sealed interface GitHubEventAction {
 
     // Installation Repositories Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum InstallationRepositories implements GitHubEventAction {
         ADDED,
         REMOVED,
@@ -354,6 +367,7 @@ public sealed interface GitHubEventAction {
 
     // Installation Target Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum InstallationTarget implements GitHubEventAction {
         RENAMED,
         UNKNOWN;
@@ -374,6 +388,7 @@ public sealed interface GitHubEventAction {
 
     // Organization Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum Organization implements GitHubEventAction {
         MEMBER_ADDED,
         MEMBER_REMOVED,
@@ -400,6 +415,7 @@ public sealed interface GitHubEventAction {
 
     // Team Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum Team implements GitHubEventAction {
         CREATED,
         DELETED,
@@ -428,6 +444,7 @@ public sealed interface GitHubEventAction {
 
     // Membership Events (team member changes)
 
+    @NamedInterface(name = "api", propagate = false)
     enum Membership implements GitHubEventAction {
         ADDED,
         REMOVED,
@@ -450,6 +467,7 @@ public sealed interface GitHubEventAction {
 
     // Member Events (repository collaborator changes)
 
+    @NamedInterface(name = "api", propagate = false)
     enum Member implements GitHubEventAction {
         ADDED,
         REMOVED,
@@ -474,6 +492,7 @@ public sealed interface GitHubEventAction {
 
     // Sub-Issue Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum SubIssue implements GitHubEventAction {
         SUB_ISSUE_ADDED,
         SUB_ISSUE_REMOVED,
@@ -514,6 +533,7 @@ public sealed interface GitHubEventAction {
      *
      * @see GitHubEventType#ISSUE_DEPENDENCIES
      */
+    @NamedInterface(name = "api", propagate = false)
     enum IssueDependency implements GitHubEventAction {
         BLOCKED_BY_ADDED,
         BLOCKED_BY_REMOVED,
@@ -544,6 +564,7 @@ public sealed interface GitHubEventAction {
 
     // Push Events
 
+    @NamedInterface(name = "api", propagate = false)
     enum CheckSuite implements GitHubEventAction {
         COMPLETED,
         REQUESTED,
@@ -567,6 +588,7 @@ public sealed interface GitHubEventAction {
     }
 
     /** A commit status event has no action: the status itself is the event. */
+    @NamedInterface(name = "api", propagate = false)
     enum Status implements GitHubEventAction {
         REPORTED;
 
@@ -580,6 +602,7 @@ public sealed interface GitHubEventAction {
      * Push events don't have a traditional "action" field. The event itself is the action.
      * We use a synthetic PUSHED action to conform to the GitHubWebhookEvent interface.
      */
+    @NamedInterface(name = "api", propagate = false)
     enum Push implements GitHubEventAction {
         PUSHED,
         UNKNOWN;

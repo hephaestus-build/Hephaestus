@@ -9,9 +9,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 @Component
+@NamedInterface(name = "registry", propagate = false)
 public class RegisteredItemLabels {
     private final ItemSourceRegistry sources;
 

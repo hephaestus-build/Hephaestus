@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRe
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
-import de.tum.cit.aet.hephaestus.delivery.framework.IntegrationFrameworkBootstrap;
+import de.tum.cit.aet.hephaestus.work.framework.IntegrationFrameworkBootstrap;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;

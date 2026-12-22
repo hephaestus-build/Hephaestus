@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.outline.client;
 import java.io.Serial;
 import java.time.Duration;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Raised when Outline answers a request with HTTP 429. Distinct from a plain {@link OutlineApiException}
@@ -13,6 +14,7 @@ import org.jspecify.annotations.Nullable;
  * (seconds), or {@code null} when the header was absent or unparseable. It is retryable: the
  * {@code outlineRestApiRetry} decorator honors this hint as its backoff interval.
  */
+@NamedInterface(name = "api", propagate = false)
 public class OutlineRateLimitedException extends OutlineApiException {
 
     @Serial

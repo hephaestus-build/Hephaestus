@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.outline.client;
 
 import java.io.Serial;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Raised when a call to the Outline API fails — an unreachable host, a rejected token, or an
@@ -12,6 +13,7 @@ import org.jspecify.annotations.Nullable;
  * {@link OutlineRateLimitedException} subtype) from the rest (4xx, an open circuit) so the
  * {@code outlineRestApiRetry} decorator retries the former with backoff and gives up on the latter.
  */
+@NamedInterface(name = "api", propagate = false)
 public class OutlineApiException extends RuntimeException {
 
     @Serial

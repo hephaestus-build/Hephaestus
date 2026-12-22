@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;

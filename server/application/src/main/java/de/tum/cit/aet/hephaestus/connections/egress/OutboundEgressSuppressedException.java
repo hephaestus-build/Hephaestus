@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.egress;
 
 import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
 import java.io.Serial;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "api", propagate = false)
 public class OutboundEgressSuppressedException extends FeedbackDeliveryException {
 
     @Serial

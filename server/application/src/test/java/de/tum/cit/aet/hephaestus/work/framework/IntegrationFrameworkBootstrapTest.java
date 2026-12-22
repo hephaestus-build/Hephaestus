@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.framework;
+package de.tum.cit.aet.hephaestus.work.framework;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,9 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.spi.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.framework.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.List;
 import java.util.Locale;

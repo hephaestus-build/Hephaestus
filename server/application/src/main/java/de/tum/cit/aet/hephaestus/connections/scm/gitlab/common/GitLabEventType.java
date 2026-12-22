@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab.common;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Enum representing GitLab webhook event types.
@@ -18,6 +19,7 @@ import org.jspecify.annotations.Nullable;
  * @see <a href="https://docs.gitlab.com/ee/user/project/integrations/webhook_events.html">
  *      GitLab Webhook Events Reference</a>
  */
+@NamedInterface(name = "api", propagate = false)
 public enum GitLabEventType {
     // Core resource events (work_item events are normalized to "issue" by the webhook receiver)
     MERGE_REQUEST("merge_request"),

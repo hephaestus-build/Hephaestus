@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
-import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.egress.EgressExemption;
+import de.tum.cit.aet.hephaestus.connections.spi.EgressExempt;
+import de.tum.cit.aet.hephaestus.connections.spi.EgressExemption;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Map;

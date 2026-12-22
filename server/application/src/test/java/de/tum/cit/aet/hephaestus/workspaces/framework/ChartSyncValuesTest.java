@@ -1,9 +1,8 @@
-package de.tum.cit.aet.hephaestus.work.framework;
+package de.tum.cit.aet.hephaestus.workspaces.framework;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.lang.reflect.Field;

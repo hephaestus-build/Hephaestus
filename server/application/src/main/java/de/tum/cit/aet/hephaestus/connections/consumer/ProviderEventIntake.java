@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,12 +18,14 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@NamedInterface(name = "api", propagate = false)
 public class ProviderEventIntake {
     private final ProviderEventRepository events;
     private final ProviderEventStore queue;
     private final ObjectMapper mapper;
 
     /** The stored row of one delivery. */
+    @NamedInterface(name = "api", propagate = false)
     public record Receipt(long id, Instant receivedAt) {}
 
     /**

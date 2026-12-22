@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -70,6 +71,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 @WorkspaceAgnostic(
         "System-wide rate-limit tracking — records Outline API limits per server origin across all workspaces")
+@NamedInterface(name = "api", propagate = false)
 public class OutlineRateLimitTracker {
 
     static final String HEADER_LIMIT = "RateLimit-Limit";

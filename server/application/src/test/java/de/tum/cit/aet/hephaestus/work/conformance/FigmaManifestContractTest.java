@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.consumer.ConsumerSubjectMath;
 import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
-import de.tum.cit.aet.hephaestus.delivery.framework.IntegrationFrameworkBootstrap;
+import de.tum.cit.aet.hephaestus.work.framework.IntegrationFrameworkBootstrap;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.figma.manifest.FigmaManifest;
 import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;

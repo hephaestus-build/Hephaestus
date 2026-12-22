@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.connections.consumer;
+package de.tum.cit.aet.hephaestus.connections.handler;
 
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
 import org.jspecify.annotations.Nullable;
 
 /**

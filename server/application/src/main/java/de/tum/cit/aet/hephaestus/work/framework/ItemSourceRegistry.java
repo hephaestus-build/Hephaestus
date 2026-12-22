@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 @Component
+@NamedInterface(name = "registry", propagate = false)
 public class ItemSourceRegistry {
     private final List<ItemSource> sources;
 

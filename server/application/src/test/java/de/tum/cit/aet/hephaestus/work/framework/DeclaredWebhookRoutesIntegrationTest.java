@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.framework;
+package de.tum.cit.aet.hephaestus.work.framework;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;

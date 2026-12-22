@@ -9,9 +9,11 @@ import java.time.ZonedDateTime;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.scheduling.support.CronExpression;
 
 /** Cron helpers shared by the sync-state providers. */
+@NamedInterface(name = "sync", propagate = false)
 public final class CronSchedules {
 
     private static final Logger log = LoggerFactory.getLogger(CronSchedules.class);

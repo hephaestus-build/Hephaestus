@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.scm.github.common;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The GitHub webhook events Hephaestus consumes, each named by its X-GitHub-Event header value.
@@ -11,6 +12,7 @@ import org.jspecify.annotations.Nullable;
  * @see <a href="https://docs.github.com/en/webhooks/webhook-events-and-payloads">
  *      GitHub Webhook Events Reference</a>
  */
+@NamedInterface(name = "api", propagate = false)
 public enum GitHubEventType {
     // Repository events
     REPOSITORY("repository"),

@@ -1,0 +1,16 @@
+{
+	"ArchUnit de.tum.cit.aet.hephaestus.connections.outline in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/OutlineApiDtoIsolationTest.java": "It stays. The import covers every class below it, and the generated wire models keep their package.",
+	"ArchUnit package .connections.spi.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureTestConstants.java": "A provider implements connections.provider and calls connections.api, so the list names both.",
+	"ArchUnit package .work in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/AgentOutlineReadPathBoundaryTest.java": "It stays. It is the root of Work.",
+	"ArchUnit package .work.framework.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureTestConstants.java": "The list names work.registry. It has work.sync and work.itemevent already.",
+	"ArchUnit package .workspaces.handler.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureTestConstants.java": "The list names workspaces.resource, which holds the classes of both folders.",
+	"coverage package de.tum.cit.aet.hephaestus.connections.scm.github.webhook in server/application/build.gradle.kts": "The floor applies to connections.scm.github.",
+	"coverage package de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook in server/application/build.gradle.kts": "The floor applies to connections.scm.gitlab.",
+	"coverage package de.tum.cit.aet.hephaestus.connections.webhook in server/application/build.gradle.kts": "The floor stays. The package receives an interface.",
+	"stored or configured name de.tum.cit.aet.hephaestus.connections.outline in server/application/src/main/java/de/tum/cit/aet/hephaestus/work/outline/collection/OutlineCollectionControllerAdvice.java": "It stays. The advice covers the same controllers.",
+	"unresolved source path **/api/** in scripts/check-prose.ts": "The exemption is for the generated clients, so it names their folders.",
+	"unresolved source path **/api/** in scripts/lib/ui-text.ts": "It stays. The check reads no server source.",
+	"unresolved source path server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/connection/** in .github/workflows/security-mutation.yml": "The filter gets a second line for connections/repair.",
+	"unresolved source path server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/oauth/state/** in .github/workflows/security-mutation.yml": "The filter names connections/oauth.",
+	"unresolved source path server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/scm/gitlab/webhook/** in .github/workflows/security-mutation.yml": "The filter names connections/scm/gitlab."
+}

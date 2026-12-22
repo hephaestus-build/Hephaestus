@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
  * {@link IntegrationManifest} beans; duplicate-kind declarations fail-fast.
  */
 @Component
+@NamedInterface(name = "registry", propagate = false)
 public class IntegrationManifestRegistry implements ProviderNames.Registered {
 
     private final Map<IntegrationKind, IntegrationManifest> byKind;

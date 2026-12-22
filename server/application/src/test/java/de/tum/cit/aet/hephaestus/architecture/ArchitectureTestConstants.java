@@ -67,7 +67,6 @@ public final class ArchitectureTestConstants {
             PROVIDER_CODE,
             BASE_PACKAGE + ".accounts.identity..",
             BASE_PACKAGE + ".connections..",
-            BASE_PACKAGE + ".delivery.framework..",
             BASE_PACKAGE + ".reviews.events..",
             BASE_PACKAGE + ".work.api..",
             BASE_PACKAGE + ".work.fabric..",

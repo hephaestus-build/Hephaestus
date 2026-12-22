@@ -29,6 +29,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -83,6 +84,7 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
     }
 
     /** Identity from Outline's {@code auth.info}. The team id is stable per instance and becomes the Connection's instance key. */
+    @NamedInterface(name = "api", propagate = false)
     public record OutlineIdentity(
             String teamId,
             @Nullable String teamName,

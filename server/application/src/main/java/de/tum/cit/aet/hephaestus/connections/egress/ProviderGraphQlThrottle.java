@@ -15,10 +15,12 @@ import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 /** Holds ordinary GraphQL reads behind the provider's deadline, keyed by endpoint and credential. */
+@NamedInterface(name = "api", propagate = false)
 public final class ProviderGraphQlThrottle implements GraphQlClientInterceptor {
 
     private static final String ATTRIBUTE = ProviderGraphQlThrottle.class.getName();

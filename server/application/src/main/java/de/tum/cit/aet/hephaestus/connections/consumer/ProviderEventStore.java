@@ -14,6 +14,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +29,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnServerRole
+@NamedInterface(name = "api", propagate = false)
 public class ProviderEventStore {
 
     private static final TypeReference<Map<String, String>> HEADERS = new TypeReference<>() {};
@@ -61,6 +63,7 @@ public class ProviderEventStore {
 
     /** A delivery for one workspace, or for the installation when {@code workspaceId} is null. */
     @SuppressWarnings("ArrayRecordComponent") // Written once into the row; no caller compares arrivals.
+    @NamedInterface(name = "api", propagate = false)
     public record Arrival(
             @Nullable Long workspaceId,
             String provider,

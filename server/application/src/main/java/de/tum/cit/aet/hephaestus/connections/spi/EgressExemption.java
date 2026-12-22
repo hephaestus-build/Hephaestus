@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.egress;
+package de.tum.cit.aet.hephaestus.connections.spi;
 
 public enum EgressExemption {
     OAUTH_CONTROL_PLANE,

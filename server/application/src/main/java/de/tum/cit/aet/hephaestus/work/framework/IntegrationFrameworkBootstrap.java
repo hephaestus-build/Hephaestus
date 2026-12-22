@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.framework;
+package de.tum.cit.aet.hephaestus.work.framework;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider;
@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.spi.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.framework.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemLister;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
  * members of such an item through its lister, so the core asks this registry and names no kind (ADR 0095).
  */
 @Component
+@NamedInterface(name = "registry", propagate = false)
 public class ScanScopes {
     private final Set<String> kinds;
 

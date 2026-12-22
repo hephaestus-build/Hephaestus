@@ -7,7 +7,7 @@ import java.util.function.Supplier;
 import org.springframework.modulith.NamedInterface;
 
 /** Slack team ownership and connection state. Only active workspaces can supply sources for sync and review. */
-@NamedInterface(name = "spi", propagate = false)
+@NamedInterface(name = "api", propagate = false)
 public interface SlackBindings {
     List<IntegrationRef> findActiveRefs(long workspaceId);
 

@@ -10,6 +10,7 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * @param <T> DTO type of the deserialized webhook payload.
  */
+@NamedInterface(name = "provider", propagate = false)
 public abstract class AbstractIntegrationMessageHandler<T> implements IntegrationMessageHandler {
 
     private static final Logger log = LoggerFactory.getLogger(AbstractIntegrationMessageHandler.class);

@@ -7,6 +7,5 @@
  * vendor-agnostic registry. Subject parsing is delegated to the per-kind
  * {@link de.tum.cit.aet.hephaestus.connections.spi.SubjectParser} implementations.
  */
-@org.springframework.modulith.NamedInterface("consumer")
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.connections.consumer;

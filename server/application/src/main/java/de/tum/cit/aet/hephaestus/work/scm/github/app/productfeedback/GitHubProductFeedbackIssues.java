@@ -9,9 +9,9 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback.GitH
 import static de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback.GitHubProductFeedbackApi.text;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
 
-import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.egress.EgressExemption;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.spi.EgressExempt;
+import de.tum.cit.aet.hephaestus.connections.spi.EgressExemption;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
