@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-The database refuses a pending connection request for a provider without an OAuth sign-in. Only GitHub and Slack have one. The upgrade adds the check itself, and a request that a person started before the upgrade continues.
+Only GitHub and Slack use an OAuth callback to connect a workspace. The database now rejects a pending connection request for any other provider. The upgrade removes such requests and keeps those for GitHub and Slack.
