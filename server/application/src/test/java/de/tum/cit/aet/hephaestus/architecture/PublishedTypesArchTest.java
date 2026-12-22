@@ -69,8 +69,7 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
     void shouldPublishOnlyContractsAndValues() {
         LegacyBoundaryBaseline.assertMatches(
                 "published-types",
-                published()
-                        .filter(PublishedTypesArchTest::isVisible)
+                PublishedTypes.all()
                         .flatMap(type -> refusal(type).map(kind -> type.getName() + " is " + kind).stream())
                         .collect(Collectors.toSet()),
                 ADVICE);
@@ -78,7 +77,7 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldReadPublishedPackagesPublishedTypesAndBasePackages() {
-        assertThat(published().map(JavaClass::getName))
+        assertThat(PublishedTypes.all().map(JavaClass::getName))
                 .contains(ConnectionStrategy.class.getName(), HostScope.class.getName(), Workspace.class.getName())
                 .doesNotContain(ConnectionService.class.getName());
     }
@@ -140,20 +139,6 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
         private static final long serialVersionUID = 1L;
     }
 
-    private static Stream<JavaClass> published() {
-        return ModulithVerificationTest.applicationModules().stream()
-                .filter(module -> !module.getIdentifier().toString().equals("platform"))
-                .flatMap(module -> module.getNamedInterfaces().stream())
-                .flatMap(named -> named.asJavaClasses());
-    }
-
-    /** Java hides a member of a package-private type, also when the member itself is public. */
-    private static boolean isVisible(JavaClass type) {
-        return type.getEnclosingClass()
-                .map(outer -> outer.getModifiers().contains(JavaModifier.PUBLIC) && isVisible(outer))
-                .orElse(true);
-    }
-
     private static boolean isRepository(JavaClass type) {
         return type.isAssignableTo(Repository.class) || type.isAnnotatedWith(RepositoryDefinition.class);
     }
@@ -179,7 +164,8 @@ class PublishedTypesArchTest extends HephaestusArchitectureTest {
         return refusal(classesWithTests.get(type));
     }
 
-    private static Optional<String> refusal(JavaClass type) {
+    /** What makes this type part of the owner's implementation. Empty for a contract or a value. */
+    static Optional<String> refusal(JavaClass type) {
         // An annotation can carry a stereotype for the classes that use it. It is not a bean itself.
         if (type.isAnnotation()) return Optional.empty();
         if (type.isAnnotatedWith(Entity.class) || type.isAnnotatedWith(MappedSuperclass.class))

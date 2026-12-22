@@ -10,7 +10,6 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.M
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.MAX_SERVICE_DEPENDENCIES;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.MAX_SERVICE_METHODS;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.MAX_SPI_METHODS;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PORTS;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.haveAtMostBusinessMethods;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.haveAtMostConstructorParameters;
 
@@ -61,6 +60,11 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
             "de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope",
             32);
+
+    // Exact counts with the default methods, for published interfaces that are wide only because of them.
+    private static final Map<String, Integer> PORT_METHODS = Map.of(
+            "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind", 9,
+            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 10);
 
     // Exact counts: a contracted bean can only shrink.
     private static final Map<String, Integer> CONTRACT_BEAN_METHODS = Map.of(
@@ -410,7 +414,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
          * counts toward ISP width exactly like an abstract method. Static and private (helper)
          * methods are excluded — they are not part of the implementable contract.
          *
-         * Applies to every interface in PORTS; each contracted interface has an exact budget.
+         * Applies to every published interface; each contracted interface has an exact budget.
          */
         @Test
         void spiInterfacesAreFocused() {
@@ -423,7 +427,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> !m.getModifiers().contains(JavaModifier.PRIVATE))
                                     .count();
 
-                            Integer contracted = CONTRACT_INTERFACE_METHODS.get(javaClass.getName());
+                            Integer contracted = PORT_METHODS.getOrDefault(
+                                    javaClass.getName(), CONTRACT_INTERFACE_METHODS.get(javaClass.getName()));
                             int limit = contracted == null ? MAX_SPI_METHODS : contracted;
                             if (methodCount > limit || (contracted != null && methodCount != contracted)) {
                                 events.add(SimpleConditionEvent.violated(
@@ -436,10 +441,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     };
 
             ArchRule rule = classes()
-                    .that()
-                    .areInterfaces()
-                    .and()
-                    .resideInAnyPackage(PORTS)
+                    .that(PublishedTypes.PORT_INTERFACES)
                     .should(beFocused)
                     .because("SPI interfaces should be minimal");
 

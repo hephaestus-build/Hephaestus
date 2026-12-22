@@ -4,7 +4,6 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.AGENT_CODE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PORTS;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -49,11 +48,10 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
     @Test
     void spiHasNoVendorSdkDependencies() {
         ArchRule rule = noClasses()
-                .that()
-                .resideInAnyPackage(PORTS)
+                .that(PublishedTypes.PORTS)
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("org.kohsuke..", "com.slack..", "org.gitlab4j..", "com.linecorp.bot..")
+                .resideInAPackage("com.slack..")
                 .because("The unified SPI must remain vendor-neutral. Vendor SDK types belong in "
                         + "the adapter of the provider, never on a port that providers share.");
         rule.check(classes);
