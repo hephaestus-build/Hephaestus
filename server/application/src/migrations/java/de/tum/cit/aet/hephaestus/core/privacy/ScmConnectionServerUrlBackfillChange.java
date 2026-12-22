@@ -45,16 +45,14 @@ public class ScmConnectionServerUrlBackfillChange implements CustomTaskChange {
         var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection.getUnderlyingConnection(), true));
         try {
             // A new root would inherit controls from each path and could pass them on in the later alias backfill.
-            for (var url :
-                    jdbc.queryForList("SELECT server_url FROM identity_provider WHERE type='GITLAB'", String.class)) {
-                if (ScmOrigin.serverUrl(url).isEmpty() && ScmOrigin.of(url).equals(origin)) {
-                    throw new CustomChangeException("Check the stored GitLab addresses before migrating this host.");
-                }
+            String kind = "GITLAB";
+            if (IdentityRestrictionService.hasConflictingServer(jdbc, kind, origin.orElseThrow())) {
+                throw new CustomChangeException("Check the stored GitLab addresses before migrating this host.");
             }
             store(jdbc, "GITHUB", PersonSourceNamespace.GITHUB_DEFAULT_URL);
             store(
                     jdbc,
-                    "GITLAB",
+                    kind,
                     configuredGitLab.endsWith("/")
                             ? configuredGitLab.substring(0, configuredGitLab.length() - 1)
                             : configuredGitLab);

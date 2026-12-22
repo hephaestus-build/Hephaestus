@@ -49,6 +49,12 @@ public enum IdentityProviderType {
         return ScmOrigin.of(serverUrl);
     }
 
+    /** A legacy address on this origin would pass its identity restrictions to a new root provider. */
+    public boolean conflictsWithOrigin(String origin, String stored) {
+        return sourceOrigin(stored).isEmpty()
+                && ScmOrigin.of(stored).filter(origin::equals).isPresent();
+    }
+
     /** Only a known provider can accept a native workspace key on a retained identity. */
     public static TeamKey teamKeyFor(String providerType) {
         for (var type : values()) {

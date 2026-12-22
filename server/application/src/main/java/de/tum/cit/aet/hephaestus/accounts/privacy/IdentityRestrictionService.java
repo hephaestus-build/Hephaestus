@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -75,6 +76,13 @@ public class IdentityRestrictionService
     public void onProviderInstanceRegistered(PersonProviderInstanceRegistered event) {
         copies.holdForCapture();
         inheritProviderControls(jdbc, event.providerId());
+    }
+
+    /** The URL backfill must check which controls a new origin would inherit before registering it. */
+    public static boolean hasConflictingServer(JdbcOperations jdbc, String kind, String origin) {
+        var type = IdentityProviderType.valueOf(kind);
+        return jdbc.queryForList("SELECT server_url FROM identity_provider WHERE type = ?", String.class, kind).stream()
+                .anyMatch(url -> type.conflictsWithOrigin(origin, url));
     }
 
     public static void inheritProviderControls(JdbcOperations jdbc, long providerId) {
