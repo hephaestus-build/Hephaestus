@@ -11,5 +11,5 @@ public interface VerifiedWebhookHandoff {
 
     int store(LockedBinding binding, Arrival arrival);
 
-    record LockedBinding(long id, @Nullable String instanceKey, ConnectionConfig config) {}
+    record LockedBinding(long id, @Nullable String providerAccountId, ConnectionConfig config) {}
 }

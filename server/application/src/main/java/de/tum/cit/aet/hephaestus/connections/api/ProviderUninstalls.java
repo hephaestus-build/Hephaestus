@@ -12,7 +12,7 @@ public interface ProviderUninstalls {
     boolean record(
             long workspaceId,
             IntegrationKind kind,
-            String instanceKey,
+            String providerAccountId,
             String eventType,
             String correlationId,
             String detail);

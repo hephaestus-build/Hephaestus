@@ -135,10 +135,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("hook-recovery"));
         workspaceId = workspace.getId();
         var starting = new Connection(
-                workspaceId,
-                IntegrationKind.GITLAB,
-                "https://gitlab.example.test",
-                new GitLabConfig("https://gitlab.example.test", GROUP, null));
+                workspaceId, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", GROUP, null));
         ConnectionFixtures.reachState(starting, IntegrationState.ACTIVE);
         starting.setCredentials(new BearerToken(REVOKED, null), converter);
         connection = connections.save(starting);

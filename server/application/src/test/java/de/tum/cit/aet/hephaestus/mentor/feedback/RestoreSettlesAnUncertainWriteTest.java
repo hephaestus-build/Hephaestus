@@ -282,8 +282,8 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                 : ensureGitHubProvider();
         String owner = workspace.getAccountLogin();
         ConnectionConfig config =
-                isGitLab ? new GitLabConfig(origin, (long) number, null) : new GitHubPatConfig(owner, origin);
-        var connection = new Connection(workspace.getId(), kind, null, config);
+                isGitLab ? new GitLabConfig(origin, (long) number, null) : new GitHubPatConfig(origin);
+        var connection = new Connection(workspace.getId(), kind, config);
         connection.setCredentials(new BearerToken("restore-test-token", null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

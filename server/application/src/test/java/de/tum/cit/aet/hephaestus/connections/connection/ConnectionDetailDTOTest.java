@@ -22,7 +22,7 @@ class ConnectionDetailDTOTest {
 
     @Test
     void shouldKeepTheStoredConfigurationOutOfTheAnswer() {
-        Connection connection = outlineConnection(new OutlineConfig("https://o.test"));
+        Connection connection = outlineConnection(new OutlineConfig("https://o.test", null));
 
         assertThat(mapper.writeValueAsString(ConnectionDetailDTO.from(connection)))
                 .contains("\"kind\":\"OUTLINE\"")
@@ -36,7 +36,6 @@ class ConnectionDetailDTOTest {
         Connection connection = new Connection(
                 7L,
                 IntegrationKind.GITLAB,
-                "group",
                 new GitLabConfig("https://gitlab.com", 42L, new ConnectionConfig.TokenMetadata(expiry, checked)));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         ConnectionFixtures.report(connection, ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, checked);
@@ -51,7 +50,7 @@ class ConnectionDetailDTOTest {
     }
 
     private Connection outlineConnection(ConnectionConfig config) {
-        Connection connection = new Connection(7L, IntegrationKind.OUTLINE, "https://o.test", config);
+        Connection connection = new Connection(7L, IntegrationKind.OUTLINE, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         stampPersistenceFields(connection);
         return connection;

@@ -56,8 +56,8 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         String suffix = UUID.randomUUID().toString();
         var mine = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("query-" + suffix));
         var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("foreign-" + suffix));
-        var active = new Connection(
-                mine.getId(), IntegrationKind.SLACK, "T-" + suffix, new SlackConfig("T-" + suffix, "Engineering", 12));
+        var active =
+                new Connection(mine.getId(), IntegrationKind.SLACK, new SlackConfig("T-" + suffix, "Engineering", 12));
         ConnectionFixtures.reachState(active, IntegrationState.ACTIVE);
         active.setDisplayName("Engineering");
         active = connections.saveAndFlush(active);
@@ -68,17 +68,13 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         var former = new Connection(
                 mine.getId(),
                 IntegrationKind.OUTLINE,
-                "team-" + suffix,
-                new OutlineConfig("https://docs.example.test"));
+                new OutlineConfig("https://docs.example.test", "team-" + suffix));
         ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
         former.setDisplayName("Former docs");
         former = connections.saveAndFlush(former);
 
         var foreign = new Connection(
-                other.getId(),
-                IntegrationKind.SLACK,
-                "foreign-" + suffix,
-                new SlackConfig("foreign-" + suffix, "Other", null));
+                other.getId(), IntegrationKind.SLACK, new SlackConfig("foreign-" + suffix, "Other", null));
         ConnectionFixtures.reachState(foreign, IntegrationState.ACTIVE);
         foreign = connections.saveAndFlush(foreign);
 
@@ -96,11 +92,11 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 former.getId(),
                 IntegrationKind.OUTLINE,
                 IntegrationState.UNINSTALLED,
-                former.getInstanceKey());
+                former.getProviderAccountId());
         assertThat(syncConnections.findForSync(mine.getId(), former.getId())).contains(source);
         assertThat(source.toRef())
                 .isEqualTo(new IntegrationRef(
-                        IntegrationKind.OUTLINE, mine.getId(), former.getInstanceKey(), former.getId()));
+                        IntegrationKind.OUTLINE, mine.getId(), former.getProviderAccountId(), former.getId()));
         assertThat(syncConnections.holdForSync(mine.getId(), former.getId())).contains(source);
         assertThat(queries.findByWorkspaceId(mine.getId()))
                 .contains(
@@ -109,14 +105,14 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                                 active.getKind(),
                                 active.getState(),
                                 active.getConfig(),
-                                active.getInstanceKey(),
+                                active.getProviderAccountId(),
                                 active.getDisplayName()),
                         new ConnectionQueries.ConnectionView(
                                 former.getId(),
                                 former.getKind(),
                                 former.getState(),
                                 former.getConfig(),
-                                former.getInstanceKey(),
+                                former.getProviderAccountId(),
                                 former.getDisplayName()))
                 .noneMatch(row -> row.id() == foreignId);
         assertThat(slack.findActiveRefs(mine.getId()))
@@ -143,14 +139,14 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                         .map(ConnectionQueries.ConnectionView::id))
                 .contains(former.getId());
         String formerKey = "team-" + suffix;
-        assertThat(queries.findByInstanceKey(mine.getId(), IntegrationKind.OUTLINE, formerKey)
+        assertThat(queries.findByProviderAccountId(mine.getId(), IntegrationKind.OUTLINE, formerKey)
                         .map(ConnectionQueries.ConnectionView::id))
                 .contains(former.getId());
-        assertThat(queries.findByInstanceKey(mine.getId(), IntegrationKind.SLACK, formerKey))
+        assertThat(queries.findByProviderAccountId(mine.getId(), IntegrationKind.SLACK, formerKey))
                 .isEmpty();
-        assertThat(queries.findByInstanceKey(other.getId(), IntegrationKind.OUTLINE, formerKey))
+        assertThat(queries.findByProviderAccountId(other.getId(), IntegrationKind.OUTLINE, formerKey))
                 .isEmpty();
-        assertThat(queries.findByInstanceKey(mine.getId(), IntegrationKind.SLACK, "foreign-" + suffix))
+        assertThat(queries.findByProviderAccountId(mine.getId(), IntegrationKind.SLACK, "foreign-" + suffix))
                 .isEmpty();
         assertThat(session.getStatistics().getEntityCount()).isZero();
 
@@ -190,8 +186,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection slackConnection(long workspaceId, String team) {
-        var connection =
-                new Connection(workspaceId, IntegrationKind.SLACK, team, new SlackConfig(team, "Engineering", null));
+        var connection = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(team, "Engineering", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
@@ -202,20 +197,15 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("setup-" + suffix));
         var converter = new CredentialBundleConverter("x".repeat(32));
         // A row from an older version stores the identity of the installation in the credential column.
-        var app = new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, "acme", null));
+        var app = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         app.setCredentials(new BearerToken("installation", null), converter);
         app = connections.saveAndFlush(app);
         var withoutCredential = connections.saveAndFlush(new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                "T-" + suffix,
-                new SlackConfig("T-" + suffix, "Engineering", null)));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-" + suffix, "Engineering", null)));
         var unreadable = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
-                "team-" + suffix,
-                new OutlineConfig("https://docs.example.test"));
+                new OutlineConfig("https://docs.example.test", "team-" + suffix));
         unreadable.setCredentials(new BearerToken("synthetic", null), converter);
         unreadable.markCredentialRotationFailed(Instant.parse("2026-09-01T00:00:00Z"));
         unreadable.reportProblem(ConnectionProblemType.CREDENTIAL_REFUSED, Instant.parse("2026-09-02T00:00:00Z"));

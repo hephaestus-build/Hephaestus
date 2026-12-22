@@ -92,7 +92,7 @@ public class GitHubInstallationRequests {
 
     private boolean waits(long workspaceId, long installationId) {
         return connections
-                .findByInstanceKey(workspaceId, IntegrationKind.GITHUB, Long.toString(installationId))
+                .findByProviderAccountId(workspaceId, IntegrationKind.GITHUB, Long.toString(installationId))
                 .filter(connection -> connection.state() == IntegrationState.UNINSTALLED)
                 .isPresent();
     }

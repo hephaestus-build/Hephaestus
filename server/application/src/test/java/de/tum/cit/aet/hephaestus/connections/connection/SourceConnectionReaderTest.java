@@ -30,8 +30,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 class SourceConnectionReaderTest extends BaseUnitTest {
     private static final String GITLAB = "https://gitlab.example.test";
-    private static final GitHubPatConfig PAT = new GitHubPatConfig("acme", null);
-    private static final GitHubAppConfig APP = new GitHubAppConfig(101L, "acme", null);
+    private static final GitHubPatConfig PAT = new GitHubPatConfig(null);
+    private static final GitHubAppConfig APP = new GitHubAppConfig(101L, null);
     private static final GitLabConfig GROUP = new GitLabConfig(GITLAB, 41L, null);
 
     private final ConnectionRepository connections = mock(ConnectionRepository.class);

@@ -652,6 +652,6 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         Connection connection =
                 connectionRepository.findByWorkspaceId(tenant.getId()).getFirst();
         transactions.executeWithoutResult(status -> connectionErasures.erase(new IntegrationRef(
-                connection.getKind(), tenant.getId(), connection.getInstanceKey(), connection.getId())));
+                connection.getKind(), tenant.getId(), connection.getProviderAccountId(), connection.getId())));
     }
 }

@@ -57,7 +57,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User owner = persistUser("reader-owner-" + System.nanoTime());
         Workspace workspace =
                 createWorkspace("reader-ws-" + System.nanoTime(), "Reader Test", "reader-org", AccountType.ORG, owner);
-        Connection connection = writtenUnderAnotherKey(workspace, "unreadable");
+        Connection connection = writtenUnderAnotherKey(workspace);
         long version = connection.getVersion();
 
         assertThatThrownBy(() -> credentialReader.credentialsOf(connection))
@@ -79,7 +79,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User owner = persistUser("reader-owner-" + System.nanoTime());
         Workspace workspace =
                 createWorkspace("reader-ws-" + System.nanoTime(), "Reader Test", "reader-org", AccountType.ORG, owner);
-        Connection connection = writtenUnderAnotherKey(workspace, "locked");
+        Connection connection = writtenUnderAnotherKey(workspace);
         long id = connection.getId();
         long workspaceId = workspace.getId();
         CountDownLatch locked = new CountDownLatch(1);
@@ -190,9 +190,9 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    private Connection writtenUnderAnotherKey(Workspace workspace, String instanceKey) {
-        Connection connection = connectionRepository.save(new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, instanceKey, new GitHubAppConfig(100L, null, null)));
+    private Connection writtenUnderAnotherKey(Workspace workspace) {
+        Connection connection = connectionRepository.save(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null)));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(TOKEN, new CredentialBundleConverter(OTHER_KEY));
         return connectionRepository.saveAndFlush(connection);
@@ -200,10 +200,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void activeGitLabConnection(Workspace workspace, BearerToken token, CredentialBundleConverter converter) {
         Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                "gitlab-" + System.nanoTime(),
-                new GitLabConfig("https://gitlab.example.com", 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.com", 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(token, converter);
         connectionRepository.saveAndFlush(connection);

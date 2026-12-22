@@ -116,10 +116,7 @@ class ConnectionAttentionGaugeIntegrationTest extends AbstractWorkspaceIntegrati
         Workspace workspace = createWorkspace(
                 "gauge-" + suffix, "Gauge test", "gauge-org", AccountType.ORG, persistUser("gauge-" + suffix));
         Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                "T" + suffix,
-                new SlackConfig("T" + suffix, "Gauge test", null));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + suffix, "Gauge test", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.save(connection);
     }

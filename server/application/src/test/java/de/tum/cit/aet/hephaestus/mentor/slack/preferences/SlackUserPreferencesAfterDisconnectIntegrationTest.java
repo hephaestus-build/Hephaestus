@@ -125,10 +125,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         otherAccount = accountId(other);
         team = "TPREFS" + TEAMS.incrementAndGet();
         var slack = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connections.saveAndFlush(slack);
         link(SLACK_USER, account, Instant.now());
@@ -261,7 +258,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         String previous = Objects.requireNonNull(preferencesOfTeam().getFirst().bindingRevision());
         assertThat(jdbc.update("""
                 UPDATE connection SET credentials_generation=credentials_generation+1
-                WHERE workspace_id=? AND kind='SLACK' AND instance_key=?
+                WHERE workspace_id=? AND kind='SLACK' AND provider_team_id=?
                 """, workspace.getId(), team)).isOne();
         patch(true, null).expectStatus().isEqualTo(409);
         patch(true, previous).expectStatus().isEqualTo(409);

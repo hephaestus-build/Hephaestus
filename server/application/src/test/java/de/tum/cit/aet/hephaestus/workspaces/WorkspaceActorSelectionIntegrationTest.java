@@ -52,7 +52,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
 
         Workspace workspace = createWorkspace("actor-github", "GitHub", "acme", AccountType.ORG, gitlabActor);
         ensureMembership(workspace, githubActor, Membership.WorkspaceRole.MEMBER);
-        connect(workspace, IntegrationKind.GITHUB, new GitHubPatConfig("acme", null));
+        connect(workspace, IntegrationKind.GITHUB, new GitHubPatConfig(null));
         assertThat(actors.select(
                         workspace.getId(),
                         List.of(
@@ -126,7 +126,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private void connect(Workspace workspace, IntegrationKind kind, ConnectionConfig config) {
-        Connection connection = new Connection(workspace.getId(), kind, kind.name(), config);
+        Connection connection = new Connection(workspace.getId(), kind, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }

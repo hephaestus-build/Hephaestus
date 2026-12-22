@@ -32,7 +32,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             AND NOT EXISTS (SELECT 1 FROM Identity i, IdentityProvider p, Connection c, Account a
               WHERE i.providerId=p.id AND i.account.id=a.id AND c.id=d.connectionId AND c.workspaceId=:workspaceId
                 AND p.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.OUTLINE
-                AND i.teamKey=COALESCE(c.instanceKey,'')
+                AND i.teamKey=COALESCE(c.config.teamId,'')
                 AND (i.teamKey<>'' OR p.outlineOrigin=c.origin)
                 AND a.aiChoice=de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice.NO_AI
                 AND (i.providerUserKey=d.createdBySubject OR i.providerUserKey=d.updatedBySubject
@@ -44,7 +44,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               AND active.kind='OUTLINE' AND active.state='ACTIVE')
             AND NOT EXISTS (SELECT 1 FROM identity i JOIN identity_provider p ON i.provider_id=p.id
               JOIN account a ON a.id=i.account_id JOIN connection c ON c.id=d.connection_id AND c.workspace_id=:workspaceId
-              WHERE p.type='OUTLINE' AND i.team_key=COALESCE(c.instance_key,'')
+              WHERE p.type='OUTLINE' AND i.team_key=COALESCE(c.provider_team_id,'')
                 AND (i.team_key<>'' OR p.outline_origin=c.origin)
                 AND a.ai_choice='NO_AI' AND (i.provider_user_key=d.created_by_subject OR i.provider_user_key=d.updated_by_subject
                   OR jsonb_exists(d.collaborator_subjects,i.provider_user_key)))
@@ -275,7 +275,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     @WorkspaceAgnostic("Instance-admin person selection pins the Outline provider and subject across workspaces")
     @Query(value = """
-        SELECT d.id AS id, d.workspace_id AS workspaceId, c.origin AS origin, COALESCE(c.instance_key,'') AS team
+        SELECT d.id AS id, d.workspace_id AS workspaceId, c.origin AS origin, COALESCE(c.provider_team_id,'') AS team
         FROM outline_document d JOIN connection c ON c.id=d.connection_id AND c.workspace_id=d.workspace_id
         JOIN identity_provider p ON p.type='OUTLINE' AND p.outline_origin=c.origin
         WHERE p.id=:providerId AND c.kind='OUTLINE'
@@ -295,7 +295,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     }
 
     @Query(value = """
-        SELECT DISTINCT p.id AS providerId,authors.subject AS subject,COALESCE(c.instance_key,'') AS teamId
+        SELECT DISTINCT p.id AS providerId,authors.subject AS subject,COALESCE(c.provider_team_id,'') AS teamId
                 FROM outline_document d JOIN connection c ON c.id=d.connection_id AND c.workspace_id=d.workspace_id
                 JOIN identity_provider p ON p.type='OUTLINE' AND p.outline_origin=c.origin
                 CROSS JOIN LATERAL (

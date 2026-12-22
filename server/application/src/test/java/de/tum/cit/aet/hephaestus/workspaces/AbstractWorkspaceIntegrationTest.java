@@ -113,14 +113,13 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
 
     protected void connectActivitySource(Workspace workspace, IdentityProvider provider) {
         ConnectionConfig config = switch (provider.getType()) {
-            case GITHUB -> new GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl());
+            case GITHUB -> new GitHubAppConfig(workspace.getId(), provider.getServerUrl());
             case GITLAB -> new GitLabConfig(provider.getServerUrl(), 42L, null);
             default -> throw new IllegalArgumentException("Activity source must be GitHub or GitLab");
         };
         IntegrationKind kind =
                 provider.getType() == IdentityProviderType.GITLAB ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
-        Connection connection = activityConnections.saveAndFlush(
-                new Connection(workspace.getId(), kind, Long.toString(workspace.getId()), config));
+        Connection connection = activityConnections.saveAndFlush(new Connection(workspace.getId(), kind, config));
         ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 

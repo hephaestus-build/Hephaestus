@@ -156,11 +156,8 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     @Test
     void shouldAskForNoDecisionOnAFilteredInstallationThatHasAWorkspace() {
         Workspace existing = createWorkspace(login, login, login, AccountType.ORG, persistUser("holder-" + accountId));
-        connections.save(new Connection(
-                existing.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installationId),
-                new GitHubAppConfig(installationId, login, null)));
+        connections.save(
+                new Connection(existing.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null)));
 
         installationRequests.recordFiltered(
                 installationId, accountId, login, ProvisioningListener.AccountType.ORGANIZATION);
@@ -183,11 +180,8 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     @Test
     void shouldKeepAnInstallationThatAWorkspaceAlreadyHas() {
         Workspace existing = createWorkspace(login, login, login, AccountType.ORG, persistUser("holder-" + accountId));
-        connections.save(new Connection(
-                existing.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installationId),
-                new GitHubAppConfig(installationId, login, null)));
+        connections.save(
+                new Connection(existing.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null)));
 
         installationCreated(ProvisioningListener.AccountType.ORGANIZATION);
 
@@ -480,11 +474,8 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         long earlier = installationId + 1;
         Workspace workspace =
                 createWorkspace(login, login, login, AccountType.USER, persistUser("holder-" + accountId));
-        Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(earlier),
-                new GitHubAppConfig(earlier, login, null));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(earlier, null));
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.save(connection);
         transactions.executeWithoutResult(

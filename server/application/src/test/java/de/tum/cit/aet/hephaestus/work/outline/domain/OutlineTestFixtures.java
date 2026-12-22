@@ -18,8 +18,7 @@ public final class OutlineTestFixtures {
         var connection = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
-                UUID.randomUUID().toString(),
-                new OutlineConfig("https://wiki.example.com"));
+                new OutlineConfig("https://wiki.example.com", UUID.randomUUID().toString()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
     }

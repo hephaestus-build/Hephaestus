@@ -79,7 +79,7 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
     private static Grant grant(IntegrationRef ref) {
         return new Grant(
                 ref.workspaceId(),
-                Objects.requireNonNull(ref.instanceKey()),
+                Objects.requireNonNull(ref.providerAccountId()),
                 "https://wiki.example.test",
                 new ConnectionGrant(ref.connectionId(), IntegrationKind.OUTLINE, 2L, 6L));
     }

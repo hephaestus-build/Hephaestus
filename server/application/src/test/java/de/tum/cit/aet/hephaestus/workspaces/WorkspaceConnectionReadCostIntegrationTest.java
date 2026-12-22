@@ -66,7 +66,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
     void shouldReadConnectionMetadataOnceWhenBuildingWorkspaceDetails() {
         var workspace = workspace(owner, 0);
         var slack = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, "TREADCOST", new SlackConfig("TREADCOST", "Read cost", null));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("TREADCOST", "Read cost", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connections.saveAndFlush(slack);
 
@@ -88,10 +88,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         ConnectionFixtures.reachState(github, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(github);
         var gitlab = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                "read-group",
-                new GitLabConfig("https://gitlab.example.test", 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", 42L, null));
         ConnectionFixtures.reachState(gitlab, IntegrationState.ACTIVE);
         connections.saveAndFlush(gitlab);
 
@@ -198,8 +195,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var recent = new Connection(
                 workspace.getId(),
                 IntegrationKind.GITHUB,
-                Long.toString(installation),
-                new GitHubAppConfig(installation, "read-new", "https://github.example.test"));
+                new GitHubAppConfig(installation, "https://github.example.test"));
         ConnectionFixtures.reachState(recent, IntegrationState.UNINSTALLED);
         recent = connections.saveAndFlush(recent);
         jdbc.update(
@@ -266,10 +262,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 workspace, Objects.requireNonNull(account.getId()), Membership.WorkspaceRole.OWNER);
         long installation = workspace.getId() + 10000;
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installation),
-                new GitHubAppConfig(installation, workspace.getAccountLogin(), "https://api.github.com"));
+                workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, "https://api.github.com"));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         return workspace;

@@ -1013,8 +1013,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         IdentityProvider enterprise = gitProviderRepository.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://enterprise.example.test"));
         repository(enterprise, NATIVE_ID, NAME);
-        Connection pending = connections.saveAndFlush(new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, "pat", new GitHubPatConfig("shared-org", null)));
+        Connection pending = connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null)));
         Connection active = ConnectionFixtures.connect(connectionLifecycle, pending);
         monitor(workspace, NATIVE_ID);
         Issue work = issue(mine);
@@ -1102,10 +1102,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Repository oldRepository = repository(old, NATIVE_ID, NAME);
         Repository currentRepository = repository(current, NATIVE_ID, NAME);
         Connection pending = connections.saveAndFlush(new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                old.getServerUrl(),
-                new GitLabConfig(old.getServerUrl(), 42L, null)));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(old.getServerUrl(), 42L, null)));
         monitor(workspace, NATIVE_ID);
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
         assertNoWorkFacts(workspace, issue(oldRepository));
@@ -1126,11 +1123,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = workspace("installation-identity", persistUser("installation-owner"));
         Repository replacement = repository(ensureGitHubProvider(), NATIVE_ID + 1, NAME);
         long installationId = 881234L;
-        Connection pending = connections.saveAndFlush(new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installationId),
-                new GitHubAppConfig(installationId, "shared-org", null)));
+        Connection pending = connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null)));
         ConnectionFixtures.connect(connectionLifecycle, pending);
         RepositoryToMonitor monitor = monitor(workspace, NATIVE_ID + 1);
         monitorService.removeRepositoryMonitorsForInstallation(
@@ -1400,10 +1394,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Connection connect(Workspace workspace, IdentityProvider provider) {
         Connection unsaved = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                provider.getServerUrl(),
-                new GitLabConfig(provider.getServerUrl(), 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(provider.getServerUrl(), 42L, null));
         // A synthetic token, so an explicit Add can ask GitLab with the token and server its connection stores.
         String token = "synthetic-token-" + workspace.getWorkspaceSlug();
         unsaved.setCredentials(new BearerToken(token, null), credentialConverter);

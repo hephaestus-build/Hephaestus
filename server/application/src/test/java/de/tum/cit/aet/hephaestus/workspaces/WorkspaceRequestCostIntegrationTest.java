@@ -109,11 +109,8 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         var workspace = createWorkspace(slug, "List cost %02d".formatted(index), slug, AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         long installation = workspace.getId() + 20000;
-        var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installation),
-                new GitHubAppConfig(installation, slug, null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         return workspace;

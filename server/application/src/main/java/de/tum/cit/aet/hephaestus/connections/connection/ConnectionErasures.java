@@ -202,7 +202,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
                 .orElseThrow(() -> new EntityNotFoundException("Connection", connectionId));
         if (!isDue(ended.getEraseAfter())) return false;
         requireNoLiveConnection(ended, workspaceId);
-        eraseAndRecord(new IntegrationRef(ended.getKind(), workspaceId, ended.getInstanceKey(), connectionId));
+        eraseAndRecord(new IntegrationRef(ended.getKind(), workspaceId, ended.getProviderAccountId(), connectionId));
         audits.save(ConnectionAudit.of(
                 ended,
                 IntegrationState.UNINSTALLED,

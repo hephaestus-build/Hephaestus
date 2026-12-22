@@ -46,17 +46,13 @@ class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("installation-" + UUID.randomUUID()));
         long installationId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
-        var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installationId),
-                new GitHubAppConfig(installationId, "org", null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
 
-        var captured = installations
-                .findActiveInstallationSnapshot(Long.toString(installationId))
-                .orElseThrow();
+        var captured =
+                installations.findActiveInstallationSnapshot(installationId).orElseThrow();
 
         assertThat(captured.connectionId()).isEqualTo(connection.getId());
         assertThat(captured.workspaceId()).isEqualTo(workspace.getId());
@@ -64,7 +60,7 @@ class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
         assertThat(captured.version()).isEqualTo(connection.getVersion());
         assertThat(new QueryPlans(environment)
                         .fullScans(List.of(GitHubConnectionRepository.ACTIVE_INSTALLATION_SNAPSHOT_SQL.replace(
-                                ":instanceKey", "?"))))
+                                ":installationId", "?"))))
                 .isEmpty();
     }
 
@@ -73,11 +69,8 @@ class GitHubConnectionRepositoryIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("installation-" + UUID.randomUUID()));
         long installationId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
-        var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installationId),
-                new GitHubAppConfig(installationId, "org", null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         assertThat(activeInstallations.findActiveInstallationSnapshot(installationId))

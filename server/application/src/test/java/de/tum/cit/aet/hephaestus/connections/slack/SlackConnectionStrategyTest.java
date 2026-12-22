@@ -61,7 +61,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     }
 
     private static ConnectionTarget target() {
-        return new ConnectionTarget(IntegrationKind.SLACK, 42L, null, null);
+        return new ConnectionTarget(IntegrationKind.SLACK, 42L, null);
     }
 
     @Test
@@ -141,7 +141,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
 
         assertThat(r).isInstanceOf(ConnectFinalization.Completed.class);
         ConnectFinalization.Completed c = (ConnectFinalization.Completed) r;
-        assertThat(c.instanceKey()).isEqualTo("T9");
+        assertThat(c.providerAccountId()).isEqualTo("T9");
         assertThat(c.displayName()).isEqualTo("Hephaestus Test");
         assertThat(c.credentials()).isInstanceOf(BearerToken.class);
         assertThat(((BearerToken) c.credentials()).token()).isEqualTo("xoxb-abc");

@@ -34,14 +34,14 @@ class SlackBotReader implements SlackBots {
     @Transactional(readOnly = true)
     public Optional<BoundBot> findForRestore(long workspaceId, String teamId) {
         return connections
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, IntegrationKind.SLACK, teamId)
+                .findByProviderAccount(workspaceId, IntegrationKind.SLACK, teamId)
                 .flatMap(connection -> bot(connection, teamId, credentials::readWithoutRecording));
     }
 
     private static Optional<BoundBot> bot(
             Connection connection, String teamId, Function<Connection, Optional<CredentialBundle>> read) {
         if (connection.getState() != IntegrationState.ACTIVE
-                || !teamId.equals(connection.getInstanceKey())
+                || !teamId.equals(connection.getProviderAccountId())
                 || !(connection.getConfig() instanceof SlackConfig config)
                 || !teamId.equals(config.teamId())) {
             return Optional.empty();

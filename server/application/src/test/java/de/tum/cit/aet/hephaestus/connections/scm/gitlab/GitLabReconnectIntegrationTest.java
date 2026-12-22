@@ -47,7 +47,7 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
     private CredentialBundleConverter converter;
 
     @Test
-    void shouldReconnectTheSameConnectionWhenItsKeyNamesTheGroup() {
+    void shouldReconnectTheSameConnectionOfTheGroup() {
         var workspace = workspace();
         long first = disconnected(workspace, 41L);
         long second = disconnected(workspace, 42L);
@@ -59,7 +59,7 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
         var stored =
                 connections.findByIdAndWorkspaceId(first, workspace.getId()).orElseThrow();
         assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(stored.getInstanceKey()).isEqualTo(SERVER + ":41");
+        assertThat(stored.getProviderAccountId()).isEqualTo("41");
         assertThat(connections
                         .findByIdAndWorkspaceId(second, workspace.getId())
                         .orElseThrow()
@@ -91,8 +91,8 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     private long disconnected(Workspace workspace, long group) {
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.GITLAB, SERVER + ":" + group, new GitLabConfig(SERVER, group, null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(SERVER, group, null));
         connection.setCredentials(new BearerToken("synthetic-credential", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         return connections.saveAndFlush(connection).getId();

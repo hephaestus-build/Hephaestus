@@ -18,9 +18,9 @@ public interface SyncConnections {
             long connectionId,
             IntegrationKind kind,
             IntegrationState state,
-            @Nullable String instanceKey) {
+            @Nullable String providerAccountId) {
         public IntegrationRef toRef() {
-            return new IntegrationRef(kind, workspaceId, instanceKey, connectionId);
+            return new IntegrationRef(kind, workspaceId, providerAccountId, connectionId);
         }
     }
 }

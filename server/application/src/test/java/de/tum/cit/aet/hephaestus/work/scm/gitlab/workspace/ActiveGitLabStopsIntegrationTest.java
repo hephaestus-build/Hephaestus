@@ -127,7 +127,6 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var workspace = workspace("registered");
         connect.withToken(
                 workspace.getId(),
-                server,
                 new GitLabConfig(server, 42L, null),
                 workspace.getAccountLogin(),
                 "synthetic-first",

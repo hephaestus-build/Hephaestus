@@ -133,8 +133,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         owner = persistUser("slack-chan-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "slack-chan-" + System.nanoTime(), "Slack Channel Test", "slack-chan-org", AccountType.ORG, owner);
-        var connection =
-                new Connection(workspace.getId(), IntegrationKind.SLACK, "T1", new SlackConfig("T1", null, null));
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }

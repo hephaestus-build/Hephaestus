@@ -154,7 +154,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     @BeforeEach
     void setUp() throws IOException {
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
-        lenient().when(connection.getInstanceKey()).thenReturn("team-1");
+        lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION);
         lenient().when(connection.grant()).thenReturn(REF.connection());
         lenient().when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.of(CONNECTION));
@@ -162,7 +162,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient()
                 .when(grants.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new HeldConnection(REF.connection(), 1L)));
-        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL));
+        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL, null));
 
         lenient()
                 .when(connections.findConnected(WORKSPACE, IntegrationKind.OUTLINE))

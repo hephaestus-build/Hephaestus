@@ -238,7 +238,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         workspaceId = workspace.getId();
 
         Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.OUTLINE, "team-1", new OutlineConfig(SERVER_URL));
+                new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, "team-1"));
 
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
@@ -304,7 +304,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     private long otherTeam(IntegrationState state) {
         var other = new Connection(
-                workspaceId, IntegrationKind.OUTLINE, "team-2", new OutlineConfig("https://other.example.test"));
+                workspaceId, IntegrationKind.OUTLINE, new OutlineConfig("https://other.example.test", "team-2"));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         if (state != IntegrationState.ACTIVE) ConnectionFixtures.reachState(other, state);
         return connectionRepository.saveAndFlush(other).getId();

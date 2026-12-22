@@ -179,7 +179,7 @@ class CredentialRotationServiceTest extends BaseUnitTest {
 
     private Connection connection(long id) {
         Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         ReflectionTestUtils.setField(connection, "id", id);
         return connection;
     }

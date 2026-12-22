@@ -310,11 +310,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     void shouldLeaveTheInstallationToTheAdminWhoDisconnectedItsWorkspace() {
         long earlier = installationId - 1;
         Workspace workspace = workspace(login);
-        Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(earlier),
-                new GitHubAppConfig(earlier, login, null));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(earlier, null));
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.save(connection);
         transactions.executeWithoutResult(

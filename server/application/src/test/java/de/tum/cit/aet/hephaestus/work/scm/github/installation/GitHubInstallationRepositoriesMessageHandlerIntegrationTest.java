@@ -154,11 +154,8 @@ class GitHubInstallationRepositoriesMessageHandlerIntegrationTest extends BaseIn
         GitHubInstallationRepositoriesEventDTO event = loadPayload("installation_repositories.removed");
         long earlier = required(event.installation()).id();
         Workspace workspace = setupTestWorkspace(earlier + 1, "HephaestusTest");
-        Connection ended = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(earlier),
-                new GitHubAppConfig(earlier, "HephaestusTest", null));
+        Connection ended =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(earlier, null));
         ConnectionFixtures.reachState(ended, IntegrationState.UNINSTALLED);
         connectionRepository.save(ended);
         List<Long> monitored = monitorRemovedRepositories(workspace, event);

@@ -703,7 +703,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         Account admin = persistAdmin("Stale Adopter Ada");
         long installationId = 7_700_001L;
         jdbc.update(
-                "INSERT INTO github_installation_request (installation_id, account_id, account_login, account_kind,"
+                "INSERT INTO github_installation_request (installation_id, account_id, account_login, account_type,"
                         + " status, received_at) VALUES (?, 7700002, 'stale-adoption', 'ORGANIZATION', 'PENDING', now())",
                 installationId);
 

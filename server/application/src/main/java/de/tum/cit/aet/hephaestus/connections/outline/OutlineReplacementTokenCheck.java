@@ -59,7 +59,7 @@ class OutlineReplacementTokenCheck implements ReplacementTokenCheck {
                 }
             }
         }
-        if (!identity.teamId().equals(connection.instanceKey())) {
+        if (!identity.teamId().equals(connection.providerAccountId())) {
             throw refused("This key belongs to another Outline team. Use a key of the connected team.", null);
         }
     }

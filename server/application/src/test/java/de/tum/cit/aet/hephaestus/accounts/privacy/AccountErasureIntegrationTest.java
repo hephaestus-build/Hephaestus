@@ -1381,8 +1381,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin(login);
         workspace.setAccountType(type);
         workspace = workspaces.saveAndFlush(workspace);
-        var connection =
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, slug, new GitHubAppConfig(1L, login, null));
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(1L, null));
         connection.setDisplayName(login);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
@@ -2244,7 +2243,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             String team = "T" + index;
             Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-" + index));
             connections.saveAndFlush(
-                    new Connection(workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, null, null)));
+                    new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null)));
             link(targetAccount, slack, "UTARGET", team);
             link(otherAccount, slack, "UOTHER", team);
             membership(workspace, target);
@@ -2338,7 +2337,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // that the target made as an admin, and another person's own.
         String installationRow = """
             INSERT INTO github_installation_request
-              (installation_id, account_id, account_login, account_kind, status, received_at, decided_by_account_id)
+              (installation_id, account_id, account_login, account_type, status, received_at, decided_by_account_id)
             VALUES (?, ?, ?, ?, ?, now(), ?)
             """;
         jdbc.update(installationRow, 991001L, 4242L, "target-github", "USER", "PENDING", null);
@@ -2349,8 +2348,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.OUTLINE, "https://privacy-outline.example.test"));
         String outlineSubject = "00000000-0000-4000-8000-000000000042";
         link(targetAccount, outline, outlineSubject, null);
-        var outlineConnection = connections.saveAndFlush(
-                new Connection(firstWorkspace, IntegrationKind.OUTLINE, "", new OutlineConfig(outline.getServerUrl())));
+        var outlineConnection = connections.saveAndFlush(new Connection(
+                firstWorkspace, IntegrationKind.OUTLINE, new OutlineConfig(outline.getServerUrl(), "privacy-team")));
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
         otherSourceRows.seedScm(other.getId(), Objects.requireNonNull(scm.getId()), 997100L);

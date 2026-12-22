@@ -45,7 +45,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Connection connection(Workspace workspace) {
         String origin = gitLab.defaultServerUrl();
-        return connection(workspace, origin, new GitLabConfig(origin, GROUP, null));
+        return connection(workspace, new GitLabConfig(origin, GROUP, null));
     }
 
     @Override

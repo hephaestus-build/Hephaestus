@@ -267,11 +267,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         ensureAdminMembership(workspace);
         ownerAccount = accountId(owner);
         long installationId = System.nanoTime();
-        var github = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installationId),
-                new GitHubAppConfig(installationId, workspace.getAccountLogin(), null));
+        var github =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
         github.setCredentials(new InstallationCredential(installationId, "app"), credentials);
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         connection = connections.save(github);
@@ -331,8 +328,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** A removal closes the connection and keeps the data; its erasure comes later, on the date. */
     @Test
     void shouldEndAgainARemovedConnectionAndKeepTheDateAndTheErasureThatFollowed() throws Exception {
-        var slack = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, "T-restore", new SlackConfig("T-restore", null, null));
+        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
         slack.setCredentials(new BearerToken("xoxb-restored", null), credentials);
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
@@ -378,8 +374,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** An admin connected the same Slack workspace again before the date, so recovery must not end it. */
     @Test
     void shouldLeaveAConnectionThatAnAdminConnectedAgainBeforeTheDate() throws Exception {
-        var slack = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, "T-restore", new SlackConfig("T-restore", null, null));
+        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
         slack.setCredentials(new BearerToken("xoxb-kept", null), credentials);
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
@@ -410,8 +405,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The backup is from the days between the removal and the reconnect, so it holds the connection as ended. */
     @Test
     void shouldGiveAnAdminTimeToConnectAgainWhenTheRestoreHoldsAKeptConnectionAsEnded() throws Exception {
-        var slack = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, "T-restore", new SlackConfig("T-restore", null, null));
+        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
         ConnectionFixtures.removeAndKeepData(slack, Instant.now().minus(1, ChronoUnit.DAYS));
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
         long message = slackMessage("1700000203.000100", "Words that an admin kept");
@@ -1864,8 +1858,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var outline = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
-                "team-" + workspace.getId(),
-                new OutlineConfig("https://outline.example.test"));
+                new OutlineConfig("https://outline.example.test", "team-" + workspace.getId()));
         outline.setCredentials(new BearerToken("outline-token", null), credentials);
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         return Objects.requireNonNull(connections.save(outline).getId());

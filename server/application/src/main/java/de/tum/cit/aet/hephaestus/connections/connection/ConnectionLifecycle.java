@@ -84,11 +84,16 @@ public class ConnectionLifecycle implements ProviderUninstalls {
 
     /**
      * Connects with a credential that the strategy checked. The result of that check is the authority to connect a
-     * connection again that ended, so it must be about the instance of {@code connection}.
+     * connection again that ended, so it must be about the account of {@code connection}.
      */
     @Transactional
     public Connection connect(Connection connection, ConnectInitiation.Inline checked, @Nullable Long accountId) {
-        requireSameInstance(connection, checked.instanceKey());
+        boolean same = switch (checked) {
+            case ConnectInitiation.Install install ->
+                isAccountOf(connection, install.config().providerAccountId());
+            case ConnectInitiation.ReconnectSource reconnect -> reconnect.connectionId() == connection.getId();
+        };
+        if (!same) throw anotherAccount(connection);
         return activate(
                 connection,
                 Cause.byAccount(
@@ -104,7 +109,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     @Transactional
     public Connection connect(
             Connection connection, ConnectFinalization.Completed confirmed, @Nullable Long accountId) {
-        requireSameInstance(connection, confirmed.instanceKey());
+        if (!isAccountOf(connection, confirmed.providerAccountId())) throw anotherAccount(connection);
         return activate(
                 connection,
                 Cause.byAccount(
@@ -122,11 +127,13 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         return activate(connection, cause, ConnectAuthority.NONE);
     }
 
-    private static void requireSameInstance(Connection connection, String instanceKey) {
-        if (!instanceKey.equals(connection.getInstanceKey())) {
-            throw new IllegalArgumentException(
-                    "The provider confirmed another instance than the one of connection " + connection.getId());
-        }
+    private static boolean isAccountOf(Connection connection, @Nullable String confirmed) {
+        return confirmed != null && confirmed.equals(connection.getProviderAccountId());
+    }
+
+    private static IllegalArgumentException anotherAccount(Connection connection) {
+        return new IllegalArgumentException(
+                "The provider confirmed another account than the one of connection " + connection.getId());
     }
 
     /**
@@ -287,12 +294,12 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     public boolean record(
             long workspaceId,
             IntegrationKind kind,
-            String instanceKey,
+            String providerAccountId,
             String eventType,
             String correlationId,
             String detail) {
         return connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
+                .findByProviderAccount(workspaceId, kind, providerAccountId)
                 .filter(connection -> end(
                         connection,
                         new Cause(eventType, "PROVIDER", kind.name(), correlationId, detail),
@@ -342,7 +349,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         if (connection.getState() == IntegrationState.ACTIVE) return connection;
         requireSeen(connection, seenGeneration);
         connection.requireConnectable(authority);
-        requireNothingToErase(connection.getWorkspaceId(), connection.getKind(), connection.getInstanceKey());
+        requireNothingToErase(connection.getWorkspaceId(), connection.getKind(), connection.getProviderAccountId());
         resourceRegistrations.forgetHooks(connection);
         sourceNamespaces.ensure(connection.getKind(), connection.getConfig());
         writeHistory(
@@ -426,13 +433,13 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      *
      * @throws ConnectionDataKeptException while such data is stored
      */
-    public void requireNothingToErase(long workspaceId, IntegrationKind kind, @Nullable String instanceKey) {
+    public void requireNothingToErase(long workspaceId, IntegrationKind kind, @Nullable String providerAccountId) {
         Instant now = clock.instant();
         for (Connection ended : connectionRepository.findByWorkspaceId(workspaceId)) {
             Instant eraseAfter = ended.getEraseAfter();
             if (eraseAfter == null || ended.getKind().family() != kind.family()) continue;
             if (!eraseAfter.isAfter(now)) throw ConnectionDataKeptException.erasing();
-            if (ended.getKind() != kind || !Objects.equals(ended.getInstanceKey(), instanceKey))
+            if (ended.getKind() != kind || !Objects.equals(ended.getProviderAccountId(), providerAccountId))
                 throw ConnectionDataKeptException.otherInstance();
         }
     }

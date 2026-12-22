@@ -37,15 +37,14 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
     }
 
     @Test
-    void initiate_validatesTokenAndAcceptsInlineWithTheTeamAsInstanceKey() {
+    void initiate_validatesTokenAndAcceptsInlineWithItsTeam() {
         when(outlineApiClient.validateToken("https://app.getoutline.com", "tok-123"))
                 .thenReturn(new OutlineIdentity("team-9", "Acme", "user-1"));
         OutlineConnectionStrategy strategy = strategy();
 
         var inline = strategy.initiate(request("https://app.getoutline.com"));
 
-        assertThat(inline.config()).isEqualTo(new OutlineConfig("https://app.getoutline.com"));
-        assertThat(inline.instanceKey()).isEqualTo("team-9");
+        assertThat(inline.config()).isEqualTo(new OutlineConfig("https://app.getoutline.com", "team-9"));
         assertThat(inline.credentials()).isInstanceOf(BearerToken.class);
         assertThat(((BearerToken) inline.credentials()).token()).isEqualTo("tok-123");
     }

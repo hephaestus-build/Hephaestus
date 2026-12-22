@@ -103,8 +103,7 @@ public class ProviderResourceRepairs {
     }
 
     void checkAdoption(ConnectionTarget target, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        List<Resource> targets =
-                resources.withLessExact(resources.namedBy(target.kind(), target.instanceKey(), config, credential));
+        List<Resource> targets = resources.withLessExact(resources.namedBy(target.kind(), config, credential));
         lockIdentities(targets);
         // A removal that its connection requested before its resources were captured has no repair row yet.
         boolean uncapturedRemoval =

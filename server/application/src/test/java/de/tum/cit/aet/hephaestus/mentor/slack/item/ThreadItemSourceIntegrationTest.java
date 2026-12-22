@@ -300,8 +300,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(original, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(original);
         String otherTeam = "other-" + UUID.randomUUID();
-        var other = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, otherTeam, new SlackConfig(otherTeam, null, null));
+        var other = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(otherTeam, null, null));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         connections.saveAndFlush(other);
 
@@ -682,8 +681,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        var connection =
-                new Connection(workspace.getId(), IntegrationKind.SLACK, teamId, new SlackConfig(teamId, null, null));
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();

@@ -76,7 +76,6 @@ class GitLabFirstSource implements FirstSource {
     public void attach(long workspaceId, Confirmed source, String token) {
         connect.withToken(
                 workspaceId,
-                source.serverUrl(),
                 new GitLabConfig(source.serverUrl(), source.accountId(), null),
                 source.account(),
                 token,

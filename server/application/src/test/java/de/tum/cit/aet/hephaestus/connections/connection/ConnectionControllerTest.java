@@ -135,11 +135,9 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Test
     void shouldAnswerOkWithTheConnectionWhenGitLabReconnects() {
         long workspaceId = 17L;
-        var reconnect =
-                new ConnectInitiation.ReconnectSource(new BearerToken("glpat-fake", null), "https://gitlab.com");
+        var reconnect = new ConnectInitiation.ReconnectSource(new BearerToken("glpat-fake", null), 99L);
         gitlabStrategy.nextInitiation = reconnect;
-        Connection saved = newConnection(
-                99L, workspaceId, IntegrationKind.GITLAB, reconnect.instanceKey(), IntegrationState.ACTIVE);
+        Connection saved = newConnection(99L, workspaceId, IntegrationKind.GITLAB, IntegrationState.ACTIVE);
         when(admin.createInlineConnection(workspaceId, IntegrationKind.GITLAB, reconnect, 42L))
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, false));
 
@@ -162,9 +160,9 @@ class ConnectionControllerTest extends BaseUnitTest {
     void shouldAnswerCreatedWithTheAddressOfANewConnection() {
         var outline = new FakeStrategy(IntegrationKind.OUTLINE);
         var install = new ConnectInitiation.Install(
-                new BearerToken("ol-fake", null), "team-1", new OutlineConfig("https://wiki.example.com"));
+                new BearerToken("ol-fake", null), new OutlineConfig("https://wiki.example.com", "team-1"));
         outline.nextInitiation = install;
-        Connection saved = newConnection(99L, 17L, IntegrationKind.OUTLINE, "team-1", IntegrationState.ACTIVE);
+        Connection saved = newConnection(99L, 17L, IntegrationKind.OUTLINE, IntegrationState.ACTIVE);
         when(admin.createInlineConnection(17L, IntegrationKind.OUTLINE, install, 42L))
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, true));
         var withOutline = new ConnectionController(admin, strategies(outline), BROWSER_BINDING, PUBLIC_URLS);
@@ -195,7 +193,7 @@ class ConnectionControllerTest extends BaseUnitTest {
 
     @Test
     void shouldDisconnectThroughTheStrategyOfTheConnection() {
-        Connection c = newConnection(7L, 42L, IntegrationKind.GITHUB, "100", IntegrationState.ACTIVE);
+        Connection c = newConnection(7L, 42L, IntegrationKind.GITHUB, IntegrationState.ACTIVE);
         when(admin.findInWorkspaceOrThrow(42L, 7L)).thenReturn(c);
 
         var response = controller.disconnectConnection(
@@ -210,7 +208,7 @@ class ConnectionControllerTest extends BaseUnitTest {
 
     @Test
     void shouldDisconnectAStoredFigmaConnectionThatHasNoStrategy() {
-        var c = newConnection(7L, 42L, IntegrationKind.FIGMA, "figma", IntegrationState.ACTIVE);
+        var c = newConnection(7L, 42L, IntegrationKind.FIGMA, IntegrationState.ACTIVE);
         when(admin.findInWorkspaceOrThrow(42L, 7L)).thenReturn(c);
 
         controller.disconnectConnection(
@@ -237,16 +235,15 @@ class ConnectionControllerTest extends BaseUnitTest {
                 Set.of(WorkspaceRole.ADMIN));
     }
 
-    private Connection newConnection(
-            long id, long workspaceId, IntegrationKind kind, String instanceKey, IntegrationState state) {
+    private Connection newConnection(long id, long workspaceId, IntegrationKind kind, IntegrationState state) {
         ConnectionConfig cfg = switch (kind) {
-            case GITHUB -> new GitHubAppConfig(100L, "acme", null);
+            case GITHUB -> new GitHubAppConfig(100L, null);
             case GITLAB -> new GitLabConfig("https://gitlab.com", 200L, null);
             case SLACK -> new SlackConfig(null, null, null);
-            case FIGMA -> new FigmaConfig();
-            case OUTLINE -> new OutlineConfig("https://app.getoutline.com");
+            case FIGMA -> new FigmaConfig(null);
+            case OUTLINE -> new OutlineConfig("https://app.getoutline.com", null);
         };
-        Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
+        Connection c = new Connection(workspaceId, kind, cfg);
         ConnectionFixtures.reachState(c, state);
         setIdAndTimestamps(c, id);
         return c;

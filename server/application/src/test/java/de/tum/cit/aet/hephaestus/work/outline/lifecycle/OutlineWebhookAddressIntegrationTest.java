@@ -180,8 +180,10 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactions.execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "outline-address-" + UUID.randomUUID().toString().substring(0, 8)));
-            var starting =
-                    new Connection(workspace.getId(), IntegrationKind.OUTLINE, OUTLINE, new OutlineConfig(OUTLINE));
+            var starting = new Connection(
+                    workspace.getId(),
+                    IntegrationKind.OUTLINE,
+                    new OutlineConfig(OUTLINE, "team-" + workspace.getId()));
             starting.setCredentials(new BearerToken("outline-token", null), converter);
             ConnectionFixtures.reachState(starting, IntegrationState.ACTIVE);
             return connections.saveAndFlush(starting);

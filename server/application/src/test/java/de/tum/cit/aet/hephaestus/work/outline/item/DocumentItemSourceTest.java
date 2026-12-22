@@ -88,7 +88,8 @@ class DocumentItemSourceTest extends BaseUnitTest {
         readyDocument();
         when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected("Full body")));
         var pinned = source.pin(item, null);
-        assertThat(Objects.requireNonNull(pinned.integration()).instanceKey()).isEqualTo("team-a");
+        assertThat(Objects.requireNonNull(pinned.integration()).providerAccountId())
+                .isEqualTo("team-a");
         var capture = source.capture(pinned, request());
         assertThat(new String(
                         Objects.requireNonNull(capture.files().get(DocumentContentSource.BODY_KEY)),

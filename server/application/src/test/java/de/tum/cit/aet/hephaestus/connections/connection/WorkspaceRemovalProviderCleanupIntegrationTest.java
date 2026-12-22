@@ -244,8 +244,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
                     .put(hook.getValue(), hookUrl());
         }
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-            Connection connection =
-                    new Connection(workspace.getId(), IntegrationKind.GITLAB, Long.toString(groupId), config);
+            Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
 
             connection.setCredentials(new BearerToken("removal-token", null), converter);
             ConnectionFixtures.reachState(connection, state);

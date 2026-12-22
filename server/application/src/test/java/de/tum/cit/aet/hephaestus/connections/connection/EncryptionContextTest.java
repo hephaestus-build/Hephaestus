@@ -10,14 +10,13 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /** Pins the persisted AAD wire format and field separation that round trips cannot detect. */
 class EncryptionContextTest extends BaseUnitTest {
 
-    private static byte[] aad(long ws, IntegrationKind kind, @Nullable String instanceKey, String column) {
-        return new EncryptionContext(ws, kind, instanceKey, column).toAad();
+    private static byte[] aad(long ws, IntegrationKind kind, String associatedData, String column) {
+        return new EncryptionContext(ws, kind, associatedData, column).toAad();
     }
 
     @Test
@@ -35,7 +34,7 @@ class EncryptionContextTest extends BaseUnitTest {
                 aad(1L, IntegrationKind.GITHUB, "inst", "col"),
                 aad(2L, IntegrationKind.GITHUB, "inst", "col"), // workspaceId differs
                 aad(1L, IntegrationKind.GITLAB, "inst", "col"), // kind differs
-                aad(1L, IntegrationKind.GITHUB, "other", "col"), // instanceKey differs
+                aad(1L, IntegrationKind.GITHUB, "other", "col"), // associatedData differs
                 aad(1L, IntegrationKind.GITHUB, "inst", "other") // columnFqn differs
                 );
         Set<String> distinct = new HashSet<>();
@@ -55,11 +54,12 @@ class EncryptionContextTest extends BaseUnitTest {
         assertThat(a).isNotEqualTo(b);
     }
 
+    /** A credential that was stored before its row had such a text was encrypted without one. */
     @Test
-    void rejectsBlankInstanceKey() {
-        assertThatThrownBy(() -> aad(1L, IntegrationKind.GITHUB, "", "col"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("instanceKey must not be blank");
+    void shouldAcceptAnEmptyText() {
+        assertThat(HexFormat.of().formatHex(aad(1L, IntegrationKind.GITHUB, "", "bc")))
+                .isEqualTo("686570686165737475732d63726564656e7469616c2d62756e646c651f02"
+                        + "0001310006474954485542000000026263");
     }
 
     @Test

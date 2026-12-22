@@ -349,8 +349,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 workspace.getAccountLogin(),
                 UUID.randomUUID().toString());
         Connection fresh = connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(
-                        workspace.getId(), IntegrationKind.GITHUB, Long.toString(freshInstallation))
+                .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, Long.toString(freshInstallation))
                 .orElseThrow();
         assertThat(fresh.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(((GitHubAppConfig) fresh.getConfig()).installationId()).isEqualTo(freshInstallation);
@@ -629,11 +628,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private Connection activeGitHubConnection(Workspace owner) {
         long installationId = System.nanoTime();
-        Connection github = new Connection(
-                owner.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installationId),
-                new GitHubAppConfig(installationId, owner.getAccountLogin(), null));
+        Connection github =
+                new Connection(owner.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
         github.setCredentials(new InstallationCredential(installationId, "app"), credentialConverter);
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         return connectionRepository.save(github);

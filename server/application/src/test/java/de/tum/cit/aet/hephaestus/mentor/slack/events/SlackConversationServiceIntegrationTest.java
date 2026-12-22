@@ -244,7 +244,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         for (Workspace each : List.of(workspace, otherWorkspace)) {
             String team = each.getId().equals(workspace.getId()) ? TEAM : OTHER_TEAM;
             Connection slackConnection =
-                    new Connection(each.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "Slack", null));
+                    new Connection(each.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Slack", null));
             ConnectionFixtures.reachState(slackConnection, IntegrationState.ACTIVE);
             connectionRepository.save(slackConnection);
             when(credentials.resolveActive(each.getId()))
@@ -979,7 +979,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .extracting(Conversation::getSlackTeamId, Conversation::getSlackUserId, Conversation::getSlackChannelId)
                 .containsOnlyNulls();
         Connection connection = connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspace.getId(), IntegrationKind.SLACK, TEAM)
+                .findByProviderAccount(workspace.getId(), IntegrationKind.SLACK, TEAM)
                 .orElseThrow();
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionRepository.saveAndFlush(connection);

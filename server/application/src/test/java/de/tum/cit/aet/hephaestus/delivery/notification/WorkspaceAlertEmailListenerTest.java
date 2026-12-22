@@ -263,12 +263,12 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         ConnectionConfig config = switch (kind) {
             case GITHUB ->
                 problem == ConnectionProblemType.PROVIDER_SUSPENDED
-                        ? new GitHubAppConfig(100L, "acme", null)
-                        : new GitHubPatConfig("acme", null);
+                        ? new GitHubAppConfig(100L, null)
+                        : new GitHubPatConfig(null);
             case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
             case SLACK -> new SlackConfig("T1", "Acme", null);
-            case OUTLINE -> new OutlineConfig("https://wiki.example.com");
-            case FIGMA -> new FigmaConfig();
+            case OUTLINE -> new OutlineConfig("https://wiki.example.com", null);
+            case FIGMA -> new FigmaConfig(null);
         };
         return ConnectionFixtures.actionOf(problem, config);
     }

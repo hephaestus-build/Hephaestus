@@ -24,7 +24,7 @@ class ConnectionConfigSourceTest {
     @Test
     void keepsTheRecordedUrlWhenComparingOrigins() {
         String recorded = "https://GIT.example.test:443/";
-        var config = new GitHubPatConfig(null, recorded);
+        var config = new GitHubPatConfig(recorded);
 
         assertThat(config.sourceNamespace(IntegrationKind.GITHUB).orElseThrow().serverUrl())
                 .isEqualTo(recorded);
@@ -36,7 +36,7 @@ class ConnectionConfigSourceTest {
         var slack = new SlackConfig("T1", null, null);
 
         assertThat(slack.sourceOrigin(IntegrationKind.SLACK)).contains("https://slack.com");
-        assertThat(new FigmaConfig().sourceNamespace(IntegrationKind.FIGMA)).isEmpty();
+        assertThat(new FigmaConfig(null).sourceNamespace(IntegrationKind.FIGMA)).isEmpty();
     }
 
     @Test
@@ -50,13 +50,13 @@ class ConnectionConfigSourceTest {
 
     @Test
     void shouldAnswerForItsToolWhatSharedCodeAsks() {
-        var app = new GitHubAppConfig(7L, "org", null);
-        var pat = new GitHubPatConfig("org", null);
+        var app = new GitHubAppConfig(7L, null);
+        var pat = new GitHubPatConfig(null);
         var gitlab = new GitLabConfig(
                 "https://gitlab.example.test", 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
         var slack = new SlackConfig("T1", "Team", null);
-        var outline = new OutlineConfig("https://outline.example.test");
-        var figma = new FigmaConfig();
+        var outline = new OutlineConfig("https://outline.example.test", "team-id");
+        var figma = new FigmaConfig(null);
 
         assertThat(app.credentialUse()).isEqualTo(CredentialUse.IDENTITY);
         assertThat(slack.credentialUse()).isEqualTo(CredentialUse.ISSUED);
@@ -73,11 +73,10 @@ class ConnectionConfigSourceTest {
         assertThat(List.of(slack, outline, figma))
                 .allMatch(config -> config.sourceAccess().isEmpty());
 
-        assertThat(slack.accountLink("T1")).contains(new AccountLink("https://slack.com", "T1", "Team"));
-        assertThat(outline.accountLink("team-id"))
-                .contains(new AccountLink("https://outline.example.test", "team-id", null));
+        assertThat(slack.accountLink()).contains(new AccountLink("https://slack.com", "T1", "Team"));
+        assertThat(outline.accountLink()).contains(new AccountLink("https://outline.example.test", "team-id", null));
         assertThat(List.of(app, pat, gitlab, figma))
-                .allMatch(config -> config.accountLink("key").isEmpty());
+                .allMatch(config -> config.accountLink().isEmpty());
 
         assertThat(gitlab.withNewToken().tokenMetadata()).isNull();
         assertThat(slack.withNewToken()).isSameAs(slack);

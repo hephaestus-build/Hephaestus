@@ -196,7 +196,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 AccountType.ORG,
                 persistUser("initial-owner"));
         gitLabConfig = new GitLabConfig("https://gitlab.com", 42L, null);
-        connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, "initial-group", gitLabConfig);
+        connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, gitLabConfig);
 
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);

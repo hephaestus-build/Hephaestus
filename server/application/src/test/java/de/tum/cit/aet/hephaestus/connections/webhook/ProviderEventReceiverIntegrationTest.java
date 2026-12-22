@@ -87,7 +87,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                     SELECT 'other-' || n, 'Other ' || n, 'other-' || n, 'ORG', 'ACTIVE'
                     FROM generate_series(2, 1000) n RETURNING id
                 ), connected AS (
-                    INSERT INTO connection (workspace_id, kind, instance_key, state, server_url, origin,
+                    INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
                                             github_installation_id, config)
                     SELECT id, 'GITHUB', CAST(30000 + id AS text), 'ACTIVE', 'https://github.com', 'https://github.com',
                            30000 + id, '{"mode":"GITHUB_APP"}'
@@ -367,9 +367,9 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
 
     private Workspace patWorkspace(String slug, long nativeId, String serverUrl) {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
-        var config = new GitHubPatConfig(LOGIN, serverUrl);
+        var config = new GitHubPatConfig(serverUrl);
         var connection = new de.tum.cit.aet.hephaestus.connections.connection.Connection(
-                workspace.getId(), IntegrationKind.GITHUB, "pat", config);
+                workspace.getId(), IntegrationKind.GITHUB, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, LOGIN + "/app", nativeId));

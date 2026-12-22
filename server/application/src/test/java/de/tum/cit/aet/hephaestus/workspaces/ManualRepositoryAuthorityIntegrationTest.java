@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
@@ -387,11 +388,19 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         ConnectionFixtures.storeToken(tokenReplacement, connections, workspace.getId(), kind, tokenOf(workspace));
     }
 
-    /** A connection keeps its server, so another server needs a new connection after the old one ended. */
+    /**
+     * A connection keeps its server, and a workspace has one connection by GitHub token. So another server needs a
+     * connection by GitHub App after the old one ended.
+     */
     private void moveGitHubServer(long connectionId, Workspace workspace) {
         ConnectionFixtures.end(
                 connectionLifecycle, connections.findById(connectionId).orElseThrow());
-        storeGitHubToken(workspace, "pat-enterprise", "https://github.enterprise.example.test");
+        Connection moved = new Connection(
+                workspace.getId(),
+                IntegrationKind.GITHUB,
+                new GitHubAppConfig(9301L, "https://github.enterprise.example.test"));
+        ConnectionFixtures.reachState(moved, IntegrationState.ACTIVE);
+        connections.saveAndFlush(moved);
     }
 
     private static String gitHubRepository(long nativeId, String path) {
@@ -467,10 +476,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace = workspaces.saveAndFlush(workspace);
         Connection unsaved = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                source.getServerUrl(),
-                new GitLabConfig(source.getServerUrl(), 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(source.getServerUrl(), 42L, null));
         unsaved.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         Connection connection = connections.saveAndFlush(unsaved);
         ConnectionFixtures.connect(connectionLifecycle, connection);
@@ -484,20 +490,13 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     /** A workspace whose token reads {@code serverUrl}, or github.com when it names none. */
     private Workspace gitHubTokenWorkspace(String slug, @Nullable String serverUrl) {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
-        storeGitHubToken(workspace, "pat", serverUrl);
-        return workspace;
-    }
-
-    private void storeGitHubToken(Workspace workspace, String instanceKey, @Nullable String serverUrl) {
-        Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                instanceKey,
-                new GitHubPatConfig(workspace.getAccountLogin(), serverUrl));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(serverUrl));
         connection.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
+        return workspace;
     }
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {

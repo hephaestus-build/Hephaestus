@@ -292,17 +292,25 @@ public class SlackUserPreferencesService {
                 .findActive(workspaceId, IntegrationKind.SLACK)
                 .flatMap(active -> connectionQueries.findReferenced(
                         new IntegrationRef(IntegrationKind.SLACK, workspaceId, null, active.id())))
-                .filter(view -> view.state() == IntegrationState.ACTIVE && hasText(view.instanceKey()))
+                .filter(view -> view.state() == IntegrationState.ACTIVE && hasText(view.providerAccountId()))
                 .map(view -> new SlackBinding(
-                        workspaceId, view.id(), Objects.requireNonNull(view.instanceKey()), view.displayName(), false));
+                        workspaceId,
+                        view.id(),
+                        Objects.requireNonNull(view.providerAccountId()),
+                        view.displayName(),
+                        false));
     }
 
     /** The connection that Slack removed and whose data is still stored: a person can still withdraw from its use. */
     private Stream<SlackBinding> removedBindings(long workspaceId) {
         return connectionQueries.findAwaitingErasure(workspaceId, IntegrationKind.SLACK).stream()
-                .filter(view -> hasText(view.instanceKey()))
+                .filter(view -> hasText(view.providerAccountId()))
                 .map(view -> new SlackBinding(
-                        workspaceId, view.id(), Objects.requireNonNull(view.instanceKey()), view.displayName(), true));
+                        workspaceId,
+                        view.id(),
+                        Objects.requireNonNull(view.providerAccountId()),
+                        view.displayName(),
+                        true));
     }
 
     private Set<Long> accessibleWorkspaceIds(long accountId) {

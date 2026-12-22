@@ -125,7 +125,7 @@ class SlackWorkspaceResolver implements SlackStoredBindings {
         Optional<Long> connectionId = queries.findActive(workspaceId, IntegrationKind.SLACK)
                 .map(ConnectionQueries.ConnectionSnapshot::id)
                 .or(() -> queries.findAwaitingErasure(workspaceId, IntegrationKind.SLACK).stream()
-                        .filter(view -> teamId.equals(view.instanceKey()))
+                        .filter(view -> teamId.equals(view.providerAccountId()))
                         .map(ConnectionQueries.ConnectionView::id)
                         .findFirst());
         if (connectionId.isEmpty()) return Optional.empty();

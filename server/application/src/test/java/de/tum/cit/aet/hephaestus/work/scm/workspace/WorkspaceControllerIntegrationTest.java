@@ -490,8 +490,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private void seedGitHubAppConnection(Workspace workspace) {
-        Connection connection = new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, "app-token", null));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         connection.setDisplayName("app-token");
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionRepository.save(connection);
@@ -618,8 +618,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ensureAdminMembership(workspace);
         connect.withToken(
                 workspace.getId(),
-                "pat",
-                new GitHubPatConfig("repo-conflict", null),
+                new GitHubPatConfig(null),
                 "repo-conflict",
                 "ghp_dummy_token_for_test",
                 "repo-conflict-" + workspace.getId());
@@ -777,8 +776,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ensureMembership(joined, mentor, Membership.WorkspaceRole.MEMBER);
         connectActivitySource(
                 joined, source == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider());
-        Connection slack = new Connection(
-                joined.getId(), IntegrationKind.SLACK, "T-answer", new SlackConfig("T-answer", "Engineering", null));
+        Connection slack =
+                new Connection(joined.getId(), IntegrationKind.SLACK, new SlackConfig("T-answer", "Engineering", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connectionRepository.save(slack);
 
@@ -1437,11 +1436,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace =
                 createWorkspace("github-suspended", "GitHub suspended", "github-suspended", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "7001",
-                new GitHubAppConfig(7001L, "github-suspended", null));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(7001L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
         attention.report(connection.getId(), workspace.getId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);

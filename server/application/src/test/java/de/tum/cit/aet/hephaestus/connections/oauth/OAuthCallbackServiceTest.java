@@ -135,12 +135,12 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     }
 
     @Test
-    @DisplayName(
-            "completeConnection stamps instance_key on a new row + transitions ACTIVE" + " with the captured actorRef")
-    void complete_stampsInstanceKeyAndTransitions() {
+    @DisplayName("completeConnection keeps the provider account on a new row + transitions ACTIVE"
+            + " with the captured actorRef")
+    void complete_stampsProviderAccountIdAndTransitions() {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
-        ConnectFinalization.Completed completed =
-                new ConnectFinalization.Completed("T123", new BearerToken("xoxb", null), "Acme");
+        ConnectFinalization.Completed completed = new ConnectFinalization.Completed(
+                "T123", new BearerToken("xoxb", null), "Acme", new SlackConfig("T123", "Acme", null));
         when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> {
                     Connection c = inv.getArgument(0);
@@ -151,7 +151,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
         Connection result = service.completeConnection(unconnected, completed, 42L);
 
-        assertThat(result.getInstanceKey()).isEqualTo("T123");
+        assertThat(result.getProviderAccountId()).isEqualTo("T123");
         assertThat(result.getDisplayName()).isEqualTo("Acme");
         assertThat(result.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(result.getCredentialsAlg()).isEqualTo("aesgcm-v2");
@@ -181,7 +181,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void complete_conflictingInstanceKey_throws() {
+    void complete_conflictingProviderAccountId_throws() {
         Connection existing = newConnection(7L, 42L, IntegrationKind.SLACK, "T_ORIG", IntegrationState.ACTIVE);
         ConnectFinalization.Completed completed =
                 new ConnectFinalization.Completed("T_NEW", new BearerToken("t", null), "Renamed");
@@ -196,7 +196,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         ConnectFinalization.Completed completed =
                 new ConnectFinalization.Completed("T1", new BearerToken("new-token", null), "Acme");
         givenActiveSlackTeam(active);
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.SLACK, "T1"))
+        when(connectionRepository.findByProviderAccount(42L, IntegrationKind.SLACK, "T1"))
                 .thenReturn(Optional.of(active));
         when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -234,7 +234,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         Connection boundAttempt = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
         Connection another = newConnection(8L, 42L, IntegrationKind.SLACK, "T1", IntegrationState.UNINSTALLED);
         var completed = new ConnectFinalization.Completed("T1", new BearerToken("new-token", null), "Acme");
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.SLACK, "T1"))
+        when(connectionRepository.findByProviderAccount(42L, IntegrationKind.SLACK, "T1"))
                 .thenReturn(Optional.of(another));
         assertThatThrownBy(() -> service.completeConnection(boundAttempt, completed, 42L))
                 .isInstanceOf(IllegalStateException.class)
@@ -275,25 +275,27 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     @Test
     void shouldConnectAVerifiedInstanceWithItsConfigAndNoStoredCredential() {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(IntegrationKind.FIGMA, "4242", HOLDING_STATES))
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
+                        IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of());
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.FIGMA, "4242"))
+        when(connectionRepository.findByProviderAccount(42L, IntegrationKind.FIGMA, "4242"))
                 .thenReturn(Optional.empty());
         when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         Connection result = service.completeConnection(unconnected, verifiedInstance(), 5L);
 
-        assertThat(result.getInstanceKey()).isEqualTo("4242");
+        assertThat(result.getProviderAccountId()).isEqualTo("4242");
         assertThat(result.getDisplayName()).isEqualTo("acme");
-        assertThat(result.getConfig()).isEqualTo(new FigmaConfig());
+        assertThat(result.getConfig()).isEqualTo(new FigmaConfig("4242"));
         assertThat(result.getCredentialsEncrypted()).isNull();
     }
 
     @Test
     void shouldNameTheHoldingWorkspaceToItsAdministratorWhenTheInstanceIsConnectedElsewhere() {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(IntegrationKind.FIGMA, "4242", HOLDING_STATES))
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
+                        IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
         when(membershipQuery.isAdministrator(43L, 5L)).thenReturn(true);
         givenTheHoldingWorkspace();
@@ -310,7 +312,8 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     @Test
     void shouldNotNameTheHoldingWorkspaceToSomeoneWhoDoesNotAdministerIt() {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(IntegrationKind.FIGMA, "4242", HOLDING_STATES))
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
+                        IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
         givenTheHoldingWorkspace();
 
@@ -323,11 +326,12 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnInstanceThatAConcurrentConnectBoundFirst() {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(IntegrationKind.FIGMA, "4242", HOLDING_STATES))
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
+                        IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of())
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
         givenTheHoldingWorkspace();
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.FIGMA, "4242"))
+        when(connectionRepository.findByProviderAccount(42L, IntegrationKind.FIGMA, "4242"))
                 .thenReturn(Optional.empty());
         DataIntegrityViolationException violation = duplicateIn("connection");
         when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
@@ -341,9 +345,10 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     @Test
     void shouldRethrowAViolationOfAnotherTable() {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(IntegrationKind.FIGMA, "4242", HOLDING_STATES))
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
+                        IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of());
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.FIGMA, "4242"))
+        when(connectionRepository.findByProviderAccount(42L, IntegrationKind.FIGMA, "4242"))
                 .thenReturn(Optional.empty());
         DataIntegrityViolationException violation = duplicateIn("connection_audit");
         when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
@@ -394,6 +399,20 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseASignInThatReturnsAnotherAccountThanTheActiveOne() {
+        Connection active = newConnection(8L, 42L, IntegrationKind.SLACK, "T0", IntegrationState.ACTIVE);
+
+        assertThatThrownBy(() -> service.completeConnection(active, slackCompletion(), 42L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Disconnect the current connection");
+
+        assertThat(active.getProviderAccountId()).isEqualTo("T0");
+        verify(connectionRepository, never()).save(any(Connection.class));
+        verify(connectionLifecycle, never())
+                .connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong());
+    }
+
+    @Test
     void shouldRefuseAFirstConnectionBeforeItsCodeIsUsedWhenTheDataOfAnotherInstanceIsKept() {
         var callback = Map.of("team", "4343");
         when(figma.claimedInstance(callback)).thenReturn(Optional.of("4343"));
@@ -433,7 +452,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     }
 
     private void givenActiveSlackTeam(Connection... active) {
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
+        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
                         IntegrationKind.SLACK, "T1", Set.of(IntegrationState.ACTIVE)))
                 .thenReturn(List.of(active));
     }
@@ -441,7 +460,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     private static final Set<IntegrationState> HOLDING_STATES = Set.of(IntegrationState.ACTIVE);
 
     private static ConnectFinalization.Completed verifiedInstance() {
-        return new ConnectFinalization.Completed("4242", null, "acme", new FigmaConfig());
+        return new ConnectFinalization.Completed("4242", null, "acme", new FigmaConfig("4242"));
     }
 
     private static Connection heldBy(long workspaceId, IntegrationState state) {
@@ -449,15 +468,20 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     }
 
     private static Connection newConnection(
-            long id, long workspaceId, IntegrationKind kind, @Nullable String instanceKey, IntegrationState state) {
+            long id,
+            long workspaceId,
+            IntegrationKind kind,
+            @Nullable String providerAccountId,
+            IntegrationState state) {
         ConnectionConfig cfg = switch (kind) {
-            case GITHUB -> new GitHubAppConfig(null, null, null);
+            case GITHUB ->
+                new GitHubAppConfig(providerAccountId == null ? null : Long.valueOf(providerAccountId), null);
             case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
-            case SLACK -> new SlackConfig(null, null, null);
-            case FIGMA -> new FigmaConfig();
-            case OUTLINE -> new OutlineConfig("https://app.getoutline.com");
+            case SLACK -> new SlackConfig(providerAccountId, null, null);
+            case FIGMA -> new FigmaConfig(providerAccountId);
+            case OUTLINE -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
         };
-        Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
+        Connection c = new Connection(workspaceId, kind, cfg);
         ConnectionFixtures.reachState(c, state);
         ReflectionTestUtils.setField(c, "id", id);
         return c;

@@ -18,7 +18,7 @@ class ActiveConnectionGuardTest extends BaseUnitTest {
     void shouldNameExactlyOneActiveWorkspaceAndRefuseAnAmbiguousProviderInstance() {
         var connections = mock(ConnectionRepository.class);
         var guard = new ActiveConnectionGuard(connections);
-        when(connections.findWorkspaceIdsByKindAndInstanceKeyAndState(
+        when(connections.findWorkspaceIdsByKindAndProviderAccountIdAndState(
                         eq(IntegrationKind.SLACK), eq("T1"), eq(IntegrationState.ACTIVE), any()))
                 .thenReturn(List.of())
                 .thenReturn(List.of(1L))

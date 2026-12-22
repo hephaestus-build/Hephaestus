@@ -100,7 +100,7 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
     private OutlineDocument document(String team) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("outline-team-" + UUID.randomUUID()));
         var connection = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig("https://wiki.example.com"));
+                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://wiki.example.com", team));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var doc = new OutlineDocument();

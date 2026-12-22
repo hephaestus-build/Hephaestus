@@ -655,8 +655,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void shouldRefuseAManualAddWhenTheDestinationChangesDuringItsLookup() {
         Workspace manual = workspaces.save(WorkspaceTestFixtures.activeWorkspace("manual-private"));
         long manualId = Objects.requireNonNull(manual.getId());
-        var connection = new Connection(
-                manual.getId(), IntegrationKind.GITHUB, "manual-private", new GitHubPatConfig("acme", null));
+        var connection = new Connection(manual.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.save(connection);
         doAnswer(call -> {
@@ -720,10 +719,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void anUninstalledGitLabConnectionDoesNotKeepAGitHubMonitor() {
         var leftover = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                "https://gitlab.example.org",
-                new GitLabConfig("https://gitlab.example.org", 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.org", 42L, null));
         ReflectionTestUtils.setField(leftover, "state", IntegrationState.UNINSTALLED);
         connections.save(leftover);
 

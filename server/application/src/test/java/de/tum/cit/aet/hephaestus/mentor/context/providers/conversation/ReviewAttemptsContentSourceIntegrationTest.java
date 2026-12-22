@@ -152,11 +152,8 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     private void wireScmWork() {
         var workspace = scenario.workspace();
         long nativeId = Objects.requireNonNull(scenario.item().getSourceId());
-        var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(workspace.getId()),
-                new GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(workspace.getId(), null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var provider = providers

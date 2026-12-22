@@ -54,8 +54,8 @@ import org.springframework.web.server.ResponseStatusException;
 class ConnectionTokenReplacementTest extends BaseUnitTest {
 
     private static final BearerToken NEW_TOKEN = new BearerToken("ghp-new", null);
-    private static final IntegrationRef GITHUB = new IntegrationRef(IntegrationKind.GITHUB, 7L, "acme", 11L);
-    private static final ConnectionConfig PAT = new GitHubPatConfig("x", null);
+    private static final IntegrationRef GITHUB = new IntegrationRef(IntegrationKind.GITHUB, 7L, null, 11L);
+    private static final ConnectionConfig PAT = new GitHubPatConfig(null);
 
     @Mock
     private ConnectionRepository connections;
@@ -95,7 +95,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
 
     /** The connection with ID 11 in workspace 7. */
     private Connection stored(IntegrationKind kind, ConnectionConfig config, IntegrationState state) {
-        Connection connection = new Connection(7L, kind, "acme", config);
+        Connection connection = new Connection(7L, kind, config);
         ReflectionTestUtils.setField(connection, "id", 11L);
         ReflectionTestUtils.setField(connection, "state", state);
         when(connections.findByIdAndWorkspaceId(11L, 7L)).thenReturn(Optional.of(connection));
@@ -137,7 +137,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         doThrow(refused)
                 .when(providerCheck)
                 .requireAccess(
-                        new IntegrationRef(IntegrationKind.GITLAB, 7L, "acme", 11L),
+                        new IntegrationRef(IntegrationKind.GITLAB, 7L, "42", 11L),
                         "https://gitlab.example.com",
                         42L,
                         "glpat-new");
@@ -182,7 +182,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
 
     @Test
     void shouldNotSendATokenToTheProviderForAConnectionThatTakesNone() {
-        stored(IntegrationKind.GITHUB, new GitHubAppConfig(200L, "acme", null), IntegrationState.ACTIVE);
+        stored(IntegrationKind.GITHUB, new GitHubAppConfig(200L, null), IntegrationState.ACTIVE);
 
         assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
                 .isInstanceOf(ConnectionModeConflictException.class);
@@ -208,7 +208,10 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     /** An instance admin can turn an integration off while a workspace still has its connection. */
     @Test
     void shouldStoreNothingWhenNoCheckOfTheIntegrationRuns() {
-        stored(IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.com"), IntegrationState.ACTIVE);
+        stored(
+                IntegrationKind.OUTLINE,
+                new OutlineConfig("https://outline.example.com", null),
+                IntegrationState.ACTIVE);
         when(providerCheck.kind()).thenReturn(IntegrationKind.GITHUB);
 
         assertThatThrownBy(() -> tokens.replace(7L, 11L, "ol-new", 42L))

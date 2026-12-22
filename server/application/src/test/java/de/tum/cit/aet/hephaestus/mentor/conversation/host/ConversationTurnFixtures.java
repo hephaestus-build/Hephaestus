@@ -90,10 +90,7 @@ final class ConversationTurnFixtures {
     /** Connects Slack to the workspace and links the developer's Slack account, as a verified direct message needs. */
     static void connectSlack(ApplicationContext beans, Workspace workspace, long account, String team) {
         var slack = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         beans.getBean(ConnectionRepository.class).saveAndFlush(slack);
         var providers = beans.getBean(IdentityProviderRepository.class);

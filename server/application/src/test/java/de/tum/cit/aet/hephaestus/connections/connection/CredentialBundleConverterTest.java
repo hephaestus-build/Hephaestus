@@ -98,10 +98,10 @@ class CredentialBundleConverterTest extends BaseUnitTest {
         }
 
         @Test
-        void nullInstanceKey_roundTrips() {
+        void emptyAssociatedData_roundTrips() {
             CredentialBundleConverter c = enabled();
             EncryptionContext pending =
-                    new EncryptionContext(42L, IntegrationKind.GITHUB, null, "connection.credentials_encrypted");
+                    new EncryptionContext(42L, IntegrationKind.GITHUB, "", "connection.credentials_encrypted");
             BearerToken bundle = new BearerToken("pending-token", null);
 
             byte[] blob = c.encrypt(bundle, pending);
@@ -174,7 +174,7 @@ class CredentialBundleConverterTest extends BaseUnitTest {
         }
 
         /**
-         * AAD binds the ciphertext to {@code (workspaceId, kind, instanceKey, columnFqn)}.
+         * AAD binds the ciphertext to {@code (workspaceId, kind, associatedData, columnFqn)}.
          * Substituting any one of those four into the decrypt context must fail.
          */
         @Test
@@ -182,13 +182,14 @@ class CredentialBundleConverterTest extends BaseUnitTest {
             CredentialBundleConverter c = enabled();
             byte[] blobForA = c.encrypt(new BearerToken("ghp_secretRowA", null), CTX_A);
 
-            // wrong instanceKey
+            // wrong associatedData
             assertThatThrownBy(() -> c.decrypt(blobForA, CTX_B))
                     .isInstanceOf(EncryptionException.class)
                     .hasRootCauseInstanceOf(AEADBadTagException.class);
             // wrong workspaceId
             assertThatThrownBy(() -> c.decrypt(
-                            blobForA, new EncryptionContext(99L, CTX_A.kind(), CTX_A.instanceKey(), CTX_A.columnFqn())))
+                            blobForA,
+                            new EncryptionContext(99L, CTX_A.kind(), CTX_A.associatedData(), CTX_A.columnFqn())))
                     .isInstanceOf(EncryptionException.class);
             // wrong kind
             assertThatThrownBy(() -> c.decrypt(
@@ -196,7 +197,7 @@ class CredentialBundleConverterTest extends BaseUnitTest {
                             new EncryptionContext(
                                     CTX_A.workspaceId(),
                                     IntegrationKind.GITLAB,
-                                    CTX_A.instanceKey(),
+                                    CTX_A.associatedData(),
                                     CTX_A.columnFqn())))
                     .isInstanceOf(EncryptionException.class);
             // wrong columnFqn
@@ -205,7 +206,7 @@ class CredentialBundleConverterTest extends BaseUnitTest {
                             new EncryptionContext(
                                     CTX_A.workspaceId(),
                                     CTX_A.kind(),
-                                    CTX_A.instanceKey(),
+                                    CTX_A.associatedData(),
                                     "connection.some_other_column")))
                     .isInstanceOf(EncryptionException.class);
         }

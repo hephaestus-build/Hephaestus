@@ -64,8 +64,8 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
         OutlineIdentity identity = outlineApiClient.validateToken(serverUrl, token);
         log.info("Outline connect: validated token for team={} on {}", identity.teamId(), serverUrl);
         // The token is held in memory only for this call; the caller encrypts and persists it.
-        var config = new OutlineConfig(serverUrl);
-        return new ConnectInitiation.Install(new BearerToken(token, null), identity.teamId(), config);
+        var config = new OutlineConfig(serverUrl, identity.teamId());
+        return new ConnectInitiation.Install(new BearerToken(token, null), config);
     }
 
     @Override

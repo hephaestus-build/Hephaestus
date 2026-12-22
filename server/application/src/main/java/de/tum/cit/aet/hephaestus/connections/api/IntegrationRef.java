@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 public record IntegrationRef(
         @NonNull IntegrationKind kind,
         long workspaceId,
-        @Nullable String instanceKey,
+        @Nullable String providerAccountId,
         long connectionId) {
     public IntegrationRef {
         if (kind == null) throw new IllegalArgumentException("kind must not be null");

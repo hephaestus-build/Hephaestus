@@ -82,8 +82,9 @@ public class ConnectionService {
 
     /** The workspace's connection to this account at the provider, whatever its state. */
     @Transactional(readOnly = true)
-    public Optional<Connection> findByInstanceKey(long workspaceId, IntegrationKind kind, String instanceKey) {
-        return connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey);
+    public Optional<Connection> findByProviderAccountId(
+            long workspaceId, IntegrationKind kind, String providerAccountId) {
+        return connectionRepository.findByProviderAccount(workspaceId, kind, providerAccountId);
     }
 
     /**

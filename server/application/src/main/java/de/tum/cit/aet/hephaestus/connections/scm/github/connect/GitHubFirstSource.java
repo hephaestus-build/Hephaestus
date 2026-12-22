@@ -31,9 +31,6 @@ class GitHubFirstSource implements FirstSource {
     /** The only server that sync reads. A token for another one is never sent to it. */
     private static final String SERVER_URL = "https://github.com";
 
-    /** Every token connection of GitHub has this instance key. */
-    private static final String TOKEN_INSTANCE = "pat";
-
     private final CurrentAccountUsers accounts;
     private final ConnectWorkspace connect;
     private final WebClient github;
@@ -112,12 +109,7 @@ class GitHubFirstSource implements FirstSource {
     @Transactional(propagation = Propagation.MANDATORY)
     public void attach(long workspaceId, Confirmed source, String token) {
         connect.withToken(
-                workspaceId,
-                TOKEN_INSTANCE,
-                new GitHubPatConfig(source.account(), null),
-                source.account(),
-                token,
-                "create-workspace-" + workspaceId);
+                workspaceId, new GitHubPatConfig(null), source.account(), token, "create-workspace-" + workspaceId);
     }
 
     private static ResponseStatusException refused(String reason) {

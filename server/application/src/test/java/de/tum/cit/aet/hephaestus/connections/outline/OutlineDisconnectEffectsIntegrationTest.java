@@ -58,7 +58,7 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         long workspaceId = workspace.getId();
         long person = Objects.requireNonNull(persistAccount("Outline admin").getId());
         var outline = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, TEAM, new OutlineConfig("https://docs.example.test"));
+                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", TEAM));
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         outline.setCredentials(new BearerToken("ol-effects", null), credentials);
         Connection connection = connections.saveAndFlush(outline);

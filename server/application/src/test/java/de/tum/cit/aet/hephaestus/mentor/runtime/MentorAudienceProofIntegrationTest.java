@@ -303,7 +303,7 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
 
     private long slackConnection(String team) {
         var created = connections.saveAndFlush(
-                new Connection(home.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "Engineering", null)));
+                new Connection(home.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Engineering", null)));
         ConnectionFixtures.connect(connectionLifecycle, created);
         return Objects.requireNonNull(created.getId());
     }

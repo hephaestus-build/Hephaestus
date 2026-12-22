@@ -210,22 +210,16 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin("identity");
         workspace.setAccountType(AccountType.ORG);
         Workspace saved = workspaces.saveAndFlush(workspace);
-        provisionPat(saved, "test-connection", "test-token");
+        provisionPat(saved, "test-token");
         return Objects.requireNonNull(saved.getId());
     }
 
-    private void provisionPat(Workspace workspace, String instanceKey, String token) {
-        connect(
-                workspace,
-                IntegrationKind.GITHUB,
-                instanceKey,
-                new GitHubPatConfig("identity", "https://github.com"),
-                token);
+    private void provisionPat(Workspace workspace, String token) {
+        connect(workspace, IntegrationKind.GITHUB, new GitHubPatConfig("https://github.com"), token);
     }
 
-    private void connect(
-            Workspace workspace, IntegrationKind kind, String instanceKey, ConnectionConfig config, String token) {
-        var connection = connectionRows.saveAndFlush(new Connection(workspace.getId(), kind, instanceKey, config));
+    private void connect(Workspace workspace, IntegrationKind kind, ConnectionConfig config, String token) {
+        var connection = connectionRows.saveAndFlush(new Connection(workspace.getId(), kind, config));
         ConnectionFixtures.connect(connectionLifecycle, connection);
         ConnectionFixtures.storeToken(tokenReplacement, connectionRows, workspace.getId(), kind, token);
     }
@@ -743,7 +737,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         } else {
             var previous = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
             ConnectionFixtures.end(connectionLifecycle, previous);
-            provisionPat(workspaces.findById(scope).orElseThrow(), "other-connection", "new-test-token");
+            var ended = connectionRows.findById(previous.getId()).orElseThrow();
+            ConnectionFixtures.connect(connectionLifecycle, ended);
+            ConnectionFixtures.storeToken(
+                    tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "new-test-token");
         }
         var replacement = sourceCredentials.withToken(scope).orElseThrow();
         assertThat(replacement).isNotEqualTo(old);
@@ -1493,7 +1490,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.findById(scope).orElseThrow();
         var original = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
         ConnectionFixtures.end(connectionLifecycle, original);
-        connect(workspace, IntegrationKind.GITLAB, "test-gitlab", new GitLabConfig(server, 1L, null), "old-test-token");
+        connect(workspace, IntegrationKind.GITLAB, new GitLabConfig(server, 1L, null), "old-test-token");
     }
 
     private Repository repository(IdentityProvider provider) {

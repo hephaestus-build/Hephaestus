@@ -138,7 +138,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     }
 
     private static ConnectionSnapshot snapshot(long connectionId) {
-        return new ConnectionSnapshot(connectionId, 0L, new OutlineConfig(SERVER_URL));
+        return new ConnectionSnapshot(connectionId, 0L, new OutlineConfig(SERVER_URL, null));
     }
 
     private void stubCreateReturning(String subscriptionId) {

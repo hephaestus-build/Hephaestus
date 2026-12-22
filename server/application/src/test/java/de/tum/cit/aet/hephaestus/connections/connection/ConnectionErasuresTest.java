@@ -210,7 +210,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
 
     private static Connection outline(long id) {
         var connection =
-                new Connection(7L, IntegrationKind.OUTLINE, "team", new OutlineConfig("https://docs.example.test"));
+                new Connection(7L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", "team"));
         ReflectionTestUtils.setField(connection, "id", id);
         return connection;
     }

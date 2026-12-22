@@ -313,7 +313,7 @@ public class OAuthCallbackController {
             return workspaceRedirect(strategy, refusedTarget(kind, refused, wantsJson), binding);
         }
         ConnectionTarget target = connection == null
-                ? new ConnectionTarget(kind, binding.workspaceId(), null, null)
+                ? new ConnectionTarget(kind, binding.workspaceId(), null)
                 : ConnectionTarget.of(connection.toRef());
 
         ConnectFinalization result;

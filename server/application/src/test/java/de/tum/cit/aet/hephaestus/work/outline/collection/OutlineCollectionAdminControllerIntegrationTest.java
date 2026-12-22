@@ -493,7 +493,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     private long seedActiveOutlineConnection(Workspace ws) {
         Connection connection =
-                new Connection(ws.getId(), IntegrationKind.OUTLINE, "team-1", new OutlineConfig(SERVER_URL));
+                new Connection(ws.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, "team-1"));
 
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);

@@ -1867,10 +1867,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
         savedWorkspace = workspace;
         workspaceId = workspace.getId();
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                "note-fixture",
-                new GitLabConfig(savedProvider.getServerUrl(), 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(savedProvider.getServerUrl(), 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var monitor = new RepositoryToMonitor();

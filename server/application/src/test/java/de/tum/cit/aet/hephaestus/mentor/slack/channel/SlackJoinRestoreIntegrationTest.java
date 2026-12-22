@@ -90,7 +90,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         workspace = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-join-restore-" + System.nanoTime()))
                 .getId());
-        var connection = new Connection(workspace, IntegrationKind.SLACK, team, new SlackConfig(team, "Slack", null));
+        var connection = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(team, "Slack", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();

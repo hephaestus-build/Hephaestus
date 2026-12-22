@@ -41,7 +41,9 @@ public class GitLabCredentialProvider implements ApiCredentialProvider {
         }
         Connection conn = connection.get();
         if (conn.getCredentialsEncrypted() == null) {
-            log.warn("GitLab Connection {} has no credentials_encrypted blob; cannot resolve PAT", ref.instanceKey());
+            log.warn(
+                    "GitLab Connection {} has no credentials_encrypted blob; cannot resolve PAT",
+                    ref.providerAccountId());
             return Optional.empty();
         }
         return credentialReader.credentialsOf(conn);

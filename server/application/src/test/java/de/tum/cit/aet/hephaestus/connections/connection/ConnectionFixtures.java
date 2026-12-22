@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation.ReconnectSource;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -49,10 +49,17 @@ public final class ConnectionFixtures {
         }
     }
 
-    /** Connects a stored connection as a person does who comes back from the provider. */
+    /**
+     * Connects a stored connection as a person does who comes back from the provider. A GitHub token names no account, so
+     * its connection connects as an admin does whose credential the provider accepted.
+     */
     public static Connection connect(ConnectionLifecycle lifecycle, Connection connection) {
-        String instanceKey = Objects.requireNonNull(connection.getInstanceKey());
-        return lifecycle.connect(connection, new ConnectFinalization.Completed(instanceKey, null, null), null);
+        String providerAccountId = connection.getProviderAccountId();
+        if (providerAccountId == null) {
+            var checked = new ReconnectSource(new BearerToken("checked", null), connection.getId());
+            return lifecycle.connect(connection, checked, null);
+        }
+        return lifecycle.connect(connection, new ConnectFinalization.Completed(providerAccountId, null, null), null);
     }
 
     /** Ends a stored connection without an erasure. The caller reads the row again to use it afterwards. */

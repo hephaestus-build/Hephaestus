@@ -194,11 +194,12 @@ class ConnectionHooksIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection outline(Workspace owner, IntegrationState state) {
-        return save(owner, IntegrationKind.OUTLINE, new OutlineConfig("https://hooks.example.test"), state);
+        return save(
+                owner, IntegrationKind.OUTLINE, new OutlineConfig("https://hooks.example.test", "outline-team"), state);
     }
 
     private Connection save(Workspace owner, IntegrationKind kind, ConnectionConfig config, IntegrationState state) {
-        Connection connection = new Connection(owner.getId(), kind, "https://hooks.example.test", config);
+        Connection connection = new Connection(owner.getId(), kind, config);
         ConnectionFixtures.reachState(connection, state);
         return connections.save(connection);
     }

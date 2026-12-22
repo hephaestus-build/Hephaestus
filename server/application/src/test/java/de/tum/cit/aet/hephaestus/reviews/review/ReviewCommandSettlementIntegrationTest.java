@@ -188,10 +188,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         identity.setProviderUserKey(Long.toString(author));
         identities.saveAndFlush(identity);
 
-        ConnectionConfig config = isGitHub
-                ? new GitHubPatConfig(workspace.getAccountLogin(), null)
-                : new GitLabConfig(origin, author, null);
-        var connection = new Connection(workspace.getId(), kind, null, config);
+        ConnectionConfig config = isGitHub ? new GitHubPatConfig(null) : new GitLabConfig(origin, author, null);
+        var connection = new Connection(workspace.getId(), kind, config);
 
         connection.setCredentials(new BearerToken("test-review-command", null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);

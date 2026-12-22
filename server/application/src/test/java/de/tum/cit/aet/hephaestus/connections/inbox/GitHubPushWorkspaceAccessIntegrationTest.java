@@ -245,8 +245,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
         var connection = new Connection(
                 Objects.requireNonNull(workspace.getId()),
                 IntegrationKind.GITHUB,
-                "pat",
-                new GitHubPatConfig("HephaestusTest", "https://github.com"));
+                new GitHubPatConfig("https://github.com"));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(token, converter);
         connections.saveAndFlush(connection);

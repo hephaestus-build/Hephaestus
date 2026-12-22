@@ -78,7 +78,7 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
         this.originPolicy = originPolicy;
     }
 
-    /** Identity from Outline's {@code auth.info}. The team id is stable per instance and becomes the Connection's instance key. */
+    /** Identity from Outline's {@code auth.info}. The team id is stable per instance and becomes the account of the connection. */
     @NamedInterface(name = "api", propagate = false)
     public record OutlineIdentity(
             String teamId,

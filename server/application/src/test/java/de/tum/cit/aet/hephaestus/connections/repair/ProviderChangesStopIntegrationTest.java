@@ -302,7 +302,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         return Objects.requireNonNull(transactions.execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("address-" + UUID.randomUUID()));
             var owner =
-                    new Connection(workspace.getId(), IntegrationKind.OUTLINE, "address", new OutlineConfig(OUTLINE));
+                    new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(OUTLINE, "address"));
             ConnectionFixtures.reachState(owner, IntegrationState.ACTIVE);
             owner = connections.saveAndFlush(owner);
             hooks.replace(owner, HookSet.NONE, held);
@@ -325,7 +325,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     private boolean holdsTheOldAddress(UUID id) {
         return Boolean.TRUE.equals(transactions.execute(status -> repairs.firstAttemptPendingElsewhere(
                 references.findByRepair_Id(id).getFirst().getConnection(),
-                new OutlineConfig("https://moved.example.test"))));
+                new OutlineConfig("https://moved.example.test", null))));
     }
 
     private List<UUID> repairsOf(Connection owner) {

@@ -285,11 +285,8 @@ class SignedInApiReadCostData {
 
     private long connect(Workspace workspace) {
         long workspaceId = workspace.getId();
-        var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "sweep-" + workspaceId,
-                new GitHubAppConfig(workspaceId, workspace.getAccountLogin(), null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(workspaceId, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }

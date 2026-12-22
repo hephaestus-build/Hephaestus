@@ -10,16 +10,15 @@ import org.springframework.data.repository.query.Param;
 /** The reads of a connection that only GitLab needs. */
 @org.springframework.stereotype.Repository
 interface GitLabConnectionRepository extends Repository<Connection, Long> {
-    record DisconnectedRow(String instanceKey, ConnectionConfig config) {}
+    record DisconnectedRow(long id, ConnectionConfig config) {}
 
     /** The disconnected GitLab connections of a workspace, newest first. Does not load a credential. */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionRepository$DisconnectedRow(
-                c.instanceKey, c.config)
+                c.id, c.config)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND c.kind = de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITLAB
-              AND c.instanceKey IS NOT NULL
               AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
             ORDER BY c.createdAt DESC
             """)

@@ -386,8 +386,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var connection = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
-                "address",
-                new OutlineConfig("https://outline.example.test"));
+                new OutlineConfig("https://outline.example.test", "address"));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         long connectionId = Objects.requireNonNull(connections.save(connection).getId());
         ConnectionHookFixtures.store(

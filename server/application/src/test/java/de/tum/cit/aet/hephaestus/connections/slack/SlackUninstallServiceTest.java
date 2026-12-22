@@ -96,7 +96,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
         lenient().when(connection.getWorkspaceId()).thenReturn(WORKSPACE);
         lenient().when(connection.toRef()).thenReturn(REF);
         lenient()
-                .when(connectionService.findByInstanceKey(WORKSPACE, IntegrationKind.SLACK, TEAM))
+                .when(connectionService.findByProviderAccountId(WORKSPACE, IntegrationKind.SLACK, TEAM))
                 .thenReturn(Optional.of(connection));
         lenient().when(credentials.credentialsOf(connection)).thenReturn(Optional.of(TOKEN));
     }
@@ -217,7 +217,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
     @Test
     void shouldAskSlackNothingWhenTheWorkspaceHasNoConnectionToTheTeam() {
-        when(connectionService.findByInstanceKey(WORKSPACE, IntegrationKind.SLACK, TEAM))
+        when(connectionService.findByProviderAccountId(WORKSPACE, IntegrationKind.SLACK, TEAM))
                 .thenReturn(Optional.empty());
 
         uninstall(service(), "app_uninstalled", "EvUnknown");
@@ -250,7 +250,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     @Test
     void shouldEndTheConnectionWithoutANoticeWhenSlackConfirmsThatTheRefusedTokenEnded() {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
-        when(connection.getInstanceKey()).thenReturn(TEAM);
+        when(connection.getProviderAccountId()).thenReturn(TEAM);
         when(connection.getCredentialsGeneration()).thenReturn(3L);
         when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
         when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED), any()))
@@ -273,7 +273,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     void shouldNotCheckAnEndedTokenFromBeforeARestore(long connectedAfterTheHold) {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
         // Not called while the restore is compared first. Without it, the missing team would end the check.
-        lenient().when(connection.getInstanceKey()).thenReturn(TEAM);
+        lenient().when(connection.getProviderAccountId()).thenReturn(TEAM);
         when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
         when(connection.getActivatedAt())
                 .thenReturn(NOW.plusSeconds(connectedAfterTheHold))
@@ -289,7 +289,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     @Test
     void shouldEndAConnectionThatAnAdminMadeAfterTheRestore() {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
-        when(connection.getInstanceKey()).thenReturn(TEAM);
+        when(connection.getProviderAccountId()).thenReturn(TEAM);
         when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
         when(connection.getActivatedAt()).thenReturn(NOW.plusSeconds(1));
         when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
@@ -304,7 +304,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     @Test
     void shouldKeepTheConnectionAndTakeTheWarningBackWhenSlackAcceptsTheTokenThatACallCalledEnded() {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
-        when(connection.getInstanceKey()).thenReturn(TEAM);
+        when(connection.getProviderAccountId()).thenReturn(TEAM);
         when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(false);
 
         service().onEndedToken(new SlackTokenEndedEvent(WORKSPACE, TOKEN));
@@ -318,7 +318,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     @Test
     void shouldAskSlackOnceForAWorkspaceAtATimeAndAgainAfterAFailedCheck() {
         when(connectionService.findActive(anyLong(), eq(IntegrationKind.SLACK))).thenReturn(Optional.of(connection));
-        when(connection.getInstanceKey()).thenReturn(TEAM);
+        when(connection.getProviderAccountId()).thenReturn(TEAM);
         var service = service();
         when(tokens.isRevoked(TEAM, TOKEN))
                 .thenAnswer(_ -> {
@@ -342,7 +342,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     void shouldAskSlackNothingWhenAnotherTokenReplacedTheRefusedOne() {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
         // Not called while the stored token is compared first. Without it, the missing team would end the check.
-        lenient().when(connection.getInstanceKey()).thenReturn(TEAM);
+        lenient().when(connection.getProviderAccountId()).thenReturn(TEAM);
 
         service().onEndedToken(new SlackTokenEndedEvent(WORKSPACE, new BearerToken("xoxb-earlier", null)));
 

@@ -45,7 +45,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -185,7 +184,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         Connection connection = connectionInState(IntegrationState.UNINSTALLED);
 
         Connection result = connectionLifecycle.connect(
-                connection, new ConnectInitiation.ReconnectSource(new BearerToken("new", null), "100"), 42L);
+                connection,
+                new ConnectInitiation.ReconnectSource(new BearerToken("new", null), connection.getId()),
+                42L);
 
         assertThat(result.getState()).isEqualTo(IntegrationState.ACTIVE);
         ArgumentCaptor<ConnectionAudit> audit = ArgumentCaptor.forClass(ConnectionAudit.class);
@@ -197,7 +198,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseAResultThatIsAboutAnotherInstance() {
+    void shouldRefuseAResultThatIsAboutAnotherAccount() {
         Connection connection = connectionInState(IntegrationState.UNINSTALLED);
         var elsewhere = new ConnectFinalization.Completed("200", null, "acme");
 
@@ -288,10 +289,10 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         assertThat(connections.findReferenced(ref)).contains(connection);
         assertThat(connections.findReferenced(new IntegrationRef(
-                        IntegrationKind.OUTLINE, workspace.getId(), ref.instanceKey(), ref.connectionId())))
+                        IntegrationKind.OUTLINE, workspace.getId(), ref.providerAccountId(), ref.connectionId())))
                 .isEmpty();
         verify(connectionRepository, never()).findActive(anyLong(), any());
-        verify(connectionRepository, never()).findByWorkspaceIdAndKindAndInstanceKey(anyLong(), any(), any());
+        verify(connectionRepository, never()).findByProviderAccount(anyLong(), any(), any());
     }
 
     /** The event is what stops a running sync. An admin's disconnect keeps the credential for the provider cleanup. */
@@ -324,7 +325,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void disconnectsAStoredFigmaConnectionWithoutProviderTeardown() {
-        var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig());
+        var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig(null));
         connectionLifecycle.disconnect(stored, adminCause(), null);
         assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(stored.getProviderTeardownRequestedAt()).isNull();
@@ -334,7 +335,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void shouldEndARestoredConnectionOfAToolThatNoWorkspaceCanConnectAndSayThatNothingWasErased(CapturedOutput output) {
-        var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig());
+        var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig(null));
         var recovery = new RestoredConnectionErasure(
                 connectionRepository, connectionLifecycle, erasures, tools, Clock.fixed(NOW, ZoneOffset.UTC));
         assertThat(recovery.disconnectAgain(7L, 55L)).isTrue();
@@ -584,8 +585,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 connectionLifecycle.uninstallFromProvider(connection, cause, refused, ERASE_AFTER);
             case PROVIDER_REMOVAL -> {
                 lenient()
-                        .when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(
-                                7L, connection.getKind(), "100"))
+                        .when(connectionRepository.findByProviderAccount(7L, connection.getKind(), "100"))
                         .thenReturn(Optional.of(connection));
                 yield connectionLifecycle.record(
                         7L, connection.getKind(), "100", "PROVIDER_UNINSTALLED", "removal", "gone");
@@ -661,7 +661,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     private Connection newConnection() {
         Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         // Lifecycle events carry the connection id; persisted rows always have one.
         setId(connection, 55L);
         lenient()
@@ -671,8 +671,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     private Connection connection(long id, IntegrationKind kind, ConnectionConfig config) {
-        Connection connection =
-                new Connection(workspace.getId(), kind, kind.name().toLowerCase(Locale.ROOT), config);
+        Connection connection = new Connection(workspace.getId(), kind, config);
         setId(connection, id);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         lenient()
@@ -700,7 +699,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     /** A workspace can still have two connections of one kind, and the provider answered for the named one. */
     @Test
     void shouldReplaceTheTokenOfTheNamedConnectionWhenAnotherOneIsNewer() {
-        var config = new GitHubPatConfig("acme", null);
+        var config = new GitHubPatConfig(null);
         Connection named = connection(11L, IntegrationKind.GITHUB, config);
         Connection newer = connection(12L, IntegrationKind.GITHUB, config);
         named.setCredentials(new BearerToken("old", null), credentialConverter);
@@ -724,7 +723,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseToReplaceTheTokenOfAnAppInstallation() {
-        Connection app = connection(11L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null, null));
+        Connection app = connection(11L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
 
         var replaceToken = new ReplaceToken(
                 connectionRepository,

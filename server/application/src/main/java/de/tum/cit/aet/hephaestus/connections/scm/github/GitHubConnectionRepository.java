@@ -18,17 +18,17 @@ interface GitHubConnectionRepository extends Repository<Connection, Long> {
     @Lock(LockModeType.PESSIMISTIC_FORCE_INCREMENT)
     @Query("""
         SELECT c FROM Connection c
-        WHERE c.workspaceId=:workspaceId AND c.instanceKey=:instanceKey
+        WHERE c.workspaceId=:workspaceId AND c.config.installationId=:installationId
           AND c.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB
           AND c.state=de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
         """)
     Optional<Connection> findActiveInstallationForUpdateAndIncrementVersion(
-            @Param("workspaceId") Long workspaceId, @Param("instanceKey") String instanceKey);
+            @Param("workspaceId") Long workspaceId, @Param("installationId") long installationId);
 
     String ACTIVE_INSTALLATION_SNAPSHOT_SQL = """
         SELECT c.id, c.workspace_id, c.lifecycle_generation, c.version
         FROM connection c
-        WHERE c.kind='GITHUB' AND c.state='ACTIVE' AND c.instance_key=:instanceKey
+        WHERE c.kind='GITHUB' AND c.state='ACTIVE' AND c.github_installation_id=:installationId
           AND c.config->>'mode'='GITHUB_APP'
         """;
 
@@ -36,5 +36,5 @@ interface GitHubConnectionRepository extends Repository<Connection, Long> {
     @WorkspaceAgnostic(
             "Installation reconciliation captures its current workspace and revalidates that exact connection before writes")
     @NativeQuery(ACTIVE_INSTALLATION_SNAPSHOT_SQL)
-    Optional<InstallationSnapshot> findActiveInstallationSnapshot(@Param("instanceKey") String instanceKey);
+    Optional<InstallationSnapshot> findActiveInstallationSnapshot(@Param("installationId") long installationId);
 }

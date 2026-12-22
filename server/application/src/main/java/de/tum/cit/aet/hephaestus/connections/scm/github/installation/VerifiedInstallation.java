@@ -15,7 +15,7 @@ public record VerifiedInstallation(InstallationData data, RepositorySelection re
                 Long.toString(data.installationId()),
                 null,
                 data.accountLogin(),
-                new GitHubAppConfig(data.installationId(), appId, data.accountLogin(), null),
+                new GitHubAppConfig(data.installationId(), appId, null),
                 this);
     }
 }

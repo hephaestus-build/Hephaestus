@@ -374,8 +374,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         link(account, asker, team);
         memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
         long connection = Objects.requireNonNull(connections
-                .saveAndFlush(new Connection(
-                        workspace.getId(), IntegrationKind.SLACK, null, new SlackConfig(null, null, null)))
+                .saveAndFlush(
+                        new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(null, null, null)))
                 .getId());
         install(connection, team, "first-token-" + suffix);
         var binding = new Binding(workspaceId, connection, team);
@@ -463,7 +463,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     private Connection slackConnection(Workspace workspace, String team, String token) {
         var connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "UBOT", null, null, null));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UBOT", null, null, null));
         connection.setCredentials(new BearerToken(token, null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
@@ -570,8 +570,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     private long guardGeneration(long connection) {
-        return Objects.requireNonNull(
-                owner.queryForObject("SELECT binding_generation FROM connection WHERE id = ?", Long.class, connection));
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT authorization_generation FROM connection WHERE id = ?", Long.class, connection));
     }
 
     private static MockResponse json(String body) {

@@ -178,7 +178,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     private static ConnectionView view(IntegrationKind kind, IntegrationState state) {
         ConnectionConfig config = switch (kind) {
-            case GITHUB -> new GitHubAppConfig(7L, 1L, "org", null);
+            case GITHUB -> new GitHubAppConfig(7L, 1L, null);
             case GITLAB -> new GitLabConfig(SELF_HOSTED_GITLAB, 3L, null);
             case SLACK -> new SlackConfig("T1", "Team", null);
             default -> throw new IllegalArgumentException("No fixture for " + kind);

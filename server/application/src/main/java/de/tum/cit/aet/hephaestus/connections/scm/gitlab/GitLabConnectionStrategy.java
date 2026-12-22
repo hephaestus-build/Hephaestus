@@ -62,7 +62,6 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
     public ConnectInitiation.ReconnectSource initiate(InitiateRequest request) {
         String token = Objects.requireNonNull(request.token());
         String serverUrl = instance.require(null);
-        // Rows from earlier versions have the group ID in their key, so match by the server and not by the key.
         var server = ScmOrigin.of(serverUrl);
         var disconnected = connections.findDisconnected(request.workspaceId()).stream()
                 .filter(row -> row.config() instanceof GitLabConfig config
@@ -76,13 +75,13 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
                 .providerAccount(request.workspaceId())
                 .orElseThrow(() -> new InvalidInputException("This workspace no longer exists."));
         long groupId = preflight.resolveAccountId(token, serverUrl, account.accountLogin());
-        String instanceKey = disconnected.stream()
+        long connectionId = disconnected.stream()
                 .filter(row -> row.config() instanceof GitLabConfig config && config.gitlabGroupId() == groupId)
-                .map(DisconnectedRow::instanceKey)
+                .map(DisconnectedRow::id)
                 .findFirst()
                 .orElseThrow(() -> new InvalidInputException(
                         "The GitLab group has changed. Create a workspace for the new group."));
-        return new ConnectInitiation.ReconnectSource(new BearerToken(token, null), instanceKey);
+        return new ConnectInitiation.ReconnectSource(new BearerToken(token, null), connectionId);
     }
 
     /** {@link GitLabResourceAdapter} removes the webhooks. It does not revoke the token. */

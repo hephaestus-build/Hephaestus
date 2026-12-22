@@ -32,7 +32,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     private static final long CONNECTION = 42L;
     private static final long WORKSPACE = 5L;
     private static final long INSTALLATION = 77L;
-    private static final ConnectionConfig APP = new GitHubAppConfig(INSTALLATION, 7L, "acme", null);
+    private static final ConnectionConfig APP = new GitHubAppConfig(INSTALLATION, 7L, null);
 
     @Mock
     private GitHubAppTokenService appTokens;
@@ -80,7 +80,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
     @Test
     void shouldReadNothingWhenTheConnectionUsesAToken() {
-        connectionIs(IntegrationState.ACTIVE, new GitHubPatConfig("acme", null));
+        connectionIs(IntegrationState.ACTIVE, new GitHubPatConfig(null));
 
         activated();
 

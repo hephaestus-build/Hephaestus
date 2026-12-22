@@ -94,7 +94,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void connect(long workspaceId, String team) {
-        var connection = new Connection(workspaceId, IntegrationKind.SLACK, team, new SlackConfig(team, "UBOT", null));
+        var connection = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(team, "UBOT", null));
         connection.setCredentials(new BearerToken("xoxb-" + team, null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

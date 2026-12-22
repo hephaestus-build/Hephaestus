@@ -37,8 +37,7 @@ public class SlackHeldResources implements HeldResources {
     }
 
     @Override
-    public List<Resource> of(
-            @Nullable String instanceKey, ConnectionConfig config, @Nullable CredentialBundle credential) {
+    public List<Resource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
         var slack = (SlackConfig) config;
         if (slack.teamId() == null) return List.of();
         String bot = slack.botUserId() == null ? ANY_BOT : slack.botUserId();

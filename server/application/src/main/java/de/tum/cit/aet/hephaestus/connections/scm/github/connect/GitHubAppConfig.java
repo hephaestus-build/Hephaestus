@@ -13,15 +13,19 @@ import org.springframework.modulith.NamedInterface;
 public record GitHubAppConfig(
         @Nullable Long installationId,
         @Nullable Long appId,
-        @Nullable String orgLogin,
         @Nullable String serverUrl) implements ConnectionConfig {
-    public GitHubAppConfig(@Nullable Long installationId, @Nullable String orgLogin, @Nullable String serverUrl) {
-        this(installationId, null, orgLogin, serverUrl);
+    public GitHubAppConfig(@Nullable Long installationId, @Nullable String serverUrl) {
+        this(installationId, null, serverUrl);
     }
 
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITHUB;
+    }
+
+    @Override
+    public @Nullable String providerAccountId() {
+        return installationId == null ? null : installationId.toString();
     }
 
     @Override

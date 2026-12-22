@@ -32,6 +32,14 @@ public interface ConnectionConfig {
         return null;
     }
 
+    /**
+     * The account that this connects, as the provider names it: an installation of the GitHub App, a GitLab group, or a
+     * Slack or Outline team. Null when the settings name none, as for a GitHub token.
+     */
+    default @Nullable String providerAccountId() {
+        return null;
+    }
+
     /** The provider's own ID of the one group that the connection follows, or null for a kind without one. */
     default @Nullable Long followedGroupId() {
         return null;
@@ -73,7 +81,7 @@ public interface ConnectionConfig {
             AuthMode mode, String serverUrl, @Nullable Long installationId) {}
 
     /** Where a person can link their own account, for a tool whose accounts Hephaestus links. */
-    default Optional<AccountLink> accountLink(@Nullable String instanceKey) {
+    default Optional<AccountLink> accountLink() {
         return Optional.empty();
     }
 

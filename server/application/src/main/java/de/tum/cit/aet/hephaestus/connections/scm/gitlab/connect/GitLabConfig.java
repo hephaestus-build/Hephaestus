@@ -33,6 +33,11 @@ public record GitLabConfig(
     }
 
     @Override
+    public @Nullable String providerAccountId() {
+        return String.valueOf(followedGroupId());
+    }
+
+    @Override
     public String configuredUrl() {
         return serverUrl;
     }

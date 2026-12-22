@@ -66,7 +66,7 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .doesNotContainPattern("credentials_encrypted(?! is null)");
         assertThat(plans.fullScans(reads)).isEmpty();
         assertThat(plans.indexScans(reads)).singleElement().satisfies(scan -> {
-            assertThat(scan.index()).isEqualTo("uq_connection");
+            assertThat(scan.index()).isEqualTo("uq_connection_workspace_provider_team");
             assertThat(scan.condition()).contains("workspace_id");
         });
     }
@@ -87,8 +87,7 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long connection(Workspace workspace, String team, IntegrationState state) {
-        var connection =
-                new Connection(workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, team, null));
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, team, null));
         connection.setCredentials(new BearerToken("synthetic", null), converter);
         ConnectionFixtures.reachState(connection, state);
         return connections.saveAndFlush(connection).getId();

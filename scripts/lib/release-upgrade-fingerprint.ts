@@ -11,6 +11,10 @@ function ids(values: readonly string[]): string {
 	return values.length === 0 ? "NULL" : values.join(",");
 }
 
+/** The team of an identity, under the name that the database has before the upgrade or after it. */
+const teamOf = (identity: string) =>
+	`COALESCE(to_jsonb(${identity}) ->> 'provider_team_id', to_jsonb(${identity}) ->> 'team_key')`;
+
 /** Existing accounts and identities must survive; new unclaimed people may be added. */
 export function preservationSql(preserved: PreservedPeopleIds): string {
 	const accounts = ` WHERE id IN (${ids(preserved.accounts)})`;
@@ -18,15 +22,16 @@ export function preservationSql(preserved: PreservedPeopleIds): string {
 	return `SELECT kind || '|' || value FROM (
      SELECT 'account' AS kind, concat_ws('|', id, display_name, app_role, status) AS value FROM account${accounts}
      UNION ALL SELECT 'identity', concat_ws('|', id, account_id, provider_id, provider_user_key,
-      team_key, linked_at, last_login_at, disabled_at, linked_via) FROM identity${identities}
+      ${teamOf("identity")}, linked_at, last_login_at, disabled_at, linked_via) FROM identity${identities}
      UNION ALL SELECT 'user', concat_ws('|', id, provider_id, native_id, login, type) FROM "user"
      UNION ALL SELECT 'workspace', concat_ws('|', w.id, w.slug, w.display_name,w.account_login,w.account_type,w.status) FROM workspace w
      UNION ALL SELECT DISTINCT 'membership', concat_ws('|', m.workspace_id, u.provider_id, u.native_id,
       m.role, m.hidden, 'ACTIVE')
-      FROM membership m JOIN identity i ON i.account_id=m.account_id AND i.team_key=''
+      FROM membership m JOIN identity i ON i.account_id=m.account_id AND ${teamOf("i")}=''
       JOIN "user" u ON u.provider_id=i.provider_id AND u.native_id::text=i.provider_user_key
       WHERE m.left_at IS NULL AND upper(u.type)='USER'
-     UNION ALL SELECT 'connection', concat_ws('|',id,workspace_id,kind,state) FROM connection
+     UNION ALL SELECT 'connection', concat_ws('|',id,workspace_id,kind,
+      CASE state WHEN 'UNINSTALLED' THEN 'DISCONNECTED' ELSE state END) FROM connection
      ) fixture ORDER BY kind,value;`;
 }
 

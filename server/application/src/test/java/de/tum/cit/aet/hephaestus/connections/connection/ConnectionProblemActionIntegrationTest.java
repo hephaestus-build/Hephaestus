@@ -51,12 +51,13 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Instant FOUND = Instant.parse("2026-09-05T08:00:00Z");
     private static final String OUTLINE_URL = "https://outline.example.test";
+    private static final String TEAM = "outline-team";
 
     private static final List<ConnectionConfig> CONFIGS = List.of(
-            new GitHubPatConfig("acme", null),
+            new GitHubPatConfig(null),
             new GitLabConfig("https://gitlab.invalid", 42L, null),
             new SlackConfig("T1", "Acme", null),
-            new OutlineConfig(OUTLINE_URL));
+            new OutlineConfig(OUTLINE_URL, TEAM));
 
     @Autowired
     private WebTestClient webTestClient;
@@ -71,7 +72,6 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
     private OutlineTokenClient outline;
 
     private Workspace workspace;
-    private String instanceKey;
 
     @BeforeEach
     void setUp() {
@@ -79,10 +79,9 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
         String suffix = UUID.randomUUID().toString();
         workspace = createWorkspace(
                 "problem-" + suffix, "Problems", "problem-org", AccountType.ORG, persistUser("problem-" + suffix));
-        instanceKey = "key-" + suffix;
         lenient()
                 .when(outline.validateToken(OUTLINE_URL, "replacement"))
-                .thenAnswer(invocation -> new OutlineIdentity(instanceKey, "Acme", "user-1"));
+                .thenAnswer(invocation -> new OutlineIdentity(TEAM, "Acme", "user-1"));
         lenient().when(outline.describeToken(anyString(), anyString())).thenReturn(Optional.empty());
     }
 
@@ -195,7 +194,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private Connection connection(ConnectionConfig config, ConnectionProblemType reported, boolean unreadable) {
-        Connection connection = new Connection(workspace.getId(), config.kind(), instanceKey, config);
+        Connection connection = new Connection(workspace.getId(), config.kind(), config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         var writer = unreadable ? new CredentialBundleConverter("z".repeat(32)) : converter;
         connection.setCredentials(new BearerToken("old", null), writer);

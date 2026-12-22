@@ -28,7 +28,7 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
     }
 
     Connection activeConnection(long id, ConnectionConfig configuration) {
-        var connection = new Connection(WORKSPACE, manifest().kind(), "T1", configuration);
+        var connection = new Connection(WORKSPACE, manifest().kind(), configuration);
         ReflectionTestUtils.setField(connection, "id", id);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connection;

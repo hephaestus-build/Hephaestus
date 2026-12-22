@@ -32,10 +32,10 @@ class SlackBotReaderTest extends BaseUnitTest {
 
     private Connection connection(@Nullable String botUserId, IntegrationState state) {
         var connection =
-                new Connection(17L, IntegrationKind.SLACK, "T1", new SlackConfig("T1", botUserId, null, "Acme", null));
+                new Connection(17L, IntegrationKind.SLACK, new SlackConfig("T1", botUserId, null, "Acme", null));
         ConnectionFixtures.reachState(connection, state);
         when(connections.findByIdAndWorkspaceId(42L, 17L)).thenReturn(Optional.of(connection));
-        when(connections.findByWorkspaceIdAndKindAndInstanceKey(17L, IntegrationKind.SLACK, "T1"))
+        when(connections.findByProviderAccount(17L, IntegrationKind.SLACK, "T1"))
                 .thenReturn(Optional.of(connection));
         return connection;
     }

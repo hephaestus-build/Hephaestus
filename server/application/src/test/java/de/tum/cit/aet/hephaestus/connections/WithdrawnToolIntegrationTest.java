@@ -91,7 +91,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
 
     private Connection store() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("withdrawn"));
-        var connection = new Connection(Objects.requireNonNull(workspace.getId()), TOOL, "team-a", new FigmaConfig());
+        var connection = new Connection(Objects.requireNonNull(workspace.getId()), TOOL, new FigmaConfig(null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
     }

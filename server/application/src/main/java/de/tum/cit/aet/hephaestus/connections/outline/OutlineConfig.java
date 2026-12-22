@@ -15,10 +15,16 @@ import org.springframework.modulith.NamedInterface;
  * <p>{@code serverUrl} is validated against the SSRF guard before any request is made.
  */
 @NamedInterface(name = "api", propagate = false)
-public record OutlineConfig(@Nullable String serverUrl) implements ConnectionConfig {
+public record OutlineConfig(
+        @Nullable String serverUrl, @Nullable String teamId) implements ConnectionConfig {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.OUTLINE;
+    }
+
+    @Override
+    public @Nullable String providerAccountId() {
+        return teamId;
     }
 
     @Override
@@ -32,8 +38,8 @@ public record OutlineConfig(@Nullable String serverUrl) implements ConnectionCon
     }
 
     @Override
-    public Optional<AccountLink> accountLink(@Nullable String instanceKey) {
-        return Optional.of(new AccountLink(serverUrl, instanceKey, null));
+    public Optional<AccountLink> accountLink() {
+        return Optional.of(new AccountLink(serverUrl, teamId, null));
     }
 
     @Override

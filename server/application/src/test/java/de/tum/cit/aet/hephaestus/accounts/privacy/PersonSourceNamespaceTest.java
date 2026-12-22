@@ -18,7 +18,7 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     void shouldRejectAGitLabPathBeforeBindingOrReplacingAConnection() {
         String url = "https://gitlab.example";
         var original = new GitLabConfig(url, 42L, null);
-        var connection = new Connection(1L, IntegrationKind.GITLAB, url, original);
+        var connection = new Connection(1L, IntegrationKind.GITLAB, original);
         var equivalent = new GitLabConfig("HTTPS://GitLab.example:443/", 42L, null);
         connection.setConfig(equivalent);
 
@@ -47,24 +47,24 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     @Test
     void shouldAllowEquivalentSourceSpellingButRejectRebindingABoundConnection() {
         var connection =
-                new Connection(1L, IntegrationKind.OUTLINE, "bound", new OutlineConfig("https://docs.example"));
+                new Connection(1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example", "bound"));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        connection.setConfig(new OutlineConfig("HTTPS://DOCS.EXAMPLE:443/"));
-        assertThatThrownBy(() -> connection.setConfig(new OutlineConfig("https://another.example")))
+        connection.setConfig(new OutlineConfig("HTTPS://DOCS.EXAMPLE:443/", "bound"));
+        assertThatThrownBy(() -> connection.setConfig(new OutlineConfig("https://another.example", "bound")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("cannot change its provider instance");
     }
 
     @Test
     void shouldLetOnlyADisconnectedOutlineConnectionTakeAnotherAddress() {
-        var moved = new OutlineConfig("https://another.example");
-        var outline = new Connection(1L, IntegrationKind.OUTLINE, "team", new OutlineConfig("https://docs.example"));
+        var moved = new OutlineConfig("https://another.example", "team");
+        var outline = new Connection(1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example", "team"));
         ConnectionFixtures.reachState(outline, IntegrationState.UNINSTALLED);
         outline.setConfig(moved);
         assertThat(outline.getConfig()).isEqualTo(moved);
 
         String url = "https://gitlab.example";
-        var gitlab = new Connection(1L, IntegrationKind.GITLAB, url, new GitLabConfig(url, 42L, null));
+        var gitlab = new Connection(1L, IntegrationKind.GITLAB, new GitLabConfig(url, 42L, null));
         ConnectionFixtures.reachState(gitlab, IntegrationState.UNINSTALLED);
         assertThatThrownBy(() -> gitlab.setConfig(new GitLabConfig("https://another.example", 42L, null)))
                 .isInstanceOf(IllegalStateException.class);

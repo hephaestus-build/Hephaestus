@@ -443,10 +443,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     private Connection connect(Workspace workspace, Installation installation) {
         return Objects.requireNonNull(transactions.execute(status -> {
             var pending = connections.saveAndFlush(new Connection(
-                    workspace.getId(),
-                    IntegrationKind.GITHUB,
-                    Long.toString(installation.id()),
-                    new GitHubAppConfig(installation.id(), 1L, installation.login(), null)));
+                    workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation.id(), 1L, null)));
             return ConnectionFixtures.connect(connectionLifecycle, pending);
         }));
     }
@@ -456,7 +453,6 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         var gitLab = new Connection(
                 workspace.getId(),
                 IntegrationKind.GITLAB,
-                Long.toString(groupId),
                 new GitLabConfig("https://gitlab.example.com", groupId, null));
         ConnectionFixtures.reachState(gitLab, IntegrationState.ACTIVE);
         return connections.saveAndFlush(gitLab);
@@ -486,8 +482,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     private Connection connection(Installation installation) {
         var workspace = workspaces.findByInstallationId(installation.id()).orElseThrow();
         return connections
-                .findByWorkspaceIdAndKindAndInstanceKey(
-                        workspace.getId(), IntegrationKind.GITHUB, Long.toString(installation.id()))
+                .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installation.id()))
                 .orElseThrow();
     }
 

@@ -133,7 +133,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void shouldEraseTheDataOnlyAfterTheConnectionEnded() {
         var connection =
-                new Connection(42L, IntegrationKind.OUTLINE, "team-1", new OutlineConfig("https://wiki.example.com"));
+                new Connection(42L, IntegrationKind.OUTLINE, new OutlineConfig("https://wiki.example.com", "team-1"));
         ReflectionTestUtils.setField(connection, "id", 7L);
         var cause = ConnectionLifecycle.Cause.credentialReplaced(7L, 1L);
 
@@ -565,12 +565,11 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     private static ConnectionConfig config(IntegrationKind kind, boolean appInstallation) {
         return switch (kind) {
-            case GITHUB ->
-                appInstallation ? new GitHubAppConfig(100L, "acme", null) : new GitHubPatConfig("acme", null);
+            case GITHUB -> appInstallation ? new GitHubAppConfig(100L, null) : new GitHubPatConfig(null);
             case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
             case SLACK -> new SlackConfig("T1", "Acme", null);
-            case OUTLINE -> new OutlineConfig("https://wiki.example.com");
-            case FIGMA -> new FigmaConfig();
+            case OUTLINE -> new OutlineConfig("https://wiki.example.com", null);
+            case FIGMA -> new FigmaConfig(null);
         };
     }
 
@@ -638,8 +637,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void findInWorkspaceOrThrow_matchingWorkspace_returns() {
         long workspaceId = 7L;
-        Connection c =
-                new Connection(workspaceId, IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
+        Connection c = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         when(connectionRepository.findById(42L)).thenReturn(Optional.of(c));
 
         assertThat(service.findInWorkspaceOrThrow(workspaceId, 42L)).isSameAs(c);
@@ -653,7 +651,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void findInWorkspaceOrThrow_wrongWorkspace_throws() {
-        Connection c = new Connection(1L, IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
+        Connection c = new Connection(1L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         when(connectionRepository.findById(42L)).thenReturn(Optional.of(c));
 
         // requested workspace 999 != actual 1
@@ -679,14 +677,14 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 });
 
         var checked = new ConnectInitiation.Install(
-                new BearerToken("ol-test", null), "200", new OutlineConfig("https://wiki.example.com"));
+                new BearerToken("ol-test", null), new OutlineConfig("https://wiki.example.com", "200"));
         var inline = service.createInlineConnection(workspaceId, IntegrationKind.OUTLINE, checked, 42L);
 
         assertThat(inline.created()).isTrue();
         Connection result = inline.connection();
         assertThat(result.getId()).isEqualTo(99L);
         assertThat(result.getKind()).isEqualTo(IntegrationKind.OUTLINE);
-        assertThat(result.getInstanceKey()).isEqualTo("200");
+        assertThat(result.getProviderAccountId()).isEqualTo("200");
         assertThat(result.getConfig())
                 .isInstanceOfSatisfying(
                         OutlineConfig.class, cfg -> assertThat(cfg.serverUrl()).isEqualTo("https://wiki.example.com"));
@@ -705,7 +703,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         99L,
                         IntegrationKind.OUTLINE,
                         new ConnectInitiation.Install(
-                                new BearerToken("t", null), "x", new OutlineConfig("https://wiki.example.com")),
+                                new BearerToken("t", null), new OutlineConfig("https://wiki.example.com", "x")),
                         42L))
                 .isInstanceOf(EntityNotFoundException.class);
     }
@@ -714,7 +712,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     void shouldRefuseAWorkspaceCredentialForAReaderOnlyIntegration() {
         when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
-        var install = new ConnectInitiation.Install(new BearerToken("token", null), "file", new FigmaConfig());
+        var install = new ConnectInitiation.Install(new BearerToken("token", null), new FigmaConfig(null));
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.FIGMA, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
@@ -726,8 +724,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
         String origin = "https://gitlab.example.test";
-        var install = new ConnectInitiation.Install(
-                new BearerToken("fresh", null), origin, new GitLabConfig(origin, 42L, null));
+        var install =
+                new ConnectInitiation.Install(new BearerToken("fresh", null), new GitLabConfig(origin, 42L, null));
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
@@ -740,7 +738,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         var config = new GitLabConfig(origin, 42L, null);
         var workspace = new Workspace();
         workspace.setId(17L);
-        var previous = new Connection(workspace.getId(), IntegrationKind.GITLAB, origin, config);
+        var previous = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
         setId(previous, 99L);
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long generation = previous.getCredentialsGeneration();
@@ -748,8 +746,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
         when(connectionRepository.findByWorkspaceId(17L)).thenReturn(List.of(previous));
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(17L, IntegrationKind.GITLAB, origin))
-                .thenReturn(Optional.of(previous));
+        when(connectionRepository.findByIdAndWorkspaceId(99L, 17L)).thenReturn(Optional.of(previous));
         doAnswer(call -> {
                     ReflectionTestUtils.setField(previous, "version", 1L);
                     return null;
@@ -757,7 +754,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 .when(entityManager)
                 .refresh(previous);
         var token = new BearerToken("fresh", null);
-        var reconnect = new ConnectInitiation.ReconnectSource(token, origin);
+        var reconnect = new ConnectInitiation.ReconnectSource(token, 99L);
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);

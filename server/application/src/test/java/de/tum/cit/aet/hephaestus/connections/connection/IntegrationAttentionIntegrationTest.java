@@ -160,7 +160,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 kind,
                 kind == IntegrationKind.SLACK
                         ? new SlackConfig("T1", "Attention test", null)
-                        : new OutlineConfig("https://wiki.example.com"));
+                        : new OutlineConfig("https://wiki.example.com", "wiki-team"));
         connection.setCredentials(new BearerToken("stored", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.save(connection);
@@ -251,7 +251,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         var alert = refuse(ended);
         String team = "T" + UUID.randomUUID();
         Connection replacement = connections.save(new Connection(
-                ended.getWorkspaceId(), IntegrationKind.SLACK, team, new SlackConfig(team, "Replacement", null)));
+                ended.getWorkspaceId(), IntegrationKind.SLACK, new SlackConfig(team, "Replacement", null)));
         assertThat(attention.isCurrent(alert)).isTrue();
 
         move(replacement, IntegrationState.ACTIVE);
@@ -331,6 +331,6 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         var owner = persistUser("attention-" + suffix);
         var workspace =
                 createWorkspace("attention-" + suffix, "Attention test", "attention-org", AccountType.ORG, owner);
-        return connections.save(new Connection(workspace.getId(), kind, "T" + suffix, config));
+        return connections.save(new Connection(workspace.getId(), kind, config));
     }
 }

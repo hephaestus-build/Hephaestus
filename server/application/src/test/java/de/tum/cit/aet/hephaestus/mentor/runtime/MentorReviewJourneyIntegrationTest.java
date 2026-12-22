@@ -1695,8 +1695,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         identities.saveAndFlush(identity);
         long installation = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         // A token connection: the provider reads its stored token instead of minting one from GitHub.
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, null, new GitHubPatConfig("mentor-journey", null));
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         connection.setCredentials(new BearerToken("journey-token-" + installation, null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

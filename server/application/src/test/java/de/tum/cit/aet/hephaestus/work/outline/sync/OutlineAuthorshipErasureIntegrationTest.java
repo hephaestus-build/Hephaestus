@@ -95,7 +95,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "outline-erased-" + UUID.randomUUID().toString().substring(0, 8)));
-        var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, TEAM, new OutlineConfig(SERVER));
+        var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER, TEAM));
 
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(outline);

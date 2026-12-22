@@ -270,8 +270,8 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         return jdbc.query("""
                 SELECT id FROM workspace
                 WHERE account_login = ?
-                   OR id IN (SELECT workspace_id FROM connection WHERE kind = 'GITHUB' AND instance_key = ?)
-                ORDER BY id""", (row, number) -> row.getLong("id"), accountLogin, Long.toString(installationId));
+                   OR id IN (SELECT workspace_id FROM connection WHERE github_installation_id = ?)
+                ORDER BY id""", (row, number) -> row.getLong("id"), accountLogin, installationId);
     }
 
     private GitHubInstallationEventDTO installationEvent(String name) throws Exception {

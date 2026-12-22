@@ -42,7 +42,7 @@ public interface SlackParticipantConsentRepository
             JOIN identity_provider p ON p.id = s.provider_id
                 AND p.type = 'SLACK' AND p.server_url = 'https://slack.com'
             JOIN connection c ON c.workspace_id = :workspaceId
-                AND c.slack_team_id = s.team_key
+                AND c.kind = 'SLACK' AND c.provider_team_id = s.team_key
             WHERE s.provider_user_key = :slackUserId AND s.kind = 'ERASED'
         )
         """, nativeQuery = true)

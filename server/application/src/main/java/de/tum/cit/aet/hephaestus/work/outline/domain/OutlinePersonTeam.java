@@ -4,8 +4,8 @@ package de.tum.cit.aet.hephaestus.work.outline.domain;
 public final class OutlinePersonTeam {
 
     private static final String MATCH = " IN ('', ";
-    public static final String SQL_MATCH = MATCH + "c.instance_key)";
-    public static final String JPQL_MATCH = MATCH + "c.instanceKey)";
+    public static final String SQL_MATCH = MATCH + "c.provider_team_id)";
+    public static final String JPQL_MATCH = MATCH + "c.config.teamId)";
 
     private OutlinePersonTeam() {}
 }

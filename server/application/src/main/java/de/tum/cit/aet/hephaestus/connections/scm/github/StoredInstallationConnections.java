@@ -23,7 +23,7 @@ class StoredInstallationConnections implements InstallationConnections {
             "Installation reconciliation captures its workspace before provider I/O and revalidates before writes")
     public Optional<InstallationSnapshot> findActiveInstallationSnapshot(long installationId) {
         return connections
-                .findActiveInstallationSnapshot(Long.toString(installationId))
+                .findActiveInstallationSnapshot(installationId)
                 .filter(installation -> workspaces
                         .findState(installation.workspaceId())
                         .filter(WorkspaceState::active)
@@ -34,7 +34,7 @@ class StoredInstallationConnections implements InstallationConnections {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Credential> fenceActiveInstallation(long workspaceId, long installationId) {
         return connections
-                .findActiveInstallationForUpdateAndIncrementVersion(workspaceId, Long.toString(installationId))
+                .findActiveInstallationForUpdateAndIncrementVersion(workspaceId, installationId)
                 .map(connection -> new Credential(
                         connection.getId(),
                         connection.getCredentialsGeneration(),

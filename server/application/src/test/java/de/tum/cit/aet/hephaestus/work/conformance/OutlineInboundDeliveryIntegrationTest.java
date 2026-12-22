@@ -51,7 +51,7 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     private Connection connection(Workspace workspace, String origin) {
-        var connection = connection(workspace, origin, new OutlineConfig(origin));
+        var connection = connection(workspace, new OutlineConfig(origin, "outline-team"));
         connection.setCredentials(new BearerToken("synthetic-token", null), credentials);
         return connection;
     }

@@ -230,14 +230,10 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         return Stream.of(
                 Arguments.of(
                         IntegrationKind.GITHUB,
-                        new GitHubPatConfig("org", "https://other.example.test"),
+                        new GitHubPatConfig("https://other.example.test"),
                         headers(IntegrationKind.GITHUB)),
-                Arguments.of(
-                        IntegrationKind.GITHUB, new GitHubAppConfig(99L, "org", null), headers(IntegrationKind.GITHUB)),
-                Arguments.of(
-                        IntegrationKind.GITHUB,
-                        new GitHubAppConfig(null, "org", null),
-                        headers(IntegrationKind.GITHUB)),
+                Arguments.of(IntegrationKind.GITHUB, new GitHubAppConfig(99L, null), headers(IntegrationKind.GITHUB)),
+                Arguments.of(IntegrationKind.GITHUB, new GitHubAppConfig(null, null), headers(IntegrationKind.GITHUB)),
                 Arguments.of(IntegrationKind.GITHUB, config(IntegrationKind.OUTLINE), headers(IntegrationKind.GITHUB)),
                 Arguments.of(IntegrationKind.GITLAB, config(IntegrationKind.SLACK), gitlab),
                 Arguments.of(IntegrationKind.GITLAB, config(IntegrationKind.GITLAB), Map.of()),
@@ -318,7 +314,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     @Test
     void shouldRequireAnActiveSourceInstallationEvenForPatFanout() {
-        candidate(IntegrationKind.GITHUB, new GitHubPatConfig("org", null), IntegrationState.ACTIVE);
+        candidate(IntegrationKind.GITHUB, new GitHubPatConfig(null), IntegrationState.ACTIVE);
         assertThat(receiver()
                         .receive(
                                 IntegrationKind.GITHUB,
@@ -333,7 +329,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     @Test
     void shouldStorePatFanoutWhenTheSignedSourceInstallationIsActive() {
-        candidate(IntegrationKind.GITHUB, new GitHubPatConfig("org", null), IntegrationState.ACTIVE);
+        candidate(IntegrationKind.GITHUB, new GitHubPatConfig(null), IntegrationState.ACTIVE);
         source(IntegrationKind.GITHUB, activeSource());
         when(store.store(anyList())).thenReturn(1);
         assertThat(receiver()
@@ -423,7 +419,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         var ordered = inOrder(connections, handoff);
         ordered.verify(connections).findAndLockLifecycleConnection(CONNECTION, WORKSPACE);
         ordered.verify(handoff)
-                .store(eq(new VerifiedWebhookHandoff.LockedBinding(CONNECTION, "17", config)), arrival.capture());
+                .store(eq(new VerifiedWebhookHandoff.LockedBinding(CONNECTION, "team", config)), arrival.capture());
         assertThat(stored).isOne();
         assertThat(arrival.getValue().payload()).isEqualTo(BODY);
         verify(store).store(List.of());
@@ -471,7 +467,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     private static Connection connection(
             long id, IntegrationKind kind, ConnectionConfig config, IntegrationState state) {
-        var connection = new Connection(WORKSPACE, kind, "17", config);
+        var connection = new Connection(WORKSPACE, kind, config);
         ReflectionTestUtils.setField(connection, "id", id);
         ConnectionFixtures.reachState(connection, state);
         return connection;
@@ -488,7 +484,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 connection.getConfig() instanceof GitHubAppConfig app && Objects.equals(app.installationId(), 17L)
                         ? connection
                         : activeSource();
-        when(connections.findAllByKindAndInstanceKeyAndStateIn(eq(kind), eq("17"), anyList()))
+        when(connections.findAllByKindAndProviderAccountIdAndStateIn(eq(kind), eq("17"), anyList()))
                 .thenReturn(List.of(source));
         if (!Objects.equals(source.getId(), CONNECTION)) {
             when(connections.findAndLockLifecycleConnection(19, WORKSPACE)).thenReturn(Optional.of(19L));
@@ -526,20 +522,20 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private static ConnectionConfig config(IntegrationKind kind) {
         return switch (kind) {
             case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
-            case GITHUB -> new GitHubAppConfig(17L, "org", null);
+            case GITHUB -> new GitHubAppConfig(17L, null);
             case GITLAB -> new GitLabConfig("https://gitlab.example.test", 31L, null);
             case SLACK -> new SlackConfig("team", null, null);
-            case OUTLINE -> new OutlineConfig("https://outline.example.test");
+            case OUTLINE -> new OutlineConfig("https://outline.example.test", null);
         };
     }
 
     private static ConnectionConfig changedConfig(IntegrationKind kind) {
         return switch (kind) {
             case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
-            case GITHUB -> new GitHubAppConfig(17L, "new-org", null);
+            case GITHUB -> new GitHubAppConfig(17L, 18L, null);
             case GITLAB -> new GitLabConfig("https://gitlab.example.test", 32L, null);
             case SLACK -> new SlackConfig("new-team", null, null);
-            case OUTLINE -> new OutlineConfig("https://moved.example.test");
+            case OUTLINE -> new OutlineConfig("https://moved.example.test", null);
         };
     }
 

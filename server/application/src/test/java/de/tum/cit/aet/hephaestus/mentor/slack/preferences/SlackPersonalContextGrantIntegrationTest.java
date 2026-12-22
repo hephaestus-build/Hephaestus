@@ -172,10 +172,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         account = accountId(member);
         team = "TGRANT" + TEAMS.incrementAndGet();
         var slack = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connection = Objects.requireNonNull(connections.saveAndFlush(slack).getId());
         link = link("UOWNER", account);

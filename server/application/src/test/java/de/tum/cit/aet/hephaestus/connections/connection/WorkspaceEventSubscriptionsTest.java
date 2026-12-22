@@ -65,7 +65,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
     private void monitorsGitHubRepository() {
         lenient().when(workspaces.monitoredRepositories(WS)).thenReturn(Set.of("acme/app"));
         lenient().when(workspaces.monitoring("acme/app")).thenReturn(List.of(WS));
-        connection(IntegrationKind.GITHUB, new GitHubAppConfig(1L, "acme", "https://github.com"));
+        connection(IntegrationKind.GITHUB, new GitHubAppConfig(1L, "https://github.com"));
     }
 
     @Test
@@ -124,7 +124,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldReachTheWorkspaceOfAProviderThatThisCodeDoesNotName() {
-        connection(IntegrationKind.FIGMA, new FigmaConfig());
+        connection(IntegrationKind.FIGMA, new FigmaConfig(null));
         subscriptions = new WorkspaceEventSubscriptions(workspaces, connections, List.of(new FileRoute()));
 
         assertThat(subscriptions.subscribers("figma.file-42.update", Map.of()))

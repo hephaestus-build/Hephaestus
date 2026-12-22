@@ -82,9 +82,10 @@ public class CredentialReader {
 
     /** Reads a bearer token for the named installation if it is still active in this workspace. */
     @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
-    public Optional<BearerToken> findActiveBearerToken(long workspaceId, IntegrationKind kind, String instanceKey) {
+    public Optional<BearerToken> findActiveBearerToken(
+            long workspaceId, IntegrationKind kind, String providerAccountId) {
         return connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
+                .findByProviderAccount(workspaceId, kind, providerAccountId)
                 .filter(connection -> connection.getState() == IntegrationState.ACTIVE)
                 .flatMap(this::credentialsOf)
                 .filter(BearerToken.class::isInstance)

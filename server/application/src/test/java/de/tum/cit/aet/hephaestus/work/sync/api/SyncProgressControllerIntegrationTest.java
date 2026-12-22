@@ -90,11 +90,8 @@ class SyncProgressControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     private SyncJob activeJob(Workspace target) {
         long nativeId = System.nanoTime();
-        Connection connection = connectionRepository.save(new Connection(
-                target.getId(),
-                IntegrationKind.GITHUB,
-                String.valueOf(nativeId),
-                new GitHubAppConfig(nativeId, "progress-org", null)));
+        Connection connection = connectionRepository.save(
+                new Connection(target.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(nativeId, null)));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
         return syncJobRepository.save(new SyncJob(

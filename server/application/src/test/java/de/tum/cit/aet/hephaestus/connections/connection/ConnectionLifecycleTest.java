@@ -75,12 +75,12 @@ class ConnectionLifecycleTest extends BaseUnitTest {
 
     private static Connection connection(IntegrationKind kind) {
         ConnectionConfig config = switch (kind) {
-            case GITHUB -> new GitHubAppConfig(100L, "course", null);
+            case GITHUB -> new GitHubAppConfig(100L, null);
             case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
             case SLACK -> new SlackConfig("T1", "Course", null);
-            case FIGMA -> new FigmaConfig();
-            case OUTLINE -> new OutlineConfig("https://outline.example.test");
+            case FIGMA -> new FigmaConfig(null);
+            case OUTLINE -> new OutlineConfig("https://outline.example.test", null);
         };
-        return new Connection(1L, kind, "identity", config);
+        return new Connection(1L, kind, config);
     }
 }

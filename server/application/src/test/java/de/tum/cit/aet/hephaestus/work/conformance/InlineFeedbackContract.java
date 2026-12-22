@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.token;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.withInstanceKey;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.withProviderAccountId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
@@ -125,7 +125,7 @@ public interface InlineFeedbackContract {
         when(pulls.findByIdWithAuthorAndRepository(source)).thenReturn(Optional.of(pull));
         when(repositories.isMonitored(workspace, 23L)).thenReturn(true);
         when(connections.findActive(workspace))
-                .thenReturn(Optional.of(withInstanceKey(token(kind(), 11L, scenario.origin()), "T1")));
+                .thenReturn(Optional.of(withProviderAccountId(token(kind(), 11L, scenario.origin()), "T1")));
 
         var publication = scenario.publication();
         assertThat(publication.notes()).anyMatch(note -> note.anchor().endLine() != null);
@@ -138,7 +138,7 @@ public interface InlineFeedbackContract {
         assertThat(published).isPositive();
 
         when(connections.findActive(workspace))
-                .thenReturn(Optional.of(withInstanceKey(token(kind(), 12L, scenario.origin()), "T1")));
+                .thenReturn(Optional.of(withProviderAccountId(token(kind(), 12L, scenario.origin()), "T1")));
         var refused = scenario.writer().postPackage(target, publication, (ids, done) -> {
             throw new AssertionError("A replacement connection reached the write fence");
         });

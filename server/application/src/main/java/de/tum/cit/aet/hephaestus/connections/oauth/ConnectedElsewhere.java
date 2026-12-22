@@ -31,15 +31,15 @@ class ConnectedElsewhere {
     private final ProviderNames names;
 
     /**
-     * Why {@code instanceKey} cannot be connected to {@code workspaceId}, if another workspace holds it. The holder is
+     * Why {@code providerAccountId} cannot be connected to {@code workspaceId}, if another workspace holds it. The holder is
      * named only to an administrator of it; the log names it for the operator.
      */
     Optional<String> refusal(
-            RedirectConnectionStrategy strategy, long workspaceId, String instanceKey, long actorAccountId) {
+            RedirectConnectionStrategy strategy, long workspaceId, String providerAccountId, long actorAccountId) {
         IntegrationKind kind = strategy.kind();
         String provider = names.displayName(kind);
         return connections
-                .findAllByKindAndInstanceKeyAndStateIn(kind, instanceKey, Set.of(IntegrationState.ACTIVE))
+                .findAllByKindAndProviderAccountIdAndStateIn(kind, providerAccountId, Set.of(IntegrationState.ACTIVE))
                 .stream()
                 .map(Connection::getWorkspaceId)
                 .filter(owner -> owner != workspaceId)
@@ -47,9 +47,9 @@ class ConnectedElsewhere {
                 .flatMap(workspaces::findById)
                 .map(owner -> {
                     log.warn(
-                            "Rejected {} connect: instanceKey={} is held by workspace={}, target workspace={}",
+                            "Rejected {} connect: providerAccountId={} is held by workspace={}, target workspace={}",
                             kind,
-                            sanitizeForLog(instanceKey),
+                            sanitizeForLog(providerAccountId),
                             owner.id(),
                             workspaceId);
                     return memberships.isAdministrator(owner.id(), actorAccountId)

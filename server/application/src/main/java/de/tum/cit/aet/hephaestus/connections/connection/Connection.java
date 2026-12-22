@@ -28,9 +28,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CompositeType;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
@@ -39,8 +41,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The central integration aggregate.
  *
- * <p>One row per (workspace, kind, instance_key). The comment of the column says what the key is for each provider. A
- * workspace keeps the rows of tools that it disconnected, and at most one GitHub or GitLab row is active
+ * <p>A workspace has one row for each account at a provider ({@link #getProviderAccountId}). It keeps the rows of tools
+ * that it disconnected, and at most one GitHub or GitLab row is active
  * ({@code uq_connection_one_active_scm_per_workspace}).
  *
  * <p>Config is a sealed type. {@link ConnectionConfigType} stores it. Credentials are an opaque AES-GCM-encrypted blob.
@@ -50,8 +52,8 @@ import org.jspecify.annotations.Nullable;
         name = "connection",
         uniqueConstraints = {
             @UniqueConstraint(
-                    name = "uq_connection",
-                    columnNames = {"workspace_id", "kind", "instance_key"}),
+                    name = "uq_connection_workspace_provider_team",
+                    columnNames = {"workspace_id", "kind", "provider_team_id"}),
             @UniqueConstraint(
                     name = "ux_connection_id_workspace",
                     columnNames = {"id", "workspace_id"}),
@@ -68,15 +70,21 @@ public class Connection {
     @Column(nullable = false, length = 48)
     private IntegrationKind kind;
 
+    /** Only {@link #encryptionContext} reads this. A change makes the credential unreadable. */
     @Column(
-            name = "instance_key",
+            name = "credentials_associated_data",
+            nullable = false,
+            updatable = false,
             length = 128,
-            comment = "Tells two connections of one provider in one workspace apart: "
-                    + "the installation ID of a GitHub App, pat for a GitHub token, the server URL of GitLab, the team ID of Slack or Outline. "
-                    + "An old GitLab row adds a colon and its group ID. "
-                    + "NULL only in an old row whose first sign-in never ended.")
-    @Nullable
-    private String instanceKey;
+            comment = "Input of the encryption of credentials_encrypted (associated data, RFC 5116). "
+                    + "Never change it: the credential becomes unreadable. "
+                    + "It names nothing, and only the encryption reads it.")
+    private String credentialsAssociatedData = UUID.randomUUID().toString();
+
+    /** For queries. {@link #getProviderAccountId} answers for the settings that this object has now. */
+    @Formula("COALESCE(cast(github_installation_id as text), cast(gitlab_group_id as text), provider_team_id)")
+    @SuppressWarnings("UnusedVariable") // JPQL names it
+    private @Nullable String providerAccountId;
 
     /** The canonical origin of the server that the config names, for comparisons. Null when it names none. */
     @Column(length = 512)
@@ -219,36 +227,16 @@ public class Connection {
 
     protected Connection() {}
 
-    public Connection(long workspaceId, IntegrationKind kind, @Nullable String instanceKey, ConnectionConfig config) {
+    public Connection(long workspaceId, IntegrationKind kind, ConnectionConfig config) {
         this.workspaceId = workspaceId;
         this.kind = kind;
-        this.instanceKey = instanceKey;
         this.config = config;
         this.origin = config.sourceOrigin(kind).orElse(null);
         this.neverConnected = true;
     }
 
-    /**
-     * Bind a vendor-supplied {@code instance_key} on a row that didn't have one yet. Throws if the row already
-     * carries a different key — reconnecting an installation must reuse the existing
-     * row to preserve audit history, not fork.
-     */
-    public void bindInstanceKey(String instanceKey) {
-        if (instanceKey == null || instanceKey.isBlank()) {
-            throw new IllegalArgumentException("instanceKey must be non-blank");
-        }
-        if (this.instanceKey == null) {
-            this.instanceKey = instanceKey;
-            return;
-        }
-        if (!this.instanceKey.equals(instanceKey)) {
-            throw new IllegalStateException(
-                    "Cannot rebind Connection " + id + " from instance_key=" + this.instanceKey + " to " + instanceKey);
-        }
-    }
-
     public IntegrationRef toRef() {
-        return new IntegrationRef(kind, workspaceId, instanceKey, getId());
+        return new IntegrationRef(kind, workspaceId, getProviderAccountId(), getId());
     }
 
     public Long getId() {
@@ -263,9 +251,10 @@ public class Connection {
         return kind;
     }
 
+    /** The account at the provider, or null while the settings name none, as for a GitHub token. */
     @Nullable
-    public String getInstanceKey() {
-        return instanceKey;
+    public String getProviderAccountId() {
+        return config.providerAccountId();
     }
 
     @Nullable
@@ -383,17 +372,15 @@ public class Connection {
     }
 
     /**
-     * Whether this connection may take the server address of {@code next}. A bound connection keeps its address. A
-     * disconnected connection whose key names an account, not a server, may take a new one: the account keeps its key
-     * when its server moves. It connects again only after everything that came from the old address is erased: such a
-     * connection never gets a later erasure date, so {@link ConnectionLifecycle#requireNothingToErase} refuses it until
-     * then.
+     * Whether this connection may take the server address of {@code next}. A connection keeps its address. A
+     * disconnected connection to a team may take a new one: the team keeps its ID when its server moves. It connects
+     * again only after everything that came from the old address is erased: such a connection never gets a later erasure
+     * date, so {@link ConnectionLifecycle#requireNothingToErase} refuses it until then.
      */
     public boolean admitsServerOf(ConnectionConfig next) {
-        boolean keyNamesAnAccount = config.accountLink(instanceKey)
-                .map(ConnectionConfig.AccountLink::teamId)
-                .isPresent();
-        if (instanceKey == null || (keyNamesAnAccount && state == IntegrationState.UNINSTALLED)) return true;
+        boolean toATeam =
+                config.accountLink().map(ConnectionConfig.AccountLink::teamId).isPresent();
+        if (toATeam && state == IntegrationState.UNINSTALLED) return true;
         String server = next.sourceOrigin(kind).orElse(null);
         return origin == null || server == null || origin.equals(server);
     }
@@ -492,7 +479,7 @@ public class Connection {
     }
 
     private EncryptionContext encryptionContext() {
-        return EncryptionContext.forConnectionCredentials(workspaceId, kind, instanceKey);
+        return EncryptionContext.forConnectionCredentials(workspaceId, kind, credentialsAssociatedData);
     }
 
     /**

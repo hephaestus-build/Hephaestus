@@ -85,7 +85,7 @@ public class ThreadCaptureSource {
                     Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NOT_FOUND)));
         }
         var candidate = threads.findConsentedCandidateRow(pinned.item().workspaceId(), sourceId);
-        if (candidate.isPresent() && !candidate.get().getSlackTeamId().equals(integration.instanceKey()))
+        if (candidate.isPresent() && !candidate.get().getSlackTeamId().equals(integration.providerAccountId()))
             return noProvider();
         var row = thread.get();
         var readability =
@@ -184,10 +184,10 @@ public class ThreadCaptureSource {
     }
 
     private boolean connected(IntegrationRef pinned) {
-        String team = pinned.instanceKey();
+        String team = pinned.providerAccountId();
         if (team == null || team.isBlank()) return false;
         var matches = connections.findActiveRefs(pinned.workspaceId()).stream()
-                .filter(ref -> team.equals(ref.instanceKey()))
+                .filter(ref -> team.equals(ref.providerAccountId()))
                 .toList();
         return matches.size() == 1 && pinned.equals(matches.getFirst());
     }

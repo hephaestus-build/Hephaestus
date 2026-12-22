@@ -25,8 +25,7 @@ public class GitLabHeldResources implements HeldResources {
     }
 
     @Override
-    public List<Resource> of(
-            @Nullable String instanceKey, ConnectionConfig config, @Nullable CredentialBundle credential) {
+    public List<Resource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
         return List.of();
     }
 

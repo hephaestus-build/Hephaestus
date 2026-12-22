@@ -218,7 +218,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .map(BearerToken::token)
                 .contains("outline-new-token");
         Connection stored = connectionRepository.findById(connection.getId()).orElseThrow();
-        assertThat(stored.getConfig()).isEqualTo(new OutlineConfig(SERVER_URL));
+        assertThat(stored.getConfig()).isEqualTo(new OutlineConfig(SERVER_URL, "team-1"));
         assertThat(connectionHooks.find(workspace.getId(), connection.getId())).isEqualTo(held);
         assertThat(jdbc.queryForList(
                         "SELECT new_value::json ->> 'providerKind' FROM config_audit_event"
@@ -276,7 +276,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                         "This workspace already has a connection to Outline. Disconnect it before you connect another one.");
 
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
-                .extracting(Connection::getInstanceKey, Connection::getState)
+                .extracting(Connection::getProviderAccountId, Connection::getState)
                 .containsExactly(tuple("team-1", IntegrationState.ACTIVE));
     }
 
@@ -312,7 +312,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         connectRequest("team-2").expectStatus().isCreated().expectBody(Void.class);
 
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
-                .extracting(Connection::getInstanceKey, Connection::getState)
+                .extracting(Connection::getProviderAccountId, Connection::getState)
                 .containsExactlyInAnyOrder(
                         tuple("team-1", IntegrationState.UNINSTALLED), tuple("team-2", IntegrationState.ACTIVE));
     }
@@ -356,7 +356,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                         .findById(connection.getId())
                         .orElseThrow()
                         .getConfig())
-                .isEqualTo(new OutlineConfig(SERVER_URL));
+                .isEqualTo(new OutlineConfig(SERVER_URL, "team-1"));
         assertThat(connectionHooks.find(workspace.getId(), connection.getId())).isEqualTo(held);
         assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
                 .map(BearerToken::token)
@@ -625,7 +625,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         Connection stored = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(stored.getConfig()).isEqualTo(new OutlineConfig(SERVER_URL));
+        assertThat(stored.getConfig()).isEqualTo(new OutlineConfig(SERVER_URL, "team-1"));
         assertThat(stored.getCredentialsGeneration()).isEqualTo(connection.getCredentialsGeneration());
     }
 
@@ -709,7 +709,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private long formerTeam(String team) {
-        var former = new Connection(workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig(SERVER_URL));
+        var former = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, team));
         ConnectionFixtures.reachState(former, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
         return connectionRepository.saveAndFlush(former).getId();
@@ -860,7 +860,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     private Connection seedActiveOutlineConnection(Workspace ws) {
         Connection seeded =
-                new Connection(ws.getId(), IntegrationKind.OUTLINE, "team-1", new OutlineConfig(SERVER_URL));
+                new Connection(ws.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, "team-1"));
 
         seeded.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(seeded, IntegrationState.ACTIVE);

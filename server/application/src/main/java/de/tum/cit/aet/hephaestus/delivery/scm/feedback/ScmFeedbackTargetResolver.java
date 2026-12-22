@@ -80,8 +80,8 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
                 .findActive(item.workspaceId(), provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
         if (target.integration().connectionId() != connection.connectionId()
-                || (target.integration().instanceKey() != null
-                        && !target.integration().instanceKey().equals(connection.instanceKey())))
+                || (target.integration().providerAccountId() != null
+                        && !target.integration().providerAccountId().equals(connection.providerAccountId())))
             throw new FeedbackNotSentException("SCM connection changed");
         if (!connection.isAt(instance.serverUrl()))
             throw new FeedbackNotSentException("Feedback target belongs to another provider instance");

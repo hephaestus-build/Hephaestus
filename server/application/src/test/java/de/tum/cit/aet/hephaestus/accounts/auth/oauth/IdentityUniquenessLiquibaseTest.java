@@ -47,7 +47,7 @@ class IdentityUniquenessLiquibaseTest {
             long accountA = insertAccount(c, "A");
             long accountB = insertAccount(c, "B");
 
-            // An empty team key identifies a provider login without a team.
+            // An empty team ID identifies a provider login without a team.
             assertThatCode(() -> insertIdentity(c, accountA, provider, "race-subject", ""))
                     .doesNotThrowAnyException();
 
@@ -115,13 +115,14 @@ class IdentityUniquenessLiquibaseTest {
     }
 
     private static void insertIdentity(
-            Connection c, long accountId, long providerId, String providerUserKey, String teamKey) throws Exception {
+            Connection c, long accountId, long providerId, String providerUserKey, String providerTeamId)
+            throws Exception {
         try (PreparedStatement ps = c.prepareStatement(
-                "INSERT INTO identity (account_id, provider_id, provider_user_key, team_key, linked_via) VALUES (?, ?, ?, ?, 'SIGN_IN')")) {
+                "INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via) VALUES (?, ?, ?, ?, 'SIGN_IN')")) {
             ps.setLong(1, accountId);
             ps.setLong(2, providerId);
             ps.setString(3, providerUserKey);
-            ps.setString(4, teamKey);
+            ps.setString(4, providerTeamId);
             ps.executeUpdate();
         }
     }

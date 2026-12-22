@@ -238,8 +238,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
         User owner = persistUser("pat-token-app-owner");
         Workspace workspace = createWorkspace("pat-token-app", "App", "pat-token-app", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        Connection app = new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, "200", new GitHubAppConfig(200L, "pat-token-app", null));
+        Connection app = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null));
         app.setDisplayName("pat-token-app");
         ConnectionFixtures.reachState(app, IntegrationState.ACTIVE);
         connectionRepository.save(app);

@@ -143,7 +143,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     /**
      * Reverse-lookup a workspace by its GitHub App installation id, through the {@code Connection}
-     * whose {@code kind='GITHUB'} and {@code instance_key=installationId}. At most one connection
+     * that names this installation. At most one connection
      * holds an installation ({@code uq_connection_one_github_installation}); uninstalled ones stay
      * as history, so the holder wins and otherwise the latest to have held it — which a provider
      * uninstall that follows a disconnect still finds.
@@ -152,7 +152,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         if (installationId == null) {
             return Optional.empty();
         }
-        return findWorkspaceIdsByGitHubInstallationInstanceKey(installationId.toString()).stream()
+        return findWorkspaceIdsByGitHubInstallation(installationId).stream()
                 .findFirst()
                 .flatMap(this::findById);
     }
@@ -161,7 +161,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         if (installationId == null) {
             return Optional.empty();
         }
-        return findWorkspaceIdsByGitHubInstallationInstanceKey(installationId.toString()).stream()
+        return findWorkspaceIdsByGitHubInstallation(installationId).stream()
                 .findFirst()
                 .flatMap(this::findByIdForUpdate);
     }
@@ -175,14 +175,14 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         SELECT c.workspaceId
         FROM Connection c
         WHERE c.kind = de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB
-          AND c.instanceKey = :instanceKey
+          AND c.config.installationId = :installationId
         ORDER BY CASE
                    WHEN c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED THEN 1
                    ELSE 0
                  END,
                  c.id DESC
         """)
-    List<Long> findWorkspaceIdsByGitHubInstallationInstanceKey(@Param("instanceKey") String instanceKey);
+    List<Long> findWorkspaceIdsByGitHubInstallation(@Param("installationId") long installationId);
 
     Optional<Workspace> findByRepositoriesToMonitor_NameWithOwner(String nameWithOwner);
 

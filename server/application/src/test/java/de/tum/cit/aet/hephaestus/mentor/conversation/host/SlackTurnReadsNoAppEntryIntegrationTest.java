@@ -330,10 +330,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
     /** Connects Slack to the workspace and links the developer's Slack account, as a verified direct message needs. */
     private void connectSlack(Workspace workspace, long account, String team) {
         var slack = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connections.saveAndFlush(slack);
         var provider = providers

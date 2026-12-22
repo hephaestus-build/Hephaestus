@@ -131,7 +131,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
     }
 
     private void connectSource(Workspace scope, IntegrationKind kind, ConnectionConfig config) {
-        Connection connection = connections.saveAndFlush(new Connection(scope.getId(), kind, kind.name(), config));
+        Connection connection = connections.saveAndFlush(new Connection(scope.getId(), kind, config));
         ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 
@@ -169,7 +169,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             connectSource(
                     gitHub.scope(),
                     IntegrationKind.GITHUB,
-                    new GitHubAppConfig(880_000L, workspace.getAccountLogin(), gitHubProvider.getServerUrl()));
+                    new GitHubAppConfig(880_000L, gitHubProvider.getServerUrl()));
             listReader(gitLab);
             listReader(gitHub);
         }

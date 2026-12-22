@@ -69,11 +69,11 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     private WorkspaceLocks workspaces;
 
     private OutlineConnectionAdminService service() {
-        lenient().when(connection.getInstanceKey()).thenReturn("team-1");
+        lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
         lenient().when(connection.grant()).thenReturn(CHECKED);
-        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL));
+        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL, null));
 
         lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
         return new OutlineConnectionAdminService(

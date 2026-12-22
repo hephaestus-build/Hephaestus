@@ -159,10 +159,7 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
 
     private Connection connection(@Nullable TokenMetadata metadata) {
         Connection created = new Connection(
-                WORKSPACE,
-                IntegrationKind.GITLAB,
-                "https://gitlab.com",
-                new GitLabConfig("https://gitlab.com", 42L, metadata));
+                WORKSPACE, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, metadata));
         ReflectionTestUtils.setField(created, "id", CONNECTION);
         ConnectionFixtures.reachState(created, IntegrationState.ACTIVE);
         lenient()

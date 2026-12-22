@@ -36,6 +36,6 @@ class OutlineSourceReader implements OutlineSources {
                 row.state() == IntegrationState.ACTIVE,
                 config.serverUrl(),
                 row.origin(),
-                row.instanceKey()));
+                row.providerAccountId()));
     }
 }

@@ -61,7 +61,7 @@ public class ScmRepositoryAccess {
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
         if (!connection.isAt(provider.serverUrl()))
             throw unavailable("Repository belongs to another provider instance");
-        return new IntegrationRef(kind, workspaceId, connection.instanceKey(), connection.connectionId());
+        return new IntegrationRef(kind, workspaceId, connection.providerAccountId(), connection.connectionId());
     }
 
     /** A mirror that an authorized workspace reads: its key, its clone URL and the credentials that fetch it. */

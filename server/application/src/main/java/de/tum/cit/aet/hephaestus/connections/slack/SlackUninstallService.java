@@ -102,7 +102,7 @@ public class SlackUninstallService {
                 .flatMap(scope -> Optional.ofNullable(scope.workspaceId()))
                 .orElseThrow(() -> new IllegalStateException("A Slack removal requires the workspace of its event"));
         var live = connectionService
-                .findByInstanceKey(workspaceId, IntegrationKind.SLACK, teamId)
+                .findByProviderAccountId(workspaceId, IntegrationKind.SLACK, teamId)
                 .filter(connection -> connection.getState() == IntegrationState.ACTIVE);
         if (live.isEmpty()) {
             log.info("Slack {} for team {} — no live connection, nothing to tear down", eventType, teamId);
@@ -161,7 +161,7 @@ public class SlackUninstallService {
                         .isPresent());
         active.ifPresent(connection -> {
             if (mayPredateARestore(connection)) return;
-            String teamId = connection.getInstanceKey();
+            String teamId = connection.getProviderAccountId();
             if (teamId == null) return;
             if (!tokens.isRevoked(teamId, refused)) {
                 attention.observeCredential(IntegrationKind.SLACK, workspaceId, refused.token(), false);

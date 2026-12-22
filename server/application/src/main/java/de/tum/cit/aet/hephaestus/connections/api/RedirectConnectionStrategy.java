@@ -41,7 +41,7 @@ public interface RedirectConnectionStrategy extends ConnectionStrategy {
     String instanceNoun();
 
     /**
-     * The instance key that an unproven callback names, or empty when it names none. It only stops a callback for
+     * The account at the provider that an unproven callback names, or empty when it names none. It only stops a callback for
      * another instance before the exchange: {@link #finalizeConnect} proves the instance.
      */
     Optional<String> claimedInstance(Map<String, String> callbackParams);

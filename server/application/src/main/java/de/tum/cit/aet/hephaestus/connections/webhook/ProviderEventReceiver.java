@@ -159,8 +159,8 @@ public class ProviderEventReceiver {
                 rejected(provider, "no-subscription");
             }
             var sources = origin instanceof DeliveryRoute.Origin.SentBy sent
-                    ? connections.findAllByKindAndInstanceKeyAndStateIn(
-                            kind, sent.instanceKey(), Arrays.asList(IntegrationState.values()))
+                    ? connections.findAllByKindAndProviderAccountIdAndStateIn(
+                            kind, sent.providerAccountId(), Arrays.asList(IntegrationState.values()))
                     : List.<Connection>of();
             var locked = new TreeMap<Long, Connection>();
             var configurations = new LinkedHashMap<Long, ConnectionConfig>();
@@ -229,7 +229,7 @@ public class ProviderEventReceiver {
                 else {
                     long id = candidate.connectionId();
                     handled += handoff.store(
-                            new VerifiedWebhookHandoff.LockedBinding(id, connection.getInstanceKey(), configured),
+                            new VerifiedWebhookHandoff.LockedBinding(id, connection.getProviderAccountId(), configured),
                             arrival);
                 }
             }

@@ -51,7 +51,8 @@ public class OutlineConnectionResolver implements OutlineAccess {
         if (ref.kind() != IntegrationKind.OUTLINE) return Optional.empty();
         return active(ref.workspaceId())
                 .filter(row -> row.getId() == ref.connectionId())
-                .filter(row -> ref.instanceKey() == null || ref.instanceKey().equals(row.getInstanceKey()))
+                .filter(row -> ref.providerAccountId() == null
+                        || ref.providerAccountId().equals(row.getProviderAccountId()))
                 .map(row -> install(ref.workspaceId(), row));
     }
 
@@ -60,7 +61,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
         return new Install(
                 new Grant(
                         workspaceId,
-                        Objects.requireNonNull(row.getInstanceKey()),
+                        Objects.requireNonNull(row.getProviderAccountId()),
                         Objects.requireNonNull(config.serverUrl()),
                         row.grant()),
                 () -> credentials
@@ -152,8 +153,8 @@ public class OutlineConnectionResolver implements OutlineAccess {
         return connections.findConnected(workspaceId, IntegrationKind.OUTLINE).stream()
                 .findFirst()
                 .filter(row -> row.getState() == IntegrationState.ACTIVE
-                        && row.getInstanceKey() != null
-                        && !row.getInstanceKey().isBlank()
+                        && row.getProviderAccountId() != null
+                        && !row.getProviderAccountId().isBlank()
                         && row.getConfig() instanceof OutlineConfig config
                         && config.serverUrl() != null
                         && !config.serverUrl().isBlank()

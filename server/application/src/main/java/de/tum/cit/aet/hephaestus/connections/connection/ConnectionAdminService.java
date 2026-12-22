@@ -259,18 +259,22 @@ public class ConnectionAdminService {
                 || (kind.family() == IntegrationFamily.SCM) != reconnectSource) {
             throw new IllegalStateException(kind + " cannot use this inline connection flow");
         }
-        String instanceKey = inline.instanceKey();
         CredentialBundle credentials = inline.credentials();
         ConnectionConfig config = switch (inline) {
             case ConnectInitiation.Install install -> install.config();
             case ConnectInitiation.ReconnectSource reconnect ->
                 reconnectSource(workspaceId, workspace.active(), kind, reconnect);
         };
-        repairs.requireAdoptable(new ConnectionTarget(kind, workspaceId, instanceKey, null), config, credentials);
-        // Reconnect-friendly upsert: (workspace, kind, instance_key) is unique, so a previous
-        // UNINSTALLED install of the same vendor instance is revived with fresh config +
-        // credentials instead of colliding. The check that made `inline` allows the lifecycle to do so.
-        var previous = connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey);
+        repairs.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, credentials);
+        // A workspace has one row for each account, so a disconnected one is connected again with the fresh config and
+        // credentials. The check that made `inline` allows the lifecycle to do so.
+        var previous = switch (inline) {
+            case ConnectInitiation.Install install ->
+                connectionRepository.findByProviderAccount(
+                        workspaceId, kind, Objects.requireNonNull(config.providerAccountId()));
+            case ConnectInitiation.ReconnectSource reconnect ->
+                connectionRepository.findByIdAndWorkspaceId(reconnect.connectionId(), workspaceId);
+        };
         Connection connection = previous.map(existing -> {
                     Connection locked = registrations.prepareCredentialCompletion(existing, config, credentials);
                     // The same account at another address is the same row, so no index can refuse it.
@@ -287,7 +291,7 @@ public class ConnectionAdminService {
                     locked.setConfig(config);
                     return locked;
                 })
-                .orElseGet(() -> connectionRepository.save(new Connection(workspaceId, kind, instanceKey, config)));
+                .orElseGet(() -> connectionRepository.save(new Connection(workspaceId, kind, config)));
 
         storedCredentials.store(connection, credentials, Cause.credentialReplaced(connection.getId(), actorAccountId));
 
@@ -323,7 +327,8 @@ public class ConnectionAdminService {
         }
 
         Connection previous = connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, reconnect.instanceKey())
+                .findByIdAndWorkspaceId(reconnect.connectionId(), workspaceId)
+                .filter(connection -> connection.getKind() == kind)
                 .orElseThrow(() ->
                         new InvalidInputException("This workspace has no " + provider + " connection to reconnect."));
         long previousId = previous.getId();

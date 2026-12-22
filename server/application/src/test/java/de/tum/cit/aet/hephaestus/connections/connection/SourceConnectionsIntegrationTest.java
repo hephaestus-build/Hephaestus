@@ -179,8 +179,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var outline = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
-                "team-" + workspace.getId(),
-                new OutlineConfig("https://docs.example.test"));
+                new OutlineConfig("https://docs.example.test", "team-" + workspace.getId()));
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         long id = connections.saveAndFlush(outline).getId();
 
@@ -189,11 +188,8 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private Connection gitLab(Workspace workspace) {
-        Connection gitlab = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                "gitlab-" + workspace.getId(),
-                new GitLabConfig(GITLAB, 7L, null));
+        Connection gitlab =
+                new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 7L, null));
         gitlab.setCredentials(new BearerToken("glpat-stored-token", null), converter);
         ConnectionFixtures.reachState(gitlab, IntegrationState.ACTIVE);
         return connections.saveAndFlush(gitlab);

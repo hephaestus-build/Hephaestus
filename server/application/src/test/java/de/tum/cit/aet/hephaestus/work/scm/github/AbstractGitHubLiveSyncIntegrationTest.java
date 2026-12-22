@@ -162,10 +162,8 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         // Provider classification + installation id live on the Connection registry,
         // not on the Workspace entity. Persist the matching ACTIVE GitHub Connection
         // so downstream components (token resolution, provider inbox routing, …) can find it.
-        GitHubAppConfig cfg =
-                new GitHubAppConfig(githubInstallationId(), saved.getAccountLogin(), /* serverUrl */ null);
-        Connection connection =
-                new Connection(saved.getId(), IntegrationKind.GITHUB, Long.toString(githubInstallationId()), cfg);
+        GitHubAppConfig cfg = new GitHubAppConfig(githubInstallationId(), /* serverUrl */ null);
+        Connection connection = new Connection(saved.getId(), IntegrationKind.GITHUB, cfg);
         connection.setDisplayName(saved.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connectionRepository.save(connection);

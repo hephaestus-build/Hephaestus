@@ -26,7 +26,7 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Connection connection(Workspace workspace) {
         String team = "TINBOUND" + workspace.getId();
-        return connection(workspace, team, new SlackConfig(team, null, null));
+        return connection(workspace, new SlackConfig(team, null, null));
     }
 
     @Override
@@ -49,7 +49,7 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     Change change(Connection connection) {
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(connection.getWorkspaceId());
-        channel.setSlackTeamId(Objects.requireNonNull(connection.getInstanceKey()));
+        channel.setSlackTeamId(Objects.requireNonNull(connection.getProviderAccountId()));
         channel.setSlackChannelId("C1");
         channel.setChannelName("before");
         long row = Objects.requireNonNull(channels.saveAndFlush(channel).getId());
@@ -86,7 +86,7 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private static Delivery signed(Connection connection, String id, String event) {
         String body = """
                 {"type":"event_callback","team_id":"%s","event_id":"%s","event":%s}
-                """.formatted(connection.getInstanceKey(), id, event);
+                """.formatted(connection.getProviderAccountId(), id, event);
         String time = Long.toString(Instant.now().getEpochSecond());
         return new Delivery(
                 "/webhooks/slack",

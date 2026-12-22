@@ -90,8 +90,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "sync-index-org",
                 AccountType.ORG,
                 owner);
-        connection = connectionRepository.save(new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, "200", new GitHubAppConfig(200L, "sync-index-org", null)));
+        connection = connectionRepository.save(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null)));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
     }

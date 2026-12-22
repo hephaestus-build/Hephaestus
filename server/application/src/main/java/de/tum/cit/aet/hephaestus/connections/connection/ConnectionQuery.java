@@ -44,7 +44,7 @@ public class ConnectionQuery
     public List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind) {
         return connections.findViewsByWorkspaceId(workspaceId).stream()
                 .filter(row -> row.kind() == kind && actsForAnInstallation(row.config()))
-                .map(ConnectionView::instanceKey)
+                .map(ConnectionView::providerAccountId)
                 .filter(Objects::nonNull)
                 .toList();
     }
@@ -118,7 +118,8 @@ public class ConnectionQuery
     }
 
     @Override
-    public Optional<ConnectionView> findByInstanceKey(long workspaceId, IntegrationKind kind, String instanceKey) {
-        return connections.findViewByInstanceKey(workspaceId, kind, instanceKey);
+    public Optional<ConnectionView> findByProviderAccountId(
+            long workspaceId, IntegrationKind kind, String providerAccountId) {
+        return connections.findViewByProviderAccountId(workspaceId, kind, providerAccountId);
     }
 }

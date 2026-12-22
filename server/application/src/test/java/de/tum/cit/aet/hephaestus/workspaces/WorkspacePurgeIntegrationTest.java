@@ -271,8 +271,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
         // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.
-        Connection slack =
-                new Connection(ws, IntegrationKind.SLACK, "T-PURGED", new SlackConfig("T-PURGED", null, null));
+        Connection slack = new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T-PURGED", null, null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connectionRepository.saveAndFlush(slack);
         seedRemovalRecords(ws, connectionId);
@@ -493,10 +492,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     'CONFIRMATION_REQUIRED', now(), now(), now(), 0, 0, 1)
                 """, repair, repair.toString().replace("-", "").repeat(2));
         jdbcTemplate.update("""
-                INSERT INTO connection_provider_repair(id, workspace_id, connection_id, repair_id,
+                INSERT INTO connection_provider_repair(workspace_id, connection_id, repair_id,
                     credentials_generation, lifecycle_generation, connection_version)
-                VALUES (?, ?, ?, ?, 0, 0, 0)
-                """, UUID.randomUUID(), workspaceId, connectionId, repair);
+                VALUES (?, ?, ?, 0, 0, 0)
+                """, workspaceId, connectionId, repair);
         UUID request = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO person_data_request(id, state, counts_json, completed_json, created_at, expires_at, version)

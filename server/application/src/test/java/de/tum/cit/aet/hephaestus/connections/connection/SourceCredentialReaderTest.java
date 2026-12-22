@@ -31,7 +31,7 @@ class SourceCredentialReaderTest extends BaseUnitTest {
             new SourceCredentialReader(connections, repository, credentials, workspaces);
 
     private Connection active(IntegrationKind kind, ConnectionConfig config) {
-        var connection = new Connection(17L, kind, "instance", config);
+        var connection = new Connection(17L, kind, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         when(connections.findActive(17L, kind)).thenReturn(Optional.of(connection));
         return connection;
@@ -39,7 +39,7 @@ class SourceCredentialReaderTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseTheDestinationBeforeReadingTheCredential() {
-        active(IntegrationKind.GITHUB, new GitHubPatConfig(null, null));
+        active(IntegrationKind.GITHUB, new GitHubPatConfig(null));
 
         assertThat(reader.findActiveBearerConnection(17L, IntegrationKind.GITHUB, origin -> null))
                 .isEmpty();

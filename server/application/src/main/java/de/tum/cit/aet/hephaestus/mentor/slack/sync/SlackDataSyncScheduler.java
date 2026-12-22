@@ -255,7 +255,9 @@ public class SlackDataSyncScheduler {
         var refs = connections.findActiveRefs(workspaceId);
         if (refs.size() != 1) return Optional.empty();
         var ref = refs.getFirst();
-        return ref.instanceKey() != null && !ref.instanceKey().isBlank() ? Optional.of(ref) : Optional.empty();
+        return ref.providerAccountId() != null && !ref.providerAccountId().isBlank()
+                ? Optional.of(ref)
+                : Optional.empty();
     }
 
     /** The job belongs to the admitted team and connection, even if a replacement is now active. */
@@ -270,7 +272,8 @@ public class SlackDataSyncScheduler {
         };
         if (cancelled.getAsBoolean()) return SlackChannelHistorySyncService.WorkspaceSyncSummary.notConnected();
         if (properties.metadataEnabled()) {
-            metadataRefresher.refreshWorkspace(workspaceId, Objects.requireNonNull(binding.instanceKey()), cancelled);
+            metadataRefresher.refreshWorkspace(
+                    workspaceId, Objects.requireNonNull(binding.providerAccountId()), cancelled);
             if (cancelled.getAsBoolean()) return SlackChannelHistorySyncService.WorkspaceSyncSummary.notConnected();
         }
         SlackChannelHistorySyncService.WorkspaceSyncSummary summary =

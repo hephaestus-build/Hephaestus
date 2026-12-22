@@ -24,19 +24,14 @@ public class GitHubHeldResources implements HeldResources {
     }
 
     @Override
-    public List<Resource> of(
-            @Nullable String instanceKey, ConnectionConfig config, @Nullable CredentialBundle credential) {
+    public List<Resource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
         // A personal access token holds nothing at GitHub that Hephaestus created.
         if (!(config instanceof GitHubAppConfig installation) || installation.installationId() == null)
             return List.of();
         String id = installation.installationId().toString();
         Long app = installation.appId();
-        // A row that another installation is bound to does not prove which App installed this one.
-        boolean boundElsewhere = instanceKey != null && !instanceKey.equals(id);
         return List.of(installation(
-                ScmOrigin.of(installation.serverUrl()).orElseThrow(),
-                app == null || boundElsewhere ? ANY_APP : app.toString(),
-                id));
+                ScmOrigin.of(installation.serverUrl()).orElseThrow(), app == null ? ANY_APP : app.toString(), id));
     }
 
     @Override

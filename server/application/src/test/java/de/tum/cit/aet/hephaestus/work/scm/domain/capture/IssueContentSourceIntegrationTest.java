@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -198,9 +199,9 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
     private void connect(Workspace workspace, IdentityProviderType providerType, String serverUrl) {
         IntegrationKind kind = IntegrationKind.valueOf(providerType.name());
         ConnectionConfig config = kind == IntegrationKind.GITHUB
-                ? new GitHubAppConfig(1L, "example", serverUrl)
+                ? new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE), serverUrl)
                 : new GitLabConfig(serverUrl, 42L, null);
-        var connection = new Connection(workspace.getId(), kind, serverUrl, config);
+        var connection = new Connection(workspace.getId(), kind, config);
 
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

@@ -157,7 +157,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheWorkspacesRetentionWhileTheDataOfARemovedAppWaits() {
-        var removed = new Connection(workspace.getId(), IntegrationKind.SLACK, "T1", new SlackConfig("T1", null, 10));
+        var removed = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", null, 10));
         ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
         connections.saveAndFlush(removed);
         assertThat(slackRetentionSweeper.retentionByWorkspace()).containsEntry(workspace.getId(), Duration.ofDays(10));

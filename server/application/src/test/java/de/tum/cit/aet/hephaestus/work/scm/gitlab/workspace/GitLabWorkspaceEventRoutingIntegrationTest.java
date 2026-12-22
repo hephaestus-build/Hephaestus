@@ -2443,7 +2443,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         workspace = saved;
         connect.withToken(
                 saved.getId(),
-                SERVER_URL,
                 new GitLabConfig(SERVER_URL, GROUP_ID, null),
                 GROUP,
                 "glpat-test",

@@ -41,38 +41,37 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
     @InjectMocks
     private GitLabConnectionStrategy strategy;
 
-    @ParameterizedTest
-    @ValueSource(strings = {ORIGIN, ORIGIN + ":42"})
-    void shouldReconnectTheDisconnectedGroupUnderItsStoredKey(String storedKey) {
-        disconnected(row(storedKey, ORIGIN, 42L));
+    @Test
+    void shouldReconnectTheDisconnectedGroup() {
+        disconnected(row(7L, ORIGIN, 42L));
         tokenReaches(42L);
 
         var reconnect = strategy.initiate(REQUEST);
 
-        assertThat(reconnect.instanceKey()).isEqualTo(storedKey);
+        assertThat(reconnect.connectionId()).isEqualTo(7L);
         assertThat(reconnect.credentials()).isEqualTo(new BearerToken("fresh", null));
     }
 
     @Test
     void shouldFindTheServerInAnotherSpelling() {
-        disconnected(row("HTTPS://GitLab.example.test:443/:42", "HTTPS://GitLab.example.test:443/", 42L));
+        disconnected(row(7L, "HTTPS://GitLab.example.test:443/", 42L));
         tokenReaches(42L);
 
-        assertThat(strategy.initiate(REQUEST).instanceKey()).isEqualTo("HTTPS://GitLab.example.test:443/:42");
+        assertThat(strategy.initiate(REQUEST).connectionId()).isEqualTo(7L);
     }
 
     @ParameterizedTest
     @ValueSource(longs = {42L, 43L})
     void shouldReconnectTheGroupOfTheTokenWhenTwoAreDisconnected(long group) {
-        disconnected(row(ORIGIN + ":42", ORIGIN, 42L), row(ORIGIN + ":43", ORIGIN, 43L));
+        disconnected(row(142L, ORIGIN, 42L), row(143L, ORIGIN, 43L));
         tokenReaches(group);
 
-        assertThat(strategy.initiate(REQUEST).instanceKey()).isEqualTo(ORIGIN + ":" + group);
+        assertThat(strategy.initiate(REQUEST).connectionId()).isEqualTo(100 + group);
     }
 
     @Test
     void shouldRefuseAGroupThatIsNotTheDisconnectedOne() {
-        disconnected(row(ORIGIN + ":42", ORIGIN, 42L));
+        disconnected(row(7L, ORIGIN, 42L));
         tokenReaches(43L);
 
         assertThatThrownBy(() -> strategy.initiate(REQUEST))
@@ -82,7 +81,7 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void shouldNotSendTheTokenWithoutADisconnectedConnectionToTheServer() {
-        disconnected(row("https://other.example.test", "https://other.example.test", 42L));
+        disconnected(row(7L, "https://other.example.test", 42L));
 
         assertThatThrownBy(() -> strategy.initiate(REQUEST))
                 .isInstanceOf(InvalidInputException.class)
@@ -101,7 +100,7 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
         when(preflight.resolveAccountId("fresh", ORIGIN, "group")).thenReturn(group);
     }
 
-    private static DisconnectedRow row(String instanceKey, String serverUrl, long group) {
-        return new DisconnectedRow(instanceKey, new GitLabConfig(serverUrl, group, null));
+    private static DisconnectedRow row(long id, String serverUrl, long group) {
+        return new DisconnectedRow(id, new GitLabConfig(serverUrl, group, null));
     }
 }

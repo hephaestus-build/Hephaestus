@@ -426,7 +426,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         var connection = new Connection(
                 workspace.getId(),
                 IntegrationKind.GITLAB,
-                null,
                 new GitLabConfig(ScriptedGitLabNotes.SERVER, random.nextLong(1, Long.MAX_VALUE), null));
         connection.setCredentials(new BearerToken("contract-token-" + authorNativeId, null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);

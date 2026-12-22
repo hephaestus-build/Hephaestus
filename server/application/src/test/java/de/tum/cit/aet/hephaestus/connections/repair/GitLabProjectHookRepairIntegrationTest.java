@@ -258,11 +258,8 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactions.execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     slug + UUID.randomUUID().toString().substring(0, 8)));
-            Connection connection = new Connection(
-                    workspace.getId(),
-                    IntegrationKind.GITLAB,
-                    ORIGIN.equals(origin) ? Long.toString(groupId) : origin + "/" + groupId,
-                    new GitLabConfig(origin, groupId, null));
+            Connection connection =
+                    new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(origin, groupId, null));
 
             connection.setCredentials(new BearerToken("project-hook-token", null), converter);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);

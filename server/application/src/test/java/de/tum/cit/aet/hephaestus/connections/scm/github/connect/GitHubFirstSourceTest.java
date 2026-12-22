@@ -120,8 +120,7 @@ class GitHubFirstSourceTest extends BaseUnitTest {
                         new Confirmed("https://github.com", "octo", 42L, AccountType.ORG, null, List.of()),
                         "ghp-test");
 
-        verify(connect)
-                .withToken(12L, "pat", new GitHubPatConfig("octo", null), "octo", "ghp-test", "create-workspace-12");
+        verify(connect).withToken(12L, new GitHubPatConfig(null), "octo", "ghp-test", "create-workspace-12");
     }
 
     private static void assertRefused(GitHubFirstSource source, Request request, int status, String reason) {

@@ -56,11 +56,8 @@ class RecentSyncWindowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace = createWorkspace(
                 "recent-window-" + suffix, "Recent window", "recent-window-org-" + suffix, AccountType.ORG, owner);
         long installationId = System.nanoTime();
-        var github = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installationId),
-                new GitHubAppConfig(installationId, workspace.getAccountLogin(), null));
+        var github =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
         github.setCredentials(new InstallationCredential(installationId, "app"), credentials);
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         connections.save(github);

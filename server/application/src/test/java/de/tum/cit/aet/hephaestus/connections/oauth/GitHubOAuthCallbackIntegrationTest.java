@@ -115,9 +115,9 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         Connection connection = connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        assertThat(connection.getInstanceKey()).isEqualTo(Long.toString(installationId));
+        assertThat(connection.getProviderAccountId()).isEqualTo(Long.toString(installationId));
         assertThat(connection.getDisplayName()).isEqualTo(login);
-        assertThat(connection.getConfig()).isEqualTo(new GitHubAppConfig(installationId, 1L, login, null));
+        assertThat(connection.getConfig()).isEqualTo(new GitHubAppConfig(installationId, 1L, null));
         assertThat(connection.getCredentialsEncrypted()).isNull();
         var connected = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(connected.getOrganizationId()).isNotNull().isEqualTo(organizationId());
@@ -429,11 +429,8 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private Connection connectInstallation(Workspace workspace, IntegrationState state) {
-        Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installationId),
-                new GitHubAppConfig(installationId, "acme", null));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
         ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection);
     }

@@ -64,7 +64,7 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                     "workspace-" + workspaceId + "-purge-" + c.getId(),
                     "Cascade from workspace PURGE");
             if (strategies.kinds().contains(c.getKind())) {
-                var ref = new IntegrationRef(c.getKind(), workspaceId, c.getInstanceKey(), c.getId());
+                var ref = new IntegrationRef(c.getKind(), workspaceId, c.getProviderAccountId(), c.getId());
                 connectionLifecycle.disconnectForErasure(c, cause, () -> erasures.erase(ref));
             } else {
                 // The provider's purge contributor erases the data under this purge's fact.

@@ -87,7 +87,7 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var mine = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("visible-" + suffix));
         var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("hidden-" + suffix));
         var connection = new Connection(
-                mine.getId(), IntegrationKind.OUTLINE, "team-" + suffix, new OutlineConfig(origin + "/"));
+                mine.getId(), IntegrationKind.OUTLINE, new OutlineConfig(origin + "/", "team-" + suffix));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         long id = Objects.requireNonNull(provider.getId());

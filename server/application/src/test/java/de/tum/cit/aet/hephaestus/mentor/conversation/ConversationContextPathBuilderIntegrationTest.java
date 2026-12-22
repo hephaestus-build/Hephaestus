@@ -249,7 +249,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
         run(ask(main, "Early app question"), ConversationTurn.Status.DONE, "Early app answer");
         run(askInSlack("Slack question"), ConversationTurn.Status.DONE, "Slack answer");
         var running = claim(ask(main, "Running app question"));
-        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, "T", new SlackConfig("T", null, null));
+        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T", null, null));
         ConnectionFixtures.removeAndKeepData(slack, Instant.now().plus(Duration.ofDays(7)));
         slack = connections.saveAndFlush(slack);
         end(running, ConversationTurn.Status.DONE, "Running app answer");
@@ -288,7 +288,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
         var inThread = claim(ask(thread, "Why?"));
         assertThat(situation(inThread)).contains("Early app answer", "The main conversation has 2 newer messages");
 
-        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, "T", new SlackConfig("T", null, null));
+        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T", null, null));
         ConnectionFixtures.removeAndKeepData(slack, Instant.now().plus(Duration.ofDays(7)));
         connections.saveAndFlush(slack);
 

@@ -108,7 +108,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         pullRequest = data.scenario(new ItemKind("scm.pull_request"), DefinitionTestFixtures.definition());
         workspaceId = pullRequest.workspace().getId();
         var outline = new Connection(
-                workspaceId, IntegrationKind.OUTLINE, "team-9", new OutlineConfig("https://docs.example.test"));
+                workspaceId, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", "team-9"));
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         outline.setCredentials(new BearerToken("outline-token", null), credentials);
         connection = connections.saveAndFlush(outline);

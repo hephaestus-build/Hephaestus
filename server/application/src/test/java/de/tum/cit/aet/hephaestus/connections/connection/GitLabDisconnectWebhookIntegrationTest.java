@@ -216,7 +216,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "group-hook-" + UUID.randomUUID().toString().substring(0, 8)));
         var config = new GitLabConfig(ORIGIN, group, null);
-        var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, Long.toString(group), config);
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken(TOKEN, null), writer);
         gitlab.put(group, new ConcurrentHashMap<>(Map.of(hook, hookUrl())));

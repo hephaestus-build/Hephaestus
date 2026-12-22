@@ -307,11 +307,11 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 1L,
                 IntegrationKind.GITHUB,
                 IntegrationState.ACTIVE,
-                new GitHubAppConfig(INSTALLATION_ID, 1L, null, null),
+                new GitHubAppConfig(INSTALLATION_ID, 1L, null),
                 Long.toString(INSTALLATION_ID),
                 null);
         lenient()
-                .when(connections.findByInstanceKey(
+                .when(connections.findByProviderAccountId(
                         workspace.getId(), IntegrationKind.GITHUB, Long.toString(INSTALLATION_ID)))
                 .thenReturn(Optional.of(inUse));
         lenient().when(connections.findByWorkspaceId(workspace.getId())).thenReturn(List.of(inUse));

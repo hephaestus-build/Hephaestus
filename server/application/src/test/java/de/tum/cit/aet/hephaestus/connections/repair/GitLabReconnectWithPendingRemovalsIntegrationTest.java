@@ -210,8 +210,8 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
         return Objects.requireNonNull(transactions.execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "reconnect-" + UUID.randomUUID().toString().substring(0, 8)));
-            Connection connection = new Connection(
-                    workspace.getId(), IntegrationKind.GITLAB, ORIGIN, new GitLabConfig(ORIGIN, groupId, null));
+            Connection connection =
+                    new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(ORIGIN, groupId, null));
             connection.setCredentials(new BearerToken(REFUSED_TOKEN, null), converter);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
             connection = connections.saveAndFlush(connection);
@@ -238,7 +238,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
                 .createInlineConnection(
                         owner.getWorkspaceId(),
                         IntegrationKind.GITLAB,
-                        new ConnectInitiation.ReconnectSource(new BearerToken(NEW_TOKEN, null), ORIGIN),
+                        new ConnectInitiation.ReconnectSource(new BearerToken(NEW_TOKEN, null), owner.getId()),
                         null)
                 .connection();
     }

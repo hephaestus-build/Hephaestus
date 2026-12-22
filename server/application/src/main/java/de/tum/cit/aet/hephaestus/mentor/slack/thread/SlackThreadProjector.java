@@ -142,7 +142,7 @@ public class SlackThreadProjector implements ThreadProjection {
         // Threads are found by the account that ingest linked to each Slack sender. An account without a Slack
         // identity in the workspace's team took part in nothing that can be found: unknown, not none.
         List<String> teams = connections.findActiveRefs(workspaceId).stream()
-                .map(IntegrationRef::instanceKey)
+                .map(IntegrationRef::providerAccountId)
                 .filter(Objects::nonNull)
                 .toList();
         if (teams.size() != 1 || teams.getFirst().isBlank())

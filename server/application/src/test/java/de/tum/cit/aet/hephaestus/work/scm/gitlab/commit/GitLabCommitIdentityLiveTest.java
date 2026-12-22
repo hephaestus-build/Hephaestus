@@ -217,7 +217,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         workspace = workspaces.saveAndFlush(workspace);
         workspaceIds.add(workspace.getId());
         var config = new GitLabConfig(fixture.server(), fixture.groupId(), null);
-        var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, fixture.server(), config);
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
 
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);

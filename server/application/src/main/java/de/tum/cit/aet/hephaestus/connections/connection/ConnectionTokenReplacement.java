@@ -123,7 +123,7 @@ public class ConnectionTokenReplacement {
                     HttpStatus.CONFLICT, "This connection is not active. Connect the integration again.");
         }
         return new Target(
-                new IntegrationRef(connection.getKind(), workspaceId, connection.getInstanceKey(), connectionId),
+                new IntegrationRef(connection.getKind(), workspaceId, connection.getProviderAccountId(), connectionId),
                 connection.getConfig().configuredUrl(),
                 connection.getConfig().followedGroupId(),
                 connection.grant());

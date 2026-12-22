@@ -5,24 +5,24 @@ DO $$
 BEGIN
     IF EXISTS (
         WITH expected (id, workspace_id, server_url, origin, gitlab_group_id, github_installation_id, github_app_id,
-                       slack_team_id, config) AS (
+                       provider_team_id, config) AS (
             VALUES (971801::bigint, 971801::bigint, 'https://gitlab.com', 'https://gitlab.com', 9718011::bigint,
                     NULL::bigint, NULL::bigint, NULL, '{"mode": "GITLAB"}'::jsonb),
                    (971802, 971802, 'https://gitlab.com/', 'https://gitlab.com', 9718021, NULL, NULL, NULL,
                     '{"mode": "GITLAB"}'),
                    (971803, 971803, 'https://outline.upgrade.test', 'https://outline.upgrade.test', NULL, NULL, NULL,
-                    NULL, '{"mode": "OUTLINE"}'),
+                    'connection-columns', '{"mode": "OUTLINE"}'),
                    (971804, 971804, NULL, 'https://slack.com', NULL, NULL, NULL, 'T971804',
                     '{"mode": "SLACK", "teamName": "Connection columns"}'),
                    (971805, 971805, 'https://github.com', 'https://github.com', NULL, 9718051, 9718052, NULL,
-                    '{"mode": "GITHUB_APP", "orgLogin": "connection-columns"}'),
+                    '{"mode": "GITHUB_APP"}'),
                    (971806, 971806, 'https://gitlab.com', 'https://gitlab.com', 9718061, NULL, NULL, NULL,
                     '{"mode": "GITLAB"}'),
                    (971807, 971807, 'https://github.com', 'https://github.com', NULL, 9718071, NULL, NULL,
-                    '{"mode": "GITHUB_APP", "orgLogin": "connection-columns-971807"}')),
+                    '{"mode": "GITHUB_APP"}')),
         actual AS (
             SELECT id, workspace_id, server_url::text, origin::text, gitlab_group_id, github_installation_id,
-                   github_app_id, slack_team_id::text, config
+                   github_app_id, provider_team_id::text, config
             FROM connection WHERE id BETWEEN 971801 AND 971807)
         (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)
         UNION ALL
@@ -42,8 +42,8 @@ BEGIN
         actual AS (
             SELECT r.connection_id, r.workspace_id, h.target::text, r.route::text, h.project_id, h.native_id::text,
                    h.ownership_hash::text
-            FROM connection_hook_registration r
-            LEFT JOIN connection_hook h ON h.registration_id = r.id AND h.workspace_id = r.workspace_id
+            FROM connection_webhook_registration r
+            LEFT JOIN connection_webhook h ON h.registration_id = r.id AND h.workspace_id = r.workspace_id
             WHERE r.connection_id BETWEEN 971801 AND 971807)
         (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)
         UNION ALL

@@ -299,10 +299,7 @@ class GitLabMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
         workspace = workspaceRepository.save(workspace);
         savedWorkspace = workspace;
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                "milestone-fixture",
-                new GitLabConfig(provider.getServerUrl(), 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(provider.getServerUrl(), 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var monitor = new RepositoryToMonitor();

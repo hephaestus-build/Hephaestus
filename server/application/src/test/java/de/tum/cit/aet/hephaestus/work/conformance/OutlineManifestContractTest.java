@@ -60,7 +60,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
 
     @Override
     ConnectionConfig config() {
-        return new OutlineConfig(origin());
+        return new OutlineConfig(origin(), "T1");
     }
 
     @Override
@@ -83,7 +83,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                         connection.getState() == IntegrationState.ACTIVE,
                         origin(),
                         origin(),
-                        connection.getInstanceKey())));
+                        connection.getProviderAccountId())));
         var providers = mock(GitProviderRegistry.class);
         when(providers.findProviderId("OUTLINE", origin())).thenReturn(Optional.of(19L));
         var suppression = mock(PersonProcessingSuppression.class);

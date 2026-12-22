@@ -111,7 +111,7 @@ public final class ScmCaptureFixtures {
                 ItemFixtures.snapshot(previous.item(), previous.state())
                         .version(previous.version())
                         .integration(new IntegrationRef(
-                                named.kind(), named.workspaceId(), named.instanceKey(), connectionId))
+                                named.kind(), named.workspaceId(), named.providerAccountId(), connectionId))
                         .roles(previous.roles())
                         .label(previous.label())
                         .build(),

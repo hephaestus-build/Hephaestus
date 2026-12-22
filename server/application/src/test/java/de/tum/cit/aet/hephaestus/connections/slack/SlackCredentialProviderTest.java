@@ -44,7 +44,7 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     void activeConnection_decryptsBotToken() {
         long workspaceId = 17L;
         Connection connection =
-                new Connection(workspaceId, IntegrationKind.SLACK, "T12345", new SlackConfig("T12345", "Acme", null));
+                new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig("T12345", "Acme", null));
         connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         IntegrationRef ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId, "T12345", 1L);
@@ -59,7 +59,7 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     void shouldReadTheTokenOfTheConnectionThatIsActiveNow() {
         long workspaceId = 17L;
         Connection connection =
-                new Connection(workspaceId, IntegrationKind.SLACK, "T12345", new SlackConfig("T12345", "Acme", null));
+                new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig("T12345", "Acme", null));
         connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         when(connectionService.findActive(workspaceId, IntegrationKind.SLACK))

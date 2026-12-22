@@ -716,10 +716,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryRepository.findById(removed.getId())).isPresent();
 
         Connection next = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(nextInstallationId),
-                new GitHubAppConfig(nextInstallationId, "HephaestusTest", null));
+                workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(nextInstallationId, null));
         ConnectionFixtures.reachState(next, IntegrationState.ACTIVE);
         connectionRepository.saveAndFlush(next);
         repositoryEnumerator.answers(id -> List.of(snapshot(86L, "HephaestusTest/covered", "covered", true)));
@@ -961,7 +958,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                             var current = connectionRepository
                                     .findById(connection.getId())
                                     .orElseThrow();
-                            current.setConfig(new GitHubAppConfig(INSTALLATION_ID, workspace.getAccountLogin(), null));
+                            current.setConfig(new GitHubAppConfig(INSTALLATION_ID, null));
                             connectionRepository.saveAndFlush(current);
                         },
                         List.of(() -> {
@@ -1072,8 +1069,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     private Workspace persistGitHubTokenWorkspace() {
         Workspace saved = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("ws-github-token"));
-        Connection connection = new Connection(
-                saved.getId(), IntegrationKind.GITHUB, null, new GitHubPatConfig(saved.getAccountLogin(), null));
+        Connection connection = new Connection(saved.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         connection.setCredentials(new BearerToken(PAT, null), credentialConverter);
         connection.setDisplayName(saved.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);

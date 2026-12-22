@@ -169,7 +169,7 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
 
     private Connection connect(String slug, String team) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
-        var connection = new Connection(Objects.requireNonNull(workspace.getId()), TOOL, team, new FigmaConfig());
+        var connection = new Connection(Objects.requireNonNull(workspace.getId()), TOOL, new FigmaConfig(team));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
@@ -352,7 +352,7 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
 
                 @Override
                 public Set<String> filters(ConnectionView connection, Admitted workspace) {
-                    return Set.of("figma." + connection.instanceKey() + ".>");
+                    return Set.of("figma." + connection.providerAccountId() + ".>");
                 }
 
                 @Override

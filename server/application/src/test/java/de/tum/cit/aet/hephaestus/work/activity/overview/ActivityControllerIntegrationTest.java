@@ -1687,11 +1687,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             workspace = createWorkspace(
                     "public-second", "Second", "public-second-org", AccountType.ORG, persistUser("second-owner"));
             ensureMembership(workspace, ada, WorkspaceRole.MEMBER);
-            var connection = connections.saveAndFlush(new Connection(
-                    workspace.getId(),
-                    IntegrationKind.GITHUB,
-                    "public-second",
-                    new GitHubAppConfig(9303L, workspace.getAccountLogin(), null)));
+            var connection = connections.saveAndFlush(
+                    new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9303L, null)));
             ConnectionFixtures.connect(connectionLifecycle, connection);
             var sharedMonitor = new RepositoryToMonitor();
             sharedMonitor.setWorkspace(workspace);
@@ -1837,13 +1834,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace.getId(),
                     monitored.getNameWithOwner());
             var connection = connections
-                    .findByWorkspaceIdAndKindAndInstanceKey(
-                            workspace.getId(), IntegrationKind.GITHUB, "activity-open-work")
+                    .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, "9301")
                     .orElseThrow();
             ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(connection);
-            connection = connections.saveAndFlush(new Connection(
-                    workspace.getId(), IntegrationKind.GITHUB, "activity-next-work", connection.getConfig()));
+            connection = connections.saveAndFlush(
+                    new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9304L, null)));
             for (IntegrationState state :
                     List.of(IntegrationState.ACTIVE, IntegrationState.UNINSTALLED, IntegrationState.ACTIVE)) {
                 ConnectionFixtures.reachState(connection, state);
@@ -2025,10 +2021,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             IntegrationKind kind = gitlab ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
             ConnectionConfig config = gitlab
                     ? new GitLabConfig(provider.getServerUrl(), 42L, null)
-                    : new GitHubAppConfig(9302L, workspace.getAccountLogin(), provider.getServerUrl());
+                    : new GitHubAppConfig(9302L, provider.getServerUrl());
             retireScmSources();
-            var connection = connections.saveAndFlush(
-                    new Connection(workspace.getId(), kind, "public-" + provider.getType(), config));
+            var connection = connections.saveAndFlush(new Connection(workspace.getId(), kind, config));
             ConnectionFixtures.connect(connectionLifecycle, connection);
             jdbc.update(
                     "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = statement_timestamp(),"
@@ -4190,14 +4185,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 work.setHtmlUrl(repository.getHtmlUrl() + "/-/merge_requests/" + work.getNumber());
 
                 if (connections
-                        .findByWorkspaceIdAndKindAndInstanceKey(
-                                workspace.getId(), IntegrationKind.GITLAB, "activity-gitlab")
+                        .findByProviderAccount(workspace.getId(), IntegrationKind.GITLAB, "42")
                         .isEmpty()) {
                     retireScmSources();
                     Connection connection = connections.saveAndFlush(new Connection(
                             workspace.getId(),
                             IntegrationKind.GITLAB,
-                            "activity-gitlab",
                             new GitLabConfig(provider.getServerUrl(), 42L, null)));
                     ConnectionFixtures.connect(connectionLifecycle, connection);
                 }
@@ -4606,11 +4599,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void connectGitHub() {
-        Connection connection = connections.saveAndFlush(new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "activity-open-work",
-                new GitHubAppConfig(9301L, workspace.getAccountLogin(), null)));
+        Connection connection = connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9301L, null)));
         ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 

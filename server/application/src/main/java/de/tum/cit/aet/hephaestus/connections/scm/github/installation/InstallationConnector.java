@@ -42,18 +42,18 @@ public class InstallationConnector {
     @Transactional
     public boolean toInstallation(
             long workspaceId, long appId, long installationId, @Nullable String accountLogin, String correlationId) {
-        String instanceKey = Long.toString(installationId);
+        String providerAccountId = Long.toString(installationId);
         // It may retire one connection and then activate this one, which registers its namespace.
         sourceNamespaces.holdBeforeConnection();
         resourceRepairs.requireAdoptable(
-                new ConnectionTarget(IntegrationKind.GITHUB, workspaceId, instanceKey, null),
-                new GitHubAppConfig(installationId, appId, accountLogin, null),
+                new ConnectionTarget(IntegrationKind.GITHUB, workspaceId, null),
+                new GitHubAppConfig(installationId, appId, null),
                 null);
 
         // Invariant: one ACTIVE GitHub Connection per workspace.
         for (Connection existing : connectionRepository.findByWorkspaceIdAndStateAndKindIn(
                 workspaceId, IntegrationState.ACTIVE, List.of(IntegrationKind.GITHUB))) {
-            if (instanceKey.equals(existing.getInstanceKey())) {
+            if (providerAccountId.equals(existing.getProviderAccountId())) {
                 continue;
             }
             connectionLifecycle.replace(
@@ -67,25 +67,16 @@ public class InstallationConnector {
         }
 
         Connection connection = connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, IntegrationKind.GITHUB, instanceKey)
+                .findByProviderAccount(workspaceId, IntegrationKind.GITHUB, providerAccountId)
                 .orElseGet(() -> {
                     Connection fresh = new Connection(
-                            workspaceId,
-                            IntegrationKind.GITHUB,
-                            instanceKey,
-                            new GitHubAppConfig(installationId, appId, accountLogin, null));
+                            workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(installationId, appId, null));
                     fresh.setDisplayName(accountLogin);
                     return connectionRepository.save(fresh);
                 });
 
-        // Refresh accountLogin/orgLogin if renamed since first bind.
-        if (accountLogin != null
-                && !accountLogin.isBlank()
-                && connection.getConfig() instanceof GitHubAppConfig current
-                && !accountLogin.equals(current.orgLogin())) {
-            // The caller can have no proof that the installation belongs to the configured App, so recordApp stores it.
-            connection.setConfig(
-                    new GitHubAppConfig(installationId, current.appId(), accountLogin, current.serverUrl()));
+        // The account can have a new name since the first bind.
+        if (accountLogin != null && !accountLogin.isBlank() && !accountLogin.equals(connection.getDisplayName())) {
             connection.setDisplayName(accountLogin);
             connection = connectionRepository.save(connection);
         }
@@ -112,14 +103,14 @@ public class InstallationConnector {
      */
     @Transactional
     public void recordApp(long installationId, long appId) {
-        for (Connection connection : connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
+        for (Connection connection : connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
                 IntegrationKind.GITHUB, Long.toString(installationId), List.of(IntegrationState.ACTIVE))) {
             if (!lacksApp(connection.getConfig(), installationId)) continue;
             connectionSettings.update(
                     connection.getWorkspaceId(),
                     IntegrationKind.GITHUB,
                     current -> current instanceof GitHubAppConfig app && lacksApp(app, installationId)
-                            ? new GitHubAppConfig(installationId, appId, app.orgLogin(), app.serverUrl())
+                            ? new GitHubAppConfig(installationId, appId, app.serverUrl())
                             : current);
         }
     }

@@ -58,15 +58,11 @@ public class ConnectionResources {
 
     /** What {@code config} and {@code credential} name at the provider. It leaves out the hooks. */
     public List<Resource> namedBy(IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        return namedBy(ref.kind(), ref.instanceKey(), config, credential);
+        return namedBy(ref.kind(), config, credential);
     }
 
-    List<Resource> namedBy(
-            IntegrationKind kind,
-            @Nullable String instanceKey,
-            ConnectionConfig config,
-            @Nullable CredentialBundle credential) {
-        return held(kind).of(instanceKey, config, credential).stream()
+    List<Resource> namedBy(IntegrationKind kind, ConnectionConfig config, @Nullable CredentialBundle credential) {
+        return held(kind).of(config, credential).stream()
                 .sorted(Comparator.comparing(Resource::identity))
                 .toList();
     }
@@ -133,8 +129,7 @@ public class ConnectionResources {
     public List<Resource> current(IntegrationKind kind, ConnectionProviderRepairRepository.OwnerRow owner) {
         var set = owner.config().holdsHooks() ? hooks.find(owner.workspaceId(), owner.connectionId()) : HookSet.NONE;
         return Stream.concat(
-                        namedBy(kind, owner.instanceKey(), owner.config(), null).stream(),
-                        hookResources(kind, owner.config(), set).stream())
+                        namedBy(kind, owner.config(), null).stream(), hookResources(kind, owner.config(), set).stream())
                 .toList();
     }
 

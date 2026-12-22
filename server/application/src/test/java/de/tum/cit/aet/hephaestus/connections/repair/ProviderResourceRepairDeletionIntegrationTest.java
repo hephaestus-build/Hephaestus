@@ -413,8 +413,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
             var replacement = new Connection(
                     workspace.getId(),
                     IntegrationKind.OUTLINE,
-                    "replacement",
-                    new OutlineConfig("https://outline.example.test"));
+                    new OutlineConfig("https://outline.example.test", "replacement"));
             ConnectionFixtures.reachState(replacement, IntegrationState.ACTIVE);
             hooks.replace(
                     connections.saveAndFlush(replacement),
@@ -492,7 +491,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 connectionId);
         UUID captured = transactions.execute(status -> {
             Connection owner = connections.findById(connectionId).orElseThrow();
-            var fresh = new OutlineConfig("https://outline.example.test");
+            var fresh = new OutlineConfig("https://outline.example.test", owner.getProviderAccountId());
             Connection locked = registrations.prepareCredentialCompletion(owner, fresh, null);
             locked.setConfig(fresh);
             ReflectionTestUtils.setField(locked, "providerTeardownRequestedAt", null);
@@ -520,7 +519,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
             Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("shared-" + UUID.randomUUID()));
             var target = rows.findById(id).orElseThrow().resource();
             var owner = new Connection(
-                    other.getId(), IntegrationKind.OUTLINE, "shared", new OutlineConfig(target.origin()));
+                    other.getId(), IntegrationKind.OUTLINE, new OutlineConfig(target.origin(), "shared"));
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
             owner = connections.saveAndFlush(owner);
             references.save(
@@ -590,7 +589,6 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
             var owner = new Connection(
                     workspace.getId(),
                     IntegrationKind.SLACK,
-                    team,
                     new SlackConfig(team, "U-BOT", fingerprint, "Team", null));
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
             owner = connections.saveAndFlush(owner);
@@ -632,8 +630,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
             Connection owner = new Connection(
                     workspace.getId(),
                     IntegrationKind.OUTLINE,
-                    "repair",
-                    new OutlineConfig("https://outline.example.test"));
+                    new OutlineConfig("https://outline.example.test", "repair"));
             provider.upstream.put(suffix, "owned old subscription");
             ConnectionFixtures.reachState(
                     owner, earlierCallUntracked ? IntegrationState.UNINSTALLED : IntegrationState.ACTIVE);

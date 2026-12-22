@@ -130,7 +130,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         var refused = mock(ConnectWorkspace.class);
         doThrow(new IllegalStateException("write refused"))
                 .when(refused)
-                .withToken(anyLong(), any(), any(), any(), any(), any());
+                .withToken(anyLong(), any(), any(), any(), any());
         var service = service(group, nativeId, refused, new AtomicInteger());
         assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
                 .isInstanceOf(IllegalStateException.class)
@@ -442,17 +442,10 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         public void attach(long workspaceId, Confirmed source, String token) {
             String correlation = "start-" + workspaceId;
             if (kind == IntegrationKind.GITHUB) {
-                connect.withToken(
-                        workspaceId,
-                        "pat",
-                        new GitHubPatConfig(source.account(), null),
-                        source.account(),
-                        token,
-                        correlation);
+                connect.withToken(workspaceId, new GitHubPatConfig(null), source.account(), token, correlation);
             } else {
                 connect.withToken(
                         workspaceId,
-                        serverUrl,
                         new GitLabConfig(serverUrl, source.accountId(), null),
                         source.account(),
                         token,

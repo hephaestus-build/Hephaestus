@@ -653,10 +653,10 @@ async function assertInstalledCatalog(api: string, session: Session): Promise<vo
 
 function linkWorkspaceIdentity(): void {
 	// Native entity initializers and @CreationTimestamp are not database defaults, so every
-	// non-null identity column is written.
+	// non-null identity column without a database default is written.
 	const link = `INSERT INTO identity
-        (account_id, provider_id, provider_user_key, team_key, linked_at, linked_via)
-        SELECT fixture.account_id, created.provider_id, created.native_id::text, '', now(), 'MANUAL'`;
+        (account_id, provider_id, provider_user_key, linked_at, linked_via)
+        SELECT fixture.account_id, created.provider_id, created.native_id::text, now(), 'MANUAL'`;
 	const linked = query(`WITH fixture AS (
 		   SELECT account.id AS account_id, identity_provider.id AS provider_id
 		   FROM account CROSS JOIN identity_provider

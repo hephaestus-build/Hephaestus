@@ -32,7 +32,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
           AND EXISTS (SELECT 1 FROM Connection active WHERE active.workspaceId=:workspaceId
             AND active.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.SLACK
             AND active.state=de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
-            AND active.instanceKey=m.slackTeamId)
+            AND active.config.teamId=m.slackTeamId)
           AND c.consentState=de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE
           AND m.deletedAt IS NULL AND m.text IS NOT NULL AND NOT EXISTS
             (SELECT 1 FROM SlackParticipantConsent p WHERE p.workspaceId=:workspaceId

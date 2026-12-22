@@ -83,7 +83,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private Connection connection(Workspace workspace, String teamId) {
-        return connections.saveAndFlush(new Connection(
-                workspace.getId(), IntegrationKind.SLACK, teamId, new SlackConfig(teamId, teamId, null)));
+        return connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, teamId, null)));
     }
 }

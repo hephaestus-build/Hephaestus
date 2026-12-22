@@ -11,8 +11,9 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation.ReconnectSource;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -45,6 +46,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
+    private static final String TEAM = "lifecycle-team";
+
     @Autowired
     private WorkspaceRepository workspaces;
 
@@ -131,7 +134,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
             var row = current(original);
             row.setCredentials(new BearerToken("new-generation", null), credentials);
             return connectionLifecycle.connect(
-                    row, new ConnectFinalization.Completed("pat", null, "Connected again"), null);
+                    row, new ReconnectSource(new BearerToken("new-generation", null), row.getId()), null);
         }));
         assertThat(active.getId()).isEqualTo(original.getId());
         assertThat(active.getLifecycleGeneration()).isEqualTo(original.getLifecycleGeneration() + 2);
@@ -155,10 +158,13 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(auditCount(active)).isEqualTo(2);
     }
 
-    /** A provider names every removal of one installation with the same ID. */
+    /**
+     * A provider names every removal of one account with the same ID. Outline holds nothing here that must be removed
+     * first, so the same account can connect again at once.
+     */
     @Test
     void shouldEndTheConnectionEachTimeTheProviderReportsARemovalWithTheSameId() {
-        var original = connection();
+        var original = connection(IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.test", TEAM));
         assertThat(removedAtProvider(original)).isTrue();
         ConnectionFixtures.connect(connectionLifecycle, current(original));
 
@@ -171,11 +177,12 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
-    /** The key can have 128 characters, and the ID of a request in the history has at most 64. */
+    /** The team ID can have 128 characters, and the ID of a request in the history has at most 64. */
     @ParameterizedTest
     @ValueSource(ints = {64, 128})
-    void shouldRecordTheConnectWhenTheProviderConfirmsALongKey(int length) {
-        var ended = connection("k".repeat(length));
+    void shouldRecordTheConnectWhenTheProviderConfirmsALongTeamId(int length) {
+        var ended = connection(
+                IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.test", "k".repeat(length)));
         ConnectionFixtures.end(connectionLifecycle, ended);
 
         ConnectionFixtures.connect(connectionLifecycle, current(ended));
@@ -194,10 +201,10 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private boolean removedAtProvider(Connection connection) {
         return connectionLifecycle.record(
                 connection.getWorkspaceId(),
-                IntegrationKind.GITHUB,
-                "pat",
+                IntegrationKind.OUTLINE,
+                TEAM,
                 "PROVIDER_UNINSTALLED",
-                "removal-of-one-installation",
+                "removal-of-one-account",
                 "Removed");
     }
 
@@ -322,12 +329,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         long workspaceId = original.getWorkspaceId();
 
         assertThatThrownBy(() -> connect.withToken(
-                        workspaceId,
-                        "pat",
-                        new GitHubPatConfig("course", null),
-                        "course",
-                        "second",
-                        "second-connection"))
+                        workspaceId, new GitHubPatConfig(null), "course", "second", "second-connection"))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(current(original).grant()).isEqualTo(original.grant());
@@ -342,8 +344,8 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
 
-        assertThatThrownBy(() -> connect.withToken(
-                        workspace.getId(), "pat", new GitHubPatConfig("course", null), "course", " ", "blank-token"))
+        assertThatThrownBy(() ->
+                        connect.withToken(workspace.getId(), new GitHubPatConfig(null), "course", " ", "blank-token"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
@@ -389,15 +391,16 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connection() {
-        return connection("pat");
+        return connection(IntegrationKind.GITHUB, new GitHubPatConfig(null));
     }
 
-    private Connection connection(String instanceKey) {
+    private Connection connection(IntegrationKind kind, ConnectionConfig config) {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, instanceKey, new GitHubPatConfig("course", null));
-        connection.setCredentials(new BearerToken("old-generation", null), credentials);
+        var connection = new Connection(workspace.getId(), kind, config);
+        if (config.credentialUse() != ConnectionConfig.CredentialUse.NONE) {
+            connection.setCredentials(new BearerToken("old-generation", null), credentials);
+        }
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
     }

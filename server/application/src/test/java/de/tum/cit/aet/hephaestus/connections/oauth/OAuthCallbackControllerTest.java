@@ -130,14 +130,14 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         ArgumentCaptor<ConnectFinalization.Completed> completed =
                 ArgumentCaptor.forClass(ConnectFinalization.Completed.class);
         verify(callbackService).completeConnection(eq(unconnected), completed.capture(), eq(42L));
-        assertThat(completed.getValue().instanceKey()).isEqualTo("T123ABC");
+        assertThat(completed.getValue().providerAccountId()).isEqualTo("T123ABC");
         assertThat(completed.getValue().displayName()).isEqualTo("Acme Workspace");
 
         // The strategy's finalize must NOT see the state param — the controller scrubs it
         // before handoff so vendors don't accidentally double-log.
         assertThat(slackStrategy.lastCallbackParams).doesNotContainKey("state");
         assertThat(slackStrategy.lastCallbackParams).containsEntry("code", "vendor-code");
-        assertThat(slackStrategy.lastTarget).isEqualTo(new ConnectionTarget(IntegrationKind.SLACK, 42L, null, 7L));
+        assertThat(slackStrategy.lastTarget).isEqualTo(new ConnectionTarget(IntegrationKind.SLACK, 42L, 7L));
     }
 
     @Test
@@ -152,7 +152,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
                 "slack", state, null, Map.of("code", "c", "state", state), htmlRequest(), servletResponse);
 
         assertThat(response.getHeaders().getLocation()).hasToString(PROPS.successRedirect() + "&workspaceSlug=team");
-        assertThat(slackStrategy.lastTarget).isEqualTo(new ConnectionTarget(IntegrationKind.SLACK, 42L, null, null));
+        assertThat(slackStrategy.lastTarget).isEqualTo(new ConnectionTarget(IntegrationKind.SLACK, 42L, null));
         verify(callbackService).completeFirstConnection(binding, completed);
         verify(callbackService, never()).completeConnection(any(), any(), anyLong());
     }
@@ -775,15 +775,20 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     }
 
     private static Connection newConnection(
-            long id, long workspaceId, IntegrationKind kind, @Nullable String instanceKey, IntegrationState state) {
+            long id,
+            long workspaceId,
+            IntegrationKind kind,
+            @Nullable String providerAccountId,
+            IntegrationState state) {
         ConnectionConfig cfg = switch (kind) {
-            case GITHUB -> new GitHubAppConfig(null, null, null);
+            case GITHUB ->
+                new GitHubAppConfig(providerAccountId == null ? null : Long.valueOf(providerAccountId), null);
             case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
-            case SLACK -> new SlackConfig(null, null, null);
-            case FIGMA -> new FigmaConfig();
-            case OUTLINE -> new OutlineConfig("https://app.getoutline.com");
+            case SLACK -> new SlackConfig(providerAccountId, null, null);
+            case FIGMA -> new FigmaConfig(providerAccountId);
+            case OUTLINE -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
         };
-        Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
+        Connection c = new Connection(workspaceId, kind, cfg);
         ConnectionFixtures.reachState(c, state);
         setId(c, id);
         return c;

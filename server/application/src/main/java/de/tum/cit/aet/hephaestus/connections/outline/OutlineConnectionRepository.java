@@ -15,13 +15,13 @@ public interface OutlineConnectionRepository extends Repository<Connection, Long
             long id,
             IntegrationState state,
             ConnectionConfig config,
-            @Nullable String instanceKey,
+            @Nullable String providerAccountId,
             @Nullable String origin) {}
 
     /** The active connections of a workspace, or the named one in any state. The type of the config tells the provider. */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionRepository$SourceRow(
-                c.id, c.state, c.config, c.instanceKey, c.origin)
+                c.id, c.state, c.config, c.providerAccountId, c.origin)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)

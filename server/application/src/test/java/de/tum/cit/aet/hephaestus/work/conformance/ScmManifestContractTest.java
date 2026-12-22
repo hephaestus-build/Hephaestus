@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.token;
-import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.withInstanceKey;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.withProviderAccountId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -77,7 +76,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     abstract Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client);
 
     private static SourceConnection source(Connection connection, String serverUrl) {
-        return withInstanceKey(token(connection.getKind(), connection.getId(), serverUrl), connection.getInstanceKey());
+        return withProviderAccountId(
+                token(connection.getKind(), connection.getId(), serverUrl), connection.getProviderAccountId());
     }
 
     private Repository monitoredRepository(Connection connection) {
@@ -156,7 +156,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         var original = activeConnection(11L);
         var repository = monitoredRepository(original);
         var integration = access.authorize(WORKSPACE, repository);
-        assertThat(integration).isEqualTo(new IntegrationRef(manifest().kind(), WORKSPACE, "T1", 11L));
+        assertThat(integration).isEqualTo(original.toRef());
         var pull = TestEntities.pullRequest(31L, 42, "Change");
         pull.setRepository(repository);
         var pulls = mock(PullRequestRepository.class);
@@ -188,7 +188,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
 
         // Same workspace, provider, instance key and origin. Only the connection row changed.
         when(connections.findActive(WORKSPACE))
-                .thenReturn(Optional.of(withInstanceKey(token(manifest().kind(), 12L, origin()), "T1")));
+                .thenReturn(Optional.of(withProviderAccountId(token(manifest().kind(), 12L, origin()), "T1")));
         assertThatThrownBy(() -> summary.writer().updateSummary(target, summary.handle(), content))
                 .isInstanceOf(FeedbackNotSentException.class)
                 .hasMessageContaining("connection changed");

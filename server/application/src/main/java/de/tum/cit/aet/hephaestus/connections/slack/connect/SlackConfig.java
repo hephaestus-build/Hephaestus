@@ -29,12 +29,17 @@ public record SlackConfig(
     }
 
     @Override
+    public @Nullable String providerAccountId() {
+        return teamId;
+    }
+
+    @Override
     public CredentialUse credentialUse() {
         return CredentialUse.ISSUED;
     }
 
     @Override
-    public Optional<AccountLink> accountLink(@Nullable String instanceKey) {
+    public Optional<AccountLink> accountLink() {
         return Optional.of(new AccountLink("https://slack.com", teamId, teamName));
     }
 

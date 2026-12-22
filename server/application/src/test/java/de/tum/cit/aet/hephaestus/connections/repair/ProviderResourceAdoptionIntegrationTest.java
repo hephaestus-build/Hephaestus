@@ -687,8 +687,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Context context = context(provider.adapter);
         Connection old = Objects.requireNonNull(context.transactions().execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("inline-wake-" + UUID.randomUUID()));
-            String instance = kind == IntegrationKind.GITLAB ? "99" : provider.origin();
-            var owner = new Connection(workspace.getId(), kind, instance, provider.config(false, false));
+            var owner = new Connection(workspace.getId(), kind, provider.config(false, false));
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
             owner.setCredentials(provider.credential(false), converter);
             return hold(connections.saveAndFlush(owner), provider, provider.oldId);
@@ -1021,18 +1020,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             ConnectionConfig config = provider.config(fresh, sameBot);
             CredentialBundle credential = provider.credential(fresh);
             context.repairs()
-                    .requireAdoptable(
-                            new ConnectionTarget(provider.kind, workspace.getId(), provider.instanceKey(fresh), null),
-                            config,
-                            credential);
+                    .requireAdoptable(new ConnectionTarget(provider.kind, workspace.getId(), null), config, credential);
             long hook = fresh ? provider.freshId : provider.oldId;
             if (config.holdsHooks()) {
                 List<Resource> adopted = List.of(provider.hook(hook));
                 context.repairs().coordinate(adopted);
                 context.repairs().requireAdoptableHooks(adopted);
             }
-            Connection connection =
-                    new Connection(workspace.getId(), provider.kind, provider.instanceKey(fresh), config);
+            Connection connection = new Connection(workspace.getId(), provider.kind, config);
 
             connection.setCredentials(credential, converter);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
@@ -1044,8 +1039,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "repair-owner-" + UUID.randomUUID().toString().substring(0, 8)));
-            Connection connection = new Connection(
-                    workspace.getId(), provider.kind, provider.instanceKey(fresh), provider.config(fresh, sameBot));
+            Connection connection = new Connection(workspace.getId(), provider.kind, provider.config(fresh, sameBot));
             connection.setCredentials(provider.credential(fresh), converter);
             ConnectionFixtures.reachState(connection, state);
             return hold(connections.saveAndFlush(connection), provider, fresh ? provider.freshId : provider.oldId);
@@ -1185,7 +1179,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             };
         }
 
-        String instanceKey(boolean fresh) {
+        String providerAccountId(boolean fresh) {
             return kind == IntegrationKind.SLACK ? team() : Long.toString(fresh ? freshId : oldId);
         }
 
@@ -1200,10 +1194,11 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         ConnectInitiation.Inline inline(Connection previous, String token) {
             var credential = new BearerToken(token, null);
-            String key = Objects.requireNonNull(previous.getInstanceKey());
             return switch (previous.getKind()) {
-                case GITLAB -> new ConnectInitiation.ReconnectSource(credential, key);
-                case OUTLINE -> new ConnectInitiation.Install(credential, key, new OutlineConfig(origin()));
+                case GITLAB -> new ConnectInitiation.ReconnectSource(credential, previous.getId());
+                case OUTLINE ->
+                    new ConnectInitiation.Install(
+                            credential, new OutlineConfig(origin(), previous.getProviderAccountId()));
                 default -> throw new IllegalArgumentException("Expected an inline connection");
             };
         }
@@ -1212,7 +1207,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             long id = fresh ? freshId : oldId;
             return switch (kind) {
                 case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
-                case GITHUB -> new GitHubAppConfig(id, 77L, "org", origin());
+                case GITHUB -> new GitHubAppConfig(id, 77L, origin());
                 case GITLAB -> new GitLabConfig(origin(), 99L, null);
                 case SLACK ->
                     new SlackConfig(
@@ -1221,7 +1216,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                             SlackHeldResources.tokenFingerprint(fresh ? freshRemoteKey() : oldRemoteKey()),
                             "Team",
                             null);
-                case OUTLINE -> new OutlineConfig(origin());
+                case OUTLINE -> new OutlineConfig(origin(), providerAccountId(fresh));
             };
         }
 

@@ -43,7 +43,7 @@ class GitHubCredentialProviderTest extends BaseUnitTest {
     }
 
     private Connection active(ConnectionConfig config) {
-        var connection = new Connection(17L, IntegrationKind.GITHUB, "instance", config);
+        var connection = new Connection(17L, IntegrationKind.GITHUB, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         when(connections.findActive(17L, IntegrationKind.GITHUB)).thenReturn(Optional.of(connection));
         return connection;
@@ -51,7 +51,7 @@ class GitHubCredentialProviderTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheInstallationWithoutReadingItsStoredCredential() {
-        active(new GitHubAppConfig(100L, "acme", null));
+        active(new GitHubAppConfig(100L, null));
 
         assertThat(provider.resolve(GITHUB)).contains(new InstallationCredential(100L, "42"));
         verifyNoInteractions(credentials);
@@ -59,7 +59,7 @@ class GitHubCredentialProviderTest extends BaseUnitTest {
 
     @Test
     void shouldReadNoCredentialForATokenConnectionThatStoresNone() {
-        active(new GitHubPatConfig(null, null));
+        active(new GitHubPatConfig(null));
 
         assertThat(provider.resolve(GITHUB)).isEmpty();
         verifyNoInteractions(credentials);

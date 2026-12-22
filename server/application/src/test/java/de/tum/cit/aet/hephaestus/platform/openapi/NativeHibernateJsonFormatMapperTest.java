@@ -46,7 +46,7 @@ class NativeHibernateJsonFormatMapperTest extends BaseUnitTest {
         Map<String, List<ConnectionConfig>> original = Map.of(
                 "providers",
                 List.of(
-                        new GitHubPatConfig("acme", null),
+                        new GitHubPatConfig(null),
                         new GitLabConfig(
                                 "https://typed.example",
                                 42L,

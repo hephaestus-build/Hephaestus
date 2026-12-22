@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class OutlineHeldResourcesTest extends BaseUnitTest {
-    private static final OutlineConfig CONFIG = new OutlineConfig("https://outline.example.test");
+    private static final OutlineConfig CONFIG = new OutlineConfig("https://outline.example.test", null);
     private final OutlineHeldResources held = new OutlineHeldResources(
             new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))));
 

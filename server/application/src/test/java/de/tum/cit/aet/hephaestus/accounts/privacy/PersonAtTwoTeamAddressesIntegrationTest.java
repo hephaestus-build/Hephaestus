@@ -448,7 +448,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         return ConnectionFixtures.connect(
                 lifecycle,
                 connections.saveAndFlush(
-                        new Connection(workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig(origin))));
+                        new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(origin, team))));
     }
 
     private OutlineDocument document(Connection connection) {

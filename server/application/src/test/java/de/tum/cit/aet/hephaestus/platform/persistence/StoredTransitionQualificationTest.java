@@ -23,7 +23,7 @@ class StoredTransitionQualificationTest {
     private static final String MONITORED_REPOSITORY = """
             INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                 VALUES(997112,'w997112','W997112','w997112','ORG','ACTIVE');
-            INSERT INTO connection(id,workspace_id,kind,instance_key,state,server_url,origin,github_installation_id,config)
+            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
                 VALUES(997112,997112,'GITHUB','997112','ACTIVE','https://github.com','https://github.com',997112,
                     '{"mode":"GITHUB_APP","enabledStreams":[]}');
             INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
@@ -57,20 +57,20 @@ class StoredTransitionQualificationTest {
                     "UPDATE account SET status = 'BLOCKED' WHERE id = 997105",
                     "SELECT status = 'BLOCKED' AND authority_generation = 1 FROM account WHERE id = 997105"),
             new StoredTransition(
-                    "connection binding_generation 1 -> 2 when it is reconnected (ADR 0134)",
+                    "connection authorization_generation 1 -> 2 when it is reconnected (ADR 0134)",
                     """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997106,'w997106','W997106','w997106','ORG','ACTIVE');
-                    INSERT INTO connection(id,workspace_id,kind,instance_key,state,origin,slack_team_id,config)
+                    INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,origin,provider_team_id,config)
                         VALUES(997106,997106,'SLACK','T997106','ACTIVE','https://slack.com','T997106','{"mode":"SLACK"}')""",
                     "UPDATE connection SET lifecycle_generation = lifecycle_generation + 1 WHERE id = 997106",
-                    "SELECT binding_generation = 2 FROM connection WHERE id = 997106"),
+                    "SELECT authorization_generation = 2 FROM connection WHERE id = 997106"),
             new StoredTransition(
                     "account authority_generation 0 -> 1 when an identity is unlinked (ADR 0134)",
                     """
                     INSERT INTO account(id,display_name,status) VALUES(997107,'Unlinked person','ACTIVE');
                     INSERT INTO identity_provider(id,type,server_url) VALUES(997107,'SLACK','https://slack-997107.test');
-                    INSERT INTO identity(id,account_id,provider_id,provider_user_key,team_key,linked_via)
+                    INSERT INTO identity(id,account_id,provider_id,provider_user_key,provider_team_id,linked_via)
                         VALUES(997107,997107,997107,'U997107','T997107','MANUAL')""",
                     "UPDATE identity SET disabled_at = now() WHERE id = 997107",
                     "SELECT authority_generation = 1 FROM account WHERE id = 997107"),
@@ -84,14 +84,14 @@ class StoredTransitionQualificationTest {
                     "UPDATE membership SET left_at = now() WHERE workspace_id = 997108 AND account_id = 997108",
                     "SELECT authority_generation = 1 FROM account WHERE id = 997108"),
             new StoredTransition(
-                    "connection binding_generation 1 -> 2 when its workspace is suspended (ADR 0134)",
+                    "connection authorization_generation 1 -> 2 when its workspace is suspended (ADR 0134)",
                     """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997109,'w997109','W997109','w997109','ORG','ACTIVE');
-                    INSERT INTO connection(id,workspace_id,kind,instance_key,state,origin,slack_team_id,config)
+                    INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,origin,provider_team_id,config)
                         VALUES(997109,997109,'SLACK','T997109','ACTIVE','https://slack.com','T997109','{"mode":"SLACK"}')""",
                     "UPDATE workspace SET status = 'SUSPENDED' WHERE id = 997109",
-                    "SELECT binding_generation = 2 FROM connection WHERE id = 997109"),
+                    "SELECT authorization_generation = 2 FROM connection WHERE id = 997109"),
             new StoredTransition("agent_run LEASED -> ENDED AUTHORITY_CHANGED (ADR 0134)", """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997102,'w997102','W997102','w997102','ORG','ACTIVE');

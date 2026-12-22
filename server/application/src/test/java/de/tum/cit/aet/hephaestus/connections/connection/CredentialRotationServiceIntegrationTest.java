@@ -42,14 +42,14 @@ class CredentialRotationServiceIntegrationTest extends AbstractWorkspaceIntegrat
         CredentialBundleConverter oldConverter = new CredentialBundleConverter(OLD_KEY);
         CredentialBundleConverter rotatingConverter = new CredentialBundleConverter(NEW_KEY, 2, OLD_KEY, 1);
 
-        Connection corrupt = connectionRepository.save(connection(workspace, "corrupt"));
+        Connection corrupt = connectionRepository.save(connection(workspace, 101L));
         corrupt.setCredentials(TOKEN, oldConverter);
         byte[] corrupted =
                 Objects.requireNonNull(corrupt.getCredentialsEncrypted()).clone();
         corrupted[corrupted.length - 1] ^= 1;
         ReflectionTestUtils.setField(corrupt, "credentialsEncrypted", corrupted);
         corrupt = connectionRepository.save(corrupt);
-        Connection healthy = connectionRepository.save(connection(workspace, "healthy"));
+        Connection healthy = connectionRepository.save(connection(workspace, 102L));
         healthy.setCredentials(TOKEN, oldConverter);
         healthy = connectionRepository.saveAndFlush(healthy);
 
@@ -72,7 +72,7 @@ class CredentialRotationServiceIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(persistedCorrupt.getCredentialsRotationFailedAt()).isEqualTo(QUARANTINED_AT);
         assertThat(persistedHealthy.getCredentialsKeyVersion()).isEqualTo(2);
 
-        Connection pending = connectionRepository.save(connection(workspace, "pending"));
+        Connection pending = connectionRepository.save(connection(workspace, 103L));
         pending.setCredentials(TOKEN, oldConverter);
         pending = connectionRepository.saveAndFlush(pending);
         List<Long> remaining = Objects.requireNonNull(
@@ -80,8 +80,7 @@ class CredentialRotationServiceIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(remaining).contains(pending.getId()).doesNotContain(corrupt.getId());
     }
 
-    private static Connection connection(Workspace workspace, String instanceKey) {
-        return new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, instanceKey, new GitHubAppConfig(100L, null, null));
+    private static Connection connection(Workspace workspace, long installationId) {
+        return new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
     }
 }

@@ -46,7 +46,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
 
     @Override
     ConnectionConfig config() {
-        return new GitHubPatConfig("owner", null);
+        return new GitHubPatConfig(null);
     }
 
     @Override

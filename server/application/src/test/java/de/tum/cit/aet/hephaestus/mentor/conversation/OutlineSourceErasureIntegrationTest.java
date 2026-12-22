@@ -110,7 +110,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         ws = workspace.getId();
         main = conversations.findOrCreateMain(ws, accountId(developer));
         var outlineConnection = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, TEAM, new OutlineConfig("https://docs.example.test"));
+                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", TEAM));
         ConnectionFixtures.reachState(outlineConnection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(outlineConnection);
     }

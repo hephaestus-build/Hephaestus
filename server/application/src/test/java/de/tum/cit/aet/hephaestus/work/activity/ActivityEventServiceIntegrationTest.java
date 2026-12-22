@@ -169,8 +169,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
-        var connection = new Connection(
-                testWorkspace.getId(), IntegrationKind.GITHUB, "GitHub", new GitHubPatConfig("test-org", null));
+        var connection = new Connection(testWorkspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         jdbc.update(

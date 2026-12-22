@@ -162,7 +162,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("mentor-" + suffix.substring(0, 8)));
         memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
         var pending = connections.saveAndFlush(
-                new Connection(workspace.getId(), IntegrationKind.SLACK, null, new SlackConfig(null, null, null)));
+                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(null, null, null)));
         connection = Objects.requireNonNull(pending.getId());
         install("first-token-" + suffix);
         dm = new Audience(Transport.SLACK, connection, "D" + suffix, null);
@@ -253,7 +253,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         assertThat(capture(actor, binding, dm)).as("a revoked binding").isEmpty();
 
         install("rebound-token-" + suffix);
-        assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("slack_team_id", team);
+        assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("provider_team_id", team);
         assertThat(current(stamp, dm))
                 .as("the same team and channel do not revive it")
                 .isFalse();
@@ -269,7 +269,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         install("reinstalled-token-" + suffix);
 
         assertThat(connection().getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("slack_team_id", team);
+        assertThat(storedBinding()).containsEntry("state", "ACTIVE").containsEntry("provider_team_id", team);
         assertThat(storedGeneration()).isGreaterThan(generation);
         assertThat(current(before, dm))
                 .as("the same team and connection do not keep it")
@@ -858,12 +858,12 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, @Nullable Object> storedBinding() {
-        return owner.queryForMap("SELECT state, slack_team_id FROM connection WHERE id = ?", connection);
+        return owner.queryForMap("SELECT state, provider_team_id FROM connection WHERE id = ?", connection);
     }
 
     private long storedGeneration() {
-        return Objects.requireNonNull(
-                owner.queryForObject("SELECT binding_generation FROM connection WHERE id = ?", Long.class, connection));
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT authorization_generation FROM connection WHERE id = ?", Long.class, connection));
     }
 
     private long accountGeneration() {

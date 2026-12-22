@@ -21,7 +21,7 @@ class GitHubInstallationUsage {
     /** The connection of the installation, if it is active. One that ended waits for a person. */
     Optional<Long> activeConnection(long workspaceId, long installationId) {
         return connections
-                .findByInstanceKey(workspaceId, IntegrationKind.GITHUB, Long.toString(installationId))
+                .findByProviderAccountId(workspaceId, IntegrationKind.GITHUB, Long.toString(installationId))
                 .filter(connection -> connection.state() == IntegrationState.ACTIVE)
                 .map(ConnectionView::id);
     }
@@ -60,7 +60,7 @@ class GitHubInstallationUsage {
     private static Optional<ConnectionView> own(List<ConnectionView> rows, long installationId) {
         return rows.stream()
                 .filter(row -> row.kind() == IntegrationKind.GITHUB)
-                .filter(row -> Long.toString(installationId).equals(row.instanceKey()))
+                .filter(row -> Long.toString(installationId).equals(row.providerAccountId()))
                 .findFirst();
     }
 }

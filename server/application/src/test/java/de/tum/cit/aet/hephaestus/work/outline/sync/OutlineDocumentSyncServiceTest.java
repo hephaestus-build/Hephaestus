@@ -185,7 +185,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @BeforeEach
     void setUp() {
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
-        lenient().when(connection.getInstanceKey()).thenReturn("team-1");
+        lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION);
         lenient().when(connection.grant()).thenReturn(REF.connection());
         lenient().when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.of(CONNECTION));
@@ -193,7 +193,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(grants.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new HeldConnection(REF.connection(), 1L)));
-        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL));
+        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL, null));
 
         lenient()
                 .when(connections.findConnected(WORKSPACE, IntegrationKind.OUTLINE))
@@ -389,10 +389,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         sync.refreshCollectionCatalog(REF, "collections.delete", COLLECTION_ID);
 
         when(connection.grant()).thenReturn(REF.connection());
-        when(connection.getConfig()).thenReturn(new OutlineConfig("https://other.example.test"));
+        when(connection.getConfig()).thenReturn(new OutlineConfig("https://other.example.test", null));
         sync.syncCollection(REF, COLLECTION_ID);
 
-        when(connection.getInstanceKey()).thenReturn("team-2");
+        when(connection.getProviderAccountId()).thenReturn("team-2");
         sync.syncWorkspace(REF);
 
         verifyNoInteractions(credentials, outlineApiClient, subscriptions, documentRepository, collectionRepository);

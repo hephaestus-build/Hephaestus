@@ -29,7 +29,7 @@ class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
                                 7L,
                                 IntegrationKind.GITHUB,
                                 IntegrationState.ACTIVE,
-                                new GitHubPatConfig("org", null),
+                                new GitHubPatConfig(null),
                                 "org",
                                 null),
                         new ConnectionView(
@@ -43,7 +43,7 @@ class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
                                 9L,
                                 IntegrationKind.OUTLINE,
                                 IntegrationState.ACTIVE,
-                                new OutlineConfig("https://docs.example.org"),
+                                new OutlineConfig("https://docs.example.org", "team"),
                                 "team",
                                 null)));
 

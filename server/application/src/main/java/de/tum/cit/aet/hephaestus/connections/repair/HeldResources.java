@@ -20,10 +20,9 @@ public interface HeldResources {
     IntegrationKind kind();
 
     /**
-     * @param instanceKey what the connection is bound to at its provider, or null before its first completion
      * @param credential the stored credential, if it can be read. It is newer than the facts in {@code config}.
      */
-    List<Resource> of(@Nullable String instanceKey, ConnectionConfig config, @Nullable CredentialBundle credential);
+    List<Resource> of(ConnectionConfig config, @Nullable CredentialBundle credential);
 
     /**
      * The resource of a hook that a connection with {@code config} stores in {@code set}. Only a kind whose settings

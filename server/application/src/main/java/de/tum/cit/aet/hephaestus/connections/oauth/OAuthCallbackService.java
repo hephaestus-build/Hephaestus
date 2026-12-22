@@ -49,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * owns the state-machine + audit invariants and has many callers (lifecycle
  * webhooks, purge contributor). This service owns the
  * OAuth-finalization-specific orchestration: find or create the Connection of the verified provider
- * instance, stamp its instance_key + display_name, store its credential, and activate it.
+ * instance, stamp its display_name, store its credential, and activate it.
  */
 @Service
 @ConditionalOnServerRole
@@ -183,24 +183,24 @@ public class OAuthCallbackService {
     private Connection firstConnection(
             RedirectConnectionStrategy strategy, StateBinding attempt, ConnectFinalization.Completed completed) {
         var sameKind = connectionsOfKind(attempt);
-        String instanceKey = completed.instanceKey();
+        String providerAccountId = completed.providerAccountId();
         Optional<Connection> known = sameKind.stream()
-                .filter(connection -> instanceKey.equals(connection.getInstanceKey()))
+                .filter(connection -> providerAccountId.equals(connection.getProviderAccountId()))
                 .findFirst();
         if (known.isEmpty() || known.get().getState() != IntegrationState.ACTIVE) requireUnchanged(attempt, sameKind);
         return known.orElseGet(() -> {
             connectedElsewhere
-                    .refusal(strategy, attempt.workspaceId(), instanceKey, attempt.actorAccountId())
+                    .refusal(strategy, attempt.workspaceId(), providerAccountId, attempt.actorAccountId())
                     .ifPresent(conflict -> {
                         throw new InstanceConnectedElsewhereException(conflict, null);
                     });
-            return connectionRepository.save(new Connection(
-                    attempt.workspaceId(), attempt.kind(), instanceKey, Objects.requireNonNull(completed.config())));
+            return connectionRepository.save(
+                    new Connection(attempt.workspaceId(), attempt.kind(), Objects.requireNonNull(completed.config())));
         });
     }
 
     /**
-     * Finalize the successful OAuth flow of a connection that the attempt named: stamp instance_key + display_name,
+     * Finalize the successful OAuth flow of a connection that the attempt named: stamp display_name,
      * store the credential, and activate it with an audit row attributed to {@code actorAccountId}.
      *
      * <p>Throws {@link ConnectionDataKeptException} if this workspace still stores the data of another removed
@@ -240,7 +240,7 @@ public class OAuthCallbackService {
         // Two connections at once: the one that commits first decides.
         try {
             return connectedElsewhere
-                    .refusal(strategy, workspaceId, completed.instanceKey(), actorAccountId)
+                    .refusal(strategy, workspaceId, completed.providerAccountId(), actorAccountId)
                     .<RuntimeException>map(conflict -> new InstanceConnectedElsewhereException(conflict, taken))
                     .orElseGet(() -> new IllegalStateException("The workspace was connected in the meantime.", taken));
         } catch (RuntimeException unavailable) {
@@ -262,11 +262,11 @@ public class OAuthCallbackService {
             return connectionLifecycle.connect(stored, completed, actorAccountId);
         });
         log.info(
-                "OAuth complete: kind={} workspace={} connection={} instanceKey={} actor={}",
+                "OAuth complete: kind={} workspace={} connection={} providerAccountId={} actor={}",
                 connection.getKind(),
                 workspaceId,
                 connection.getId(),
-                sanitizeForLog(completed.instanceKey()),
+                sanitizeForLog(completed.providerAccountId()),
                 actorAccountId);
         return connection;
     }
@@ -307,26 +307,25 @@ public class OAuthCallbackService {
     }
 
     private void validateTarget(
-            RedirectConnectionStrategy strategy, Connection connection, String instanceKey, long actorAccountId) {
-        validateLocalTarget(connection, instanceKey);
-        if (instanceKey.isBlank()) return;
+            RedirectConnectionStrategy strategy, Connection connection, String providerAccountId, long actorAccountId) {
+        validateLocalTarget(connection, providerAccountId);
+        if (providerAccountId.isBlank()) return;
         Optional<String> conflict =
-                connectedElsewhere.refusal(strategy, connection.getWorkspaceId(), instanceKey, actorAccountId);
+                connectedElsewhere.refusal(strategy, connection.getWorkspaceId(), providerAccountId, actorAccountId);
         if (conflict.isPresent()) throw new InstanceConnectedElsewhereException(conflict.get(), null);
     }
 
-    private void validateLocalTarget(Connection connection, String instanceKey) {
-        if (instanceKey.isBlank()) return;
+    private void validateLocalTarget(Connection connection, String providerAccountId) {
+        if (providerAccountId.isBlank()) return;
         long workspaceId = connection.getWorkspaceId();
-        var existing = connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(
-                workspaceId, connection.getKind(), instanceKey);
+        var existing = connectionRepository.findByProviderAccount(workspaceId, connection.getKind(), providerAccountId);
         if (existing.isPresent() && !Objects.equals(existing.get().getId(), connection.getId())) {
             throw new IllegalStateException(
                     "This authorization does not belong to that connection. Start the connection again.");
         }
-        connectionLifecycle.requireNothingToErase(workspaceId, connection.getKind(), instanceKey);
-        if (connection.getInstanceKey() != null
-                && !instanceKey.equals(connection.getInstanceKey())
+        connectionLifecycle.requireNothingToErase(workspaceId, connection.getKind(), providerAccountId);
+        if (connection.getProviderAccountId() != null
+                && !providerAccountId.equals(connection.getProviderAccountId())
                 && connection.getState() != IntegrationState.UNINSTALLED) {
             throw new IllegalStateException(
                     "Disconnect the current connection before connecting a different provider instance.");
@@ -338,23 +337,19 @@ public class OAuthCallbackService {
             Connection connection,
             ConnectFinalization.Completed completed,
             long actorAccountId) {
-        String instanceKey = completed.instanceKey();
-        validateTarget(strategy, connection, instanceKey, actorAccountId);
-        if (instanceKey.isBlank()
-                || connection.getInstanceKey() == null
-                || instanceKey.equals(connection.getInstanceKey())) return connection;
+        String providerAccountId = completed.providerAccountId();
+        validateTarget(strategy, connection, providerAccountId, actorAccountId);
+        if (providerAccountId.isBlank()
+                || connection.getProviderAccountId() == null
+                || providerAccountId.equals(connection.getProviderAccountId())) return connection;
         return connectionRepository.save(new Connection(
                 connection.getWorkspaceId(),
                 connection.getKind(),
-                instanceKey,
                 completed.config() == null ? connection.getConfig() : completed.config()));
     }
 
     private static void applyVendorMetadata(
             RedirectConnectionStrategy strategy, Connection connection, ConnectFinalization.Completed completed) {
-        if (completed.instanceKey() != null) {
-            connection.bindInstanceKey(completed.instanceKey());
-        }
         if (completed.displayName() != null) {
             connection.setDisplayName(completed.displayName());
         }

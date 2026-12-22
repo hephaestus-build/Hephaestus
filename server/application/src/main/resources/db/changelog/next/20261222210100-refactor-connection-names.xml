@@ -1,0 +1,581 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+      Liquibase checks the preconditions of every changelog before it runs the first change set. So this stop leaves the
+      database as it was, and the previous release can start again. It passes on an empty database. After
+      this change it reads nothing: the rules of the table own these facts, and a server checks this at each start.
+    -->
+    <preConditions onFail="HALT" onError="HALT" onFailMessage="The upgrade stopped before it changed the database, because two connections of a workspace name the same account at the provider, or a connection names two accounts. You do not have to restore a backup. Start the previous release, list these connections with the query in the upgrade notes, correct them, then upgrade again.">
+        <or>
+            <not>
+                <columnExists tableName="connection" columnName="instance_key"/>
+            </not>
+            <sqlCheck expectedResult="0"><![CDATA[
+WITH stored AS (
+    SELECT c.workspace_id, c.id AS connection_id, c.kind AS provider, c.state,
+           COALESCE(c.config ->> 'mode', c.config ->> 'type') AS mode,
+           to_jsonb(c) ->> 'instance_key' AS stored_key,
+           CASE c.kind
+               WHEN 'GITHUB' THEN COALESCE(to_jsonb(c) ->> 'github_installation_id', c.config ->> 'installationId')
+               WHEN 'SLACK' THEN COALESCE(to_jsonb(c) ->> 'provider_team_id', to_jsonb(c) ->> 'slack_team_id', c.config ->> 'teamId')
+               WHEN 'OUTLINE' THEN to_jsonb(c) ->> 'provider_team_id' END AS stored_id
+    FROM public.connection AS c
+), account AS (
+    SELECT s.*, CASE WHEN s.mode = 'GITHUB_PAT' THEN 'token'
+                     WHEN s.mode IN ('GITHUB_APP', 'SLACK', 'OUTLINE')
+                     THEN COALESCE(s.stored_id, NULLIF(btrim(s.stored_key), '')) END AS account_id
+    FROM stored AS s
+), counted AS (
+    SELECT a.*, count(*) OVER (PARTITION BY a.workspace_id, a.mode, a.account_id) AS holders FROM account AS a
+), broken AS (
+    SELECT c.workspace_id, c.connection_id, c.provider, rule.name AS rule
+    FROM counted AS c
+    CROSS JOIN LATERAL (VALUES
+        ('the connection names one account at the provider',
+            c.mode NOT IN ('GITHUB_APP', 'SLACK') OR c.stored_key IS NULL OR c.stored_id IS NULL
+            OR c.stored_key = c.stored_id),
+        ('the installation of the GitHub App is a number',
+            c.mode <> 'GITHUB_APP' OR c.account_id IS NULL OR c.account_id ~ '^[1-9][0-9]{0,17}$'),
+        ('an active Outline connection names its team',
+            c.mode <> 'OUTLINE' OR c.state <> 'ACTIVE' OR c.account_id IS NOT NULL),
+        ('the workspace has one connection for each account', c.account_id IS NULL OR c.holders = 1)
+    ) AS rule(name, holds)
+    WHERE rule.holds IS NOT TRUE
+)
+SELECT count(*) FROM broken
+]]></sqlCheck>
+        </or>
+    </preConditions>
+    <changeSet id="1797973260000-1" author="hephaestus">
+        <!-- A finished change can lack its history row, if the process stopped between the two. -->
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <columnExists tableName="connection" columnName="instance_key"/>
+        </preConditions>
+        <comment>The tables, columns and stored values of Connections take the words that the product and the code use. A connection that ended is DISCONNECTED, also in its history. The ID of the connected account stands in the column of its provider, and the text that a credential is encrypted with stays unchanged under the name of its purpose. No credential is read or written. Stopped upgrade only.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- Nothing here can read a credential. So the change compares what the encryption reads before and after, and stops if it differs.
+SELECT set_config('hephaestus.credentials_before', (SELECT count(*) || ' ' || COALESCE(md5(string_agg(md5(concat_ws('|', id, workspace_id, kind,
+        credentials_key_version, encode(credentials_encrypted, 'hex'), COALESCE(instance_key, ''))), '' ORDER BY id)), '')
+        FROM public.connection WHERE credentials_encrypted IS NOT NULL), true);
+ALTER TABLE public.provider_resource_repair RENAME TO provider_resource_operation;
+ALTER TABLE public.connection_provider_repair RENAME TO provider_resource_operation_owner;
+ALTER TABLE public.github_installation_request RENAME TO github_installation;
+ALTER TABLE public.connection_hook RENAME TO connection_webhook;
+ALTER TABLE public.connection_hook_registration RENAME TO connection_webhook_registration;
+ALTER TABLE public.connection RENAME COLUMN instance_key TO credentials_associated_data;
+ALTER TABLE public.connection RENAME COLUMN credentials_rotation_failed_at TO credentials_reencryption_failed_at;
+ALTER TABLE public.connection RENAME COLUMN attention_revision TO problems_revision;
+ALTER TABLE public.connection RENAME COLUMN provider_teardown_requested_at TO provider_removal_requested_at;
+ALTER TABLE public.connection RENAME COLUMN provider_repair_capture_generation TO provider_removals_recorded_for_generation;
+ALTER TABLE public.connection RENAME COLUMN binding_generation TO authorization_generation;
+ALTER TABLE public.provider_resource_operation_owner RENAME COLUMN repair_id TO operation_id;
+ALTER TABLE public.github_installation RENAME COLUMN account_kind TO account_type;
+ALTER TABLE public.identity RENAME COLUMN team_key TO provider_team_id;
+ALTER TABLE public.identity_restriction RENAME COLUMN team_key TO provider_team_id;
+ALTER TABLE public.workspace RENAME COLUMN paused_by_provider_at TO suspended_by_provider_at;
+ALTER TABLE public.workspace RENAME COLUMN paused_by_admin_at TO suspended_by_admin_at;
+ALTER TABLE public.connection RENAME COLUMN slack_team_id TO provider_team_id;
+ALTER TABLE public.connection RENAME CONSTRAINT ck_connection_binding_generation TO ck_connection_authorization_generation;
+ALTER TABLE public.github_installation RENAME CONSTRAINT ck_github_installation_request_account_kind TO ck_github_installation_account_type;
+ALTER TABLE public.github_installation RENAME CONSTRAINT ck_github_installation_request_status TO ck_github_installation_status;
+ALTER TABLE public.github_installation RENAME CONSTRAINT "github_installation_requestPK" TO "github_installationPK";
+ALTER TABLE public.github_installation RENAME CONSTRAINT sfk_github_installation_request_decided_by TO sfk_github_installation_decided_by;
+ALTER TABLE public.github_installation RENAME CONSTRAINT sfk_github_installation_request_workspace TO sfk_github_installation_workspace;
+ALTER TABLE public.provider_resource_operation RENAME CONSTRAINT ck_provider_resource_repair_kind TO ck_provider_resource_operation_kind;
+ALTER TABLE public.provider_resource_operation RENAME CONSTRAINT ck_provider_resource_repair_resource_type TO ck_provider_resource_operation_resource_type;
+ALTER TABLE public.provider_resource_operation RENAME CONSTRAINT ck_provider_resource_repair_state TO ck_provider_resource_operation_state;
+ALTER TABLE public.provider_resource_operation RENAME CONSTRAINT provider_resource_repair_pkey TO provider_resource_operation_pkey;
+ALTER TABLE public.provider_resource_operation RENAME CONSTRAINT uq_provider_resource_repair_identity TO uq_provider_resource_operation_identity;
+ALTER TABLE public.provider_resource_operation_owner RENAME CONSTRAINT connection_provider_repair_pkey TO provider_resource_operation_owner_pkey;
+ALTER TABLE public.provider_resource_operation_owner RENAME CONSTRAINT connection_provider_repair_repair_id_fkey TO provider_resource_operation_owner_operation_id_fkey;
+ALTER TABLE public.provider_resource_operation_owner RENAME CONSTRAINT fk_connection_provider_repair_owner TO fk_provider_resource_operation_owner_connection;
+ALTER TABLE public.provider_resource_operation_owner RENAME CONSTRAINT sfk_connection_provider_repair_workspace TO sfk_provider_resource_operation_owner_workspace;
+ALTER TABLE public.connection_webhook_registration RENAME CONSTRAINT ck_connection_hook_registration_route TO ck_connection_webhook_registration_route;
+ALTER TABLE public.connection_webhook_registration RENAME CONSTRAINT ck_connection_hook_registration_target TO ck_connection_webhook_registration_target;
+ALTER TABLE public.connection_webhook_registration RENAME CONSTRAINT connection_hook_registrationpk TO connection_webhook_registrationpk;
+ALTER TABLE public.connection_webhook_registration RENAME CONSTRAINT sfk_connection_hook_registration_owner TO sfk_connection_webhook_registration_owner;
+ALTER TABLE public.connection_webhook_registration RENAME CONSTRAINT uq_connection_hook_registration_connection TO uq_connection_webhook_registration_connection;
+ALTER TABLE public.connection_webhook_registration RENAME CONSTRAINT uq_connection_hook_registration_target TO uq_connection_webhook_registration_target;
+ALTER TABLE public.connection_webhook RENAME CONSTRAINT ck_connection_hook_native_id TO ck_connection_webhook_native_id;
+ALTER TABLE public.connection_webhook RENAME CONSTRAINT ck_connection_hook_project TO ck_connection_webhook_project;
+ALTER TABLE public.connection_webhook RENAME CONSTRAINT ck_connection_hook_target TO ck_connection_webhook_target;
+ALTER TABLE public.connection_webhook RENAME CONSTRAINT connection_hookpk TO connection_webhookpk;
+ALTER TABLE public.connection_webhook RENAME CONSTRAINT sfk_connection_hook_registration TO sfk_connection_webhook_registration;
+ALTER TABLE public.connection_webhook RENAME CONSTRAINT uq_connection_hook_project TO uq_connection_webhook_project;
+ALTER INDEX public.ix_connection_credential_rotation RENAME TO ix_connection_credential_reencryption;
+ALTER INDEX public.uq_connection_one_active_scm_per_workspace RENAME TO uq_connection_one_active_github_or_gitlab_per_workspace;
+ALTER INDEX public.idx_connection_hook_native RENAME TO idx_connection_webhook_native;
+ALTER INDEX public.ix_connection_provider_repair_resource RENAME TO ix_provider_resource_operation_owner_operation;
+ALTER INDEX public.idx_github_installation_request_decided_by RENAME TO idx_github_installation_decided_by;
+ALTER INDEX public.idx_github_installation_request_workspace RENAME TO idx_github_installation_workspace;
+ALTER INDEX public.ix_provider_resource_repair_next_attempt RENAME TO ix_provider_resource_operation_next_attempt;
+ALTER TRIGGER slack_connection_advances_binding ON public.connection RENAME TO slack_connection_advances_authorization;
+ALTER TRIGGER workspace_status_narrows_bindings ON public.workspace RENAME TO workspace_status_ends_slack_authorization;
+ALTER TRIGGER provider_resource_repair_maintenance_barrier ON public.provider_resource_operation RENAME TO provider_resource_operation_maintenance_barrier;
+ALTER TRIGGER provider_resource_repair_maintenance_barrier_insert ON public.provider_resource_operation RENAME TO provider_resource_operation_maintenance_barrier_insert;
+ALTER POLICY connection_hook_owner ON public.connection_webhook RENAME TO connection_webhook_owner;
+ALTER POLICY connection_hook_registration_owner ON public.connection_webhook_registration RENAME TO connection_webhook_registration_owner;
+-- PostgreSQL names a NOT NULL constraint <table>_<column>_not_null and does not rename it with either of them.
+DO $names$
+DECLARE
+    item record;
+BEGIN
+    FOR item IN
+        SELECT c.conrelid::regclass AS held_by, c.conname AS old_name,
+               left(t.relname || '_' || a.attname, 54) || '_not_null' AS new_name
+        FROM pg_catalog.pg_constraint AS c
+        JOIN pg_catalog.pg_class AS t ON t.oid = c.conrelid
+        JOIN pg_catalog.pg_attribute AS a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        WHERE c.contype = 'n' AND t.relnamespace = 'public'::regnamespace 
+            AND (t.relname IN ('provider_resource_operation', 'provider_resource_operation_owner', 'github_installation', 'connection_webhook', 'connection_webhook_registration') OR (t.relname, a.attname) IN (('connection', 'credentials_associated_data'), ('connection', 'credentials_reencryption_failed_at'), ('connection', 'problems_revision'), ('connection', 'provider_removal_requested_at'), ('connection', 'provider_removals_recorded_for_generation'), ('connection', 'authorization_generation'), ('identity', 'provider_team_id'), ('identity_restriction', 'provider_team_id'), ('workspace', 'suspended_by_provider_at'), ('workspace', 'suspended_by_admin_at'), ('connection', 'provider_team_id')))
+    LOOP
+        IF item.old_name <> item.new_name THEN
+            EXECUTE format('ALTER TABLE %s RENAME CONSTRAINT %I TO %I', item.held_by, item.old_name, item.new_name);
+        END IF;
+    END LOOP;
+END
+$names$;
+-- A function keeps the text of its body, so each body that names a changed table or column is written again.
+ALTER FUNCTION public.slack_connection_advances_binding() RENAME TO slack_connection_advances_authorization;
+CREATE OR REPLACE FUNCTION public.slack_connection_advances_authorization() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.connection SET authorization_generation = authorization_generation + 1 WHERE id = NEW.id;
+    RETURN NULL;
+END $$;
+ALTER FUNCTION public.workspace_status_narrows_bindings() RENAME TO workspace_status_ends_slack_authorization;
+CREATE OR REPLACE FUNCTION public.workspace_status_ends_slack_authorization() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status = 'ACTIVE' AND NEW.status IS DISTINCT FROM 'ACTIVE' THEN
+        UPDATE public.connection SET authorization_generation = authorization_generation + 1
+            WHERE workspace_id = NEW.id AND kind = 'SLACK';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE FUNCTION public.identity_unlink_narrows_authority() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.disabled_at IS NULL AND (TG_OP = 'DELETE' OR NEW.disabled_at IS NOT NULL
+            OR ROW(NEW.account_id, NEW.provider_id, NEW.provider_user_key, NEW.provider_team_id)
+                IS DISTINCT FROM ROW(OLD.account_id, OLD.provider_id, OLD.provider_user_key, OLD.provider_team_id)) THEN
+        UPDATE public.account SET authority_generation = authority_generation + 1
+            WHERE id = OLD.account_id AND status NOT IN ('DELETING', 'DELETED');
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE FUNCTION public.person_identity_erased(provider bigint, user_key text, team text) RETURNS boolean
+    LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.identity_restriction r
+        JOIN public.identity_provider p ON p.id = r.provider_id
+        WHERE r.kind = 'ERASED' AND r.provider_id = provider AND r.provider_user_key = user_key
+          AND (r.provider_team_id = COALESCE(team, '') OR (p.type = 'OUTLINE' AND r.provider_team_id = '')))
+$$;
+-- A delivery names its webhook before its workspace is known. Only the keys of the holder cross the boundary.
+DROP FUNCTION public.connection_hook_holders(text, text);
+CREATE FUNCTION public.connection_webhook_holders(p_target text, p_native_id text)
+    RETURNS TABLE(workspace_id bigint, connection_id bigint, webhook_id uuid, project_id bigint, route text)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT r.workspace_id, r.connection_id, h.id, h.project_id, r.route::text
+    FROM public.connection_webhook AS h
+    JOIN public.connection_webhook_registration AS r ON r.id = h.registration_id AND r.workspace_id = h.workspace_id
+    WHERE h.target = p_target AND h.native_id = p_native_id
+$$;
+REVOKE ALL ON FUNCTION public.connection_webhook_holders(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.connection_webhook_holders(text, text) TO hephaestus_app;
+-- Whether any connection of the instance has a webhook. It says nothing about whose it is.
+DROP FUNCTION public.connection_hook_recorded();
+CREATE FUNCTION public.connection_webhook_recorded() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT 1 FROM public.connection_webhook)
+$$;
+REVOKE ALL ON FUNCTION public.connection_webhook_recorded() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.connection_webhook_recorded() TO hephaestus_app;
+-- The connection and the operation already name the row, and nothing used its own ID.
+ALTER TABLE public.provider_resource_operation_owner
+    DROP CONSTRAINT provider_resource_operation_owner_pkey, DROP CONSTRAINT uq_connection_provider_repair, DROP COLUMN id,
+    ADD CONSTRAINT provider_resource_operation_owner_pkey PRIMARY KEY (workspace_id, connection_id, operation_id);
+
+-- A credential is encrypted together with this text. One changed character makes it unreadable, so the text stays.
+COMMENT ON COLUMN public.connection.credentials_associated_data IS 'Input of the encryption of credentials_encrypted (associated data, RFC 5116). Never change it: the credential becomes unreadable. It names nothing, and only the encryption reads it.';
+DROP INDEX public.uq_connection_pending;
+DROP INDEX public.uq_connection_one_active_slack_per_team;
+DROP INDEX public.uq_connection_one_github_installation;
+DROP INDEX public.uq_connection_one_outline_per_workspace;
+ALTER TABLE public.connection DROP CONSTRAINT uq_connection, DROP CONSTRAINT ck_connection_provider_ids;
+-- A new word for the state ends no authorization of a Slack connection. The trigger also reads the column that gets wider.
+DROP TRIGGER slack_connection_advances_authorization ON public.connection;
+ALTER TABLE public.connection DROP CONSTRAINT ck_connection_state;
+ALTER TABLE public.connection_audit DROP CONSTRAINT ck_connection_audit_from_state, DROP CONSTRAINT ck_connection_audit_to_state;
+UPDATE public.connection SET state = 'DISCONNECTED' WHERE state = 'UNINSTALLED';
+UPDATE public.connection_audit
+SET from_state = CASE WHEN from_state = 'UNINSTALLED' THEN 'DISCONNECTED' ELSE from_state END,
+    to_state = CASE WHEN to_state = 'UNINSTALLED' THEN 'DISCONNECTED' ELSE to_state END
+WHERE 'UNINSTALLED' IN (from_state, to_state);
+ALTER TABLE public.connection ADD CONSTRAINT ck_connection_state CHECK (state IN ('ACTIVE', 'DISCONNECTED'));
+ALTER TABLE public.connection_audit
+    ADD CONSTRAINT ck_connection_audit_from_state CHECK (from_state IN ('ACTIVE', 'PENDING', 'SUSPENDED', 'DISCONNECTED')),
+    ADD CONSTRAINT ck_connection_audit_to_state CHECK (to_state IN ('ACTIVE', 'PENDING', 'SUSPENDED', 'DISCONNECTED'));
+-- The text was also the key of the account at the provider. That ID now stands in its own column.
+UPDATE public.connection SET github_installation_id = credentials_associated_data::bigint
+WHERE kind = 'GITHUB' AND config ->> 'mode' = 'GITHUB_APP' AND github_installation_id IS NULL
+    AND credentials_associated_data ~ '^[1-9][0-9]{0,17}$';
+ALTER TABLE public.connection ALTER COLUMN provider_team_id TYPE varchar(128);
+UPDATE public.connection SET provider_team_id = credentials_associated_data
+WHERE kind NOT IN ('GITHUB', 'GITLAB') AND provider_team_id IS NULL AND btrim(credentials_associated_data) <> '';
+-- The encryption reads a missing text as an empty one. Without a credential, any text will do.
+UPDATE public.connection
+SET credentials_associated_data = CASE WHEN credentials_encrypted IS NULL THEN gen_random_uuid()::text ELSE '' END
+WHERE credentials_associated_data IS NULL;
+-- The login of the account stood twice.
+UPDATE public.connection SET display_name = COALESCE(display_name, config ->> 'orgLogin'), config = config - 'orgLogin'
+WHERE jsonb_exists(config, 'orgLogin');
+CREATE TRIGGER slack_connection_advances_authorization AFTER UPDATE ON public.connection
+    FOR EACH ROW WHEN (NEW.kind = 'SLACK'
+        AND ROW(NEW.state, NEW.lifecycle_generation, NEW.credentials_generation, NEW.provider_team_id)
+            IS DISTINCT FROM ROW(OLD.state, OLD.lifecycle_generation, OLD.credentials_generation, OLD.provider_team_id))
+    EXECUTE FUNCTION public.slack_connection_advances_authorization();
+ALTER TABLE public.connection
+    ALTER COLUMN credentials_associated_data SET NOT NULL,
+    ADD CONSTRAINT uq_connection_workspace_provider_team UNIQUE (workspace_id, kind, provider_team_id),
+    ADD CONSTRAINT ck_connection_provider_ids CHECK (
+        (github_app_id IS NULL OR (kind = 'GITHUB' AND github_app_id > 0))
+        AND (github_installation_id IS NULL OR (kind = 'GITHUB' AND github_installation_id > 0))
+        AND (CASE WHEN kind = 'GITLAB' THEN COALESCE(gitlab_group_id > 0, false) ELSE gitlab_group_id IS NULL END)
+        AND (CASE WHEN provider_team_id IS NULL THEN kind NOT IN ('SLACK', 'OUTLINE') OR state <> 'ACTIVE'
+                  ELSE kind NOT IN ('GITHUB', 'GITLAB') AND btrim(provider_team_id) <> '' END));
+CREATE UNIQUE INDEX uq_connection_workspace_github_installation ON public.connection (workspace_id, github_installation_id)
+    WHERE github_installation_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_connection_one_github_token_per_workspace ON public.connection (workspace_id)
+    WHERE kind = 'GITHUB' AND config ->> 'mode' = 'GITHUB_PAT';
+CREATE UNIQUE INDEX uq_connection_one_active_slack_per_team ON public.connection (provider_team_id)
+    WHERE state = 'ACTIVE' AND kind = 'SLACK';
+CREATE UNIQUE INDEX uq_connection_one_github_installation ON public.connection (github_installation_id)
+    WHERE state <> 'DISCONNECTED';
+CREATE UNIQUE INDEX uq_connection_one_outline_per_workspace ON public.connection (workspace_id)
+    WHERE kind = 'OUTLINE' AND state <> 'DISCONNECTED';
+-- An open request of a person continues only with the store names that this release has. A new name selects
+-- no other person, so the finished data exports of these people stay.
+ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
+UPDATE public.person_data_request
+SET selections_json = (SELECT jsonb_object_agg(CASE key WHEN 'github_installation_request' THEN 'github_installation' WHEN 'github_installation_request_adopted' THEN 'github_installation_adopted' WHEN 'github_installation_request_decider' THEN 'github_installation_decider'
+        ELSE key END, value) FROM jsonb_each(selections_json::jsonb))::text
+WHERE selections_json IS NOT NULL AND jsonb_exists_any(selections_json::jsonb, ARRAY['github_installation_request', 'github_installation_request_adopted', 'github_installation_request_decider']);
+UPDATE public.person_data_request
+SET counts_json = (SELECT jsonb_object_agg(CASE key WHEN 'github_installation_request' THEN 'github_installation' WHEN 'github_installation_request_adopted' THEN 'github_installation_adopted' WHEN 'github_installation_request_decider' THEN 'github_installation_decider'
+        ELSE key END, value) FROM jsonb_each(counts_json::jsonb))::text
+WHERE counts_json IS NOT NULL AND jsonb_exists_any(counts_json::jsonb, ARRAY['github_installation_request', 'github_installation_request_adopted', 'github_installation_request_decider']);
+UPDATE public.person_data_request
+SET completed_json = (SELECT jsonb_object_agg(CASE key WHEN 'github_installation_request' THEN 'github_installation' WHEN 'github_installation_request_adopted' THEN 'github_installation_adopted' WHEN 'github_installation_request_decider' THEN 'github_installation_decider'
+        ELSE key END, value) FROM jsonb_each(completed_json::jsonb))::text
+WHERE completed_json IS NOT NULL AND jsonb_exists_any(completed_json::jsonb, ARRAY['github_installation_request', 'github_installation_request_adopted', 'github_installation_request_decider']);
+ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
+-- A removal that waits for its listener is stored as an event. The class names in it belong to the changelog before this one.
+UPDATE public.event_publication
+SET serialized_event = (serialized_event::jsonb - 'repairId'
+        || jsonb_build_object('operationId', serialized_event::jsonb -> 'repairId'))::text
+WHERE event_type ~ '\.ProviderResource(Repair|Removal)Requested$' AND jsonb_exists(serialized_event::jsonb, 'repairId');
+UPDATE public.connection_audit SET actor_ref = 'connection-provisioner' WHERE actor_ref = 'scm-connection-provisioner';
+DO $check$
+BEGIN
+    IF current_setting('hephaestus.credentials_before') IS DISTINCT FROM (SELECT count(*) || ' ' || COALESCE(md5(string_agg(md5(concat_ws('|', id, workspace_id, kind,
+        credentials_key_version, encode(credentials_encrypted, 'hex'), COALESCE(credentials_associated_data, ''))), '' ORDER BY id)), '')
+        FROM public.connection WHERE credentials_encrypted IS NOT NULL) THEN
+        RAISE EXCEPTION 'The change would make a stored credential unreadable, so it stops';
+    END IF;
+END
+$check$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- A connection of this release has a random text here. The previous release needs the ID of the account in its place,
+-- and with that text its credential would be unreadable.
+DO $check$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.connection WHERE credentials_encrypted IS NOT NULL
+        AND credentials_associated_data ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+        AND credentials_associated_data <> COALESCE(provider_team_id, '')) THEN
+        RAISE EXCEPTION 'A connection was made on this release, and the previous release cannot read its credential'
+            USING HINT = 'Restore the backup from before the upgrade.';
+    END IF;
+END
+$check$;
+-- Nothing here can read a credential. So the change compares what the encryption reads before and after, and stops if it differs.
+SELECT set_config('hephaestus.credentials_before', (SELECT count(*) || ' ' || COALESCE(md5(string_agg(md5(concat_ws('|', id, workspace_id, kind,
+        credentials_key_version, encode(credentials_encrypted, 'hex'), COALESCE(credentials_associated_data, ''))), '' ORDER BY id)), '')
+        FROM public.connection WHERE credentials_encrypted IS NOT NULL), true);
+-- An open request of a person continues only with the store names that this release has. A new name selects
+-- no other person, so the finished data exports of these people stay.
+ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
+UPDATE public.person_data_request
+SET selections_json = (SELECT jsonb_object_agg(CASE key WHEN 'github_installation' THEN 'github_installation_request' WHEN 'github_installation_adopted' THEN 'github_installation_request_adopted' WHEN 'github_installation_decider' THEN 'github_installation_request_decider'
+        ELSE key END, value) FROM jsonb_each(selections_json::jsonb))::text
+WHERE selections_json IS NOT NULL AND jsonb_exists_any(selections_json::jsonb, ARRAY['github_installation', 'github_installation_adopted', 'github_installation_decider']);
+UPDATE public.person_data_request
+SET counts_json = (SELECT jsonb_object_agg(CASE key WHEN 'github_installation' THEN 'github_installation_request' WHEN 'github_installation_adopted' THEN 'github_installation_request_adopted' WHEN 'github_installation_decider' THEN 'github_installation_request_decider'
+        ELSE key END, value) FROM jsonb_each(counts_json::jsonb))::text
+WHERE counts_json IS NOT NULL AND jsonb_exists_any(counts_json::jsonb, ARRAY['github_installation', 'github_installation_adopted', 'github_installation_decider']);
+UPDATE public.person_data_request
+SET completed_json = (SELECT jsonb_object_agg(CASE key WHEN 'github_installation' THEN 'github_installation_request' WHEN 'github_installation_adopted' THEN 'github_installation_request_adopted' WHEN 'github_installation_decider' THEN 'github_installation_request_decider'
+        ELSE key END, value) FROM jsonb_each(completed_json::jsonb))::text
+WHERE completed_json IS NOT NULL AND jsonb_exists_any(completed_json::jsonb, ARRAY['github_installation', 'github_installation_adopted', 'github_installation_decider']);
+ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
+-- A removal that waits for its listener is stored as an event. The class names in it belong to the changelog before this one.
+UPDATE public.event_publication
+SET serialized_event = (serialized_event::jsonb - 'operationId'
+        || jsonb_build_object('repairId', serialized_event::jsonb -> 'operationId'))::text
+WHERE event_type ~ '\.ProviderResource(Repair|Removal)Requested$' AND jsonb_exists(serialized_event::jsonb, 'operationId');
+UPDATE public.connection_audit SET actor_ref = 'scm-connection-provisioner' WHERE actor_ref = 'connection-provisioner';
+DROP INDEX public.uq_connection_workspace_github_installation;
+DROP INDEX public.uq_connection_one_github_token_per_workspace;
+DROP INDEX public.uq_connection_one_active_slack_per_team;
+DROP INDEX public.uq_connection_one_github_installation;
+DROP INDEX public.uq_connection_one_outline_per_workspace;
+ALTER TABLE public.connection DROP CONSTRAINT uq_connection_workspace_provider_team, DROP CONSTRAINT ck_connection_provider_ids,
+    ALTER COLUMN credentials_associated_data DROP NOT NULL;
+DROP TRIGGER slack_connection_advances_authorization ON public.connection;
+ALTER TABLE public.connection DROP CONSTRAINT ck_connection_state;
+ALTER TABLE public.connection_audit DROP CONSTRAINT ck_connection_audit_from_state, DROP CONSTRAINT ck_connection_audit_to_state;
+UPDATE public.connection SET state = 'UNINSTALLED' WHERE state = 'DISCONNECTED';
+UPDATE public.connection_audit
+SET from_state = CASE WHEN from_state = 'DISCONNECTED' THEN 'UNINSTALLED' ELSE from_state END,
+    to_state = CASE WHEN to_state = 'DISCONNECTED' THEN 'UNINSTALLED' ELSE to_state END
+WHERE 'DISCONNECTED' IN (from_state, to_state);
+ALTER TABLE public.connection ADD CONSTRAINT ck_connection_state CHECK (state IN ('ACTIVE', 'UNINSTALLED'));
+ALTER TABLE public.connection_audit
+    ADD CONSTRAINT ck_connection_audit_from_state CHECK (from_state IN ('ACTIVE', 'PENDING', 'SUSPENDED', 'UNINSTALLED')),
+    ADD CONSTRAINT ck_connection_audit_to_state CHECK (to_state IN ('ACTIVE', 'PENDING', 'SUSPENDED', 'UNINSTALLED'));
+UPDATE public.connection SET credentials_associated_data = NULL WHERE credentials_associated_data = '';
+UPDATE public.connection
+SET credentials_associated_data = CASE kind
+    -- The address alone can be longer than this column. The previous release then finds no account in the random text.
+    WHEN 'GITLAB' THEN CASE WHEN length(concat_ws(':', server_url, gitlab_group_id)) <= 128
+        THEN concat_ws(':', server_url, gitlab_group_id) ELSE credentials_associated_data END
+    WHEN 'GITHUB' THEN CASE config ->> 'mode' WHEN 'GITHUB_PAT' THEN 'pat' ELSE github_installation_id::text END
+    ELSE provider_team_id END
+WHERE credentials_encrypted IS NULL AND credentials_associated_data ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+        AND credentials_associated_data <> COALESCE(provider_team_id, '');
+UPDATE public.connection SET provider_team_id = NULL WHERE kind <> 'SLACK';
+ALTER TABLE public.connection ALTER COLUMN provider_team_id TYPE varchar(64);
+CREATE TRIGGER slack_connection_advances_authorization AFTER UPDATE ON public.connection
+    FOR EACH ROW WHEN (NEW.kind = 'SLACK'
+        AND ROW(NEW.state, NEW.lifecycle_generation, NEW.credentials_generation, NEW.provider_team_id)
+            IS DISTINCT FROM ROW(OLD.state, OLD.lifecycle_generation, OLD.credentials_generation, OLD.provider_team_id))
+    EXECUTE FUNCTION public.slack_connection_advances_authorization();
+ALTER TABLE public.provider_resource_operation_owner
+    DROP CONSTRAINT provider_resource_operation_owner_pkey, ADD COLUMN id uuid NOT NULL DEFAULT gen_random_uuid(),
+    ADD CONSTRAINT provider_resource_operation_owner_pkey PRIMARY KEY (id),
+    ADD CONSTRAINT uq_connection_provider_repair UNIQUE (workspace_id, connection_id, operation_id);
+ALTER TABLE public.provider_resource_operation_owner ALTER COLUMN id DROP DEFAULT;
+ALTER TABLE public.provider_resource_operation RENAME TO provider_resource_repair;
+ALTER TABLE public.provider_resource_operation_owner RENAME TO connection_provider_repair;
+ALTER TABLE public.github_installation RENAME TO github_installation_request;
+ALTER TABLE public.connection_webhook RENAME TO connection_hook;
+ALTER TABLE public.connection_webhook_registration RENAME TO connection_hook_registration;
+ALTER TABLE public.connection RENAME COLUMN credentials_associated_data TO instance_key;
+ALTER TABLE public.connection RENAME COLUMN credentials_reencryption_failed_at TO credentials_rotation_failed_at;
+ALTER TABLE public.connection RENAME COLUMN problems_revision TO attention_revision;
+ALTER TABLE public.connection RENAME COLUMN provider_removal_requested_at TO provider_teardown_requested_at;
+ALTER TABLE public.connection RENAME COLUMN provider_removals_recorded_for_generation TO provider_repair_capture_generation;
+ALTER TABLE public.connection RENAME COLUMN authorization_generation TO binding_generation;
+ALTER TABLE public.connection_provider_repair RENAME COLUMN operation_id TO repair_id;
+ALTER TABLE public.github_installation_request RENAME COLUMN account_type TO account_kind;
+ALTER TABLE public.identity RENAME COLUMN provider_team_id TO team_key;
+ALTER TABLE public.identity_restriction RENAME COLUMN provider_team_id TO team_key;
+ALTER TABLE public.workspace RENAME COLUMN suspended_by_provider_at TO paused_by_provider_at;
+ALTER TABLE public.workspace RENAME COLUMN suspended_by_admin_at TO paused_by_admin_at;
+ALTER TABLE public.connection RENAME COLUMN provider_team_id TO slack_team_id;
+ALTER TABLE public.connection RENAME CONSTRAINT ck_connection_authorization_generation TO ck_connection_binding_generation;
+ALTER TABLE public.github_installation_request RENAME CONSTRAINT ck_github_installation_account_type TO ck_github_installation_request_account_kind;
+ALTER TABLE public.github_installation_request RENAME CONSTRAINT ck_github_installation_status TO ck_github_installation_request_status;
+ALTER TABLE public.github_installation_request RENAME CONSTRAINT "github_installationPK" TO "github_installation_requestPK";
+ALTER TABLE public.github_installation_request RENAME CONSTRAINT sfk_github_installation_decided_by TO sfk_github_installation_request_decided_by;
+ALTER TABLE public.github_installation_request RENAME CONSTRAINT sfk_github_installation_workspace TO sfk_github_installation_request_workspace;
+ALTER TABLE public.provider_resource_repair RENAME CONSTRAINT ck_provider_resource_operation_kind TO ck_provider_resource_repair_kind;
+ALTER TABLE public.provider_resource_repair RENAME CONSTRAINT ck_provider_resource_operation_resource_type TO ck_provider_resource_repair_resource_type;
+ALTER TABLE public.provider_resource_repair RENAME CONSTRAINT ck_provider_resource_operation_state TO ck_provider_resource_repair_state;
+ALTER TABLE public.provider_resource_repair RENAME CONSTRAINT provider_resource_operation_pkey TO provider_resource_repair_pkey;
+ALTER TABLE public.provider_resource_repair RENAME CONSTRAINT uq_provider_resource_operation_identity TO uq_provider_resource_repair_identity;
+ALTER TABLE public.connection_provider_repair RENAME CONSTRAINT provider_resource_operation_owner_pkey TO connection_provider_repair_pkey;
+ALTER TABLE public.connection_provider_repair RENAME CONSTRAINT provider_resource_operation_owner_operation_id_fkey TO connection_provider_repair_repair_id_fkey;
+ALTER TABLE public.connection_provider_repair RENAME CONSTRAINT fk_provider_resource_operation_owner_connection TO fk_connection_provider_repair_owner;
+ALTER TABLE public.connection_provider_repair RENAME CONSTRAINT sfk_provider_resource_operation_owner_workspace TO sfk_connection_provider_repair_workspace;
+ALTER TABLE public.connection_hook_registration RENAME CONSTRAINT ck_connection_webhook_registration_route TO ck_connection_hook_registration_route;
+ALTER TABLE public.connection_hook_registration RENAME CONSTRAINT ck_connection_webhook_registration_target TO ck_connection_hook_registration_target;
+ALTER TABLE public.connection_hook_registration RENAME CONSTRAINT connection_webhook_registrationpk TO connection_hook_registrationpk;
+ALTER TABLE public.connection_hook_registration RENAME CONSTRAINT sfk_connection_webhook_registration_owner TO sfk_connection_hook_registration_owner;
+ALTER TABLE public.connection_hook_registration RENAME CONSTRAINT uq_connection_webhook_registration_connection TO uq_connection_hook_registration_connection;
+ALTER TABLE public.connection_hook_registration RENAME CONSTRAINT uq_connection_webhook_registration_target TO uq_connection_hook_registration_target;
+ALTER TABLE public.connection_hook RENAME CONSTRAINT ck_connection_webhook_native_id TO ck_connection_hook_native_id;
+ALTER TABLE public.connection_hook RENAME CONSTRAINT ck_connection_webhook_project TO ck_connection_hook_project;
+ALTER TABLE public.connection_hook RENAME CONSTRAINT ck_connection_webhook_target TO ck_connection_hook_target;
+ALTER TABLE public.connection_hook RENAME CONSTRAINT connection_webhookpk TO connection_hookpk;
+ALTER TABLE public.connection_hook RENAME CONSTRAINT sfk_connection_webhook_registration TO sfk_connection_hook_registration;
+ALTER TABLE public.connection_hook RENAME CONSTRAINT uq_connection_webhook_project TO uq_connection_hook_project;
+ALTER INDEX public.ix_connection_credential_reencryption RENAME TO ix_connection_credential_rotation;
+ALTER INDEX public.uq_connection_one_active_github_or_gitlab_per_workspace RENAME TO uq_connection_one_active_scm_per_workspace;
+ALTER INDEX public.idx_connection_webhook_native RENAME TO idx_connection_hook_native;
+ALTER INDEX public.ix_provider_resource_operation_owner_operation RENAME TO ix_connection_provider_repair_resource;
+ALTER INDEX public.idx_github_installation_decided_by RENAME TO idx_github_installation_request_decided_by;
+ALTER INDEX public.idx_github_installation_workspace RENAME TO idx_github_installation_request_workspace;
+ALTER INDEX public.ix_provider_resource_operation_next_attempt RENAME TO ix_provider_resource_repair_next_attempt;
+ALTER TRIGGER slack_connection_advances_authorization ON public.connection RENAME TO slack_connection_advances_binding;
+ALTER TRIGGER workspace_status_ends_slack_authorization ON public.workspace RENAME TO workspace_status_narrows_bindings;
+ALTER TRIGGER provider_resource_operation_maintenance_barrier ON public.provider_resource_repair RENAME TO provider_resource_repair_maintenance_barrier;
+ALTER TRIGGER provider_resource_operation_maintenance_barrier_insert ON public.provider_resource_repair RENAME TO provider_resource_repair_maintenance_barrier_insert;
+ALTER POLICY connection_webhook_owner ON public.connection_hook RENAME TO connection_hook_owner;
+ALTER POLICY connection_webhook_registration_owner ON public.connection_hook_registration RENAME TO connection_hook_registration_owner;
+-- PostgreSQL names a NOT NULL constraint <table>_<column>_not_null and does not rename it with either of them.
+DO $names$
+DECLARE
+    item record;
+BEGIN
+    FOR item IN
+        SELECT c.conrelid::regclass AS held_by, c.conname AS old_name,
+               left(t.relname || '_' || a.attname, 54) || '_not_null' AS new_name
+        FROM pg_catalog.pg_constraint AS c
+        JOIN pg_catalog.pg_class AS t ON t.oid = c.conrelid
+        JOIN pg_catalog.pg_attribute AS a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        WHERE c.contype = 'n' AND t.relnamespace = 'public'::regnamespace 
+            AND (t.relname IN ('provider_resource_repair', 'connection_provider_repair', 'github_installation_request', 'connection_hook', 'connection_hook_registration') OR (t.relname, a.attname) IN (('connection', 'instance_key'), ('connection', 'credentials_rotation_failed_at'), ('connection', 'attention_revision'), ('connection', 'provider_teardown_requested_at'), ('connection', 'provider_repair_capture_generation'), ('connection', 'binding_generation'), ('identity', 'team_key'), ('identity_restriction', 'team_key'), ('workspace', 'paused_by_provider_at'), ('workspace', 'paused_by_admin_at'), ('connection', 'slack_team_id')))
+    LOOP
+        IF item.old_name <> item.new_name THEN
+            EXECUTE format('ALTER TABLE %s RENAME CONSTRAINT %I TO %I', item.held_by, item.old_name, item.new_name);
+        END IF;
+    END LOOP;
+END
+$names$;
+-- A function keeps the text of its body, so each body that names a changed table or column is written again.
+ALTER FUNCTION public.slack_connection_advances_authorization() RENAME TO slack_connection_advances_binding;
+CREATE OR REPLACE FUNCTION public.slack_connection_advances_binding() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.connection SET binding_generation = binding_generation + 1 WHERE id = NEW.id;
+    RETURN NULL;
+END $$;
+ALTER FUNCTION public.workspace_status_ends_slack_authorization() RENAME TO workspace_status_narrows_bindings;
+CREATE OR REPLACE FUNCTION public.workspace_status_narrows_bindings() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status = 'ACTIVE' AND NEW.status IS DISTINCT FROM 'ACTIVE' THEN
+        UPDATE public.connection SET binding_generation = binding_generation + 1
+            WHERE workspace_id = NEW.id AND kind = 'SLACK';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE FUNCTION public.identity_unlink_narrows_authority() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.disabled_at IS NULL AND (TG_OP = 'DELETE' OR NEW.disabled_at IS NOT NULL
+            OR ROW(NEW.account_id, NEW.provider_id, NEW.provider_user_key, NEW.team_key)
+                IS DISTINCT FROM ROW(OLD.account_id, OLD.provider_id, OLD.provider_user_key, OLD.team_key)) THEN
+        UPDATE public.account SET authority_generation = authority_generation + 1
+            WHERE id = OLD.account_id AND status NOT IN ('DELETING', 'DELETED');
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE FUNCTION public.person_identity_erased(provider bigint, user_key text, team text) RETURNS boolean
+    LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.identity_restriction r
+        JOIN public.identity_provider p ON p.id = r.provider_id
+        WHERE r.kind = 'ERASED' AND r.provider_id = provider AND r.provider_user_key = user_key
+          AND (r.team_key = COALESCE(team, '') OR (p.type = 'OUTLINE' AND r.team_key = '')))
+$$;
+-- A delivery names its webhook before its workspace is known. Only the keys of the holder cross the boundary.
+DROP FUNCTION public.connection_webhook_holders(text, text);
+CREATE FUNCTION public.connection_hook_holders(p_target text, p_native_id text)
+    RETURNS TABLE(workspace_id bigint, connection_id bigint, hook_id uuid, project_id bigint, route text)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT r.workspace_id, r.connection_id, h.id, h.project_id, r.route::text
+    FROM public.connection_hook AS h
+    JOIN public.connection_hook_registration AS r ON r.id = h.registration_id AND r.workspace_id = h.workspace_id
+    WHERE h.target = p_target AND h.native_id = p_native_id
+$$;
+REVOKE ALL ON FUNCTION public.connection_hook_holders(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.connection_hook_holders(text, text) TO hephaestus_app;
+-- Whether any connection of the instance has a webhook. It says nothing about whose it is.
+DROP FUNCTION public.connection_webhook_recorded();
+CREATE FUNCTION public.connection_hook_recorded() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT 1 FROM public.connection_hook)
+$$;
+REVOKE ALL ON FUNCTION public.connection_hook_recorded() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.connection_hook_recorded() TO hephaestus_app;
+COMMENT ON COLUMN public.connection.instance_key IS 'Tells two connections of one provider in one workspace apart: the installation ID of a GitHub App, pat for a GitHub token, the server URL of GitLab, the team ID of Slack or Outline. An old GitLab row adds a colon and its group ID. NULL only in an old row whose first sign-in never ended.';
+ALTER TABLE public.connection
+    ADD CONSTRAINT uq_connection UNIQUE (workspace_id, kind, instance_key),
+    ADD CONSTRAINT ck_connection_provider_ids CHECK (
+        (github_app_id IS NULL OR (kind = 'GITHUB' AND github_app_id > 0))
+        AND (github_installation_id IS NULL OR (kind = 'GITHUB' AND github_installation_id > 0))
+        AND (CASE WHEN kind = 'GITLAB' THEN COALESCE(gitlab_group_id > 0, false) ELSE gitlab_group_id IS NULL END)
+        AND (CASE WHEN slack_team_id IS NULL THEN kind <> 'SLACK' OR state <> 'ACTIVE'
+                  ELSE kind = 'SLACK' AND btrim(slack_team_id) <> '' END));
+CREATE UNIQUE INDEX uq_connection_pending ON public.connection (workspace_id, kind) WHERE instance_key IS NULL;
+CREATE UNIQUE INDEX uq_connection_one_active_slack_per_team ON public.connection (instance_key)
+    WHERE state = 'ACTIVE' AND kind = 'SLACK';
+CREATE UNIQUE INDEX uq_connection_one_github_installation ON public.connection (instance_key)
+    WHERE kind = 'GITHUB' AND state <> 'UNINSTALLED' AND config ->> 'mode' = 'GITHUB_APP';
+CREATE UNIQUE INDEX uq_connection_one_outline_per_workspace ON public.connection (workspace_id)
+    WHERE kind = 'OUTLINE' AND state <> 'UNINSTALLED';
+DO $check$
+BEGIN
+    IF current_setting('hephaestus.credentials_before') IS DISTINCT FROM (SELECT count(*) || ' ' || COALESCE(md5(string_agg(md5(concat_ws('|', id, workspace_id, kind,
+        credentials_key_version, encode(credentials_encrypted, 'hex'), COALESCE(instance_key, ''))), '' ORDER BY id)), '')
+        FROM public.connection WHERE credentials_encrypted IS NOT NULL) THEN
+        RAISE EXCEPTION 'The change would make a stored credential unreadable, so it stops';
+    END IF;
+END
+$check$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797973260000-2" author="hephaestus">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <sqlCheck expectedResult="0"><![CDATA[SELECT count(*) FROM pg_catalog.pg_constraint WHERE conrelid = 'public.auth_event'::regclass AND conname = 'ck_auth_event_event_type' AND pg_get_constraintdef(oid) LIKE '%''INSTANCE_EVENT_REPLAYED''%']]></sqlCheck>
+        </preConditions>
+        <comment>A replay of stored events of the whole instance is INSTANCE_EVENT_REPLAYED. "Installation" is the word for a GitHub App on an account. The log is append-only, so earlier rows keep their text.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $check$
+DECLARE
+    listed text;
+BEGIN
+    -- Other changes add values to this list, so read the present one.
+    SELECT string_agg(quote_literal(value), ', ' ORDER BY position) INTO STRICT listed FROM (
+        SELECT entry[1] AS value, ordinal::numeric AS position
+        FROM pg_catalog.pg_constraint AS c
+        CROSS JOIN LATERAL regexp_matches(pg_get_constraintdef(c.oid), '''([A-Z_]+)''', 'g') WITH ORDINALITY AS listed_value(entry, ordinal)
+        WHERE c.conrelid = 'public.auth_event'::regclass AND c.conname = 'ck_auth_event_event_type'
+        UNION ALL SELECT 'INSTANCE_EVENT_REPLAYED', 1000
+    ) AS kept;
+    ALTER TABLE public.auth_event DROP CONSTRAINT ck_auth_event_event_type;
+    EXECUTE format('ALTER TABLE public.auth_event ADD CONSTRAINT ck_auth_event_event_type CHECK (event_type IN (%s)) NOT VALID', listed);
+END
+$check$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $check$
+DECLARE
+    listed text;
+BEGIN
+    -- Other changes add values to this list, so read the present one.
+    SELECT string_agg(quote_literal(value), ', ' ORDER BY position) INTO STRICT listed FROM (
+        SELECT entry[1] AS value, ordinal::numeric AS position
+        FROM pg_catalog.pg_constraint AS c
+        CROSS JOIN LATERAL regexp_matches(pg_get_constraintdef(c.oid), '''([A-Z_]+)''', 'g') WITH ORDINALITY AS listed_value(entry, ordinal)
+        WHERE c.conrelid = 'public.auth_event'::regclass AND c.conname = 'ck_auth_event_event_type' AND entry[1] <> 'INSTANCE_EVENT_REPLAYED'
+    ) AS kept;
+    ALTER TABLE public.auth_event DROP CONSTRAINT ck_auth_event_event_type;
+    EXECUTE format('ALTER TABLE public.auth_event ADD CONSTRAINT ck_auth_event_event_type CHECK (event_type IN (%s)) NOT VALID', listed);
+END
+$check$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797973260000-3" author="hephaestus">
+        <comment>The check of the change before covers the stored rows too.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.auth_event VALIDATE CONSTRAINT ck_auth_event_event_type</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

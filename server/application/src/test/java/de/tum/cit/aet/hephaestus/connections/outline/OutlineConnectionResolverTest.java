@@ -86,12 +86,12 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     private void connected(String serverUrl) {
         Connection connection = mock(Connection.class);
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
-        lenient().when(connection.getInstanceKey()).thenReturn("team-1");
+        lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
         lenient()
                 .when(connection.grant())
                 .thenReturn(new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L));
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
-        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(serverUrl));
+        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(serverUrl, null));
         when(connections.findConnected(WORKSPACE_ID, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
     }
 

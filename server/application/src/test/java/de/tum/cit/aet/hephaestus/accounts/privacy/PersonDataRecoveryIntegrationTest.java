@@ -3122,7 +3122,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, server)
                 .isEmpty()) inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, server));
         Workspace workspace = workspace("recovery-team-wiki");
-        var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig(server));
+        var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(server, team));
 
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         long connectionId = Objects.requireNonNull(

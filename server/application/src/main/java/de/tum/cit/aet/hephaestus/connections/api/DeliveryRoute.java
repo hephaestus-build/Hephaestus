@@ -36,7 +36,7 @@ public interface DeliveryRoute {
          * One installation sent the delivery, and it can reach other connections too. A connection that has the instance
          * key and that {@code sender} accepts must be active.
          */
-        record SentBy(String instanceKey, Predicate<ConnectionConfig> sender) implements Origin {}
+        record SentBy(String providerAccountId, Predicate<ConnectionConfig> sender) implements Origin {}
 
         /** Nothing may receive the delivery. The reason is a fixed word for the log and the metric. */
         record Refused(String reason) implements Origin {}

@@ -41,8 +41,8 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         new WorkspaceConfigRow(1L, IntegrationKind.SLACK, new SlackConfig("T1", "Team", null)),
                         new WorkspaceConfigRow(
-                                1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.org")),
-                        new WorkspaceConfigRow(2L, IntegrationKind.FIGMA, new FigmaConfig())));
+                                1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.org", null)),
+                        new WorkspaceConfigRow(2L, IntegrationKind.FIGMA, new FigmaConfig(null))));
 
         assertThat(adapter.listings(List.of(1L, 2L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
@@ -87,8 +87,7 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
     }
 
     private static WorkspaceConfigRow gitHub(long workspaceId) {
-        return new WorkspaceConfigRow(
-                workspaceId, IntegrationKind.GITHUB, new GitHubPatConfig("org", "https://github.com"));
+        return new WorkspaceConfigRow(workspaceId, IntegrationKind.GITHUB, new GitHubPatConfig("https://github.com"));
     }
 
     private static WorkspaceConfigRow gitLab(long workspaceId) {

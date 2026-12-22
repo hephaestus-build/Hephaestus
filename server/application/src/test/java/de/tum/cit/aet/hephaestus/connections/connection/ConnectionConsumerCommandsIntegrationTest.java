@@ -282,10 +282,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         String suffix = UUID.randomUUID().toString();
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("hold-" + suffix));
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                "T-" + suffix,
-                new SlackConfig("T-" + suffix, "Engineering", null));
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-" + suffix, "Engineering", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setDisplayName("Before the lock");
         return connections.saveAndFlush(connection);

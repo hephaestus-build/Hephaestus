@@ -129,8 +129,8 @@ class ScmConnectionServerUrlBackfillIntegrationTest {
 
     @Test
     void shouldGiveEverySourceControlConfigOneInstance() {
-        assertThat(new GitHubPatConfig("acme", null).serverUrl()).isEqualTo("https://github.com");
-        assertThat(new GitHubAppConfig(1L, "acme", null).serverUrl()).isEqualTo("https://github.com");
+        assertThat(new GitHubPatConfig(null).serverUrl()).isEqualTo("https://github.com");
+        assertThat(new GitHubAppConfig(1L, null).serverUrl()).isEqualTo("https://github.com");
         assertThatThrownBy(() -> new GitLabConfig(" ", 1L, null)).isInstanceOf(IllegalArgumentException.class);
     }
 }

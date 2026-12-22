@@ -11,10 +11,12 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class ConnectionTest extends BaseUnitTest {
 
@@ -51,9 +53,9 @@ class ConnectionTest extends BaseUnitTest {
     @Test
     void shouldReportTheMarkOnlyForAConnectionThatRunsOnItsStoredCredential() {
         Instant failedAt = Instant.parse("2026-09-05T08:00:00Z");
-        Connection pat = new Connection(1L, IntegrationKind.GITHUB, "acme", new GitHubPatConfig("x", null));
+        Connection pat = new Connection(1L, IntegrationKind.GITHUB, new GitHubPatConfig(null));
         pat.markCredentialRotationFailed(failedAt);
-        Connection app = new Connection(1L, IntegrationKind.GITHUB, "acme", new GitHubAppConfig(100L, null, null));
+        Connection app = new Connection(1L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
         app.markCredentialRotationFailed(failedAt);
 
         ConnectionFixtures.reachState(pat, IntegrationState.ACTIVE);
@@ -67,7 +69,31 @@ class ConnectionTest extends BaseUnitTest {
         assertThat(app.getCredentialsRotationFailedAt()).isEqualTo(failedAt);
     }
 
+    /** The text belongs to the row, not to the account, so nothing that names the account can make a credential unreadable. */
+    @Test
+    void shouldReadItsCredentialAfterItsSettingsChanged() {
+        var converter = new CredentialBundleConverter(OLD_KEY);
+        Connection first = new Connection(7L, IntegrationKind.SLACK, new SlackConfig("T1", "Before", null));
+        first.setCredentials(TOKEN, converter);
+
+        first.setConfig(new SlackConfig("T1", "U1", null, "After", 7));
+
+        assertThat(first.credentials(converter)).contains(TOKEN);
+    }
+
+    @Test
+    void shouldNotReadTheCredentialOfAnotherConnectionToTheSameAccount() {
+        var converter = new CredentialBundleConverter(OLD_KEY);
+        Connection first = connection();
+        first.setCredentials(TOKEN, converter);
+        Connection second = connection();
+        ReflectionTestUtils.setField(second, "credentialsEncrypted", first.getCredentialsEncrypted());
+        ReflectionTestUtils.setField(second, "credentialsKeyVersion", first.getCredentialsKeyVersion());
+
+        assertThatThrownBy(() -> second.credentials(converter)).isInstanceOf(EncryptionException.class);
+    }
+
     private static Connection connection() {
-        return new Connection(7L, IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
+        return new Connection(7L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null));
     }
 }

@@ -215,7 +215,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
         var teamId = thread.getSlackTeamId();
         if (teamId.isBlank()) return Optional.empty();
         var matches = connections.findActiveRefs(workspaceId).stream()
-                .filter(connection -> teamId.equals(connection.instanceKey()))
+                .filter(connection -> teamId.equals(connection.providerAccountId()))
                 .toList();
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }

@@ -416,9 +416,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var provider = providers.findById(repository.getProviderId()).orElseThrow();
         var kind = IntegrationKind.valueOf(provider.getType().name());
         ConnectionConfig config = provider.getType() == IdentityProviderType.GITHUB
-                ? new GitHubPatConfig("example", provider.getServerUrl())
+                ? new GitHubPatConfig(provider.getServerUrl())
                 : new GitLabConfig(provider.getServerUrl(), 1L, null);
-        var connection = new Connection(pending.scenario().workspace().getId(), kind, "pat", config);
+        var connection = new Connection(pending.scenario().workspace().getId(), kind, config);
 
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

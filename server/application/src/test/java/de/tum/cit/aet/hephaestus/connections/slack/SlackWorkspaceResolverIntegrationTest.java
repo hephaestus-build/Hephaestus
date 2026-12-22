@@ -34,8 +34,7 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldRejectChannelMessagesWhenTheInstalledTeamDoesNotMatchTheRoute() {
         var owner = workspace();
-        var connection =
-                new Connection(owner.getId(), IntegrationKind.SLACK, "T-ROUTE", new SlackConfig("T-OTHER", null, null));
+        var connection = new Connection(owner.getId(), IntegrationKind.SLACK, new SlackConfig("T-OTHER", null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         assertThat(resolver.resolveChannelWorkspaceId("T-ROUTE")).isEmpty();
@@ -122,7 +121,7 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private Connection connect(Workspace workspace, String team, IntegrationState state, @Nullable String bot) {
-        Connection connection = new Connection(workspace.getId(), IntegrationKind.SLACK, team, slack(team, bot));
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.SLACK, slack(team, bot));
         ConnectionFixtures.reachState(connection, state);
         return connections.saveAndFlush(connection);
     }

@@ -25,7 +25,7 @@ public record SourceConnection(
         @Nullable String origin,
         @Nullable Long installationId,
         @Nullable Long groupId,
-        @Nullable String instanceKey,
+        @Nullable String providerAccountId,
         Health health) {
     public long connectionId() {
         return grant.connectionId();

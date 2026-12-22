@@ -60,7 +60,7 @@ public final class SourceConnectionFixtures {
                 source.serverUrl(),
                 source.installationId(),
                 source.groupId(),
-                source.instanceKey(),
+                source.providerAccountId(),
                 source.health());
     }
 
@@ -74,18 +74,18 @@ public final class SourceConnectionFixtures {
                 source.origin(),
                 source.installationId(),
                 source.groupId(),
-                source.instanceKey(),
+                source.providerAccountId(),
                 source.health());
     }
 
-    public static SourceConnection withInstanceKey(SourceConnection source, @Nullable String instanceKey) {
+    public static SourceConnection withProviderAccountId(SourceConnection source, @Nullable String providerAccountId) {
         return source(
                 source.grant(),
                 source.authMode(),
                 source.serverUrl(),
                 source.installationId(),
                 source.groupId(),
-                instanceKey,
+                providerAccountId,
                 source.health());
     }
 
@@ -95,7 +95,7 @@ public final class SourceConnectionFixtures {
             String serverUrl,
             @Nullable Long installationId,
             @Nullable Long groupId,
-            @Nullable String instanceKey,
+            @Nullable String providerAccountId,
             Health health) {
         return new SourceConnection(
                 grant,
@@ -106,7 +106,7 @@ public final class SourceConnectionFixtures {
                 ScmOrigin.of(serverUrl).orElse(null),
                 installationId,
                 groupId,
-                instanceKey,
+                providerAccountId,
                 health);
     }
 }

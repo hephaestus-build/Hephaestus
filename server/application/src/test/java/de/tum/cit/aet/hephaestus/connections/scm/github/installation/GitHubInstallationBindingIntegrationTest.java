@@ -130,8 +130,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         workspace = workspaces.saveAndFlush(workspace);
         connect.withToken(
                 workspace.getId(),
-                "pat",
-                new GitHubPatConfig(workspace.getAccountLogin(), null),
+                new GitHubPatConfig(null),
                 Objects.requireNonNull(workspace.getAccountLogin()),
                 "fixture-token",
                 "create-" + accountId);
@@ -140,8 +139,8 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
         assertThat(reported.workspaceId()).isEqualTo(workspace.getId());
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
-                .map(Connection::getInstanceKey)
-                .contains("pat");
+                .map(Connection::getConfig)
+                .containsInstanceOf(GitHubPatConfig.class);
         assertThat(workspaces.findById(workspace.getId()))
                 .map(Workspace::getAccountLogin)
                 .contains(workspace.getAccountLogin());
@@ -171,9 +170,9 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(login)).isEmpty();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM connection WHERE kind = 'GITHUB' AND instance_key = ?",
+                        "SELECT count(*) FROM connection WHERE github_installation_id = ?",
                         Integer.class,
-                        Long.toString(installationId)))
+                        installationId))
                 .isZero();
         assertThat(status()).isEmpty();
     }

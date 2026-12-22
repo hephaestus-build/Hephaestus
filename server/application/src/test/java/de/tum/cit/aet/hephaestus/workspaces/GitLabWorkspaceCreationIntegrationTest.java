@@ -440,8 +440,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace =
                 createWorkspace("reconnect-gitlab", "Reconnect GitLab", "my-group", AccountType.ORG, caller.scmUser());
         var previousConfig = new GitLabConfig(DEFAULT_INSTANCE, 42L, null);
-        Connection previous =
-                new Connection(workspace.getId(), IntegrationKind.GITLAB, DEFAULT_INSTANCE, previousConfig);
+        Connection previous = new Connection(workspace.getId(), IntegrationKind.GITLAB, previousConfig);
 
         previous.setCredentials(new BearerToken("previous-test-token", null), credentialConverter);
         ConnectionFixtures.reachState(previous, IntegrationState.ACTIVE);
@@ -559,10 +558,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = createWorkspace(
                 "reconnect-refused", "Reconnect refused", "my-group", AccountType.ORG, caller.scmUser());
         Connection previous = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                DEFAULT_INSTANCE,
-                new GitLabConfig(DEFAULT_INSTANCE, 99L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(DEFAULT_INSTANCE, 99L, null));
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long id = persistedId(connectionRepository.saveAndFlush(previous).getId());
 
@@ -589,10 +585,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = createWorkspace(
                 "reconnect-token-refused", "Reconnect token refused", "my-group", AccountType.ORG, caller.scmUser());
         Connection previous = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                DEFAULT_INSTANCE,
-                new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long id = persistedId(connectionRepository.saveAndFlush(previous).getId());
         doThrow(new ResponseStatusException(
@@ -622,14 +615,11 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = createWorkspace(
                 "reconnect-other-scm", "Reconnect other SCM", "my-group", AccountType.ORG, caller.scmUser());
         Connection previous = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                DEFAULT_INSTANCE,
-                new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long id = persistedId(connectionRepository.saveAndFlush(previous).getId());
-        Connection github = new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, "12345", new GitHubAppConfig(12345L, "my-group", null));
+        Connection github =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(12345L, null));
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         long githubId = persistedId(connectionRepository.saveAndFlush(github).getId());
 
@@ -658,10 +648,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = createWorkspace(
                 "reconnect-token-missing", "Reconnect token missing", "my-group", AccountType.ORG, caller.scmUser());
         Connection previous = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                DEFAULT_INSTANCE,
-                new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long id = persistedId(connectionRepository.saveAndFlush(previous).getId());
 

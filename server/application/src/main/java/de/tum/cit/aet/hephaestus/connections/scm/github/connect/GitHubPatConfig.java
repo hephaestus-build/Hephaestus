@@ -10,8 +10,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 @NamedInterface(name = "api", propagate = false)
-public record GitHubPatConfig(
-        @Nullable String orgLogin, @Nullable String serverUrl) implements ConnectionConfig {
+public record GitHubPatConfig(@Nullable String serverUrl) implements ConnectionConfig {
     public GitHubPatConfig {
         serverUrl = Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL);
     }

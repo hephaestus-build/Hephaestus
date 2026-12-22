@@ -97,8 +97,7 @@ class StoreCredentialTest extends BaseUnitTest {
     }
 
     private static Connection connection(IntegrationState state) {
-        var connection = new Connection(
-                7L, IntegrationKind.GITLAB, "https://gitlab.com", new GitLabConfig("https://gitlab.com", 42L, null));
+        var connection = new Connection(7L, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(connection, state);
         ReflectionTestUtils.setField(connection, "id", 11L);
         return connection;

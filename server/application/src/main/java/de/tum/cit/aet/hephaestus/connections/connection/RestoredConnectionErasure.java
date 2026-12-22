@@ -81,7 +81,8 @@ class RestoredConnectionErasure implements RestoredDisconnects {
         }
         // Without the owners of its rows nothing can erase the connection's data, so recovery stops rather than skip
         // it.
-        var ref = new IntegrationRef(connection.getKind(), workspaceId, connection.getInstanceKey(), connectionId);
+        var ref =
+                new IntegrationRef(connection.getKind(), workspaceId, connection.getProviderAccountId(), connectionId);
         connectionLifecycle.disconnectForErasure(connection, cause, () -> erasures.erase(ref));
         return true;
     }

@@ -13,9 +13,9 @@ class GitHubHeldResourcesTest extends BaseUnitTest {
 
     @Test
     void shouldHoldAnInstallationOfTheEnterpriseServerThatTheConnectionNames() {
-        var config = new GitHubAppConfig(1L, 77L, "acme", "https://github.example.test/");
+        var config = new GitHubAppConfig(1L, 77L, "https://github.example.test/");
 
-        assertThat(held.of("1", config, null))
+        assertThat(held.of(config, null))
                 .containsExactly(new Resource(
                         IntegrationKind.GITHUB,
                         "https://github.example.test",

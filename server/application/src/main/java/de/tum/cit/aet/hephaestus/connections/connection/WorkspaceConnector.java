@@ -18,12 +18,7 @@ public class WorkspaceConnector implements ConnectWorkspace {
     @Override
     @Transactional
     public void withToken(
-            long workspaceId,
-            String instanceKey,
-            ConnectionConfig config,
-            String displayName,
-            String token,
-            String correlationId) {
+            long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId) {
         if (token.isBlank()) throw new IllegalArgumentException("A connection by token needs the token");
         var cause = new Cause(
                 "PAT_PROVISIONED",
@@ -31,7 +26,7 @@ public class WorkspaceConnector implements ConnectWorkspace {
                 "scm-connection-provisioner",
                 correlationId,
                 "Provisioned PAT connection on workspace creation");
-        Connection fresh = new Connection(workspaceId, config.kind(), instanceKey, config);
+        Connection fresh = new Connection(workspaceId, config.kind(), config);
         fresh.setDisplayName(displayName);
         Connection connection = connectionLifecycle.connectNew(connectionRepository.save(fresh), cause);
         credentials.store(connection, new BearerToken(token, null), cause);

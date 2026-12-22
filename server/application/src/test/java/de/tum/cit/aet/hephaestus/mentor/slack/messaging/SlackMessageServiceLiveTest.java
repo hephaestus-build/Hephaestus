@@ -54,10 +54,7 @@ class SlackMessageServiceLiveTest {
         // Real per-row AES-GCM encryption (same converter the app wires), AAD-bound to this row.
         CredentialBundleConverter converter = new CredentialBundleConverter("a".repeat(32));
         Connection connection = new Connection(
-                workspaceId,
-                IntegrationKind.SLACK,
-                "T-live-e2e",
-                new SlackConfig("T-live-e2e", "hephaestus-test", null));
+                workspaceId, IntegrationKind.SLACK, new SlackConfig("T-live-e2e", "hephaestus-test", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken(botToken, null), converter);
         // Prove the round-trip before we ever hit Slack: the stored blob decrypts back to the token.

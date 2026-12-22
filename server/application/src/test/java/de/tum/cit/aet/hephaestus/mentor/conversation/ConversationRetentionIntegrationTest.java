@@ -136,10 +136,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private void connectSlack(Workspace connected) {
         Connection connection = connections.saveAndFlush(new Connection(
-                connected.getId(),
-                IntegrationKind.SLACK,
-                "T-" + connected.getId(),
-                new SlackConfig("T-" + connected.getId(), null, null)));
+                connected.getId(), IntegrationKind.SLACK, new SlackConfig("T-" + connected.getId(), null, null)));
         ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 

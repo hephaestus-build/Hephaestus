@@ -366,8 +366,8 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         return workspaces.findById(connection.getWorkspaceId()).orElseThrow();
     }
 
-    protected final Connection connection(Workspace workspace, String instanceKey, ConnectionConfig config) {
-        return new Connection(workspace.getId(), kind(), instanceKey, config);
+    protected final Connection connection(Workspace workspace, ConnectionConfig config) {
+        return new Connection(workspace.getId(), kind(), config);
     }
 
     protected final HttpStatus post(Delivery delivery) {

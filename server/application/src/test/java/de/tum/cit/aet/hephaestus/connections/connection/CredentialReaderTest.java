@@ -53,8 +53,7 @@ class CredentialReaderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        connection =
-                new Connection(7L, IntegrationKind.SLACK, TEAM_ID, new SlackConfig(TEAM_ID, "hephaestus-test", null));
+        connection = new Connection(7L, IntegrationKind.SLACK, new SlackConfig(TEAM_ID, "hephaestus-test", null));
         ReflectionTestUtils.setField(connection, "id", 55L);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
     }
@@ -173,7 +172,7 @@ class CredentialReaderTest extends BaseUnitTest {
         var converter = new CredentialBundleConverter(KEY_A);
         connection.setCredentials(TOKEN, converter);
         var reader = readerWith(converter);
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(7L, IntegrationKind.SLACK, TEAM_ID))
+        when(connectionRepository.findByProviderAccount(7L, IntegrationKind.SLACK, TEAM_ID))
                 .thenReturn(Optional.of(connection));
 
         assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
@@ -183,9 +182,9 @@ class CredentialReaderTest extends BaseUnitTest {
         assertThat(reader.findActiveBearerToken(8L, IntegrationKind.SLACK, TEAM_ID))
                 .isEmpty();
 
-        var neverConnected = new Connection(7L, IntegrationKind.SLACK, TEAM_ID, connection.getConfig());
+        var neverConnected = new Connection(7L, IntegrationKind.SLACK, connection.getConfig());
         neverConnected.setCredentials(TOKEN, converter);
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(7L, IntegrationKind.SLACK, TEAM_ID))
+        when(connectionRepository.findByProviderAccount(7L, IntegrationKind.SLACK, TEAM_ID))
                 .thenReturn(Optional.of(neverConnected));
         assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
                 .isEmpty();

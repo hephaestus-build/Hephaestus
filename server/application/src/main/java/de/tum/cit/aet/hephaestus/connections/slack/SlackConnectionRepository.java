@@ -21,8 +21,9 @@ interface SlackConnectionRepository extends Repository<Connection, Long> {
      * with no error, so the caller's transaction stays usable.
      */
     @NativeQuery("""
-            SELECT slack_team_id AS "teamId", binding_generation AS "generation" FROM connection
-            WHERE workspace_id = :workspaceId AND id = :connectionId AND state = 'ACTIVE' AND slack_team_id IS NOT NULL
+            SELECT provider_team_id AS "teamId", binding_generation AS "generation" FROM connection
+            WHERE workspace_id = :workspaceId AND id = :connectionId AND kind = 'SLACK'
+              AND state = 'ACTIVE' AND provider_team_id IS NOT NULL
             FOR SHARE SKIP LOCKED
             """)
     Optional<Binding> lockActive(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
@@ -30,7 +31,8 @@ interface SlackConnectionRepository extends Repository<Connection, Long> {
     /** Whether the binding is active, without a lock: it tells a skipped row from a missing one. */
     @NativeQuery("""
             SELECT EXISTS (SELECT 1 FROM connection
-            WHERE workspace_id = :workspaceId AND id = :connectionId AND state = 'ACTIVE' AND slack_team_id IS NOT NULL)
+            WHERE workspace_id = :workspaceId AND id = :connectionId AND kind = 'SLACK'
+              AND state = 'ACTIVE' AND provider_team_id IS NOT NULL)
             """)
     boolean isActive(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 }

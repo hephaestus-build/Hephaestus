@@ -355,8 +355,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         var connection = new Connection(
                 scenario.owner().workspace().getId(),
                 IntegrationKind.OUTLINE,
-                DOCUMENT_TEAM,
-                new OutlineConfig(origin));
+                new OutlineConfig(origin, DOCUMENT_TEAM));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var document = new OutlineDocument();

@@ -70,9 +70,8 @@ public final class WorkspaceTestFixtures {
     /** Gives {@code workspace} an active connection to the GitHub App installation {@code installationId}. */
     public static void connectGitHubApp(
             ConnectionRepository connectionRepository, Workspace workspace, long installationId) {
-        GitHubAppConfig cfg = new GitHubAppConfig(installationId, workspace.getAccountLogin(), /* serverUrl */ null);
-        Connection connection =
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId), cfg);
+        GitHubAppConfig cfg = new GitHubAppConfig(installationId, /* serverUrl */ null);
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, cfg);
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connectionRepository.save(connection);
@@ -96,7 +95,7 @@ public final class WorkspaceTestFixtures {
     /** Gives {@code workspace} an active GitLab connection to {@code serverUrl}. */
     public static void connectGitLab(ConnectionRepository connectionRepository, Workspace workspace, String serverUrl) {
         GitLabConfig cfg = new GitLabConfig(serverUrl, 42L, null);
-        Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, serverUrl, cfg);
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, cfg);
 
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);

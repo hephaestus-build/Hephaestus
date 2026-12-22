@@ -47,7 +47,7 @@ class OutlineSourcesIntegrationTest extends BaseIntegrationTest {
         var mine = workspace();
         String url = "https://wiki.example.test";
         var connection = save(
-                new Connection(mine.getId(), IntegrationKind.OUTLINE, "team", new OutlineConfig(url)),
+                new Connection(mine.getId(), IntegrationKind.OUTLINE, new OutlineConfig(url, "team")),
                 IntegrationState.ACTIVE);
         long id = connection.getId();
         var source = sources.find(mine.getId(), id).orElseThrow();

@@ -27,7 +27,7 @@ public interface ConnectionQueries {
     Optional<ConnectionView> findReferenced(IntegrationRef ref);
 
     /** The workspace's connection to this account at the provider, whatever its state. */
-    Optional<ConnectionView> findByInstanceKey(long workspaceId, IntegrationKind kind, String instanceKey);
+    Optional<ConnectionView> findByProviderAccountId(long workspaceId, IntegrationKind kind, String providerAccountId);
 
     /** The recorder caches the ID and checks it again under a lock before each write. */
     interface Activity {
@@ -44,6 +44,6 @@ public interface ConnectionQueries {
             IntegrationKind kind,
             IntegrationState state,
             ConnectionConfig config,
-            @Nullable String instanceKey,
+            @Nullable String providerAccountId,
             @Nullable String displayName) {}
 }

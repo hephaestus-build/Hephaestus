@@ -114,7 +114,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         token = "test-bot-token-" + suffix;
         workspace = freshWorkspace("connecting");
         owner = connections.saveAndFlush(
-                new Connection(workspace.getId(), IntegrationKind.SLACK, null, new SlackConfig(null, null, null)));
+                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(null, null, null)));
         when(client.exchangeCode(anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
@@ -167,7 +167,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void failFirstConnection(Workspace target) {
         var completed = firstExchange(target, team);
         var refused = new ConnectFinalization.Completed(
-                completed.instanceKey(), completed.credentials(), "x".repeat(300), completed.config());
+                completed.providerAccountId(), completed.credentials(), "x".repeat(300), completed.config());
         assertThatThrownBy(() -> callbacks.completeFirstConnection(firstAttempt(target), refused))
                 .hasStackTraceContaining("value too long for type character varying(256)");
         assertThat(connections.findByWorkspaceId(target.getId())).isEmpty();
@@ -186,8 +186,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldHoldNothingAgainstATeamThatWasRefusedForAnotherConnection() {
-        owner.bindInstanceKey("T-EXISTING-" + workspace.getId());
-        owner.setConfig(new SlackConfig(owner.getInstanceKey(), "U-EXISTING", null, "Existing", null));
+        owner.setConfig(new SlackConfig("T-EXISTING-" + workspace.getId(), "U-EXISTING", null, "Existing", null));
         ConnectionFixtures.reachState(owner, IntegrationState.ACTIVE);
         owner = connections.saveAndFlush(owner);
         var completed = strategy.finalizeConnect(target(), Map.of("code", "code"));
@@ -213,9 +212,8 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 : workspace;
         Connection holder;
         if (otherWorkspace) {
-            holder = new Connection(heldWorkspace.getId(), IntegrationKind.SLACK, team, heldConfig);
+            holder = new Connection(heldWorkspace.getId(), IntegrationKind.SLACK, heldConfig);
         } else {
-            owner.bindInstanceKey(team);
             holder = owner;
             holder.setConfig(heldConfig);
         }
@@ -259,8 +257,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
         var verified = verifiedInstallation(installation);
         var config = installationConfig(installation);
-        Connection github =
-                connections.saveAndFlush(new Connection(workspace.getId(), IntegrationKind.GITHUB, null, config));
+        Connection github = connections.saveAndFlush(new Connection(workspace.getId(), IntegrationKind.GITHUB, config));
         String key = Long.toString(installation);
         assertThatThrownBy(() -> callbacks.completeConnection(
                         github,
@@ -277,7 +274,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new ConnectFinalization.Completed(key, null, "GitHub", config, verified),
                 actorAccountId);
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(active.getInstanceKey()).isEqualTo(key);
+        assertThat(active.getProviderAccountId()).isEqualTo(key);
     }
 
     @Test
@@ -289,7 +286,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Connection active = callbacks.completeFirstConnection(firstAttempt(fresh), completed);
 
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(active.getInstanceKey()).isEqualTo(team);
+        assertThat(active.getProviderAccountId()).isEqualTo(team);
         assertThat(connections.findByWorkspaceId(fresh.getId()))
                 .extracting(Connection::getId)
                 .containsExactly(active.getId());
@@ -301,7 +298,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var attempt = firstAttempt(fresh);
         var completed = firstExchange(fresh, team);
         var other = new Connection(
-                fresh.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "U-BOT", null, "Team", null));
+                fresh.getId(), IntegrationKind.SLACK, new SlackConfig(team, "U-BOT", null, "Team", null));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(other, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(other);
@@ -344,8 +341,8 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         for (var completed : completions) {
             if (Boolean.TRUE.equals(outcomes.get(completed))) {
                 assertThat(connections.findByWorkspaceId(fresh.getId()))
-                        .extracting(Connection::getInstanceKey)
-                        .containsExactly(completed.instanceKey());
+                        .extracting(Connection::getProviderAccountId)
+                        .containsExactly(completed.providerAccountId());
             }
         }
     }
@@ -356,10 +353,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-" + UUID.randomUUID()));
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
         var gitLab = new Connection(
-                fresh.getId(),
-                IntegrationKind.GITLAB,
-                "https://gitlab.com",
-                new GitLabConfig("https://gitlab.com", 42L, null));
+                fresh.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(gitLab, IntegrationState.ACTIVE);
         connections.saveAndFlush(gitLab);
 
@@ -412,8 +406,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Connection disconnectedInstallation(Workspace target, long installation) {
-        var connection = new Connection(
-                target.getId(), IntegrationKind.GITHUB, Long.toString(installation), installationConfig(installation));
+        var connection = new Connection(target.getId(), IntegrationKind.GITHUB, installationConfig(installation));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         return connections.saveAndFlush(connection);
@@ -449,7 +442,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "U-BOT"));
         when(client.botIdentity(issued)).thenReturn(new SlackOAuthClient.BotIdentity(true, chosenTeam, "U-BOT", null));
         var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(
-                new ConnectionTarget(IntegrationKind.SLACK, target.getId(), null, null), Map.of("code", "code"));
+                new ConnectionTarget(IntegrationKind.SLACK, target.getId(), null), Map.of("code", "code"));
         return completed;
     }
 

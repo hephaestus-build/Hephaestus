@@ -272,7 +272,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var account = account("Organization", admin);
         var workspace = disconnectedWorkspace(admin, account);
         long earlier = Long.parseLong(Objects.requireNonNull(
-                connections.findByWorkspaceId(workspace.getId()).getFirst().getInstanceKey()));
+                connections.findByWorkspaceId(workspace.getId()).getFirst().getProviderAccountId()));
         long installation = newId();
         String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
                 .value();
@@ -317,7 +317,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var account = account(accountType, admin);
         var workspace = disconnectedWorkspace(admin, account);
         long older = Long.parseLong(Objects.requireNonNull(
-                connections.findByWorkspaceId(workspace.getId()).getFirst().getInstanceKey()));
+                connections.findByWorkspaceId(workspace.getId()).getFirst().getProviderAccountId()));
         long newer = newId();
         callback(
                 states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
@@ -332,7 +332,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
         assertThat(connections.findByWorkspaceId(workspace.getId()))
                 .as("no report of GitHub connects either installation")
-                .extracting(Connection::getInstanceKey, Connection::getState)
+                .extracting(Connection::getProviderAccountId, Connection::getState)
                 .containsExactlyInAnyOrder(
                         tuple(Long.toString(older), IntegrationState.UNINSTALLED),
                         tuple(Long.toString(newer), IntegrationState.UNINSTALLED));
@@ -476,7 +476,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var workspace = disconnectedWorkspace(admin, account);
         jdbc.update("DELETE FROM github_installation_request WHERE workspace_id = ?", workspace.getId());
         long first = Long.parseLong(connections.findByWorkspaceId(workspace.getId()).stream()
-                .map(Connection::getInstanceKey)
+                .map(Connection::getProviderAccountId)
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElseThrow());
@@ -539,7 +539,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 .map(Workspace::getId)
                 .contains(workspace.getId());
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
-                .map(Connection::getInstanceKey)
+                .map(Connection::getProviderAccountId)
                 .contains(Long.toString(installation));
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(account.login()))
                 .as("no second workspace")

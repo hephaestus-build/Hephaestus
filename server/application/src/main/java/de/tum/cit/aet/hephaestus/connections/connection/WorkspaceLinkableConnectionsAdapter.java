@@ -17,7 +17,7 @@ class WorkspaceLinkableConnectionsAdapter implements WorkspaceLinkableConnection
     @Override
     public List<LinkableConnection> of(long workspaceId) {
         return connections.findByWorkspaceId(workspaceId).stream()
-                .flatMap(connection -> connection.config().accountLink(connection.instanceKey()).stream()
+                .flatMap(connection -> connection.config().accountLink().stream()
                         .map(link -> new LinkableConnection(
                                 connection.id(),
                                 connection.kind(),

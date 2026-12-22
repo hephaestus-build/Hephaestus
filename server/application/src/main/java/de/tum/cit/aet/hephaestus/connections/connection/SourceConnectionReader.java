@@ -72,7 +72,7 @@ class SourceConnectionReader implements SourceConnections {
                 connection.getCredentialsGeneration(),
                 connection.getVersion(),
                 connection.getConfig(),
-                connection.getInstanceKey(),
+                connection.getProviderAccountId(),
                 connection.getProblems()));
     }
 
@@ -92,7 +92,7 @@ class SourceConnectionReader implements SourceConnections {
                 ScmOrigin.of(access.serverUrl()).orElse(null),
                 access.installationId(),
                 row.config().followedGroupId(),
-                row.instanceKey(),
+                row.providerAccountId(),
                 new Health(
                         row.reported().containsKey(ConnectionProblemType.CREDENTIAL_REFUSED),
                         row.reported().containsKey(ConnectionProblemType.PROVIDER_SUSPENDED)));

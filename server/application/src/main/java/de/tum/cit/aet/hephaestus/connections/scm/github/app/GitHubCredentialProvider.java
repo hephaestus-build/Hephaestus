@@ -50,14 +50,14 @@ public class GitHubCredentialProvider implements ApiCredentialProvider {
         if (connection.getConfig() instanceof GitHubAppConfig app) {
             Long installationId = app.installationId();
             if (installationId == null) {
-                log.warn("Active GitHub App connection {} has no installation ID", connection.getInstanceKey());
+                log.warn("Active GitHub App connection {} has no installation ID", connection.getProviderAccountId());
                 return Optional.empty();
             }
             return Optional.of(new InstallationCredential(installationId, String.valueOf(appTokenService.appId())));
         }
         if (!(connection.getConfig() instanceof GitHubPatConfig)) return Optional.empty();
         if (connection.getCredentialsEncrypted() == null) {
-            log.warn("GitHub PAT connection {} has no stored credential", connection.getInstanceKey());
+            log.warn("GitHub PAT connection {} has no stored credential", connection.getProviderAccountId());
             return Optional.empty();
         }
         return credentials.credentialsOf(connection);

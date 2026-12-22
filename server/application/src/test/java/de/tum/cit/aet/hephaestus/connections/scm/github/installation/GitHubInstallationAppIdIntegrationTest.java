@@ -170,9 +170,9 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
 
         assertThat(storedApp()).isEqualTo(app);
         assertThat(jdbc.queryForObject(
-                        "SELECT config ->> 'orgLogin' FROM connection WHERE kind = 'GITHUB' AND instance_key = ?",
+                        "SELECT display_name FROM connection WHERE github_installation_id = ?",
                         String.class,
-                        Long.toString(INSTALLATION)))
+                        INSTALLATION))
                 .isEqualTo("acme-renamed");
     }
 
@@ -186,17 +186,13 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
 
     private void storeApp(@Nullable Long app) {
         assertThat(jdbc.update(
-                        "UPDATE connection SET github_app_id = ? WHERE kind = 'GITHUB' AND instance_key = ?",
-                        app,
-                        Long.toString(INSTALLATION)))
+                        "UPDATE connection SET github_app_id = ? WHERE github_installation_id = ?", app, INSTALLATION))
                 .isEqualTo(1);
     }
 
     private @Nullable Long storedApp() {
         return jdbc.queryForObject(
-                "SELECT github_app_id FROM connection WHERE kind = 'GITHUB' AND instance_key = ?",
-                Long.class,
-                Long.toString(INSTALLATION));
+                "SELECT github_app_id FROM connection WHERE github_installation_id = ?", Long.class, INSTALLATION);
     }
 
     private static String listed(long installation, String suspendedAt) {

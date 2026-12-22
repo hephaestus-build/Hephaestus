@@ -49,16 +49,15 @@ class GitLabGroupsIntegrationTest extends BaseIntegrationTest {
     void shouldReadOnlyTheDisconnectedConnectionsOfTheProviderInTheWorkspace() {
         var mine = workspace();
         String url = "https://gitlab.example.test";
-        String key = url + ":41";
         var connection = save(
-                new Connection(mine.getId(), IntegrationKind.GITLAB, key, new GitLabConfig(url, 41L, null)),
+                new Connection(mine.getId(), IntegrationKind.GITLAB, new GitLabConfig(url, 41L, null)),
                 IntegrationState.ACTIVE);
         assertThat(groupConnections.findDisconnected(mine.getId())).isEmpty();
 
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.flush();
         assertThat(groupConnections.findDisconnected(mine.getId()))
-                .containsExactly(new DisconnectedRow(key, connection.getConfig()));
+                .containsExactly(new DisconnectedRow(connection.getId(), connection.getConfig()));
         assertThat(groupConnections.findDisconnected(workspace().getId())).isEmpty();
     }
 }

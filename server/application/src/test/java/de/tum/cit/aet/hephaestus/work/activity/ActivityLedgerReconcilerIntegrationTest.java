@@ -211,9 +211,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         var connection = new Connection(
                 workspaceId,
                 IntegrationKind.GITHUB,
-                "GitHub",
-                new GitHubPatConfig(
-                        "repair", providers.findById(providerId).orElseThrow().getServerUrl()));
+                new GitHubPatConfig(providers.findById(providerId).orElseThrow().getServerUrl()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         try (var context = new AnnotationConfigApplicationContext()) {

@@ -71,6 +71,6 @@ class GitLabCredentialProviderTest extends BaseUnitTest {
 
     private static Connection newGitlabConnection(long workspaceId) {
         return new Connection(
-                workspaceId, IntegrationKind.GITLAB, "200", new GitLabConfig("https://gitlab.example.com", 200L, null));
+                workspaceId, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.com", 200L, null));
     }
 }

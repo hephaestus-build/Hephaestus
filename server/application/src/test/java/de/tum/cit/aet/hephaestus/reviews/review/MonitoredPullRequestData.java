@@ -51,10 +51,7 @@ public class MonitoredPullRequestData {
     public ReviewIntegrationData.Scenario of(ReviewIntegrationData.Scenario seed) {
         long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         var connection = new Connection(
-                seed.workspace().getId(),
-                IntegrationKind.GITHUB,
-                Long.toString(installation),
-                new GitHubAppConfig(installation, seed.workspace().getAccountLogin(), null));
+                seed.workspace().getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var provider = providers
