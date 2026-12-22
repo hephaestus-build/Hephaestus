@@ -89,10 +89,17 @@ class GitHubMissedUninstalls {
     /** @return completed, or everything that kept the run from completing */
     private Set<Result> compare() {
         // Read before GitHub's list, so an installation that is connected meanwhile is not compared with an older list.
-        Set<Long> connected = connections.findConnectedInstallations().stream()
+        List<ConnectedInstallation> all = connections.findConnectedInstallations();
+        List<ConnectedInstallation> ofThisApp = all.stream()
                 .filter(installation -> Objects.equals(installation.appId(), tokens.getConfiguredAppId()))
-                .map(ConnectedInstallation::installationId)
-                .collect(Collectors.toSet());
+                .toList();
+        if (ofThisApp.size() < all.size()) {
+            log.warn(
+                    "GitHub uninstall check skipped connections of another or an unknown app: connections={}",
+                    all.size() - ofThisApp.size());
+        }
+        Set<Long> connected =
+                ofThisApp.stream().map(ConnectedInstallation::installationId).collect(Collectors.toSet());
         Set<Long> present =
                 tokens.installations().stream().map(AppInstallation::id).collect(Collectors.toSet());
         List<Long> missing = connected.stream()

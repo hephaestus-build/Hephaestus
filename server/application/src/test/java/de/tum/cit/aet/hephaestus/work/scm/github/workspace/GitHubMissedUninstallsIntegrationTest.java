@@ -76,7 +76,7 @@ class GitHubMissedUninstallsIntegrationTest extends BaseIntegrationTest {
         assertThat(closed(kept)).isFalse();
         assertThat(closed(unknown)).as("its app is not known").isFalse();
 
-        // The server start binds every installation that GitHub lists, which records the app.
+        // A bind at the server start records the app.
         bind(unknown, appId, unknownApp);
         uninstalls.closeMissed();
         assertThat(closed(unknown)).isTrue();

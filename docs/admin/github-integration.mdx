@@ -177,8 +177,10 @@ Then the daily check at 03:45 server time finds the missing installation and clo
 The check asks GitHub again for each missing installation.
 One run closes at most a tenth of the workspaces that it compares, but at least one.
 
-The check skips a connection that does not record its App.
-A server start records the App for each installation that GitHub still lists.
+The check skips a connection of another App, and an older connection that does not record its App.
+The server log then has `GitHub uninstall check skipped connections` with their number.
+A server start records the App for each installation that it connects to a workspace.
+It does not connect an installation that GitHub suspended, or one that the `filters.allowed-organizations` setting leaves out.
 
 A closed workspace is suspended and keeps all its data.
 To remove the data, a workspace owner deletes the workspace, or sets it to be erased in 30 days.

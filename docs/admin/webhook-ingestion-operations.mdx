@@ -102,6 +102,7 @@ The job needs the GitHub App ID and private key.
 `github.webhook.unrecovered` counts an event that failed all six attempts, for 2 hours after its last attempt.
 Redeliver such an event in the GitHub App settings under **Advanced** → **Recent Deliveries**, within three days.
 After three days, only the reconciliation sync recovers its effect.
+An uninstall of the App is different: [a daily check](./github-integration#undo) finds it.
 
 ## Which providers deliver again
 
