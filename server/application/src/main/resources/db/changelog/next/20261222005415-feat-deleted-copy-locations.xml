@@ -101,12 +101,13 @@ REVOKE ALL ON FUNCTION public.workspaces_with_expired_copy_locations(timestamp w
 GRANT EXECUTE ON FUNCTION public.workspaces_with_expired_copy_locations(timestamp with time zone) TO hephaestus_app;
 
 -- Whatever the cutoff, a place stays for at least the shortest feedback retention that a server accepts, 15 days
--- (FeedbackRetentionProperties). Only an admitted purge takes a newer one.
+-- (FeedbackRetentionProperties). In hours, because a day of an interval can have 23 or 25 of them. Only an admitted
+-- purge takes a newer place.
 CREATE FUNCTION public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)
     RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     WITH ended AS (
         DELETE FROM public.feedback_copy_location WHERE workspace_id = p_workspace
-            AND recorded_at <= cutoff AND recorded_at <= statement_timestamp() - interval '15 days' RETURNING 1
+            AND recorded_at <= cutoff AND recorded_at <= statement_timestamp() - interval '360 hours' RETURNING 1
     ) SELECT count(*) FROM ended
 $$;
 REVOKE ALL ON FUNCTION public.delete_feedback_copy_locations(bigint, timestamp with time zone) FROM PUBLIC;
