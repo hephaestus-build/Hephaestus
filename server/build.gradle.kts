@@ -4,8 +4,8 @@ import io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension
 // These dependencies run at build time and do not reach the application image.
 buildscript {
     dependencies {
-        classpath(platform("com.fasterxml.jackson:jackson-bom:2.23.0"))
-        classpath(platform("tools.jackson:jackson-bom:3.3.0"))
+        classpath(platform("com.fasterxml.jackson:jackson-bom:2.23.1"))
+        classpath(platform("tools.jackson:jackson-bom:3.3.1"))
         constraints {
             classpath("com.google.guava:guava:33.7.2-jre") { because("CVE-2026-102554") }
         }
@@ -15,7 +15,7 @@ buildscript {
         resolutionStrategy {
             activateDependencyLocking()
             force("com.graphql-java:graphql-java:20.9")
-            force("com.github.jknack:handlebars:4.5.8")
+            force("com.github.jknack:handlebars:4.6.1")
             force("org.freemarker:freemarker:2.3.35")
         }
         // 4.5.2 offers a Nashorn-backed helper and the ASM tree it needs. The generation configured
