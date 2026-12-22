@@ -449,7 +449,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         Object yaml = new Yaml().load(Files.readString(Path.of("..", "agent-gateway.yaml")));
         var paths = OBJECT_MAPPER.valueToTree(yaml).path("paths");
         assertThat(paths.size()).isPositive();
-        bodyBudgetBytes = Long.MAX_VALUE;
+        bodyBudgetBytes = 1024L * Integer.MAX_VALUE;
         for (var path : paths.properties()) {
             for (var operation : path.getValue().properties()) {
                 String method = operation.getKey().toUpperCase(Locale.ROOT);

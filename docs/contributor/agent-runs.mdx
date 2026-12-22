@@ -889,6 +889,20 @@ Each run kind that a sandbox drives has one `SandboxRunKind` bean from `agentrun
 Two kinds are registered: `REVIEW` measures a review, and `REVIEW_COMPOSE` composes its feedback.
 A `REVIEW_COMPOSE` run continues the `REVIEW` run of its review (`AgentRuns.continueAs`). Its epochs go on from the ended run, and it spends no attempt, because it is the next step of the work, not a retry.
 
+### Gateway description
+
+`server/agent-gateway.yaml` describes every HTTP route that a sandbox calls. It is generated from the controllers that carry `@SandboxRoute`, and it is not part of the public API in `server/openapi.yaml`.
+A sandbox can be older than the server that it calls. Thus, read the diff of this file as a change to a caller that you cannot update.
+
+After you change a sandbox route or one of its fields, run `vp run generate:api`. [Generated API drift](./ci-cd.mdx#generated-api-drift) fails a pull request whose file differs from the code.
+`AgentGatewayContract` adds the answers that all the routes share. A controller declares the answers of its own routes with `@ApiResponse`. No gate compares those status codes with the code, so check them when you change what a route answers.
+
+The file does not describe the fields of these bodies, because the controllers do not fix them:
+
+- The answer of `GET …/context`. Each run kind writes its own JSON.
+- The answer of `POST …/turn/sandbox/document`, and the refusal of `POST …/turn/sandbox/load`.
+- The request and the answer of a model route. They are in the protocol of the model's provider, and the gateway also passes on the provider's error status.
+
 ### Sandbox dispatch
 
 `SandboxDispatcher` starts the sandboxes that queued runs need. It runs where the sandbox owner is. It runs when a run is queued and every `hephaestus.agent.capacity.lease-renewal`.

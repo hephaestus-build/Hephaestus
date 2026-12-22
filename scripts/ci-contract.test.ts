@@ -265,7 +265,7 @@ void describe("ci-contract: tooling", () => {
 		const openapi = runScript(build, ["jobs", "server-api"], "OpenAPI specification and client");
 		assert.match(
 			openapi,
-			/assert-generated-clean\.ts server\/openapi\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
+			/assert-generated-clean\.ts server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
 		);
 		const api = await readFile(".github/workflows/openapi-autocommit.yml", "utf8");
 		for (const client of ["extension", "figma-plugin"]) {
@@ -277,7 +277,7 @@ void describe("ci-contract: tooling", () => {
 		);
 		assert.match(
 			job(api, "commit"),
-			/-- server\/openapi\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
+			/-- server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
 		);
 		// A client edited without a server change still meets the drift check, which needs the JAR.
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));

@@ -1,0 +1,4100 @@
+openapi: 3.1.0
+info:
+  description: "Every HTTP route that a sandbox calls. It is internal: a sandbox reaches it only on the gateway connector, and the public API does not contain it. The Spring answers to a request that matches no operation here (404, 405, 406 and 415) are not listed."
+  title: Hephaestus agent gateway
+  version: unversioned
+security:
+  - sandboxToken: []
+paths:
+  /internal/agent/next:
+    post:
+      description: |-
+        The subject's next run, leased to this sandbox; <code>204</code> when none came due while the request waited, and
+         <code>410</code> when the sandbox was retired meanwhile, so its driver stops. Only the run kinds that this sandbox's
+         kind drives are offered, and each kind moves its domain row in the transaction of the lease.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Assignment"
+          description: The run, leased to this sandbox
+        "204":
+          description: No run came due while the request waited
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "410":
+          description: "The sandbox was retired: it stops"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      summary: |-
+        The subject's next run, leased to this sandbox; <code>204</code> when none came due while the request waited, and
+         <code>410</code> when the sandbox was retired meanwhile, so its driver stops.
+  /internal/agent/runs/{runId}/composition/close:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloseAnswer"
+          description: The composition is closed or handed on
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The inputs of the composition are gone: INPUTS_ERASED or INPUTS_GONE"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+  /internal/agent/runs/{runId}/composition/next:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NextRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NextAnswer"
+          description: The next session, or the cause that stops every destination
+        "204":
+          description: No session is left
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The inputs of the composition are gone: INPUTS_ERASED or INPUTS_GONE"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+  /internal/agent/runs/{runId}/composition/stop:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StopRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The inputs of the composition are gone: INPUTS_ERASED or INPUTS_GONE"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+  /internal/agent/runs/{runId}/composition/tools/{name}:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ToolRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolResult"
+          description: What the tool answered
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The model did not write this tool call: NOT_A_MODEL_TOOL_CALL"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The inputs of the composition are gone: INPUTS_ERASED or INPUTS_GONE"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+  /internal/agent/runs/{runId}/context:
+    get:
+      description: The run's context, as its kind's loop reads it.
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type:
+                  - string
+                  - number
+                  - boolean
+                  - object
+                  - array
+                  - "null"
+          description: OK
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      summary: The run's context, as its kind's loop reads it.
+  /internal/agent/runs/{runId}/end:
+    post:
+      description: |-
+        Ends the run, or hands it on. A run that this claim already ended answers as ended. A sandbox whose network
+         policy did not hold ends its run as <code>unisolated</code>: the run is handed on and the sandbox taken back in one
+         transaction, also when the run had moved on already, because the sandbox is unsafe whatever its run.
+         A report draft that hands on also returns its sandbox, so the slot can serve another report.
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/End"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      summary: Ends the run, or hands it on.
+  /internal/agent/runs/{runId}/lease:
+    post:
+      description: Extends the run's lease; the sandbox renews it as long as it works.
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lease"
+          description: OK
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      summary: Extends the run's lease; the sandbox renews it as long as it works.
+  /internal/agent/runs/{runId}/runtime:
+    get:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Capabilities"
+          description: OK
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+  /internal/agent/runs/{runId}/runtime/result:
+    post:
+      description: Its declared length is bounded on the gateway chain before this is reached.
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+        - in: header
+          name: Content-Digest
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: x-sandbox-exit-code
+          required: true
+          schema:
+            type: integer
+            format: int32
+        - in: header
+          name: x-sandbox-timed-out
+          required: true
+          schema:
+            type: boolean
+      requestBody:
+        content:
+          application/x-tar:
+            schema:
+              type: string
+              format: binary
+        required: true
+      responses:
+        "204":
+          description: The result is recorded
+          headers:
+            ETag:
+              description: The digest of the result
+              schema:
+                type: string
+              style: simple
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      summary: Its declared length is bounded on the gateway chain before this is reached.
+      x-body-limit-bytes: 52428800
+  /internal/agent/runs/{runId}/runtime/workspace:
+    get:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      responses:
+        "200":
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+          description: The workspace of the review
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+  /internal/agent/runs/{runId}/turn/end:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EndRequest"
+        required: true
+      responses:
+        "204":
+          description: The attempt ended
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run. With the member stop, the turn stopped: the sandbox may only end it"
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/agent/runs/{runId}/turn/link-problem:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProblemLink"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemLink"
+          description: The answer may link the problem
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run. With the member stop, the turn stopped: the sandbox may only end it"
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The answer may not link this problem
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/agent/runs/{runId}/turn/link-result:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResultLink"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultLink"
+          description: The answer may link the result
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run. With the member stop, the turn stopped: the sandbox may only end it"
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The answer may not link this result
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/agent/runs/{runId}/turn/partial:
+    post:
+      description: Sends the attempt's newest partial answer to readers.
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+        - description: whether it is the attempt's first, which times the attempt's first token
+          in: query
+          name: first
+          required: false
+          schema:
+            type: boolean
+            default: false
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Update"
+        required: true
+      responses:
+        "204":
+          description: The readers get the partial answer
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run. With the member stop, the turn stopped: the sandbox may only end it"
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      summary: Sends the attempt's newest partial answer to readers.
+      x-body-limit-bytes: 1048576
+  /internal/agent/runs/{runId}/turn/sandbox/document:
+    post:
+      description: An item listed in the context index is read on demand, then staged in the sandbox for Pi's read tool.
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoadRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type:
+                  - string
+                  - number
+                  - boolean
+                  - object
+                  - array
+                  - "null"
+          description: The document, as the context index names it
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The turn has no such document, or the gateway hides the run
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run. With the member stop, the turn stopped: the sandbox may only end it"
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      summary: An item listed in the context index is read on demand, then staged in the sandbox for Pi's read tool.
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/agent/runs/{runId}/turn/sandbox/load:
+    post:
+      description: |-
+        <code>load_context</code>: the item as an archive, with what the model reads about it in {@link de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController#LOAD_HEADER #LOAD_HEADER}, or a
+         refusal as JSON.
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoadRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+            application/x-tar:
+              schema:
+                type: string
+                format: binary
+          description: The item as an archive, or as JSON the refusal that the model reads
+          headers:
+            Hephaestus-Load:
+              description: "Only with an archive: Base64url of the JSON that the model reads about it"
+              schema:
+                type: string
+              style: simple
+            Hephaestus-Load-Sha256:
+              description: "Only with an archive: its SHA-256 in hex"
+              schema:
+                type: string
+              style: simple
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The turn may not load context, or the gateway hides the run
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run. With the member stop, the turn stopped: the sandbox may only end it"
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      summary: |-
+        <code>load_context</code>: the item as an archive, with what the model reads about it in {@link de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController#LOAD_HEADER #LOAD_HEADER}, or a
+         refusal as JSON.
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/agent/runs/{runId}/turn/search:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResponse"
+          description: What the search found
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run. With the member stop, the turn stopped: the sandbox may only end it"
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The branch is not main, this or all
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/agent/runs/{runId}/turn/show-feedback:
+    post:
+      parameters:
+        - in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The run of the path
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackShow"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackShow"
+          description: The answer may show the words of the feedback
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The run is not one of this sandbox, a run header is missing or does not agree with the path, or the run is of a kind that does not have this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run. With the member stop, the turn stopped: the sandbox may only end it"
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The answer may not show this feedback
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/llm/admit-results:
+    post:
+      parameters:
+        - description: The run that the sandbox holds
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SealResultsRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdmissionResponseDTO"
+          description: The checked answer
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live, or a run header is missing or not valid
+        "403":
+          description: This sandbox may not call this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+            text/plain:
+              schema:
+                type: string
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server refuses the results
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/llm/chat/completions:
+    post:
+      parameters:
+        - description: The run that the sandbox holds
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+        - description: The model that a report draft must use; required for a report draft
+          in: header
+          name: X-Draft-Model
+          schema:
+            type: string
+        - description: The practice of a review session, for the usage of the call
+          in: header
+          name: X-Agent-Practice
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        description: A streamed request in the protocol of the model's provider
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+            text/event-stream:
+              schema:
+                type: string
+          description: The answer in the protocol of the model's provider
+        "400":
+          description: The body is missing or no JSON object, asks for no stream or for more output than the run may take, or the request has query parameters. The body is text
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live, or a run header is missing or not valid
+        "402":
+          description: The budget of the scan does not permit the call
+        "403":
+          description: This sandbox may not make this call
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The model of the run uses another protocol
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+            text/plain:
+              schema:
+                type: string
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "429":
+          description: A budget is spent or held, a draft allowance is used up, or too many requests or calls are in flight. The body is text, JSON or a problem
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "502":
+          description: The model is not configured, or its provider is not reachable. The body is text
+        "503":
+          description: The model has no capacity or is paused, or the server cannot answer now. The body is text, JSON or a problem, or is empty
+        "504":
+          description: The provider did not answer in time. The body is JSON with the member error
+        4XX:
+          description: Another status of the provider
+          headers:
+            Hephaestus-Proxy-Refusal:
+              description: "On any error status, when a rule of the gateway refused the call: that rule"
+              schema:
+                $ref: "#/components/schemas/ProxyRefusal"
+              style: simple
+        5XX:
+          description: Another status of the provider
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/llm/check-result:
+    post:
+      description: |-
+        Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing. The
+         runner keeps its result when a check fails, so a failed check is no error of the attempt.
+      parameters:
+        - description: The run that the sandbox holds
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdmissionRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultCheckResponseDTO"
+          description: The checked answer
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live, or a run header is missing or not valid
+        "403":
+          description: This sandbox may not call this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+            text/plain:
+              schema:
+                type: string
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server refuses the results
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      summary: Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing.
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/llm/responses:
+    post:
+      parameters:
+        - description: The run that the sandbox holds
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+        - description: The model that a report draft must use; required for a report draft
+          in: header
+          name: X-Draft-Model
+          schema:
+            type: string
+        - description: The practice of a review session, for the usage of the call
+          in: header
+          name: X-Agent-Practice
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        description: A streamed request in the protocol of the model's provider
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+            text/event-stream:
+              schema:
+                type: string
+          description: The answer in the protocol of the model's provider
+        "400":
+          description: The body is missing or no JSON object, asks for no stream or for more output than the run may take, or the request has query parameters. The body is text
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live, or a run header is missing or not valid
+        "402":
+          description: The budget of the scan does not permit the call
+        "403":
+          description: This sandbox may not make this call
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The model of the run uses another protocol
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+            text/plain:
+              schema:
+                type: string
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "429":
+          description: A budget is spent or held, a draft allowance is used up, or too many requests or calls are in flight. The body is text, JSON or a problem
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "502":
+          description: The model is not configured, or its provider is not reachable. The body is text
+        "503":
+          description: The model has no capacity or is paused, or the server cannot answer now. The body is text, JSON or a problem, or is empty
+        "504":
+          description: The provider did not answer in time. The body is JSON with the member error
+        4XX:
+          description: Another status of the provider
+          headers:
+            Hephaestus-Proxy-Refusal:
+              description: "On any error status, when a rule of the gateway refused the call: that rule"
+              schema:
+                $ref: "#/components/schemas/ProxyRefusal"
+              style: simple
+        5XX:
+          description: Another status of the provider
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/llm/stage-result:
+    post:
+      parameters:
+        - description: The run that the sandbox holds
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdmissionRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StageResponseDTO"
+          description: The checked answer
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live, or a run header is missing or not valid
+        "403":
+          description: This sandbox may not call this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+            text/plain:
+              schema:
+                type: string
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server refuses the results
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/llm/start-practice:
+    post:
+      parameters:
+        - description: The run that the sandbox holds
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PracticeStartRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeStartResponseDTO"
+          description: The checked answer
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The body, a header or a parameter is missing or not valid
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live, or a run header is missing or not valid
+        "403":
+          description: This sandbox may not call this route
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+            text/plain:
+              schema:
+                type: string
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server refuses the results
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too many requests, or too many body bytes in flight
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+                format: int32
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot answer now. A sandbox calls again
+          headers:
+            Retry-After:
+              description: Seconds to wait, when the server names them
+              schema:
+                type: integer
+                format: int32
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+  /internal/llm/v1/messages:
+    post:
+      parameters:
+        - description: The run that the sandbox holds
+          in: header
+          name: X-Agent-Run
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        - description: The epoch of the claim, from the run's assignment
+          in: header
+          name: X-Agent-Epoch
+          required: true
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,8}$
+        - description: The model that a report draft must use; required for a report draft
+          in: header
+          name: X-Draft-Model
+          schema:
+            type: string
+        - description: The practice of a review session, for the usage of the call
+          in: header
+          name: X-Agent-Practice
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        description: A streamed request in the protocol of the model's provider
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+            text/event-stream:
+              schema:
+                type: string
+          description: The answer in the protocol of the model's provider
+        "400":
+          description: The body is missing or no JSON object, asks for no stream or for more output than the run may take, or the request has query parameters. The body is text
+        "401":
+          description: The token is missing or not valid, or the sandbox is not live, or a run header is missing or not valid
+        "402":
+          description: The budget of the scan does not permit the call
+        "403":
+          description: This sandbox may not make this call
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The model of the run uses another protocol
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+            text/plain:
+              schema:
+                type: string
+          description: The claim no longer holds the run, the run's authority changed, or another write came first. A sandbox stops the run
+        "411":
+          description: The body has no Content-Length
+        "413":
+          description: The body is larger than x-body-limit-bytes
+        "429":
+          description: A budget is spent or held, a draft allowance is used up, or too many requests or calls are in flight. The body is text, JSON or a problem
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: An error of the server
+        "502":
+          description: The model is not configured, or its provider is not reachable. The body is text
+        "503":
+          description: The model has no capacity or is paused, or the server cannot answer now. The body is text, JSON or a problem, or is empty
+        "504":
+          description: The provider did not answer in time. The body is JSON with the member error
+        4XX:
+          description: Another status of the provider
+          headers:
+            Hephaestus-Proxy-Refusal:
+              description: "On any error status, when a rule of the gateway refused the call: that rule"
+              schema:
+                $ref: "#/components/schemas/ProxyRefusal"
+              style: simple
+        5XX:
+          description: Another status of the provider
+      x-body-limit-bytes: 4194304
+      x-body-limit-property: hephaestus.sandbox.gateway.max-request-bytes
+components:
+  schemas:
+    AdmissionRequestDTO:
+      type: object
+      properties:
+        attempt:
+          type: integer
+          format: int32
+        contractVersion:
+          type: integer
+          format: int32
+        jobId:
+          type: string
+          format: uuid
+        nonResults:
+          type: array
+          items:
+            $ref: "#/components/schemas/RuntimeNonResultDTO"
+          maxItems: 1
+          minItems: 0
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuestionAnswersDTO"
+          maxItems: 1
+          minItems: 0
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubmittedResultDTO"
+          maxItems: 1
+          minItems: 0
+        reviewId:
+          type: string
+          format: uuid
+      required:
+        - jobId
+        - nonResults
+        - results
+        - reviewId
+    AdmissionResponseDTO:
+      type: object
+      properties:
+        admissionDigest:
+          type: string
+        admitted:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdmittedResultDTO"
+        attempt:
+          type: integer
+          format: int32
+        contractVersion:
+          type: integer
+          format: int32
+        conversationEligibility:
+          anyOf:
+            - $ref: "#/components/schemas/ConversationEligibilityDTO"
+            - type: "null"
+        jobId:
+          type: string
+          format: uuid
+        practicePageSupport:
+          anyOf:
+            - $ref: "#/components/schemas/PracticePageSupportDTO"
+            - type: "null"
+        privateHistory:
+          anyOf:
+            - $ref: "#/components/schemas/PrivateFeedbackHistoryDTO"
+            - type: "null"
+        privateProgress:
+          $ref: "#/components/schemas/PrivateProgressDTO"
+        publicReviewed:
+          type: boolean
+        reviewId:
+          type: string
+          format: uuid
+        withheld:
+          type: array
+          items:
+            $ref: "#/components/schemas/Withheld"
+      required:
+        - admissionDigest
+        - admitted
+        - attempt
+        - contractVersion
+        - conversationEligibility
+        - jobId
+        - practicePageSupport
+        - privateHistory
+        - privateProgress
+        - publicReviewed
+        - reviewId
+        - withheld
+    AdmittedProblemDTO:
+      type: object
+      properties:
+        basis:
+          anyOf:
+            - oneOf:
+                - $ref: "#/components/schemas/DutyBasis"
+                - $ref: "#/components/schemas/IntroducedBasis"
+                - $ref: "#/components/schemas/StateBasis"
+                - $ref: "#/components/schemas/WorsenedBasis"
+            - type: "null"
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectedCitationDTO"
+        explanation:
+          type:
+            - string
+            - "null"
+        id:
+          type: string
+          format: uuid
+        identity:
+          type:
+            - string
+            - "null"
+        key:
+          type:
+            - string
+            - "null"
+        nextStep:
+          type:
+            - string
+            - "null"
+        position:
+          type: integer
+          format: int32
+        publicEligible:
+          type: boolean
+        resultId:
+          type: string
+          format: uuid
+        severity:
+          $ref: "#/components/schemas/Severity"
+        summary:
+          type: string
+      required:
+        - basis
+        - citations
+        - explanation
+        - id
+        - identity
+        - key
+        - nextStep
+        - position
+        - publicEligible
+        - resultId
+        - severity
+        - summary
+    AdmittedResultDTO:
+      type: object
+      properties:
+        coverage:
+          oneOf:
+            - $ref: "#/components/schemas/HostCoverage"
+        evidence:
+          type:
+            - string
+            - number
+            - boolean
+            - object
+            - array
+            - "null"
+        example:
+          type:
+            - number
+            - boolean
+            - string
+            - "null"
+            - array
+            - object
+        explanation:
+          type:
+            - string
+            - "null"
+        itemId:
+          type: string
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+        practiceSlug:
+          type: string
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdmittedProblemDTO"
+        publicEligible:
+          type: boolean
+        resultId:
+          type: string
+          format: uuid
+        summary:
+          type:
+            - string
+            - "null"
+        summaryOnly:
+          type: boolean
+      required:
+        - coverage
+        - evidence
+        - example
+        - explanation
+        - itemId
+        - outcome
+        - practiceSlug
+        - problems
+        - publicEligible
+        - resultId
+        - summary
+        - summaryOnly
+    AgentRunKind:
+      type: string
+      enum:
+        - REVIEW
+        - REVIEW_COMPOSE
+        - TURN
+        - DIGEST
+        - DRAFT_REPORT
+        - ANSWER
+        - FEEDBACK
+    Assignment:
+      type: object
+      properties:
+        deadline:
+          type: string
+          format: date-time
+          description: when the run ends whatever its lease; null for none
+        epoch:
+          type: integer
+          format: int32
+          description: the lease's fencing number, which every later call of the run names
+        kind:
+          $ref: "#/components/schemas/AgentRunKind"
+        leasedUntil:
+          type: string
+          format: date-time
+          description: when the lease ends unless the sandbox renews it
+        runId:
+          type: string
+          format: uuid
+      required:
+        - epoch
+        - kind
+        - leasedUntil
+        - runId
+    Capabilities:
+      type: object
+      properties:
+        protocolVersion:
+          type: integer
+          format: int32
+        resultByteBudget:
+          type: integer
+          format: int64
+          description: the most that the result may hold, as {@link SandboxOutputArchive SandboxOutputArchive} reads it
+        workspaceByteBudget:
+          type: integer
+          format: int64
+          description: the maximum size of the download and of the decoded tar
+      required:
+        - protocolVersion
+        - resultByteBudget
+        - workspaceByteBudget
+    CitationProof:
+      type: object
+      properties:
+        itemSha256:
+          type: string
+        quoteSha256:
+          type: string
+        status:
+          $ref: "#/components/schemas/CitationVerificationStatus"
+      required:
+        - itemSha256
+        - quoteSha256
+        - status
+    CitationSide:
+      type: string
+      enum:
+        - OLD
+        - NEW
+    CitationVerificationStatus:
+      type: string
+      enum:
+        - VERIFIED
+    ClaimBasis:
+      discriminator:
+        mapping:
+          duty: "#/components/schemas/DutyBasis"
+          introduced: "#/components/schemas/IntroducedBasis"
+          state: "#/components/schemas/StateBasis"
+          worsened: "#/components/schemas/WorsenedBasis"
+        propertyName: type
+      properties:
+        type:
+          type: string
+      required:
+        - type
+    CloseAnswer:
+      type: object
+      properties:
+        handedOn:
+          $ref: "#/components/schemas/CompositionStop"
+          description: the passing cause that left a destination open, so that another attempt composes it
+    CloseRequest:
+      type: object
+      properties:
+        stops:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/CompositionStop"
+          description: the cause each destination stopped with, as the loop observed it; the server records the reason
+      required:
+        - stops
+    ClosedPracticePageSupportDTO:
+      type: object
+      properties:
+        readAt:
+          type: string
+          format: date-time
+        refusal:
+          type:
+            - string
+            - "null"
+        state:
+          $ref: "#/components/schemas/PracticePageSupportState"
+          enum:
+            - UNAVAILABLE
+            - REFUSED
+      required:
+        - readAt
+        - refusal
+        - state
+    CompletePracticePageSupportDTO:
+      type: object
+      properties:
+        practices:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeSupportDTO"
+        readAt:
+          type: string
+          format: date-time
+        state:
+          $ref: "#/components/schemas/PracticePageSupportState"
+          enum:
+            - COMPLETE
+      required:
+        - practices
+        - readAt
+        - state
+    CompositionSessionsEnding:
+      type: string
+      enum:
+        - STORED
+        - RECOMPOSE
+        - STOPPED
+    CompositionStop:
+      type: string
+      enum:
+        - NO_AI
+        - BUDGET
+        - DEADLINE
+        - MODEL_UNAVAILABLE
+        - MODEL_REFUSED
+        - CONTEXT_WINDOW
+        - PUBLICATION_REFUSED
+        - NO_DECISION
+        - STEP_LIMIT
+        - INPUTS_GONE
+        - INPUTS_ERASED
+        - RETRIES_EXHAUSTED
+        - PROVIDER
+        - CAPACITY
+        - ROUTING_UNAVAILABLE
+        - UNEXPECTED
+        - TEAM_AI_NOT_PERMITTED
+    ConversationDecision:
+      type: string
+      enum:
+        - ADMIT
+        - FEEDBACK_OFF
+        - CONVERSATION_UNAVAILABLE
+        - GATE_REFUSED
+        - UNATTRIBUTABLE_SUBJECT
+        - REVIEWER_DEFERRED
+        - BACKFILL_QUIET
+    ConversationEligibilityDTO:
+      type: object
+      properties:
+        readAt:
+          type: string
+          format: date-time
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResultDecisionDTO"
+        state:
+          $ref: "#/components/schemas/ConversationEligibilityState"
+      required:
+        - readAt
+        - results
+        - state
+    ConversationEligibilityState:
+      type: string
+      enum:
+        - COMPLETE
+        - UNAVAILABLE
+        - REFUSED
+    ConversationTurnFailureReason:
+      type: string
+      enum:
+        - ERROR
+        - DEADLINE
+        - STALLED
+    ConversationTurnOutcome:
+      type: string
+      enum:
+        - DONE
+        - STOPPED
+        - FAILED
+    Coverage:
+      type: object
+      properties:
+        hasMore:
+          type: boolean
+          description: older matching feedback exists beyond <code>maxEntries</code>
+        maxEntries:
+          type: integer
+          format: int32
+        omittedWithoutCopyAuthority:
+          type: integer
+          format: int32
+          description: matching feedback left out because its support may not be copied here
+      required:
+        - hasMore
+        - maxEntries
+        - omittedWithoutCopyAuthority
+    CoverageOmission:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int32
+        items:
+          type: array
+          items:
+            type: string
+        reason:
+          $ref: "#/components/schemas/OmissionReason"
+        what:
+          type: string
+      required:
+        - count
+        - reason
+        - what
+    Currentness:
+      type: string
+      enum:
+        - CURRENT
+        - STALE
+        - UNVERIFIABLE
+    Delivered:
+      type: object
+      properties:
+        basedOn:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrivateFeedbackHistoryBasis"
+        body:
+          type:
+            - string
+            - "null"
+        bodyRole:
+          anyOf:
+            - $ref: "#/components/schemas/PrivateFeedbackHistoryBodyRole"
+            - type: "null"
+        deliveredAt:
+          type: string
+          format: date-time
+        destination:
+          $ref: "#/components/schemas/FeedbackDestination"
+        id:
+          type: string
+          format: uuid
+        recordedClaimCurrentness:
+          $ref: "#/components/schemas/Currentness"
+        withdrawn:
+          type: boolean
+      required:
+        - basedOn
+        - body
+        - bodyRole
+        - deliveredAt
+        - destination
+        - id
+        - recordedClaimCurrentness
+        - withdrawn
+    DutyBasis:
+      allOf:
+        - $ref: "#/components/schemas/ClaimBasis"
+        - type: object
+          properties:
+            criterionQuote:
+              type: string
+            event:
+              type: integer
+              format: int32
+            explanation:
+              type: string
+          required:
+            - criterionQuote
+            - event
+            - explanation
+    End:
+      type: object
+      properties:
+        answer:
+          type: string
+          maxLength: 24000
+          minLength: 0
+        cause:
+          type: string
+          description: |-
+            the hand-on cause that the server answered a composition loop's close, or the crash of a review
+                 program; <code>null</code> for none
+        outcome:
+          type: string
+          enum:
+            - completed
+            - handed_on
+            - unisolated
+      required:
+        - outcome
+    EndRequest:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: |-
+            the kind of failure of a failed attempt, for the operator's log; never shown to the developer.
+                 Text outside {@link de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController.EndRequest#FAILURE_DETAILS #FAILURE_DETAILS} is logged as unrecognized, not quoted.
+          maxLength: 500
+          minLength: 0
+        entries:
+          type: array
+          items:
+            type:
+              - string
+              - number
+              - boolean
+              - object
+              - array
+              - "null"
+          maxItems: 500
+          minItems: 0
+        lastPartial:
+          type:
+            - string
+            - number
+            - boolean
+            - object
+            - array
+            - "null"
+        outcome:
+          $ref: "#/components/schemas/ConversationTurnOutcome"
+        reason:
+          $ref: "#/components/schemas/ConversationTurnFailureReason"
+      required:
+        - entries
+        - outcome
+    FeedbackDestination:
+      type: string
+      enum:
+        - ON_WORK
+        - PRACTICE_PAGE
+        - CONVERSATION
+    FeedbackShow:
+      type: object
+      description: |-
+        <code>show_feedback</code>: the echo means this attempt holds the claim on the feedback's conversation copy, so the
+         answer may show its words ({@link ConversationTurnContexts#showFeedback ConversationTurnContexts#showFeedback}).
+      properties:
+        feedbackId:
+          type: string
+          format: uuid
+      required:
+        - feedbackId
+    FeedbackStopReason:
+      type: string
+      enum:
+        - VOLUME_CAPPED
+        - COMPOSER_WITHHELD
+        - NOTHING_NEW
+        - REPEATS_DELIVERED_NOTE
+        - REACTED_DISAGREE
+        - REACTED_NOT_APPLICABLE
+        - CONVERSATION_EXPIRED
+        - DELIVERY_UNCONFIRMED
+        - ITEM_GONE
+        - ITEM_NOT_VISIBLE
+        - CONSENT_WITHHELD
+        - ITEM_CLOSED
+        - ITEM_MERGED
+        - ITEM_STATE_INELIGIBLE
+        - ISSUE_SNAPSHOT_CHANGED
+        - PUBLIC_SUBJECT_INELIGIBLE
+        - NO_AI
+        - DELIVERY_OFF
+        - PERSON_SUPPRESSED
+        - RECIPIENT_UNAVAILABLE
+        - EMPTY_AFTER_SANITIZE
+        - INSTANCE_SILENCED
+        - FEEDBACK_OFF
+        - FEEDBACK_ON_REQUEST
+        - WORKSPACE_DISABLED
+        - WORKSPACE_DELIVERY_PAUSED
+        - STALE_ROLLOUT_REVISION
+        - OUTSIDE_CURRENT_SCOPE
+        - APPROVAL_STALE
+        - PRACTICE_REQUIRES_APPROVAL
+        - APPROVAL_RETIRED
+        - WORK_COPY_OFF
+        - BACKFILL_QUIET
+        - RESULT_MARKED_INCORRECT
+        - REVIEWED_VERSION_CHANGED
+        - SOURCE_BRANCH_MISSING
+        - REVIEW_CANCELLED
+        - EVIDENCE_NOT_PERMITTED
+        - NO_EVIDENCE
+        - UNCORROBORATED
+        - PUBLIC_HISTORY_CHANGED
+        - PUBLIC_DELIVERY_UNRESOLVED
+        - STEP_LIMIT
+        - NOT_COMPOSED
+        - NOT_SENT_AGAIN
+        - DEADLINE_PASSED
+        - RESTORE_HELD
+        - LINEAGE_CLOSED
+    HostCoverage:
+      allOf:
+        - $ref: "#/components/schemas/ResultCoverage"
+        - type: object
+          properties:
+            complete:
+              type: boolean
+            failedReads:
+              type: integer
+              format: int32
+            omitted:
+              type: array
+              items:
+                $ref: "#/components/schemas/CoverageOmission"
+            reads:
+              type: integer
+              format: int32
+            receipts:
+              type: array
+              items:
+                $ref: "#/components/schemas/ReadReceipt"
+            truncatedReads:
+              type: integer
+              format: int32
+          required:
+            - complete
+            - failedReads
+            - reads
+            - receipts
+            - truncatedReads
+    IntegrationKind:
+      type: string
+      enum:
+        - GITHUB
+        - GITLAB
+        - SLACK
+        - OUTLINE
+        - FIGMA
+    IntroducedBasis:
+      allOf:
+        - $ref: "#/components/schemas/ClaimBasis"
+        - type: object
+          properties:
+            explanation:
+              type: string
+            head:
+              type: integer
+              format: int32
+          required:
+            - explanation
+            - head
+    ItemRefDTO:
+      type: object
+      properties:
+        container:
+          type: string
+        id:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        kind:
+          type: string
+        label:
+          type: string
+        parentId:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        path:
+          type: string
+        provider:
+          $ref: "#/components/schemas/IntegrationKind"
+        removedAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+        url:
+          type: string
+      required:
+        - id
+        - kind
+        - label
+    Lease:
+      type: object
+      properties:
+        leasedUntil:
+          type: string
+          format: date-time
+          description: when the lease ends unless the sandbox renews it again
+      required:
+        - leasedUntil
+    LlmApiProtocol:
+      type: string
+      enum:
+        - anthropic-messages
+        - openai-completions
+        - openai-responses
+    LoadRequest:
+      type: object
+      properties:
+        path:
+          type: string
+          maxLength: 512
+          minLength: 0
+      required:
+        - path
+    Location:
+      type: object
+      description: A cited range of lines, by its path as the review brief showed it.
+      properties:
+        endLine:
+          type: integer
+          format: int32
+        path:
+          type: string
+        side:
+          $ref: "#/components/schemas/CitationSide"
+        startLine:
+          type: integer
+          format: int32
+      required:
+        - path
+    Model:
+      type: object
+      description: The model settings frozen on the attempt, and the window its requests must fit.
+      properties:
+        maxOutputTokens:
+          type: integer
+          format: int32
+        modelId:
+          type: string
+        protocol:
+          $ref: "#/components/schemas/LlmApiProtocol"
+        reasoningEffort:
+          $ref: "#/components/schemas/ReasoningEffort"
+        temperature:
+          type: number
+          format: double
+      required:
+        - maxOutputTokens
+        - modelId
+        - protocol
+    NextAnswer:
+      type: object
+      description: The next session of a composition, or the cause that stops every destination.
+      properties:
+        deadline:
+          type: string
+          format: date-time
+          description: when the run stops; each destination and model call shares this stored deadline
+        lastAttempt:
+          type: boolean
+          description: "whether this attempt is the review's last: a passing cause then withholds instead of handing on"
+        session:
+          $ref: "#/components/schemas/Session"
+        unavailable:
+          $ref: "#/components/schemas/CompositionStop"
+      required:
+        - deadline
+        - lastAttempt
+    NextRequest:
+      type: object
+      properties:
+        finished:
+          type: array
+          description: the destinations whose sessions the composition already ended
+          items:
+            $ref: "#/components/schemas/FeedbackDestination"
+      required:
+        - finished
+    OmissionReason:
+      type: string
+      enum:
+        - selection
+        - truncated
+        - unavailable
+        - budget
+        - deadline
+        - too-large
+        - off-format
+        - refused
+        - error
+        - unchecked-answer
+        - cancelled
+    PracticePageDecision:
+      type: string
+      enum:
+        - ADMIT
+        - FEEDBACK_OFF
+        - GATE_REFUSED
+        - NO_EVIDENCE
+        - UNCORROBORATED
+        - BACKFILL_HELD
+        - RECENTLY_SURFACED
+        - UNATTRIBUTABLE_SUBJECT
+    PracticePageSupportDTO:
+      discriminator:
+        mapping:
+          COMPLETE: "#/components/schemas/CompletePracticePageSupportDTO"
+          REFUSED: "#/components/schemas/ClosedPracticePageSupportDTO"
+          UNAVAILABLE: "#/components/schemas/ClosedPracticePageSupportDTO"
+        propertyName: state
+      oneOf:
+        - $ref: "#/components/schemas/CompletePracticePageSupportDTO"
+        - $ref: "#/components/schemas/ClosedPracticePageSupportDTO"
+    PracticePageSupportState:
+      type: string
+      enum:
+        - COMPLETE
+        - UNAVAILABLE
+        - REFUSED
+    PracticeQuestionAnswer:
+      type: string
+      enum:
+        - YES
+        - NO
+        - OPEN
+        - INAPPLICABLE
+    PracticeQuestionCheck:
+      type: string
+      enum:
+        - FORMAT
+        - EVIDENCE
+    PracticeStartRequestDTO:
+      type: object
+      properties:
+        practiceSlug:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+        - practiceSlug
+    PracticeStartResponseDTO:
+      type: object
+      properties:
+        current:
+          type: boolean
+        practiceSlug:
+          type: string
+      required:
+        - current
+        - practiceSlug
+    PracticeSupportDTO:
+      type: object
+      properties:
+        decision:
+          $ref: "#/components/schemas/PracticePageDecision"
+        occurrences:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupportOccurrenceDTO"
+        practiceSlug:
+          type: string
+        stopReason:
+          anyOf:
+            - $ref: "#/components/schemas/FeedbackStopReason"
+            - type: "null"
+      required:
+        - decision
+        - occurrences
+        - practiceSlug
+        - stopReason
+    PrivateFeedbackHistoryBasis:
+      type: object
+      properties:
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+        practiceSlug:
+          type: string
+        practiceVersionId:
+          type:
+            - "null"
+            - integer
+          format: int64
+        resultId:
+          type: string
+          format: uuid
+      required:
+        - outcome
+        - practiceSlug
+        - practiceVersionId
+        - resultId
+    PrivateFeedbackHistoryBodyRole:
+      type: string
+      enum:
+        - PRACTICE_PAGE_CARD
+        - CONVERSATION_NOTES
+    PrivateFeedbackHistoryDTO:
+      type: object
+      description: |-
+        The private feedback this developer received, and conversation feedback still queued for them, on each private
+         destination this composition may write for its practice. It is one bounded read, never the complete history:
+         <code>coverage</code> says what it leaves out. A body is present where its words may be copied. Delivered feedback was
+         said, and <code>recordedClaimCurrentness</code> says separately whether the claim behind it still holds.
+      properties:
+        coverage:
+          $ref: "#/components/schemas/Coverage"
+        delivered:
+          type: array
+          items:
+            $ref: "#/components/schemas/Delivered"
+        queued:
+          type: array
+          items:
+            $ref: "#/components/schemas/Queued"
+        readAt:
+          type: string
+          format: date-time
+      required:
+        - coverage
+        - delivered
+        - queued
+        - readAt
+    PrivateProgressDTO:
+      type: object
+      description: |-
+        What an earlier attempt of this review already prepared privately: the admitted results its pieces decide, and the
+         pieces composed for delivery on each private destination. It carries no words.
+      properties:
+        conversationDeliveries:
+          type: integer
+          format: int32
+        decidedResultIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        practicePageDeliveries:
+          type: integer
+          format: int32
+      required:
+        - conversationDeliveries
+        - decidedResultIds
+        - practicePageDeliveries
+    Problem:
+      type: object
+      description: An RFC 9457 problem. A refusal can add members, such as reason or stop.
+      properties:
+        detail:
+          type: string
+        instance:
+          type: string
+        status:
+          type: integer
+          format: int32
+        title:
+          type: string
+        type:
+          type: string
+      required:
+        - status
+        - title
+    ProblemLink:
+      type: object
+      description: "<code>link_problem</code>: admitted through the result that carries the problem."
+      properties:
+        problemId:
+          type: string
+          format: uuid
+      required:
+        - problemId
+    ProjectedCitationDTO:
+      type: object
+      properties:
+        anchorable:
+          type: boolean
+        commit:
+          type:
+            - string
+            - "null"
+        endLine:
+          type:
+            - "null"
+            - integer
+          format: int32
+        index:
+          type: integer
+          format: int32
+        path:
+          type:
+            - string
+            - "null"
+        quote:
+          type:
+            - string
+            - "null"
+        side:
+          anyOf:
+            - $ref: "#/components/schemas/CitationSide"
+            - type: "null"
+        sourceKind:
+          type: string
+        sourcePath:
+          type:
+            - string
+            - "null"
+        startLine:
+          type:
+            - "null"
+            - integer
+          format: int32
+        verification:
+          anyOf:
+            - $ref: "#/components/schemas/CitationProof"
+            - type: "null"
+      required:
+        - anchorable
+        - commit
+        - endLine
+        - index
+        - path
+        - quote
+        - side
+        - sourceKind
+        - sourcePath
+        - startLine
+        - verification
+    ProxyRefusal:
+      type: string
+      enum:
+        - AI_CHOICE
+        - BUDGET
+        - BUDGET_HELD
+        - DRAFT_QUOTA
+        - WORK_TIME
+        - ATTEMPT_ENDED
+        - AUTHORITY_CHANGED
+        - TEAM_AI_NOT_PERMITTED
+        - CAPACITY
+        - CALLS_IN_FLIGHT
+        - NOT_COMPOSER_REQUEST
+        - CONTEXT_BUSY
+        - NOT_STREAMED
+        - PERSONAL_NOT_GRANTED
+    QuestionAnswer:
+      type: object
+      description: |-
+        What a guarded review kept of one practice question: the answer and the lines it cites, or the host check that
+         stopped the review at this question. It keeps no quoted text: a reader sees where the answer looked, not the work.
+      properties:
+        answer:
+          $ref: "#/components/schemas/PracticeQuestionAnswer"
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Location"
+          maxItems: 8
+          minItems: 0
+        corrected:
+          type: boolean
+          description: whether the answer came after the practice's one correction
+        key:
+          type: string
+        nextStep:
+          type: string
+          maxLength: 1000
+          minLength: 0
+        refused:
+          $ref: "#/components/schemas/PracticeQuestionCheck"
+          description: the check that the last answer failed; set only when the review stopped here, and then no answer
+        summary:
+          type: string
+          maxLength: 160
+          minLength: 0
+      required:
+        - citations
+        - key
+    QuestionAnswersDTO:
+      type: object
+      description: The answers that a guarded review of one practice kept, in the order of its questions.
+      properties:
+        answers:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuestionAnswer"
+          maxItems: 3
+          minItems: 1
+        practiceSlug:
+          type: string
+      required:
+        - answers
+        - practiceSlug
+    Queued:
+      type: object
+      description: Conversation feedback not yet delivered that a new piece on <code>practiceSlug</code> may replace.
+      properties:
+        basedOn:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrivateFeedbackHistoryBasis"
+        body:
+          type:
+            - string
+            - "null"
+        bodyRole:
+          anyOf:
+            - $ref: "#/components/schemas/PrivateFeedbackHistoryBodyRole"
+            - type: "null"
+        destination:
+          $ref: "#/components/schemas/FeedbackDestination"
+        feedbackId:
+          type: string
+          format: uuid
+        practiceSlug:
+          type: string
+        preparedAt:
+          type: string
+          format: date-time
+        recordedClaimCurrentness:
+          $ref: "#/components/schemas/Currentness"
+        threadKey:
+          type: string
+      required:
+        - basedOn
+        - body
+        - bodyRole
+        - destination
+        - feedbackId
+        - practiceSlug
+        - preparedAt
+        - recordedClaimCurrentness
+        - threadKey
+    ReadReceipt:
+      type: object
+      properties:
+        contentDigest:
+          type: string
+        endLine:
+          type: integer
+          format: int32
+        matches:
+          type: integer
+          format: int32
+          description: how many matches a {@link ReadReceiptStatus#SEARCHED ReadReceiptStatus#SEARCHED} search found; null on every other receipt
+        path:
+          type: string
+        pattern:
+          type: string
+          description: what a {@link ReadReceiptStatus#SEARCHED ReadReceiptStatus#SEARCHED} search looked for; null on every other receipt
+        sourceKind:
+          type: string
+        sourcePath:
+          type: string
+        startLine:
+          type: integer
+          format: int32
+        status:
+          $ref: "#/components/schemas/ReadReceiptStatus"
+        version:
+          type: string
+      required:
+        - path
+        - sourceKind
+        - sourcePath
+        - status
+        - version
+    ReadReceiptStatus:
+      type: string
+      enum:
+        - COMPLETE
+        - TRUNCATED
+        - FAILED
+        - BINARY
+        - ABSENT
+        - SEARCHED
+    ReasoningEffort:
+      type: string
+      enum:
+        - NONE
+        - MINIMAL
+        - LOW
+        - MEDIUM
+        - HIGH
+        - XHIGH
+        - MAX
+    Refusal:
+      type: object
+      properties:
+        message:
+          type: string
+        reason:
+          type: string
+      required:
+        - message
+        - reason
+    ResultCheckResponseDTO:
+      type: object
+      description: |-
+        What a read-only check of one submitted result found that a correction can answer. A check stores no result and
+         withholds nothing. <code>correctable</code> is true only for the first check of the practice in the attempt that found a
+         refusal: the runner gives the session one correction, and the staged result then goes through admission again.
+      properties:
+        correctable:
+          type: boolean
+        practiceSlug:
+          type: string
+        refusals:
+          type: array
+          items:
+            $ref: "#/components/schemas/Refusal"
+      required:
+        - correctable
+        - practiceSlug
+        - refusals
+    ResultCoverage:
+      discriminator:
+        propertyName: source
+      properties:
+        source:
+          type: string
+      required:
+        - source
+    ResultDecisionDTO:
+      type: object
+      properties:
+        decision:
+          $ref: "#/components/schemas/ConversationDecision"
+        resultId:
+          type: string
+          format: uuid
+        stopReason:
+          anyOf:
+            - $ref: "#/components/schemas/FeedbackStopReason"
+            - type: "null"
+      required:
+        - decision
+        - resultId
+        - stopReason
+    ResultLink:
+      type: object
+      description: "<code>link_result</code>: the echo admits the link; a refusal is <code>422</code> and the host shows nothing."
+      properties:
+        resultId:
+          type: string
+          format: uuid
+      required:
+        - resultId
+    ResultOutcome:
+      type: string
+      enum:
+        - MET
+        - NOT_MET
+        - DOES_NOT_APPLY
+        - COULD_NOT_DETERMINE
+    ReviewOrigin:
+      type: string
+      enum:
+        - EVENT
+        - REQUEST
+        - SCHEDULE
+        - BACKFILL
+        - TRIAL
+    ReviewStopReason:
+      type: string
+      enum:
+        - TIMED_OUT
+        - EXECUTION_FAILED
+        - PREPARATION_FAILED
+        - PROCESSING_FAILED
+        - PERSON_DATA_ERASED
+        - STALE_ROLLOUT_REVISION
+        - CANCELLED_BY_ADMIN
+        - REPLACED
+        - LEGACY_FAILURE
+        - EXECUTION_INCOMPLETE
+        - RESULT_WITHHELD
+        - READINESS_REFUSED
+        - SUSPECT_LISTING
+        - BUDGET
+        - USAGE_UNVERIFIABLE
+        - DEADLINE
+        - CANCELLED
+        - ENUMERATION_FAILED
+        - ENUMERATION_LIMIT
+        - NO_SCAN_PRACTICES
+        - MODEL_CHANGED
+        - MODEL_UNAVAILABLE
+        - ERROR
+        - LEGACY_SCOPE_UNKNOWN
+        - CONTRACT_CHANGED
+        - NO_SANDBOX_ROOM
+        - COMPOSITION_UNCONFIRMED
+        - PROVIDER_UNAVAILABLE
+        - EVIDENCE_TOO_LARGE
+        - SOURCES_MOVED
+        - NOT_RUN
+        - AUTHORITY_CHANGED
+        - TEAM_AI_NOT_PERMITTED
+        - PERSON_ATTRIBUTION_UNKNOWN
+    RuntimeNonResultDTO:
+      type: object
+      description: An assigned practice that runtime execution could not complete, without an outcome about the work.
+      properties:
+        practiceSlug:
+          type: string
+        reason:
+          $ref: "#/components/schemas/ReviewStopReason"
+      required:
+        - practiceSlug
+        - reason
+    SealResultsRequestDTO:
+      type: object
+      description: Identity of the retained set to seal; candidates can only enter through per-practice staging.
+      properties:
+        attempt:
+          type: integer
+          format: int32
+        contractVersion:
+          type: integer
+          format: int32
+        jobId:
+          type: string
+          format: uuid
+        reviewId:
+          type: string
+          format: uuid
+      required:
+        - attempt
+        - contractVersion
+        - jobId
+        - reviewId
+    SearchHit:
+      type: object
+      description: One hit of <code>search_conversation</code>, with the conversation it belongs to named as Hephaestus sees it.
+      properties:
+        branch:
+          type: string
+        createdAt:
+          type: string
+          description: in the developer's zone, as every time a turn reads ({@link ContextTimes ContextTimes})
+        entryId:
+          type: string
+          format: uuid
+        excerpt:
+          type: string
+        kind:
+          type: string
+        surface:
+          type: string
+      required:
+        - branch
+        - createdAt
+        - entryId
+        - excerpt
+        - kind
+        - surface
+    SearchRequest:
+      type: object
+      properties:
+        after:
+          type: string
+          format: date-time
+        before:
+          type: string
+          format: date-time
+        branch:
+          type: string
+          description: <code>main</code>, <code>this</code> or <code>all</code>; <code>all</code> when absent
+        limit:
+          type: integer
+          format: int32
+        query:
+          type: string
+          maxLength: 500
+          minLength: 0
+    SearchResponse:
+      type: object
+      properties:
+        hits:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchHit"
+      required:
+        - hits
+    Session:
+      type: object
+      description: "One model session of the composition: the review on the work, or one private destination."
+      properties:
+        accepted:
+          type: boolean
+          description: whether this destination's publication is already accepted, so that only quiet edits remain
+        calls:
+          type: integer
+          format: int32
+          description: the most model calls the session may make, before the composition's own cap
+        destination:
+          $ref: "#/components/schemas/FeedbackDestination"
+        finish:
+          type: string
+          description: the turn sent once when the model calls no tool and something is undecided; null when nothing is
+        fits:
+          type: boolean
+          description: whether the first request fits the model's context window with room for its answer
+        input:
+          type: string
+          description: the first user turn
+        model:
+          $ref: "#/components/schemas/Model"
+        nudge:
+          type: string
+          description: the turn added to the tool results two calls before the session's bound
+        publicationContext:
+          type: string
+          description: the public history the review was rendered on; the loop sends it with each tool call
+        system:
+          type: string
+        tools:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tool"
+      required:
+        - accepted
+        - calls
+        - destination
+        - fits
+        - input
+        - model
+        - nudge
+        - system
+        - tools
+    Severity:
+      type: string
+      enum:
+        - CRITICAL
+        - MAJOR
+        - MINOR
+        - TRIVIAL
+    StageResponseDTO:
+      type: object
+      description: A private staging receipt; staging creates no visible result or feedback.
+      properties:
+        digest:
+          type: string
+        practiceSlug:
+          type: string
+      required:
+        - digest
+        - practiceSlug
+    StateBasis:
+      allOf:
+        - $ref: "#/components/schemas/ClaimBasis"
+        - type: object
+          properties:
+            explanation:
+              type: string
+          required:
+            - explanation
+    StopRequest:
+      type: object
+      description: Why the review on the work stopped.
+      properties:
+        reason:
+          type: string
+          description: a cause the composer loop observes, or <code>COMPLETE</code> when its accepted publication needs no edit
+      required:
+        - reason
+    SubmittedResultDTO:
+      type: object
+      properties:
+        candidate:
+          type:
+            - string
+            - number
+            - boolean
+            - object
+            - array
+            - "null"
+        itemId:
+          type: string
+        itemVersion:
+          type: string
+        practiceSlug:
+          type: string
+        readReceipts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReadReceipt"
+      required:
+        - candidate
+        - itemId
+        - itemVersion
+        - practiceSlug
+        - readReceipts
+    SupportOccurrenceDTO:
+      type: object
+      properties:
+        evidence:
+          type:
+            - number
+            - boolean
+            - string
+            - "null"
+            - array
+            - object
+        explanation:
+          type:
+            - string
+            - "null"
+        item:
+          anyOf:
+            - $ref: "#/components/schemas/ItemRefDTO"
+            - type: "null"
+        itemId:
+          type: string
+        itemKind:
+          type: string
+        origin:
+          $ref: "#/components/schemas/ReviewOrigin"
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+        practiceVersionId:
+          type:
+            - string
+            - "null"
+        recordedAt:
+          type: string
+          format: date-time
+        resultId:
+          type: string
+          format: uuid
+        summary:
+          type: string
+      required:
+        - evidence
+        - explanation
+        - item
+        - itemId
+        - itemKind
+        - origin
+        - outcome
+        - practiceVersionId
+        - recordedAt
+        - resultId
+        - summary
+    Tool:
+      type: object
+      description: A tool the model may call.
+      properties:
+        description:
+          type: string
+        name:
+          type: string
+        parameters:
+          type:
+            - string
+            - number
+            - boolean
+            - object
+            - array
+            - "null"
+      required:
+        - description
+        - name
+        - parameters
+    ToolRequest:
+      type: object
+      description: |-
+        One tool call of a composer session, as the model wrote it. The route checks it against the run's recorded model
+         calls, and it carries nothing else the server must trust: what earlier calls decided is read from the
+         composition's tool trace and its prepared rows.
+      properties:
+        arguments:
+          type:
+            - string
+            - number
+            - boolean
+            - object
+            - array
+            - "null"
+        callId:
+          type: string
+          maxLength: 256
+          minLength: 0
+        deadline:
+          type: string
+          format: date-time
+          description: the composition's deadline
+        destination:
+          $ref: "#/components/schemas/FeedbackDestination"
+        publicationContext:
+          type: string
+          description: the session's public history, as the session gave it
+      required:
+        - arguments
+        - callId
+        - deadline
+        - destination
+    ToolResult:
+      type: object
+      description: "The tool's answer: the text the model reads, and what the call decided."
+      properties:
+        ending:
+          $ref: "#/components/schemas/CompositionSessionsEnding"
+          description: set when the call ended the review session
+        published:
+          type: boolean
+          description: whether the call accepted a publication
+        stop:
+          $ref: "#/components/schemas/CompositionStop"
+          description: the cause the session ended with, when the call decided one
+        text:
+          type: string
+      required:
+        - published
+        - text
+    Update:
+      type: object
+      description: |-
+        One update of a partial answer: the previous snapshot's text with <code>text</code> put between its first <code>
+         prefix</code> and last <code>suffix</code> characters. A base of <code>0</code> makes <code>text</code> the whole snapshot.
+      properties:
+        baseSequence:
+          type: integer
+          format: int64
+        prefix:
+          type: integer
+          format: int32
+        sequence:
+          type: integer
+          format: int64
+        suffix:
+          type: integer
+          format: int32
+        text:
+          type: string
+    Withheld:
+      type: object
+      properties:
+        itemId:
+          type: string
+        practiceSlug:
+          type: string
+        reason:
+          type: string
+      required:
+        - itemId
+        - practiceSlug
+        - reason
+    WorsenedBasis:
+      allOf:
+        - $ref: "#/components/schemas/ClaimBasis"
+        - type: object
+          properties:
+            base:
+              type: integer
+              format: int32
+            explanation:
+              type: string
+            head:
+              type: integer
+              format: int32
+          required:
+            - base
+            - explanation
+            - head
+  securitySchemes:
+    sandboxToken:
+      bearerFormat: JWT
+      description: The token of the sandbox. It works only from the address of the live sandbox.
+      scheme: bearer
+      type: http

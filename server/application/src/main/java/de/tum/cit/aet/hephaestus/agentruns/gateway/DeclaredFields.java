@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
+import com.fasterxml.jackson.annotation.JsonValue;
 import io.swagger.v3.oas.models.media.Schema;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -57,7 +58,7 @@ final class DeclaredFields {
         if (raw == null || !raw.getName().startsWith(APPLICATION) || !visited.add(new Visit(raw, answer))) return;
         if (raw.isSealed())
             Arrays.stream(raw.getPermittedSubclasses()).forEach(each -> visit(ResolvableType.forClass(each), answer));
-        if (!raw.isRecord()) return;
+        if (!raw.isRecord() || writtenAsOneValue(raw)) return;
         Schema<?> schema = schema(raw);
         var required = new TreeSet<String>(schema.getRequired() == null ? List.of() : schema.getRequired());
         for (var component : raw.getRecordComponents()) {
@@ -68,6 +69,11 @@ final class DeclaredFields {
             visit(ResolvableType.forMethodReturnType(component.getAccessor()), answer);
         }
         schema.setRequired(required.isEmpty() ? null : List.copyOf(required));
+    }
+
+    /** Such a record is a string or a number on the wire, so it has no fields to mark. */
+    private static boolean writtenAsOneValue(Class<?> type) {
+        return Arrays.stream(type.getMethods()).anyMatch(method -> method.isAnnotationPresent(JsonValue.class));
     }
 
     private Schema<?> schema(Class<?> type) {

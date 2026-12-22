@@ -115,8 +115,9 @@ public class CompositionSessions {
 
     // ------------------------------------------------------------ the wire records
 
+    // The parameters are a JSON Schema object. springdoc cannot describe an ObjectNode, so the type is wider.
     /** A tool the model may call. */
-    public record Tool(String name, String description, ObjectNode parameters) {}
+    public record Tool(String name, String description, JsonNode parameters) {}
 
     /** The model settings frozen on the attempt, and the window its requests must fit. */
     public record Model(
