@@ -418,7 +418,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
 
             service.enrichCommitAuthors(1L, "owner/repo", null, 1L, null);
 
-            verify(authorResolver, never()).resolveByEmail(any(), any());
+            verify(authorResolver, never()).resolveByEmail(any(), any(), any());
         }
     }
 
@@ -435,7 +435,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L, null);
 
             assertThat(result).isEqualTo(0);
-            verify(authorResolver, never()).resolveByEmail(any(), any());
+            verify(authorResolver, never()).resolveByEmail(any(), any(), any());
         }
     }
 
@@ -451,7 +451,8 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of()) // first call
                     .thenReturn(List.of()); // second call
 
-            when(authorResolver.resolveByEmail(eq("author@example.com"), any())).thenReturn(42L);
+            when(authorResolver.resolveByEmail(eq("author@example.com"), any(), any()))
+                    .thenReturn(42L);
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("author@example.com", 1L, 42L))
                     .thenReturn(2);
 
@@ -470,7 +471,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of("committer@example.com"))
                     .thenReturn(List.of()); // after enrichment
 
-            when(authorResolver.resolveByEmail(eq("committer@example.com"), any()))
+            when(authorResolver.resolveByEmail(eq("committer@example.com"), any(), any()))
                     .thenReturn(99L);
             when(commitRepository.bulkUpdateCommitterIdFromStoredEmail("committer@example.com", 1L, 99L))
                     .thenReturn(1);
@@ -490,7 +491,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of())
                     .thenReturn(List.of());
 
-            when(authorResolver.resolveByEmail(eq("unknown@personal.com"), any()))
+            when(authorResolver.resolveByEmail(eq("unknown@personal.com"), any(), any()))
                     .thenReturn(null);
 
             // ScopeId is null so API pass is skipped
@@ -510,8 +511,10 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of());
 
             // Alice resolves, Bob does not
-            when(authorResolver.resolveByEmail(eq("alice@example.com"), any())).thenReturn(10L);
-            when(authorResolver.resolveByEmail(eq("bob@example.com"), any())).thenReturn(null);
+            when(authorResolver.resolveByEmail(eq("alice@example.com"), any(), any()))
+                    .thenReturn(10L);
+            when(authorResolver.resolveByEmail(eq("bob@example.com"), any(), any()))
+                    .thenReturn(null);
 
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("alice@example.com", 1L, 10L))
                     .thenReturn(2);
@@ -542,7 +545,8 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         @SuppressWarnings("unchecked")
         private void gitHubReturns(Map<String, Object> commit) {
             // No stored email matches, so only the GitHub lookup can link this email.
-            when(authorResolver.resolveByEmail(EMAIL, 2L)).thenReturn(null);
+            when(authorResolver.resolveByEmail(EMAIL, 2L, IdentityProviderType.GITHUB))
+                    .thenReturn(null);
             when(commitRepository.findRepresentativeShasByUnresolvedEmail(1L))
                     .thenReturn(List.<Object[]>of(new Object[] {EMAIL, SHA}));
             ClientResponseField field = mock(ClientResponseField.class);
@@ -605,7 +609,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of())
                     .thenReturn(List.of());
 
-            when(authorResolver.resolveByEmail(eq("unknown@personal.com"), any()))
+            when(authorResolver.resolveByEmail(eq("unknown@personal.com"), any(), any()))
                     .thenReturn(null);
 
             int result = service.enrichCommitAuthors(1L, "owner/repo", null, 1L, null);
@@ -626,8 +630,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of("committer@example.com"))
                     .thenReturn(List.of()); // resolved after email pass
 
-            when(authorResolver.resolveByEmail(eq("author@example.com"), any())).thenReturn(10L);
-            when(authorResolver.resolveByEmail(eq("committer@example.com"), any()))
+            when(authorResolver.resolveByEmail(eq("author@example.com"), any(), any()))
+                    .thenReturn(10L);
+            when(authorResolver.resolveByEmail(eq("committer@example.com"), any(), any()))
                     .thenReturn(20L);
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("author@example.com", 1L, 10L))
                     .thenReturn(1);
@@ -652,8 +657,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of());
 
             // Email pass resolves alice but not unknown
-            when(authorResolver.resolveByEmail(eq("alice@example.com"), any())).thenReturn(10L);
-            when(authorResolver.resolveByEmail(eq("unknown@personal.com"), any()))
+            when(authorResolver.resolveByEmail(eq("alice@example.com"), any(), any()))
+                    .thenReturn(10L);
+            when(authorResolver.resolveByEmail(eq("unknown@personal.com"), any(), any()))
                     .thenReturn(null);
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("alice@example.com", 1L, 10L))
                     .thenReturn(1);
@@ -681,7 +687,8 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of("same@example.com"))
                     .thenReturn(List.of());
 
-            when(authorResolver.resolveByEmail(eq("same@example.com"), any())).thenReturn(10L);
+            when(authorResolver.resolveByEmail(eq("same@example.com"), any(), any()))
+                    .thenReturn(10L);
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("same@example.com", 1L, 10L))
                     .thenReturn(1);
             when(commitRepository.bulkUpdateCommitterIdFromStoredEmail("same@example.com", 1L, 10L))
@@ -702,7 +709,8 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of())
                     .thenReturn(List.of());
 
-            when(authorResolver.resolveByEmail(eq("author@example.com"), any())).thenReturn(42L);
+            when(authorResolver.resolveByEmail(eq("author@example.com"), any(), any()))
+                    .thenReturn(42L);
             // Bulk update returns 0 (already resolved by concurrent process)
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("author@example.com", 1L, 42L))
                     .thenReturn(0);
@@ -728,7 +736,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(0);
             // Should never attempt to resolve the unresolvable email
-            verify(authorResolver, never()).resolveByEmail(eq("noreply@github.com"), any());
+            verify(authorResolver, never()).resolveByEmail(eq("noreply@github.com"), any(), any());
         }
 
         @Test
@@ -741,7 +749,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             int result = service.enrichCommitAuthors(1L, "owner/repo", 1L, 1L, null);
 
             assertThat(result).isEqualTo(0);
-            verify(authorResolver, never()).resolveByEmail(eq("noreply@github.com"), any());
+            verify(authorResolver, never()).resolveByEmail(eq("noreply@github.com"), any(), any());
         }
 
         @Test
@@ -753,7 +761,8 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of("noreply@github.com"))
                     .thenReturn(List.of());
 
-            when(authorResolver.resolveByEmail(eq("real@example.com"), any())).thenReturn(42L);
+            when(authorResolver.resolveByEmail(eq("real@example.com"), any(), any()))
+                    .thenReturn(42L);
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("real@example.com", 1L, 42L))
                     .thenReturn(3);
 
@@ -761,8 +770,8 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(3);
             // noreply should be filtered, real email should be resolved
-            verify(authorResolver, never()).resolveByEmail(eq("noreply@github.com"), any());
-            verify(authorResolver).resolveByEmail(eq("real@example.com"), any());
+            verify(authorResolver, never()).resolveByEmail(eq("noreply@github.com"), any(), any());
+            verify(authorResolver).resolveByEmail(eq("real@example.com"), any(), any());
         }
     }
 
@@ -782,7 +791,8 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(1L))
                     .thenReturn(List.of())
                     .thenReturn(List.of());
-            when(authorResolver.resolveByEmail(eq("author@example.com"), any())).thenReturn(42L);
+            when(authorResolver.resolveByEmail(eq("author@example.com"), any(), any()))
+                    .thenReturn(42L);
             when(commitRepository.bulkUpdateAuthorIdFromStoredEmail("author@example.com", 1L, 42L))
                     .thenReturn(2);
 

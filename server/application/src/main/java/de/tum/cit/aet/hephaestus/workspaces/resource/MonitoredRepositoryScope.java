@@ -22,7 +22,7 @@ import org.hibernate.type.StandardBasicTypes;
  * A workspace without such a connection has no source provider, and its monitors cover nothing.
  *
  * <p>JPQL calls {@value #FUNCTION}{@code (monitor.workspace.id, monitor.nativeId,
- * repository.nativeId, repository.provider.id) = true}; native SQL appends {@link #NATIVE_RTM_R}.
+ * repository.nativeId, repository.providerId) = true}; native SQL appends {@link #NATIVE_RTM_R}.
  * Keep the join's name match: it is what the indexes serve.
  */
 public final class MonitoredRepositoryScope implements FunctionContributor {

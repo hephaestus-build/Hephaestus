@@ -645,7 +645,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             if (phase == SyncType.LABELS) {
                 var label = new Label();
                 label.setNativeId(1000L + iid);
-                label.setProvider(source);
+                label.setProviderId(Objects.requireNonNull(source.getId()));
                 label.setRepository(repository);
                 label.setName(title);
                 label.setColor("000000");
@@ -653,7 +653,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             } else {
                 var milestone = new Milestone();
                 milestone.setNativeId(1000L + iid);
-                milestone.setProvider(source);
+                milestone.setProviderId(Objects.requireNonNull(source.getId()));
                 milestone.setRepository(repository);
                 milestone.setNumber(iid);
                 milestone.setTitle(title);
@@ -1423,7 +1423,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Issue numberedIssue(Repository repository, int number, long nativeId) {
         Issue issue = new Issue();
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNativeId(nativeId);
         issue.setNumber(number);
@@ -1468,7 +1468,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Repository repository(IdentityProvider provider, long nativeId, String name) {
         Repository repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setNameWithOwner(name);
         repository.setName(name.substring(name.lastIndexOf('/') + 1));
@@ -1487,7 +1487,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Issue issue(Repository repository) {
         Issue issue = new Issue();
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNativeId(7L);
         issue.setNumber(7);

@@ -89,7 +89,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
     @Query("""
             UPDATE Repository r SET r.readersGeneration = r.readersGeneration + 1,
                 r.readersListedAt = CASE WHEN :clearProof = true THEN NULL ELSE r.readersListedAt END
-            WHERE r.provider.id = :providerId AND r.nativeId IN :nativeIds
+            WHERE r.providerId = :providerId AND r.nativeId IN :nativeIds
             """)
     void invalidateReaderListings(
             @Param("providerId") long providerId,

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
@@ -96,13 +96,15 @@ public interface InlineFeedbackContract {
         var connections = mock(ConnectionService.class);
         var repositories = mock(RepositoryRepository.class);
         var pulls = mock(PullRequestRepository.class);
+        var providers = mock(IdentityProviderLookup.class);
         var scenario = inlineScenario(new ScmFeedbackTargetResolver(
                 mock(ScmItemAccess.class),
                 mock(IssueRepository.class),
                 pulls,
                 mock(PullRequestReviewRepository.class),
                 repositories,
-                connections));
+                connections,
+                providers));
         assertThat(scenario.writer().kind()).isEqualTo(kind());
         var item = scenario.target().item();
         long workspace = item.workspaceId();
@@ -111,7 +113,10 @@ public interface InlineFeedbackContract {
                 new IntegrationRef(kind(), workspace, "T1", 11L),
                 scenario.target().version());
         var repo = TestEntities.repository(23L, scenario.repository());
-        repo.setProvider(new IdentityProvider(IdentityProviderType.from(kind()), scenario.origin()));
+        repo.setProviderId(1L);
+        when(providers.findById(1L))
+                .thenReturn(Optional.of(
+                        new IdentityProviderLookup.Provider(1L, IdentityProviderType.from(kind()), scenario.origin())));
         long source = Objects.requireNonNull(item.sourceId());
         var pull = TestEntities.pullRequest(source, 42, "Change");
         pull.setRepository(repo);

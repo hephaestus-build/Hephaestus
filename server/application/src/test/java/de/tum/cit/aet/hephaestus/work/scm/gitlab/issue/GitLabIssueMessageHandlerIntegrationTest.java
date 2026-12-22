@@ -249,8 +249,8 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
                     null,
                     null);
 
-            processor.processFromSync(closed, ProcessingContext.forSync(null, savedRepo));
-            processor.processFromSync(closed, ProcessingContext.forSync(null, savedRepo));
+            processor.processFromSync(closed, ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
+            processor.processFromSync(closed, ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
 
             // Re-reading a closed issue is no event: its close is reported once.
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
@@ -281,7 +281,7 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
                             null,
                             null,
                             null),
-                    ProcessingContext.forSync(null, savedRepo));
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
                     .hasSize(2);
@@ -322,7 +322,7 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
                             null,
                             null,
                             null),
-                    ProcessingContext.forSync(null, savedRepo));
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
                     .hasSize(1);
@@ -353,7 +353,7 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(issue.getHtmlUrl()).isEqualTo(FIXTURE_ISSUE_HTML_URL);
 
                 // Provider
-                assertThat(issue.getProvider().getType()).isEqualTo(IdentityProviderType.GITLAB);
+                assertThat(issue.getProviderId()).isEqualTo(savedProvider.getId());
 
                 // Timestamps
                 assertThat(issue.getCreatedAt()).isNotNull();
@@ -533,7 +533,8 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
             eventListener.clear();
 
             processor.processFromSync(
-                    sync(REVIEWED_BODY, List.of(FIXTURE_LABEL_NAME)), ProcessingContext.forSync(null, savedRepo));
+                    sync(REVIEWED_BODY, List.of(FIXTURE_LABEL_NAME)),
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
                     .isEmpty();
@@ -548,7 +549,7 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
                     change.equals("content")
                             ? sync("Implement the whole flow at once", List.of(FIXTURE_LABEL_NAME))
                             : sync(REVIEWED_BODY, List.of()),
-                    ProcessingContext.forSync(null, savedRepo));
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
                     .hasSize(1);
@@ -726,7 +727,7 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
                         .findByNativeIdAndProviderId(NATIVE_USER_ID, persistedId(savedProvider))
                         .orElseThrow();
                 assertThat(author.getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
-                assertThat(author.getProvider().getType()).isEqualTo(IdentityProviderType.GITLAB);
+                assertThat(author.getProviderId()).isEqualTo(savedProvider.getId());
                 assertThat(author.getHtmlUrl()).isEqualTo("https://gitlab.lrz.de/ab12cde");
             });
         }
@@ -817,7 +818,7 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
             assignee.setAvatarUrl("");
             assignee.setHtmlUrl("https://gitlab.lrz.de/former-assignee");
             assignee.setType(User.Type.USER);
-            assignee.setProvider(savedProvider);
+            assignee.setProviderId(Objects.requireNonNull(savedProvider.getId()));
             issue.getAssignees().add(userRepository.save(assignee));
             issueRepository.save(issue);
         });
@@ -852,7 +853,7 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("HephaestusTest");
         org.setAvatarUrl("");
         org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProvider(savedProvider);
+        org.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         org = organizationRepository.save(org);
         savedOrg = org;
 
@@ -867,7 +868,7 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setUpdatedAt(Instant.now());
         repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
-        repo.setProvider(savedProvider);
+        repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         savedRepo = repositoryRepository.save(repo);
 
         var workspace =

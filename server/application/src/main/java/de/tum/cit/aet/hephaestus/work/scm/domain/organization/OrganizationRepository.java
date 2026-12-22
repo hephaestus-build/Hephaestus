@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.organization;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import java.util.Collection;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code NonUniqueResultException} (ADR 0012).
  */
 public interface OrganizationRepository extends JpaRepository<Organization, Long> {
-    @Query("SELECT o.id FROM Organization o WHERE o.nativeId = :nativeId AND o.provider.id = :providerId")
+    @Query("SELECT o.id FROM Organization o WHERE o.nativeId = :nativeId AND o.providerId = :providerId")
     Optional<Long> findIdByNativeIdAndProviderId(
             @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
 
@@ -28,15 +28,14 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
     Optional<Organization> findByLoginIgnoreCaseAndProviderId(String login, Long providerId);
 
     /**
-     * Provider-type-scoped lookup. Use this from kind-specific code paths (anything under
-     * {@code integration/github/} or {@code integration/gitlab/}) where the kind is known
-     * statically but the specific provider instance may not be (e.g. github.com is the only
-     * GitHub instance today, so type alone disambiguates). For GitLab where multiple
+     * Lookup among the providers of one kind, whose IDs Accounts names. Use this from kind-specific code paths
+     * where the specific provider instance may not be known (e.g. github.com is the only
+     * GitHub instance today, so the kind alone disambiguates). For GitLab where multiple
      * instances may host the same login, prefer
      * {@link #findByLoginIgnoreCaseAndProviderId(String, Long)} with a workspace-derived
      * provider id.
      */
-    Optional<Organization> findByLoginIgnoreCaseAndProvider_Type(String login, IdentityProviderType type);
+    Optional<Organization> findByLoginIgnoreCaseAndProviderIdIn(String login, Collection<Long> providerIds);
 
     /** Inserts the organization unless a concurrent writer already did; the caller then reads it. */
     @Modifying

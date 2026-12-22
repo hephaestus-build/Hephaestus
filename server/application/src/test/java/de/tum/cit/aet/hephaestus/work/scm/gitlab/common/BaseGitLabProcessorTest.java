@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -72,7 +73,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
         testRepo = new Repository();
         testRepo.setId(-246765L);
         testRepo.setNameWithOwner("hephaestustest/demo-repository");
-        testRepo.setProvider(gitLabProvider);
+        testRepo.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
     }
 
     @Nested

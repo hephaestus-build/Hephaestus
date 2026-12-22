@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -169,7 +170,7 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
         testOrganization.setName("Hephaestus Test");
         testOrganization.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
         testOrganization.setHtmlUrl("https://github.com/HephaestusTest");
-        testOrganization.setProvider(githubProvider);
+        testOrganization.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testOrganization = organizationRepository.save(testOrganization);
 
         // Create workspace
@@ -243,7 +244,7 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
         if (addEvent.membership() != null && addEvent.membership().user() != null) {
             User member = new User();
             member.setNativeId(required(addEvent.membership().user().id()));
-            member.setProvider(githubProvider);
+            member.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             member.setLogin(addEvent.membership().user().login());
             member.setAvatarUrl(required(addEvent.membership().user().avatarUrl()));
             member.setCreatedAt(Instant.now());

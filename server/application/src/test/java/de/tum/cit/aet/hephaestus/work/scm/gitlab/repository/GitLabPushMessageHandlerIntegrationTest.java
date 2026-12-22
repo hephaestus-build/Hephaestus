@@ -120,7 +120,7 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
         organization.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
         organization.setCreatedAt(Instant.now());
         organization.setUpdatedAt(Instant.now());
-        organization.setProvider(provider);
+        organization.setProviderId(Objects.requireNonNull(provider.getId()));
         organization = organizations.save(organization);
 
         var repository = new Repository();
@@ -134,7 +134,7 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
         repository.setOrganization(organization);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         Repository saved = repositories.save(repository);
         var workspace = new Workspace();
         workspace.setWorkspaceSlug("push-fixture");

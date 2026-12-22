@@ -154,7 +154,7 @@ public final class GitLabRouteTestFixtures {
             return new GitLabRouteAdmission.AdmittedRoute(
                     Objects.requireNonNull(connection.getId()),
                     workspaceId,
-                    Objects.requireNonNull(repository.getProvider().getId()),
+                    repository.getProviderId(),
                     groupId,
                     Objects.requireNonNull(workspace.getAccountLogin()));
         }

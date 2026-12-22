@@ -234,6 +234,8 @@ public class GitLabRepositorySync {
                 totalCommits = 0;
         int reposProcessed = 0;
         int totalRepos = repos.size();
+        var providers = admission.providersFor(
+                repos.stream().map(Repository::getProviderId).collect(Collectors.toSet()));
 
         for (Repository repo : repos) {
             // Cooperative cancel checkpoint between repositories (matches the manual runner): a cancelled
@@ -265,7 +267,7 @@ public class GitLabRepositorySync {
 
             if (rtmId == null) continue;
             var read = admission
-                    .capture(session.scopeId(), repo)
+                    .capture(session.scopeId(), repo, providers)
                     .filter(captured -> captured.monitorId() == rtmId)
                     .orElse(null);
             if (read == null) continue;

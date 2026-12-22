@@ -2,59 +2,6 @@
 # A closed module does not expose these types, and another module still uses them (ADR 0188).
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
-# Accounts has no interface with accounts.identity.IdentityProvider yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.context.MergeReadinessContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
-de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x7
-de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent$Contributor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
-de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x6
-de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.domain.user.ScmIdentityLookupAdapter -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
-de.tum.cit.aet.hephaestus.work.scm.events.EventContext -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubPushMessageHandler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.github.common.BaseGitHubProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
-de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
-de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x7
-de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubCollaboratorSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
-de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitBackfillService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
-de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabNoteSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency.GitLabIssueDependencySyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupMemberSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
-de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x7
-de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x9
-de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x5
-de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor$CommentContext -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x3
-de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x6
-de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabPushCommits -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.subissue.GitLabSubIssueSyncService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x6
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x2
-de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScope -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScopeResolver -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x6
-
 # Accounts has no interface with accounts.privacy.PrivacyJobMetrics yet.
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x5
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics x7
@@ -372,7 +319,7 @@ de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiffVersionReader -
 de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiffVersionReader -> de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource$Version x8
 
 # Work has no interface with work.scm.domain.common.ProcessingContext yet.
-de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext x5
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext x4
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext x5
 
 # Work has no interface with work.scm.domain.item.ScmFileVersions yet.

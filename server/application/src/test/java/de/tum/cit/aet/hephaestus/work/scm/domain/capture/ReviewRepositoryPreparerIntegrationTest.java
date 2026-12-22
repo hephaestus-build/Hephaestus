@@ -112,7 +112,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         var provider = providers.save(new IdentityProvider(IdentityProviderType.GITLAB, serverUrl));
         var repository = new Repository();
         repository.setNativeId(200L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("repo");
         repository.setNameWithOwner("owner/repo");
         repository.setHtmlUrl(serverUrl + "/owner/repo");
@@ -122,7 +122,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         repository = repositories.save(repository);
         var pr = new PullRequest();
         pr.setNativeId(300L);
-        pr.setProvider(provider);
+        pr.setProviderId(Objects.requireNonNull(provider.getId()));
         pr.setRepository(repository);
         pr.setNumber(42);
         pr.setTitle("Reviewed change");

@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -93,7 +94,7 @@ class GitHubSubIssuesMessageHandlerIntegrationTest extends BaseIntegrationTest {
         // Create organization
         Organization org = new Organization();
         org.setNativeId(215361191L);
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org.setLogin("HephaestusTest");
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
@@ -104,7 +105,7 @@ class GitHubSubIssuesMessageHandlerIntegrationTest extends BaseIntegrationTest {
         // Create repository
         testRepository = new Repository();
         testRepository.setNativeId(998279771L);
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository.setName("TestRepository");
         testRepository.setNameWithOwner("HephaestusTest/TestRepository");
         testRepository.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
@@ -131,7 +132,7 @@ class GitHubSubIssuesMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private Issue createTestIssue(Long issueId, int number, String title) {
         Issue issue = new Issue();
         issue.setNativeId(issueId);
-        issue.setProvider(gitProvider);
+        issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         issue.setNumber(number);
         issue.setTitle(title);
         issue.setState(Issue.State.OPEN);

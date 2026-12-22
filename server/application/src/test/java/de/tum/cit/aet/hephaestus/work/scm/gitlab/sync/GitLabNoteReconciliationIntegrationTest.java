@@ -121,7 +121,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         var provider = ensureGitLabProvider();
         repository = new Repository();
         repository.setNativeId(4001L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("notes");
         repository.setNameWithOwner("team/notes");
         repository.setHtmlUrl("https://gitlab.com/team/notes");
@@ -134,7 +134,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace, repository.getNameWithOwner(), repository.getNativeId());
         monitors.saveAndFlush(monitor);
         issue = new Issue();
-        issue.setProvider(provider);
+        issue.setProviderId(Objects.requireNonNull(provider.getId()));
         issue.setNativeId(4002L);
         issue.setNumber(1);
         issue.setTitle("Issue");
@@ -142,7 +142,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         issue.setRepository(repository);
         issue = issues.save(issue);
         mr = new PullRequest();
-        mr.setProvider(provider);
+        mr.setProviderId(Objects.requireNonNull(provider.getId()));
         mr.setNativeId(4003L);
         mr.setNumber(1);
         mr.setTitle("MR");
@@ -293,8 +293,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                         .reconcileParent(workspaceId, repository, issue, null)
                         .removed())
                 .isEqualTo(2);
-        assertThat(comments.findByNativeIdAndProviderId(
-                        5304L, Objects.requireNonNull(repository.getProvider().getId())))
+        assertThat(comments.findByNativeIdAndProviderId(5304L, repository.getProviderId()))
                 .isPresent();
     }
 
@@ -634,7 +633,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
     private IssueComment comment(Issue parent, long id) {
         var comment = new IssueComment();
-        comment.setProvider(repository.getProvider());
+        comment.setProviderId(repository.getProviderId());
         comment.setNativeId(id);
         comment.setIssue(parent);
         comment.setBody("Note " + id);
@@ -646,7 +645,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
     private PullRequestReviewThread thread(long id) {
         var thread = new PullRequestReviewThread();
-        thread.setProvider(repository.getProvider());
+        thread.setProviderId(repository.getProviderId());
         thread.setNativeId(id);
         thread.setNodeId("discussion-" + id);
         thread.setPath("file.java");
@@ -656,7 +655,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
     private PullRequestReviewComment diffNote(PullRequestReviewThread thread, long id) {
         var comment = new PullRequestReviewComment();
-        comment.setProvider(repository.getProvider());
+        comment.setProviderId(repository.getProviderId());
         comment.setNativeId(id);
         comment.setBody("Diff note " + id);
         comment.setPath("file.java");

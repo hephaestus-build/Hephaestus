@@ -514,7 +514,7 @@ public class GitHubIssueDependencySyncService {
             return null;
         }
 
-        ProcessingContext context = ProcessingContext.forSync(scopeId, repo);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB);
         return issueProcessor.processStub(dto, context);
     }
 
@@ -634,7 +634,7 @@ public class GitHubIssueDependencySyncService {
             return null;
         }
 
-        ProcessingContext context = ProcessingContext.forSync(scopeId, blockerRepo);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, blockerRepo, IdentityProviderType.GITHUB);
         return issueProcessor.processStub(dto, context);
     }
 

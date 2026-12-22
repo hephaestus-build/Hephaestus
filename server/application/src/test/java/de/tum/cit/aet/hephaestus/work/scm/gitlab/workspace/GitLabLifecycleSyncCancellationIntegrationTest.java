@@ -617,7 +617,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void stalePrivateProjectAnswerKeepsTheNewerRename() {
-        long providerId = Objects.requireNonNull(first.getProvider().getId());
+        long providerId = first.getProviderId();
         long nativeId = first.getNativeId();
         var older = syncTargetProvider
                 .beginRepositoryReads(workspace.getId(), providerId)
@@ -653,7 +653,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void staleDuplicateDirectListingKeepsTheNewerRename() {
-        long providerId = Objects.requireNonNull(first.getProvider().getId());
+        long providerId = first.getProviderId();
         long nativeId = first.getNativeId();
         String renamed = first.getNameWithOwner() + "-renamed";
         var transport = mock(GitLabGraphQlClientProvider.class);
@@ -705,7 +705,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private void publishFirstProject() {
-        long providerId = Objects.requireNonNull(first.getProvider().getId());
+        long providerId = first.getProviderId();
         var read = syncTargetProvider.beginReadersProof(
                 workspace.getId(), monitor(first).getId(), first.getNativeId(), providerId);
         assertThat(projectProcessor.processGraphQlResponse(projectMetadata("public"), null, providerId, read))
@@ -834,7 +834,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private Repository monitoredRepository(String name, long nativeId) {
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProvider(ensureGitLabProvider());
+        repository.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         repository.setName(name.substring(name.lastIndexOf('/') + 1));
         repository.setNameWithOwner(name);
         repository.setHtmlUrl("https://gitlab.com/" + name);

@@ -133,9 +133,7 @@ public class GitLabCollaboratorSyncService {
         Long repositoryId = repository.getId();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
         // The scope's client reads its own instance, so its answer belongs only on a repository row of that instance.
-        Long providerId = repository.getProvider() == null
-                ? null
-                : repository.getProvider().getId();
+        Long providerId = repository.getProviderId();
         // Collaborator rows are shared by every workspace monitoring the project and decide project-only team
         // membership, so only the scope whose reading of the project is authoritative replaces them.
         if (providerId == null || !workspaceLinkService.mayWriteRepository(scopeId, repository)) {

@@ -93,7 +93,7 @@ class FeedbackRestoreLookup {
         accounts.add(row.getDeveloperId());
         Long author = target.authorActorId();
         if (author != null)
-            actors.actor(author)
+            Optional.ofNullable(actors.actors(List.of(author)).get(author))
                     .flatMap(actor -> identities.accountFor(
                             new PersonIdentity(actor.providerId(), actor.providerUserKey(), null)))
                     .ifPresent(accounts::add);

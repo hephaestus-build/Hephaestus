@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -98,6 +97,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, membershipService);
+        lenient().when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITLAB.name());
         adapter = new WorkspaceOrganizationMembershipAdapter(
                 roots,
                 new WorkspaceQueriesAdapter(
@@ -120,7 +120,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         Organization group = new Organization();
         group.setId(ORGANIZATION_ID);
         group.setLogin(GROUP);
-        group.setProvider(TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB));
+        group.setProviderId(PROVIDER_ID);
         lenient()
                 .when(workspaceRepository.findByOrganizationId(ORGANIZATION_ID))
                 .thenReturn(Optional.empty());

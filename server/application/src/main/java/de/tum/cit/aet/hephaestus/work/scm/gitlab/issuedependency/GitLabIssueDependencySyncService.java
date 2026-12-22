@@ -269,9 +269,7 @@ public class GitLabIssueDependencySyncService {
             linkedRepository = repository;
         } else if (projectId instanceof Number other && other.longValue() > 0) {
             linkedRepository = repositoryRepository
-                    .findByNativeIdAndProviderId(
-                            other.longValue(),
-                            Objects.requireNonNull(repository.getProvider().getId()))
+                    .findByNativeIdAndProviderId(other.longValue(), repository.getProviderId())
                     .orElse(null);
         } else {
             linkedRepository = null;

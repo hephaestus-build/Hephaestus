@@ -119,6 +119,7 @@ public class GitLabHistoricalBackfillService {
             handle.reportWarnings();
             return;
         }
+        var providers = admission.providersFor(Set.of(providerId));
         for (SyncTarget target : session.get().syncTargets()) {
             if (handle.isCancellationRequested()) return;
             try {
@@ -127,7 +128,7 @@ public class GitLabHistoricalBackfillService {
                         .findByNameWithOwnerAndProviderId(target.repositoryNameWithOwner(), providerId)
                         .orElseThrow(() -> new IllegalStateException("Stored repository not found"));
                 var read = admission
-                        .capture(workspaceId, repo)
+                        .capture(workspaceId, repo, providers)
                         .filter(captured -> captured.monitorId() == target.id())
                         .orElse(null);
                 if (read == null) continue;
@@ -204,6 +205,7 @@ public class GitLabHistoricalBackfillService {
                     .count();
             int reposDone = 0;
 
+            var providers = admission.providersFor(Set.of(providerId));
             for (SyncTarget target : session.syncTargets()) {
                 if (syncTargetProvider.isRepositoryUnavailable(session.scopeId(), target.id())) {
                     continue;
@@ -226,7 +228,7 @@ public class GitLabHistoricalBackfillService {
                 Repository repo = repoOpt.get();
 
                 var read = admission
-                        .capture(session.scopeId(), repo)
+                        .capture(session.scopeId(), repo, providers)
                         .filter(captured -> captured.monitorId() == target.id())
                         .orElse(null);
                 if (read == null) continue;

@@ -166,7 +166,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                             WorkspaceTestFixtures.gitLabPatWorkspace(OWNER),
                             gitLabProperties.defaultServerUrl());
             var project = new Repository();
-            project.setProvider(provider);
+            project.setProviderId(Objects.requireNonNull(provider.getId()));
             project.setNativeId(702L);
             project.setName("sample");
             project.setNameWithOwner(PROJECT);

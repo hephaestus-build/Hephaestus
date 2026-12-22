@@ -1175,7 +1175,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         String name = workspace.getWorkspaceSlug() + "/kept-project";
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProvider(ensureGitLabProvider());
+        repository.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         repository.setName("kept-project");
         repository.setNameWithOwner(name);
         repository.setHtmlUrl("https://gitlab.com/" + name);

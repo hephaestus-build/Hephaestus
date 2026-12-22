@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLif
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -111,7 +112,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     protected GitProviderRegistry.ActorProfile actor(User user) {
-        return fixtureActors.actor(Objects.requireNonNull(user.getId())).orElseThrow();
+        long id = Objects.requireNonNull(user.getId());
+        return Objects.requireNonNull(fixtureActors.actors(List.of(id)).get(id));
     }
 
     protected IdentityProvider ensureGitHubProvider() {
@@ -140,7 +142,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         User user = new User();
         long nativeId = userIdGenerator.incrementAndGet();
         user.setNativeId(nativeId);
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         user.setLogin(login);
         user.setName("User " + login);
         user.setAvatarUrl("https://example.com/" + login + ".png");

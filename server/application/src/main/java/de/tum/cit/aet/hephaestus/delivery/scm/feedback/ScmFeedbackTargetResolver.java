@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -35,6 +36,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
     private final PullRequestReviewRepository reviews;
     private final RepositoryRepository repositories;
     private final ConnectionService connections;
+    private final IdentityProviderLookup providers;
 
     @Transactional(readOnly = true)
     public String serverUrl(FeedbackTarget target, IntegrationKind provider) {
@@ -80,8 +82,8 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
             throw new FeedbackNotSentException("Feedback integration does not match the workspace");
         var work = work(target.item());
         var repository = monitored(work, target.item().workspaceId());
-        if (provider(repository) != provider)
-            throw new FeedbackNotSentException("Workspace cannot access feedback target");
+        var instance = provider(repository);
+        if (instance.kind() != provider) throw new FeedbackNotSentException("Workspace cannot access feedback target");
         var connection = connections
                 .findActive(item.workspaceId(), provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
@@ -92,8 +94,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
             throw new FeedbackNotSentException("SCM connection changed");
         var namespace = connection.getConfig().sourceNamespace(provider);
         if (namespace.isEmpty()
-                || !ScmOrigin.of(namespace.get().serverUrl())
-                        .equals(ScmOrigin.of(repository.getProvider().getServerUrl())))
+                || !ScmOrigin.of(namespace.get().serverUrl()).equals(ScmOrigin.of(instance.serverUrl())))
             throw new FeedbackNotSentException("Feedback target belongs to another provider instance");
         return work;
     }
@@ -117,7 +118,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
             if (item == null) return Optional.empty();
             var work = work(item);
             var repository = monitored(work, workspaceId);
-            String prefix = switch (provider(repository)) {
+            String prefix = switch (Objects.requireNonNull(provider(repository).kind())) {
                 case GITHUB -> "github:";
                 case GITLAB -> "gitlab:";
                 default -> throw new FeedbackNotSentException("The provider has no work copies");
@@ -170,7 +171,9 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
         return repository;
     }
 
-    private static IntegrationKind provider(Repository repository) {
-        return repository.getProvider().kind();
+    private IdentityProviderLookup.Provider provider(Repository repository) {
+        return providers
+                .findById(repository.getProviderId())
+                .orElseThrow(() -> new FeedbackNotSentException("SCM provider is unavailable"));
     }
 }

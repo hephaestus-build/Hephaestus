@@ -312,7 +312,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         course.setHtmlUrl(GITLAB_URL + "/" + COURSE);
         course.setCreatedAt(Instant.now());
         course.setUpdatedAt(Instant.now());
-        course.setProvider(gitLab);
+        course.setProviderId(Objects.requireNonNull(gitLab.getId()));
         course = organizations.save(course);
 
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
@@ -505,7 +505,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     void shouldUseProjectGrantsOnlyForTheGroupThatOwnsTheProject(long projectGroupId) {
         String path = COURSE + "/team-1";
         Organization subgroup = new Organization();
-        subgroup.setProvider(gitLab);
+        subgroup.setProviderId(Objects.requireNonNull(gitLab.getId()));
         subgroup.setNativeId(projectGroupId);
         subgroup.setLogin(path);
         subgroup.setName("team-1");
@@ -513,7 +513,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         Repository project = new Repository();
         project.setOrganization(organizations.save(subgroup));
         project.setNativeId(7001L);
-        project.setProvider(gitLab);
+        project.setProviderId(Objects.requireNonNull(gitLab.getId()));
         project.setName("demo");
         project.setNameWithOwner(path + "/demo");
         project.setHtmlUrl(GITLAB_URL + "/" + path + "/demo");
@@ -684,7 +684,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         String project = COURSE + "/team-1/project";
         var repository = new Repository();
         repository.setNativeId(7002L);
-        repository.setProvider(gitLab);
+        repository.setProviderId(Objects.requireNonNull(gitLab.getId()));
         repository.setName("project");
         repository.setNameWithOwner(project);
         repository.setDefaultBranch("main");
@@ -755,7 +755,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         String path = COURSE + "/team-1/demo";
         Repository project = new Repository();
         project.setNativeId(7001L);
-        project.setProvider(gitLab);
+        project.setProviderId(Objects.requireNonNull(gitLab.getId()));
         project.setName("demo");
         project.setNameWithOwner(path);
         project.setHtmlUrl(GITLAB_URL + "/" + path);
@@ -792,7 +792,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         String path = COURSE + "/team-1/demo";
         Repository saved = new Repository();
         saved.setNativeId(7001L);
-        saved.setProvider(gitLab);
+        saved.setProviderId(Objects.requireNonNull(gitLab.getId()));
         saved.setName("demo");
         saved.setNameWithOwner(path);
         saved.setHtmlUrl(GITLAB_URL + "/" + path);
@@ -1836,7 +1836,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         replacement.setHtmlUrl(GITLAB_URL + "/" + COURSE + "-next");
         replacement.setCreatedAt(Instant.now());
         replacement.setUpdatedAt(Instant.now());
-        replacement.setProvider(gitLab);
+        replacement.setProviderId(Objects.requireNonNull(gitLab.getId()));
         long replacementId = organizations.save(replacement).getId();
         long workspaceId = workspace.getId();
 
@@ -2006,7 +2006,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private Team team(long nativeId, String slug, @Nullable Long parentId) {
         Team team = new Team();
         team.setNativeId(nativeId);
-        team.setProvider(gitLab);
+        team.setProviderId(Objects.requireNonNull(gitLab.getId()));
         team.setName(slug);
         team.setSlug(slug);
         team.setOrganization(COURSE);
@@ -2119,10 +2119,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private long ensureAccount(User user) {
         return people.ensureHuman(
-                        new PersonIdentity(
-                                Objects.requireNonNull(user.getProvider().getId()),
-                                Long.toString(user.getNativeId()),
-                                null),
+                        new PersonIdentity(user.getProviderId(), Long.toString(user.getNativeId()), null),
                         user.getLogin())
                 .requireAccountId();
     }
@@ -2133,7 +2130,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private Optional<Long> accountId(User user) {
-        return accountIdentities.resolveAccountId(
-                Objects.requireNonNull(user.getProvider().getId()), Long.toString(user.getNativeId()), null);
+        return accountIdentities.resolveAccountId(user.getProviderId(), Long.toString(user.getNativeId()), null);
     }
 }

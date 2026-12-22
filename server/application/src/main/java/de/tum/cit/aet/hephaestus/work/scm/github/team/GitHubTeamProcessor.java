@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -26,11 +30,30 @@ public class GitHubTeamProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubTeamProcessor.class);
 
     private final TeamRepository teamRepository;
+    private final OrganizationRepository organizationRepository;
+    private final IdentityProviderLookup providers;
     private final ApplicationEventPublisher eventPublisher;
 
-    public GitHubTeamProcessor(TeamRepository teamRepository, ApplicationEventPublisher eventPublisher) {
+    public GitHubTeamProcessor(
+            TeamRepository teamRepository,
+            OrganizationRepository organizationRepository,
+            IdentityProviderLookup providers,
+            ApplicationEventPublisher eventPublisher) {
         this.teamRepository = teamRepository;
+        this.organizationRepository = organizationRepository;
+        this.providers = providers;
         this.eventPublisher = eventPublisher;
+    }
+
+    /** The stored GitHub organization with this login. A GitLab group can have the same login (ADR 0012). */
+    public @Nullable Long findOrganizationId(String login) {
+        var github = providers.findByType(IdentityProviderType.GITHUB).stream()
+                .map(IdentityProviderLookup.Provider::id)
+                .toList();
+        return organizationRepository
+                .findByLoginIgnoreCaseAndProviderIdIn(login, github)
+                .map(Organization::getId)
+                .orElse(null);
     }
 
     @Transactional

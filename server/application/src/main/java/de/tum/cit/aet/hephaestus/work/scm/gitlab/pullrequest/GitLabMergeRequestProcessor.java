@@ -353,9 +353,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         User mergedBy = resolveWebhookMergeUser(event, Objects.requireNonNull(context.providerId()));
         Long milestoneId = resolveWebhookMilestoneId(
                 attrs.milestoneId(),
-                Objects.requireNonNull(Objects.requireNonNull(context.repository())
-                        .getProvider()
-                        .getId()),
+                Objects.requireNonNull(
+                        Objects.requireNonNull(context.repository()).getProviderId()),
                 Objects.requireNonNull(context.repository()));
 
         String headRefOid = attrs.lastCommit() != null ? attrs.lastCommit().id() : null;
@@ -608,7 +607,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             return new GitLabItemWrite.Skipped<>();
         }
 
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
 
         // Locked before the users below, in the order the webhook path takes the same locks.
         long repositoryId = repository.getId();
@@ -819,7 +818,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 return new GitLabItemWrite.Stored<>(pr);
             }
         }
-        pr.setProvider(repository.getProvider());
+        pr.setProviderId(repository.getProviderId());
 
         // Head-scoped status is stored only when this read captured the head it describes.
         boolean headCaptured = fetchedUpdatedAt != null
@@ -985,7 +984,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
         long nativeId = rawId;
         int mrNumber = iid;
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
 
         Issue.State mrState = convertState(state);
         boolean isMerged = mrState == Issue.State.MERGED;
@@ -1030,7 +1029,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                     nativeId);
             return null;
         }
-        pr.setProvider(repository.getProvider());
+        pr.setProviderId(repository.getProviderId());
 
         if (isNew) {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(

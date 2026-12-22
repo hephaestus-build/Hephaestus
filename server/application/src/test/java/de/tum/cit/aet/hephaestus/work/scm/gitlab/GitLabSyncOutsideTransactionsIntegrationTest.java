@@ -98,7 +98,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         organization.setNativeId(6_000_000L + (unique.hashCode() & 0xfffffL));
         organization.setLogin("outside-group-" + unique);
         organization.setHtmlUrl(SERVER + "/outside-group-" + unique);
-        organization.setProvider(provider);
+        organization.setProviderId(Objects.requireNonNull(provider.getId()));
         group = organizations.saveAndFlush(organization);
         when(actors.connectedProviderId(scopeId)).thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
 
@@ -158,7 +158,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         twin.setNativeId(group.getNativeId());
         twin.setLogin(group.getLogin());
         twin.setHtmlUrl(OTHER_SERVER + "/" + group.getLogin());
-        twin.setProvider(otherInstance);
+        twin.setProviderId(Objects.requireNonNull(otherInstance.getId()));
         twin = organizations.saveAndFlush(twin);
         // GitLab's system-defined types have the same global id on every instance.
         String system = "gid://gitlab/WorkItems::Type/1";

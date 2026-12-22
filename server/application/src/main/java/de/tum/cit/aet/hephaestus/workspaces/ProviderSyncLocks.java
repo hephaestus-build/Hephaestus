@@ -66,8 +66,7 @@ public class ProviderSyncLocks {
     public Optional<ProviderSync> lockUsers(long workspaceId, Collection<Long> scmUserIds) {
         return hold(
                 workspaceId,
-                scmUserIds.stream()
-                        .flatMap(scmUserId -> providers.actor(scmUserId).stream())
+                providers.actors(scmUserIds).values().stream()
                         .filter(GitProviderRegistry.ActorProfile::human)
                         .map(actor -> new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
                         .toList());

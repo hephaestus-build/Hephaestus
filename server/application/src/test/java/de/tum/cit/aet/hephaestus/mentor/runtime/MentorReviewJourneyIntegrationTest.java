@@ -1706,7 +1706,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         var now = Instant.now();
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("work-" + installation);
         repository.setNameWithOwner("mentor-journey/work-" + installation);
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
@@ -1749,7 +1749,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         var now = Instant.now();
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(provider);
+        pull.setProviderId(Objects.requireNonNull(provider.getId()));
         pull.setRepository(repository);
         pull.setNumber(number);
         pull.setTitle("Retry the invoice export");

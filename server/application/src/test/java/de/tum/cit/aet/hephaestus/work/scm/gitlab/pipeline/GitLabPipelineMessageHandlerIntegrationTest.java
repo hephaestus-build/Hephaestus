@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -104,7 +105,7 @@ class GitLabPipelineMessageHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("HephaestusTest");
         org.setAvatarUrl("");
         org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProvider(provider);
+        org.setProviderId(Objects.requireNonNull(provider.getId()));
         org = organizationRepository.save(org);
         repository = new Repository();
         repository.setNativeId(246765L);
@@ -117,7 +118,7 @@ class GitLabPipelineMessageHandlerIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
         repository.setOrganization(org);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositoryRepository.save(repository);
         Workspace workspace = new Workspace();
         workspace.setWorkspaceSlug("hephaestus-test-gitlab");
@@ -223,7 +224,7 @@ class GitLabPipelineMessageHandlerIntegrationTest extends BaseIntegrationTest {
         pr.setHeadRefOid(PIPELINE_SHA);
         pr.setCreatedAt(Instant.now());
         pr.setUpdatedAt(Instant.now());
-        pr.setProvider(provider);
+        pr.setProviderId(Objects.requireNonNull(provider.getId()));
         return pullRequestRepository.save(pr);
     }
 

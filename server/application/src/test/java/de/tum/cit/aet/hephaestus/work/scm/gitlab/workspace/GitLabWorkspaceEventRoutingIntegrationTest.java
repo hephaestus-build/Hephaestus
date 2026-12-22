@@ -1429,7 +1429,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> identityProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
         Repository samePathElsewhere = foreignRepository(GROUP + "/on-another-instance", 901L);
-        samePathElsewhere.setProvider(otherInstance);
+        samePathElsewhere.setProviderId(Objects.requireNonNull(otherInstance.getId()));
         samePathElsewhere = repositoryRepository.save(samePathElsewhere);
         Repository outsideGroup = foreignRepository("othergroup/outside", 902L);
         Workspace loaded = workspaceRepository.findById(workspaceId).orElseThrow();
@@ -2002,9 +2002,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private Team team(long nativeId, String organization, String slug) {
         Team team = new Team();
         team.setNativeId(nativeId);
-        team.setProvider(identityProviderRepository
+        team.setProviderId(Objects.requireNonNull(identityProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
-                .orElseThrow());
+                .orElseThrow()
+                .getId()));
         team.setName(slug);
         team.setSlug(slug);
         team.setHtmlUrl(SERVER_URL + "/" + organization + "/" + slug);
@@ -2047,9 +2048,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
-        repository.setProvider(identityProviderRepository
+        repository.setProviderId(Objects.requireNonNull(identityProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
-                .orElseThrow());
+                .orElseThrow()
+                .getId()));
         return repositoryRepository.save(repository);
     }
 
@@ -2104,7 +2106,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             organization.setHtmlUrl(SERVER_URL + "/" + GROUP);
             organization.setCreatedAt(Instant.now());
             organization.setUpdatedAt(Instant.now());
-            organization.setProvider(provider);
+            organization.setProviderId(Objects.requireNonNull(provider.getId()));
             organization = organizationRepository.save(organization);
 
             Repository repository = new Repository();
@@ -2118,7 +2120,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             repository.setUpdatedAt(Instant.now());
             repository.setPushedAt(Instant.now());
             repository.setOrganization(organization);
-            repository.setProvider(provider);
+            repository.setProviderId(Objects.requireNonNull(provider.getId()));
             return repositoryRepository.save(repository);
         });
     }

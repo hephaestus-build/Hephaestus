@@ -247,7 +247,7 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                 assertThat(pr.getHeadRefName()).isEqualTo(MR3_SOURCE_BRANCH);
                 assertThat(pr.getBaseRefName()).isEqualTo(MR3_TARGET_BRANCH);
 
-                assertThat(pr.getProvider().getType()).isEqualTo(IdentityProviderType.GITLAB);
+                assertThat(pr.getProviderId()).isEqualTo(savedProvider.getId());
 
                 assertThat(pr.getCreatedAt()).isNotNull();
                 assertThat(pr.getUpdatedAt()).isNotNull();
@@ -272,7 +272,7 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
             jdbcTemplate.update("""
                     INSERT INTO issue (issue_type, native_id, provider_id, repository_id, number, state, is_locked, comments_count)
                     VALUES ('ISSUE', ?, ?, ?, ?, 'OPEN', false, 0)
-                    """, NATIVE_MR3_ID, savedRepo.getProvider().getId(), savedRepo.getId(), MR3_IID);
+                    """, NATIVE_MR3_ID, savedRepo.getProviderId(), savedRepo.getId(), MR3_IID);
 
             receive(loadPayload("merge_request.open"));
 
@@ -287,7 +287,7 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
         void shouldKeepSyncedCountsWhenANewerWebhookOmitsThem() throws Exception {
             var synced = mergeRequestProcessor.processFromSync(
                     syncedMergeRequest(true, "MERGEABLE", List.of(), List.of()),
-                    ProcessingContext.forSync(null, savedRepo));
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
             PullRequest before = Objects.requireNonNull(synced.item());
             assertThat(before.getCommits()).isOne();
             // The sync fixture defaults to zero. A reset to zero must fail for every omitted count.
@@ -815,7 +815,8 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
         private void sync(Instant fetchedAt, GitLabMergeRequestProcessor.SyncReviewerData... reviewers) {
             mergeRequestProcessor.processFromSync(
                     syncedMergeRequest(false, null, List.of(reviewers), null),
-                    ProcessingContext.forSync(null, savedRepo).withObservedAt(fetchedAt));
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)
+                            .withObservedAt(fetchedAt));
         }
 
         private GitLabMergeRequestEventDTO at(String filename, String updatedAt) throws IOException {
@@ -948,7 +949,8 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
         }
 
         private void sync(GitLabMergeRequestProcessor.SyncMergeRequestData data) {
-            mergeRequestProcessor.processFromSync(data, ProcessingContext.forSync(null, savedRepo));
+            mergeRequestProcessor.processFromSync(
+                    data, ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
         }
 
         private PullRequestReview.@Nullable State approvalState() {
@@ -1308,7 +1310,7 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                             author,
                             new GitLabReviewReconciler.SystemNote(
                                     body, Instant.parse("2026-01-01T10:00:00Z"), "gid://gitlab/Note/987654", false),
-                            savedRepo.getProvider());
+                            savedRepo.getProviderId());
                 }
             });
             PullRequestReview after = Objects.requireNonNull(approval(NATIVE_APPROVER_ID));
@@ -1593,7 +1595,11 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
 
         private boolean read(GitLabMergeRequestReadinessReader.Facts facts, Instant requestedAt) {
             return mergeRequestReadiness.applyReadiness(
-                    savedRepo, MR4_IID, facts, requestedAt, ProcessingContext.forSync(null, savedRepo));
+                    savedRepo,
+                    MR4_IID,
+                    facts,
+                    requestedAt,
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
         }
 
         private GitLabMergeRequestReadinessReader.Facts facts(
@@ -1786,7 +1792,7 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                                     null,
                                     new GitLabMergeRequestReadinessReader.DiffRefs(FIRST_HEAD, "b".repeat(40))),
                             accepted,
-                            ProcessingContext.forSync(null, savedRepo)))
+                            ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)))
                     .isTrue();
             assertThat(mr2().getBaseRefOid()).isEqualTo("b".repeat(40));
 
@@ -1854,7 +1860,8 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
         private void syncAt(Instant fetchedAt, @Nullable String head, @Nullable String base) {
             mergeRequestProcessor.processFromSync(
                     syncedMergeRequest(true, "mergeable", null, null, head, GitLabHeadPipeline.NOT_CAPTURED, base),
-                    ProcessingContext.forSync(null, savedRepo).withObservedAt(fetchedAt));
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)
+                            .withObservedAt(fetchedAt));
         }
 
         private Map<String, @Nullable Object> page(
@@ -1925,7 +1932,8 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
         private void sync(Instant fetchedAt, GitLabHeadPipeline pipeline) {
             mergeRequestProcessor.processFromSync(
                     syncedMergeRequest(true, "mergeable", null, null, NEXT_HEAD, pipeline),
-                    ProcessingContext.forSync(null, savedRepo).withObservedAt(fetchedAt));
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)
+                            .withObservedAt(fetchedAt));
         }
 
         @Test
@@ -1957,7 +1965,8 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                             List.of(),
                             NEXT_HEAD,
                             GitLabHeadPipeline.NOT_CAPTURED),
-                    ProcessingContext.forSync(null, savedRepo).withObservedAt(fetchedAt));
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)
+                            .withObservedAt(fetchedAt));
         }
 
         private @Nullable MergeStateStatus mergeStatus() {
@@ -2090,7 +2099,11 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                 GitLabMergeRequestReadinessReader.Merge.UNKNOWN,
                 null);
         assertThat(mergeRequestReadiness.applyReadiness(
-                        savedRepo, MR4_IID, facts, Instant.now(), ProcessingContext.forSync(null, savedRepo)))
+                        savedRepo,
+                        MR4_IID,
+                        facts,
+                        Instant.now(),
+                        ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)))
                 .isTrue();
     }
 
@@ -2148,7 +2161,7 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                     new GitLabPullRequestReviewThreadProcessor.WebhookThreadData(
                             THREAD_NATIVE_ID, "src/auth.ts", 12, Instant.now(), Instant.now(), null),
                     mr2(),
-                    savedProvider));
+                    Objects.requireNonNull(savedProvider.getId())));
             eventListener.clear();
         }
 
@@ -2489,7 +2502,7 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                         .findByNativeIdAndProviderId(NATIVE_AUTHOR_ID, persistedId(savedProvider))
                         .orElseThrow();
                 assertThat(author.getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
-                assertThat(author.getProvider().getType()).isEqualTo(IdentityProviderType.GITLAB);
+                assertThat(author.getProviderId()).isEqualTo(savedProvider.getId());
             });
         }
     }
@@ -2627,7 +2640,7 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
         org.setName("HephaestusTest");
         org.setAvatarUrl("");
         org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProvider(savedProvider);
+        org.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         org = organizationRepository.save(org);
 
         Repository repo = new Repository();
@@ -2641,7 +2654,7 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
         repo.setUpdatedAt(Instant.now());
         repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
-        repo.setProvider(savedProvider);
+        repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         savedRepo = repositoryRepository.save(repo);
 
         var workspace =

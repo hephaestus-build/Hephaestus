@@ -213,7 +213,7 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(REPO_ID))
                 .thenReturn(List.of("dev@example.com"));
-        when(authorResolver.resolveByEmail(eq("dev@example.com"), any())).thenReturn(null);
+        when(authorResolver.resolveByEmail(eq("dev@example.com"), any(), any())).thenReturn(null);
         when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(REPO_ID))
                 .thenReturn(List.of());
         when(commitRepository.findRepresentativeShasByUnresolvedEmail(REPO_ID))
@@ -252,7 +252,7 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
                 .thenReturn(List.of(SHA));
         when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(REPO_ID))
                 .thenReturn(List.of("dev@example.com"));
-        when(authorResolver.resolveByEmail(eq("dev@example.com"), any())).thenReturn(null);
+        when(authorResolver.resolveByEmail(eq("dev@example.com"), any(), any())).thenReturn(null);
         when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(REPO_ID))
                 .thenReturn(List.of());
         when(commitRepository.findRepresentativeShasByUnresolvedEmail(REPO_ID))

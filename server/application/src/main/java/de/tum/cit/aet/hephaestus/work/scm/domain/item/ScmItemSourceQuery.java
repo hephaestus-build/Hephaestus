@@ -19,9 +19,9 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
         SELECT p.id AS sourceId, p.repository.id AS repositoryId
         FROM PullRequest p JOIN p.closingIssues i
         JOIN RepositoryToMonitor pm ON pm.nameWithOwner = p.repository.nameWithOwner
-            AND monitor_covers_repository(pm.workspace.id, pm.nativeId, p.repository.nativeId, p.repository.provider.id) = true
+            AND monitor_covers_repository(pm.workspace.id, pm.nativeId, p.repository.nativeId, p.repository.providerId) = true
         JOIN RepositoryToMonitor im ON im.nameWithOwner = i.repository.nameWithOwner
-            AND monitor_covers_repository(im.workspace.id, im.nativeId, i.repository.nativeId, i.repository.provider.id) = true
+            AND monitor_covers_repository(im.workspace.id, im.nativeId, i.repository.nativeId, i.repository.providerId) = true
         WHERE pm.workspace.id = :workspaceId AND im.workspace.id = :workspaceId
           AND i.id = :issueId AND p.deletedAt IS NULL AND i.deletedAt IS NULL
         ORDER BY p.repository.id, p.id

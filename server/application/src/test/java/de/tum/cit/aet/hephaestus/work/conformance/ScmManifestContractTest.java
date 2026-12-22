@@ -10,7 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
@@ -66,8 +66,9 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     private final ConnectionQueries.ActiveSources connections = mock(ConnectionQueries.ActiveSources.class);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ScmItemAccess items = mock(ScmItemAccess.class);
-    private final ScmRepositoryAccess access =
-            new ScmRepositoryAccess(connections, items, repositories, List.of(), mock(GitRepositoryManager.class));
+    private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
+    private final ScmRepositoryAccess access = new ScmRepositoryAccess(
+            connections, items, repositories, List.of(), mock(GitRepositoryManager.class), providers);
 
     record Summary(SummaryWriter writer, SummaryHandle handle) {}
 
@@ -75,7 +76,10 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
 
     private Repository monitoredRepository(Connection connection) {
         var repository = TestEntities.repository(SOURCE, "owner/repo");
-        repository.setProvider(new IdentityProvider(IdentityProviderType.from(connection.getKind()), origin()));
+        repository.setProviderId(1L);
+        when(providers.findById(1L))
+                .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
+                        1L, IdentityProviderType.from(connection.getKind()), origin())));
         when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(true);
         var source = new ConnectionQueries.ActiveSource(
                 connection.getId(), connection.getInstanceKey(), Optional.of(origin()));
@@ -108,8 +112,11 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                             when(connections.findActiveSource(WORKSPACE, connection.getKind()))
                                     .thenReturn(Optional.empty());
                         case FOREIGN_INSTANCE ->
-                            repository.setProvider(new IdentityProvider(
-                                    IdentityProviderType.from(connection.getKind()), "https://other.example"));
+                            when(providers.findById(1L))
+                                    .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
+                                            1L,
+                                            IdentityProviderType.from(connection.getKind()),
+                                            "https://other.example")));
                         case OTHER_WORKSPACE ->
                             when(repositories.isMonitored(WORKSPACE + 1, SOURCE))
                                     .thenReturn(false);
@@ -157,7 +164,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 pulls,
                 mock(PullRequestReviewRepository.class),
                 repositories,
-                deliveryConnections);
+                deliveryConnections,
+                providers);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
         when(client.documentName(any())).thenReturn(request);
