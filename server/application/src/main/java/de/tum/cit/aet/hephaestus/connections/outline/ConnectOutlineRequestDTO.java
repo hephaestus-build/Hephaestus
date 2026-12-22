@@ -20,6 +20,7 @@ public record ConnectOutlineRequestDTO(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NonNull
         @NotBlank(message = "Enter the address of your Outline.")
+        @Size(max = 512, message = "An address has at most 512 characters.")
         String serverUrl,
 
         @Schema(description = "Outline API key", requiredMode = Schema.RequiredMode.REQUIRED)

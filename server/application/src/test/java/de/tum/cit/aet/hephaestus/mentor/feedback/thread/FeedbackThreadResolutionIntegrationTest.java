@@ -389,6 +389,23 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @Test
+    void shouldResolveAThreadOfAnotherAccountOnceThatAccountIsBack() {
+        var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        provider.otherAccount.add(thread);
+
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Failed.class);
+        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+        assertThat(provider.changes).isEmpty();
+
+        provider.otherAccount.remove(thread);
+        sealed("v3", 10, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.changes).containsExactly(thread);
+    }
+
+    @Test
     void shouldWithdrawAResolveThatNeverStartedWhenTheProblemComesBackWithoutTouchingTheThread() {
         var first = sealed("u1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
@@ -926,6 +943,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         /** Threads that a person resolved, with no event that told Hephaestus. */
         final Set<String> taken = new HashSet<>();
 
+        /** Threads whose note another account than the current one wrote. */
+        final Set<String> otherAccount = new HashSet<>();
+
         @Nullable
         Runnable during;
 
@@ -949,6 +969,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             String thread = Objects.requireNonNull(copy.threadRef());
             if (deferred.remove(thread))
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "Silent Mode holds the change");
+            if (otherAccount.contains(thread))
+                return ThreadChange.of(
+                        copy.copyId(), ThreadChange.Outcome.WRITTEN_BY_ANOTHER_ACCOUNT, "Another account wrote it");
             if (taken.contains(thread))
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.TAKEN, "A person resolved it");
             if (resolved && replied.contains(thread))

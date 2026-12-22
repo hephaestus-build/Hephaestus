@@ -69,11 +69,6 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
         this.mapper = mapper;
     }
 
-    // Copies already posted on an issue still need their reader for edit, retract and erasure (ADR 0160 d5).
-    private static boolean isIssueSubject(String subjectExternalId) {
-        return subjectExternalId.lastIndexOf('#') > subjectExternalId.lastIndexOf('!');
-    }
-
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITLAB;
@@ -89,7 +84,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             if (provider.isRateLimitCritical(workspace))
                 throw new UnreadableCopyException("The GitLab rate limit is nearly spent");
             String subject = targets.subject(target, kind());
-            boolean issue = isIssueSubject(subject);
+            boolean issue = GitLabMrResolver.isIssueSubject(subject);
             var item = issue
                     ? GitLabMrResolver.parseIssueSubjectExternalId(subject)
                     : GitLabMrResolver.parseSubjectExternalId(subject);
@@ -211,10 +206,10 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                 || !note.path("system").isBoolean()
                 || !note.path("internal").isBoolean())
             throw new UnreadableCopyException("The note has no author or kind");
-        if (!author.equals(text(note.path("author"), "id"))
-                || note.path("system").asBoolean()
-                || note.path("internal").asBoolean())
+        if (note.path("system").asBoolean() || note.path("internal").asBoolean())
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
+        if (!author.equals(text(note.path("author"), "id")))
+            return CopyReadback.refused(copy.copyId(), CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT);
         var editor = note.path("lastEditedBy");
         if (editor.isMissingNode() || (!editor.isNull() && text(editor, "id") == null))
             throw new UnreadableCopyException("The note has no editor state");

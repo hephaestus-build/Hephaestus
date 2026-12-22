@@ -7,9 +7,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubSummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCorrectionTestFixture;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -58,8 +57,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
         var provider = mock(GitHubGraphQlClientProvider.class);
         when(provider.forScope(WORKSPACE)).thenReturn(client);
         return new Summary(
-                new GitHubSummaryWriter(
-                        provider, mock(OutboundEgressGuard.class), targets, ScmFeedbackFixtures.formatter()),
+                GitHubCorrectionTestFixture.summaryWriter(provider, mock(OutboundEgressGuard.class), targets),
                 new SummaryHandle("PRR_prior", null));
     }
 }

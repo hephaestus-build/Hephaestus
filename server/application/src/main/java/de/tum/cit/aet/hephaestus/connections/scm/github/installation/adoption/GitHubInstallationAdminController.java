@@ -7,7 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.util.List;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,6 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnServerRole
 @RequireInstanceAdmin
 @RequestMapping("/admin/github-installations")
+@ApiResponse(
+        responseCode = "403",
+        description = "The account is not an instance admin, or must sign in again",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class GitHubInstallationAdminController {
     private final GitHubInstallationAdoptionService adoptions;
 
@@ -28,6 +36,7 @@ public class GitHubInstallationAdminController {
 
     @GetMapping
     @Operation(operationId = "listGitHubInstallations", summary = "List GitHub App installations and their decisions")
+    @ApiResponse(responseCode = "200", description = "Each installation, with its decision")
     public List<GitHubInstallationRequestDTO> list() {
         return adoptions.list();
     }
@@ -36,6 +45,19 @@ public class GitHubInstallationAdminController {
     @Operation(
             operationId = "adoptGitHubInstallation",
             summary = "Create the installation's workspace, with the signed-in admin as its owner")
+    @ApiResponse(responseCode = "200", description = "The installation and its new workspace")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No GitHub App installation has this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The installation cannot become a workspace. The answer says why.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "GitHub did not answer",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "GITHUB_INSTALLATION_ADOPTED")
     @RequiresRecentSignIn
     public GitHubInstallationRequestDTO adopt(@PathVariable long installationId) {
@@ -44,6 +66,15 @@ public class GitHubInstallationAdminController {
 
     @PostMapping("/{installationId}/decline")
     @Operation(operationId = "declineGitHubInstallation", summary = "Decline a GitHub App installation")
+    @ApiResponse(responseCode = "200", description = "The declined installation")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No GitHub App installation has this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The installation does not wait for a decision",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "GITHUB_INSTALLATION_DECLINED")
     @RequiresRecentSignIn
     public GitHubInstallationRequestDTO decline(@PathVariable long installationId) {

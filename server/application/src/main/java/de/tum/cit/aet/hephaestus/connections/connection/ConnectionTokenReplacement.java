@@ -76,7 +76,9 @@ public class ConnectionTokenReplacement {
         transactions.executeWithoutResult(status -> {
             // The workspace before the connection, as a purge locks them. A suspended workspace takes no new token.
             if (!workspaces.holdActive(workspaceId)) {
-                throw changedMeanwhile();
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "This workspace is no longer active, so Hephaestus kept the stored token. If the workspace is suspended, resume it and try again.");
             }
             BearerTokenReplacement replacement = replaceToken
                     .replace(

@@ -23,15 +23,18 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
-import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
@@ -39,6 +42,11 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import reactor.core.publisher.Mono;
 
 class GitHubSummaryWriterTest extends BaseUnitTest {
+
+    private static final ClientGraphQlResponse UNREADABLE = GraphQlResponses.of(
+            Map.of(),
+            List.of(GraphQlResponses.error(
+                    "Could not resolve to a Repository with the name 'owner/repo'.", "repository")));
 
     @Mock
     private GitHubGraphQlClientProvider gitHubProvider;
@@ -51,7 +59,11 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         channel = new GitHubSummaryWriter(
-                gitHubProvider, egressGuard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
+                gitHubProvider,
+                new GitHubPrNodeIdResolver(gitHubProvider),
+                egressGuard,
+                ScmFeedbackFixtures.resolver(),
+                ScmFeedbackFixtures.formatter());
     }
 
     @Test
@@ -154,28 +166,85 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
         assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.TRANSIENT);
     }
 
-    @Test
-    void updateSummary_deletedComment_isGone_soCallerReposts() {
-        FeedbackTarget target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
-        when(gitHubProvider.isRateLimitCritical(1L)).thenReturn(false);
-
-        HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
+    /** GitHub gives this one answer for a deleted comment and for one in a repository that the token cannot see. */
+    @ParameterizedTest
+    @CsvSource({
+        "owner/repo#42, true, GONE",
+        "owner/repo/issues/42, true, GONE",
+        "owner/repo#42, false, TRANSIENT",
+        "owner/repo/issues/42, false, TRANSIENT"
+    })
+    void shouldReportASummaryGoneOnlyWhileItsPullRequestOrIssueIsReadable(
+            String subject, boolean readable, CopyUpdateKind expected) {
+        boolean issue = subject.contains("/issues/");
+        var client = ScriptedGraphQlClient.of(request -> {
+            if (!request.document().equals(issue ? "GetIssueNodeId" : "GetPullRequestNodeId"))
+                return Mono.just(GraphQlResponses.of(
+                        Map.of(),
+                        List.of(GraphQlResponses.error(
+                                "Could not resolve to a node with the global id of 'IC_prior'", "node"))));
+            return Mono.just(
+                    readable
+                            ? GraphQlResponses.of(
+                                    Map.of("repository", Map.of(issue ? "issue" : "pullRequest", Map.of("id", "N_42"))),
+                                    List.of())
+                            : UNREADABLE);
+        });
+        when(gitHubProvider.forScope(1L)).thenReturn(client);
         when(gitHubProvider.forWrites(eq(1L), any())).thenReturn(client);
-        when(client.documentName(any())).thenReturn(spec);
-        when(spec.variable(any(), any())).thenReturn(spec);
-
-        ClientGraphQlResponse errorResponse = mock(ClientGraphQlResponse.class);
-        ResponseError err = mock(ResponseError.class);
-        when(err.getMessage()).thenReturn("Could not resolve to a node with the global id of 'IC_prior'");
-        when(errorResponse.getErrors()).thenReturn(List.of(err));
-        when(spec.execute()).thenReturn(Mono.just(errorResponse));
 
         var outcome = channel.updateSummary(
-                target, new SummaryHandle("IC_prior", null), ScmFeedbackFixtures.summary("body", "marker"));
+                ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), subject, null),
+                new SummaryHandle("IC_prior", null),
+                ScmFeedbackFixtures.summary("body", "marker"));
 
-        assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.GONE);
+        assertThat(outcome.kind()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PRR_prior", "IC_prior"})
+    void shouldNameAnotherAccountWhenGitHubKeepsItsSummaryFromTheCurrentOne(String summary) {
+        assertThat(refusedEdit(summary, comment(summary, false, false)))
+                .isEqualTo(CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT);
+    }
+
+    @Test
+    void shouldNameNoAccountWhenTheReadDoesNotProveIt() {
+        String summary = "PRR_prior";
+        List<Map<String, Object>> answers = List.of(
+                comment(summary, true, false),
+                comment(summary, false, true),
+                comment("PRR_other", false, false),
+                Map.of("node", Map.of("id", summary, "viewerCanUpdate", false)),
+                Map.of());
+        for (var answer : answers) assertThat(refusedEdit(summary, answer)).isEqualTo(CopyUpdateKind.TRANSIENT);
+        assertThat(refusedEdit(summary, null)).isEqualTo(CopyUpdateKind.TRANSIENT);
+    }
+
+    private static Map<String, Object> comment(String id, boolean own, boolean editable) {
+        return Map.of("node", Map.of("id", id, "viewerDidAuthor", own, "viewerCanUpdate", editable));
+    }
+
+    /** The outcome of an edit that GitHub refuses, when the read of the comment then answers {@code read}. */
+    private CopyUpdateKind refusedEdit(String summary, @Nullable Map<String, Object> read) {
+        var client = ScriptedGraphQlClient.of(request -> {
+            if (request.document().equals("GetPullRequestNodeId")) return Mono.just(UNREADABLE);
+            assertThat(request.text("id")).isEqualTo(summary);
+            if (!request.document().contains("query ReadSummaryAuthor("))
+                return Mono.just(GraphQlResponses.of(
+                        Map.of(), List.of(GraphQlResponses.error("The account cannot update this comment", "update"))));
+            return read == null
+                    ? Mono.error(new IllegalStateException("GitHub did not answer"))
+                    : Mono.just(GraphQlResponses.of(read, List.of()));
+        });
+        when(gitHubProvider.forScope(1L)).thenReturn(client);
+        when(gitHubProvider.forWrites(eq(1L), any())).thenReturn(client);
+        return channel.updateSummary(
+                        ScmFeedbackFixtures.target(
+                                new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null),
+                        new SummaryHandle(summary, null),
+                        ScmFeedbackFixtures.summary("body", "marker"))
+                .kind();
     }
 
     @Test

@@ -259,6 +259,14 @@ class GitLabFeedbackCopyReaderTest {
     }
 
     @Test
+    void shouldTellANoteOfAnotherAccountFromANoteThatIsNotTheRecordedOne() {
+        var note = note();
+        note.putObject("author").put("id", "gid://gitlab/User/2");
+        assertThat(read(data(note), rest()).status()).isEqualTo(CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT);
+        assertThat(read(data(note.put("internal", true)), rest()).status()).isEqualTo(CopyReadback.Status.NOT_OWNED);
+    }
+
+    @Test
     void shouldProveAbsenceOnlyAfterTheWholeBoundedConnectionWasRead() {
         var data = data(note());
         ((ObjectNode) data.path("project").path("mergeRequest").path("notes")).putArray("nodes");

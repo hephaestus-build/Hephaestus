@@ -168,9 +168,10 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         when(workspaces.holdActive(7L)).thenReturn(false);
 
         assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        conflict -> assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+                .isInstanceOfSatisfying(ResponseStatusException.class, conflict -> {
+                    assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(conflict.getReason()).contains("workspace is no longer active");
+                });
 
         verify(providerCheck).requireAccess(GITHUB, "https://github.com", null, "ghp-new");
         verifyNothingStored();

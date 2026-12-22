@@ -31,8 +31,8 @@ import org.springframework.web.server.ResponseStatusException;
  * monitors. One is enough: a repository that was deleted or made private to others would otherwise block every
  * replacement, and sync reports each repository that it cannot read.
  *
- * <p>The requests take no permit of the circuit breaker, since a permit whose result nobody reports blocks sync, and
- * the result of a token that nobody checked yet says nothing about GitHub.
+ * <p>The requests do not use the circuit breaker. The stored token may have opened it, and a replacement is the way out
+ * of that. A permit whose result nobody reports would block sync.
  */
 @Component
 @RequiredArgsConstructor

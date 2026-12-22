@@ -123,8 +123,16 @@ class GitLabDiffVersionReader implements ScmDiffVersionSource {
 
     // One encoding of the merge request's REST address serves every GitLab feedback call.
     static String mergeRequestApi(String serverUrl, GitLabMrResolver.MrCoordinates mr) {
+        return projectApi(serverUrl, mr) + "/merge_requests/" + mr.iid();
+    }
+
+    static String issueApi(String serverUrl, GitLabMrResolver.MrCoordinates issue) {
+        return projectApi(serverUrl, issue) + "/issues/" + issue.iid();
+    }
+
+    private static String projectApi(String serverUrl, GitLabMrResolver.MrCoordinates item) {
         return serverUrl.replaceAll("/+$", "") + "/api/v4/projects/"
-                + URLEncoder.encode(mr.projectPath(), StandardCharsets.UTF_8) + "/merge_requests/" + mr.iid();
+                + URLEncoder.encode(item.projectPath(), StandardCharsets.UTF_8);
     }
 
     private WebClient.ResponseSpec get(long workspaceId, String url) {

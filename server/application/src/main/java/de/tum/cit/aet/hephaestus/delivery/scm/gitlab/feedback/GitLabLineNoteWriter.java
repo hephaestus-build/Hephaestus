@@ -856,18 +856,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             try {
                 if (author == null) author = http.currentUser(workspaceId, user);
                 GitLabNotesApi.Answer read = http.exchange(workspaceId, HttpMethod.GET, note, null);
-                if (read.status() == 404
-                        && GitLabDiscussionNotes.NOTE_ABSENT
-                                .matcher(read.text())
-                                .matches()) {
-                    GitLabNotesApi.Answer mergeRequest = http.exchange(workspaceId, HttpMethod.GET, parent, null);
-                    JsonNode readable = mergeRequest.status() == 200 ? mergeRequest.json() : null;
-                    var mr = GitLabMrResolver.parseSubjectExternalId(subject);
-                    boolean confirmed = readable != null
-                            && readable.path("iid").isIntegralNumber()
-                            && readable.path("iid").longValue() == mr.iid();
+                if (GitLabNotesApi.notFound(read)) {
+                    int iid = GitLabMrResolver.parseSubjectExternalId(subject).iid();
                     outcomes.add(
-                            confirmed
+                            http.readable(workspaceId, parent, iid)
                                     ? CopyUpdateReceipt.gone(copy.copyId(), "The provider copy no longer exists")
                                     : CopyUpdateReceipt.transientFailure(
                                             copy.copyId(), "The merge request could not be read"));
@@ -876,6 +868,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 JsonNode found = read.status() == 200 ? read.json() : null;
                 if (found == null) {
                     outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Existing copy could not be read"));
+                    continue;
+                }
+                if (GitLabDiscussionNotes.writtenByAnother(found, noteId, type, author)) {
+                    outcomes.add(CopyUpdateReceipt.writtenByAnotherAccount(copy.copyId()));
                     continue;
                 }
                 String original = GitLabDiscussionNotes.text(found, "body");

@@ -627,7 +627,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private List<CopyUpdateReceipt> rewrite(FeedbackTarget target, List<CopyReceipt> copies, Rewrite rewrite) {
-        targets.subject(target, kind());
+        String subject = targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
         List<CopyUpdateReceipt> outcomes = new ArrayList<>();
         for (CopyReceipt copy : copies) {
@@ -645,13 +645,15 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                         .variable("id", externalRef)
                         .execute()
                         .block(GRAPHQL_TIMEOUT);
-                if (read == null || !read.getErrors().isEmpty()) {
-                    outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Existing copy could not be read"));
+                if (read != null && prNodeIdResolver.commentGone(workspaceId, subject, read)) {
+                    outcomes.add(CopyUpdateReceipt.gone(copy.copyId(), "The provider copy no longer exists"));
                     continue;
                 }
-                Object node = read.field("node").getValue();
+                Object node = read == null || !read.getErrors().isEmpty()
+                        ? null
+                        : read.field("node").getValue();
                 if (node == null) {
-                    outcomes.add(CopyUpdateReceipt.gone(copy.copyId(), "The provider copy no longer exists"));
+                    outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Existing copy could not be read"));
                     continue;
                 }
                 if (!(node instanceof Map<?, ?> note)
@@ -659,13 +661,17 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                         || !("IssueComment".equals(note.get("__typename"))
                                 || "PullRequestReviewComment".equals(note.get("__typename")))
                         || !(note.get("body") instanceof String original)
-                        || !Boolean.TRUE.equals(note.get("viewerDidAuthor"))) {
+                        || !(note.get("viewerDidAuthor") instanceof Boolean own)) {
                     outcomes.add(new CopyUpdateReceipt(
                             copy.copyId(),
                             CopyUpdateKind.UNSUPPORTED,
                             externalRef,
                             copy.externalUrl(),
                             "Existing copy authority could not be verified"));
+                    continue;
+                }
+                if (!own) {
+                    outcomes.add(CopyUpdateReceipt.writtenByAnotherAccount(copy.copyId()));
                     continue;
                 }
                 String rewritten = rewrite.body(copy, original);

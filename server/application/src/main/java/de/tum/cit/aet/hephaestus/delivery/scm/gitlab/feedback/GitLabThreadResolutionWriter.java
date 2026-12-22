@@ -89,17 +89,10 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
             // The account that wrote the note is the account that resolves it: the actor recorded before this write.
             long author = Long.parseLong(actor);
             GitLabNotesApi.Answer read = readDiscussion(workspaceId, mr, locator);
-            if (read.status() == 404
-                    && GitLabDiscussionNotes.NOTE_ABSENT.matcher(read.text()).matches()) {
-                GitLabNotesApi.Answer parent = http.exchange(
-                        workspaceId,
-                        HttpMethod.GET,
-                        http.authorized(workspaceId, URI.create(GitLabDiffVersionReader.mergeRequestApi(server, mr))),
-                        null);
-                JsonNode readable = parent.status() == 200 ? parent.json() : null;
-                return readable != null
-                                && readable.path("iid").isIntegralNumber()
-                                && readable.path("iid").longValue() == mr.iid()
+            if (GitLabNotesApi.notFound(read)) {
+                var parent =
+                        http.authorized(workspaceId, URI.create(GitLabDiffVersionReader.mergeRequestApi(server, mr)));
+                return http.readable(workspaceId, parent, mr.iid())
                         ? ThreadChange.of(
                                 copy.copyId(), ThreadChange.Outcome.GONE, "The provider thread no longer exists")
                         : ThreadChange.of(
@@ -110,6 +103,12 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
             if (found == null)
                 return ThreadChange.of(
                         copy.copyId(), ThreadChange.Outcome.TRANSIENT, "The discussion could not be read");
+            if (GitLabDiscussionNotes.writtenByAnother(
+                    found.path("notes").path(0), locator.noteId(), locator.type(), author))
+                return ThreadChange.of(
+                        copy.copyId(),
+                        ThreadChange.Outcome.WRITTEN_BY_ANOTHER_ACCOUNT,
+                        "Another account than the current one wrote the note");
             Boolean current = threadState(found, locator.noteId(), locator.type(), author);
             if (current == null)
                 return ThreadChange.of(

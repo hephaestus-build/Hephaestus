@@ -112,7 +112,8 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.NOT_OWNED);
 
         thread = thread(false, NOTE, false);
-        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.NOT_OWNED);
+        assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome())
+                .isEqualTo(ThreadChange.Outcome.WRITTEN_BY_ANOTHER_ACCOUNT);
         assertThat(mutations).isEmpty();
     }
 

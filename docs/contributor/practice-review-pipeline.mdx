@@ -2223,6 +2223,7 @@ So the card compares the highest generation of the replaced copies.
    An admin's later withdrawal does not change it, so the card stays as the person saw it.
    Its words list only the copies that reached the work: posted, retracted, or written with an unknown result.
    A copy that is still on the work while its retraction waits or failed is `POSTED`.
+   After a withdrawal, a retracted copy counts as posted when the provider did not confirm its restore (`TRANSIENT`).
 2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
 3. Any posted copy is `POSTED`. This includes a partial post.
 4. A restore of retracted copies is `POSTING` while its send runs.
@@ -2258,7 +2259,9 @@ The card that the command checks is read again under the feedback lock.
 
 `allowedCommands` is empty while a send of the copy is pending or running, while a command is open, or when the feedback was replaced.
 A `POSTED` card allows `WITHDRAW`.
-After a withdrawal, it allows `WITHDRAW` again only while the provider did not confirm the removal of a posted copy (`TRANSIENT`).
+After a withdrawal, it allows `WITHDRAW` again only while another try can remove a copy from the work.
+This is so for a posted copy when the provider did not confirm the removal (`TRANSIENT`), or when another account wrote the copy (`WRITTEN_BY_ANOTHER_ACCOUNT`).
+It is also so for a retracted copy when the provider did not confirm its restore, because its words can be back on the work.
 That is the rule of an admin's retry, and the runbook names the path for a removal that cannot succeed.
 
 A `DEADLINE_PASSED` card allows `POST_EXACT` when no admin approves the copy first and no newer feedback of the same work and person was queued to post.
@@ -2292,7 +2295,7 @@ The command stays `PENDING` until the sends of the copy end.
 A decision that cancels the send before it starts, such as an admin's rejection, settles the command in its own transaction.
 
 `WITHDRAW` is `DONE` when every copy is confirmed off the work.
-A copy that is posted, or whose write has an unknown result, makes it `REFUSED`.
+A copy that is posted, or whose write or restore has an unknown result, makes it `REFUSED`.
 The reason is `restored` when a restore undid the withdrawal, `deadline` when the send expired, and `attempt-limit` otherwise.
 
 `POST_EXACT` is `DONE` when a copy is posted and every other copy that it acts on is on the work too.
@@ -2317,6 +2320,13 @@ A private piece has one text, so a mark on any of its results ends the piece.
 The send service reconciles any started copy before it requests supported provider correction.
 Correction edits the stored provider reference in place, so the note keeps its position and its replies.
 Unsupported correction leaves the actual posted appearance visible with its recorded reason.
+
+A workspace can change its token to another account, and the provider can then refuse to change a comment of the earlier account.
+The copy then keeps its state and records `WRITTEN_BY_ANOTHER_ACCOUNT`.
+An edit or a thread change that stops for this cause records the same reason.
+GitLab gives one answer for a deleted note and for a note that the account cannot edit.
+GitHub gives one answer for a deleted comment and for a comment that the token cannot see.
+Thus, a summary or line comment is gone only when a read does not find it and the item is readable.
 
 Removing the mark rechecks current policy, then restores what the mark withdrew and no other copy.
 A copy stays withdrawn until the last mark on its support is gone.

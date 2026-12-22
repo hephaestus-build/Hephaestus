@@ -132,7 +132,8 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     void shouldNotChangeADiscussionThatAnotherAuthorStarted() {
         rest.answer(200, discussion(false, 2));
 
-        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome()).isEqualTo(ThreadChange.Outcome.NOT_OWNED);
+        assertThat(writer.resolveThread(TARGET, copy(), true, "1").outcome())
+                .isEqualTo(ThreadChange.Outcome.WRITTEN_BY_ANOTHER_ACCOUNT);
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
     }
 

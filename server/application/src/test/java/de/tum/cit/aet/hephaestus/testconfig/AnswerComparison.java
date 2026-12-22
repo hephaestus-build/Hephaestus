@@ -133,7 +133,7 @@ final class AnswerComparison implements ExchangeFilterFunction {
         String path = ApiPath.relative(request.url().getRawPath());
         if (path == null) return next.exchange(request);
         PathContainer requested = PathContainer.parsePath(path);
-        if (areas.stream().noneMatch(area -> area.matches(requested))) return next.exchange(request);
+        if (!compares(requested)) return next.exchange(request);
         return next.exchange(request).flatMap(response -> {
             if (!isJson(response.headers().contentType())) {
                 return checked(request.method(), requested, response, "").thenReturn(response);
@@ -147,6 +147,11 @@ final class AnswerComparison implements ExchangeFilterFunction {
                                     .body(consumed -> Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(body)))
                                     .build()));
         });
+    }
+
+    /** Whether the answers of a path relative to the API are compared. */
+    boolean compares(PathContainer path) {
+        return areas.stream().anyMatch(area -> area.matches(path));
     }
 
     private static boolean isJson(Optional<MediaType> type) {

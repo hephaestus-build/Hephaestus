@@ -2266,6 +2266,7 @@ export const ConnectOutlineRequestSchema = {
 		serverUrl: {
 			type: "string",
 			description: "The address of Outline. The instance operator approves each address.",
+			maxLength: 512,
 			minLength: 1,
 		},
 		token: {
@@ -5690,6 +5691,7 @@ export const FeedbackStopReasonSchema = {
 		"DEADLINE_PASSED",
 		"RESTORE_HELD",
 		"LINEAGE_CLOSED",
+		"WRITTEN_BY_ANOTHER_ACCOUNT",
 	],
 } as const;
 

@@ -3,7 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +32,23 @@ public class GitHubInstallationClaimController {
     @Operation(
             operationId = "claimGitHubInstallation",
             summary = "Confirm the installation that the signed-in person set up on GitHub")
+    @ApiResponse(responseCode = "200", description = "What happens with the installation now")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The code from GitHub is absent or not valid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "GitHub does not confirm that this person can access the installation",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The installation cannot become a workspace. The answer says why.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The GitHub App is not set up here, or GitHub did not answer",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public GitHubInstallationClaimDTO claim(
             @PathVariable long installationId, @Valid @RequestBody GitHubInstallationClaimRequestDTO request) {
         long accountId = SecurityUtils.getCurrentAccountId()

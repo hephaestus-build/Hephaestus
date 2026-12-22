@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesScmMirrorErasureListener;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -42,6 +43,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -991,6 +993,95 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         .getResolution())
                 .isEqualTo(FeedbackResolution.ADDRESSED);
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    /** Neither copy is reported as removed while the account that wrote it is away, and a retry removes both after. */
+    @Test
+    void shouldKeepTheCopiesOfAnotherAccountPostedUntilARetryAfterThatAccountIsBack() {
+        prepare(true);
+        sender.send(workspace.getId(), feedbackId);
+        var onWork = Map.copyOf(provider.physical);
+        provider.otherAccount = true;
+        withdraw();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThatTheOtherAccountStoppedTheWithdrawal();
+
+        store.retry(workspace.getId(), feedbackId, developerId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThatTheOtherAccountStoppedTheWithdrawal();
+        assertThat(provider.physical).isEqualTo(onWork);
+
+        long decided = decisionCount();
+        provider.otherAccount = false;
+        store.retry(workspace.getId(), feedbackId, developerId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(children()).hasSize(2).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+            assertThat(copy.getStopReason()).isNull();
+            assertThat(copy.getLastError()).isNull();
+        });
+        assertThat(decisionCount()).isEqualTo(decided);
+    }
+
+    /** A restore put the words back and lost its answer, so the copy reads as retracted while its words are live. */
+    @Test
+    void shouldRemoveTheWordsOfALostRestoreOnceTheAccountThatWroteThemIsBack() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        withdraw();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        store.decide(
+                workspace.getId(),
+                feedbackId,
+                developerId,
+                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Put this guidance back."));
+        provider.updateFailure = Failure.AFTER_CREATE;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        provider.updateFailure = Failure.NONE;
+        UUID copyId = children().getFirst().getId();
+        assertThat(provider.physical).containsEntry(copyId, "Add a focused regression test.");
+
+        provider.otherAccount = true;
+        withdraw();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical).containsEntry(copyId, "Add a focused regression test.");
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(children()).singleElement().satisfies(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+            assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.TRANSIENT);
+        });
+
+        provider.otherAccount = false;
+        store.retry(workspace.getId(), feedbackId, developerId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical).containsEntry(copyId, "This feedback was withdrawn.");
+        assertThat(children()).singleElement().satisfies(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+            assertThat(copy.getStopReason()).isNull();
+            assertThat(copy.getReadback()).isNull();
+        });
+    }
+
+    private void assertThatTheOtherAccountStoppedTheWithdrawal() {
+        // The send ended: no attempt of its own can bring the earlier account back.
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(children()).hasSize(2).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+            assertThat(copy.getReadback()).isNull();
+        });
     }
 
     @Test

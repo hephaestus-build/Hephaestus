@@ -107,7 +107,9 @@ public class FeedbackOwnCopyEditor {
                 // The cutoff can pass during the read; then the closed lineage is why no edit follows.
                 var reason = closedToEdits(workspace, previous)
                         ? FeedbackStopReason.LINEAGE_CLOSED
-                        : FeedbackStopReason.DELIVERY_UNCONFIRMED;
+                        : observed.status() == CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT
+                                ? FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT
+                                : FeedbackStopReason.DELIVERY_UNCONFIRMED;
                 transactions.withholdCopies(workspace, feedbackId, owner, List.of(copy.getId()), reason);
                 continue;
             }
@@ -135,6 +137,11 @@ public class FeedbackOwnCopyEditor {
                 transactions.absent(workspace, feedbackId, owner, copy.getId(), clock.instant());
                 continue;
             }
+            // The lost post that an adopted copy edits is still on the work, so that copy is not withheld as absent.
+            if (update.kind() == CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT && !adopted) {
+                transactions.writtenByAnotherAccount(workspace, feedbackId, owner, copy.getId());
+                continue;
+            }
             if (update.kind() == CopyUpdateKind.EDITED && !adopted) {
                 // A mutation can acknowledge the original id without proving that the new revision is visible.
                 var revision = read(reader, target, copy, prior, Objects.requireNonNull(copy.getWriteMarker()));
@@ -149,6 +156,7 @@ public class FeedbackOwnCopyEditor {
                     owner,
                     copy.getId(),
                     update.kind() == CopyUpdateKind.UNSUPPORTED
+                                    || update.kind() == CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT
                             ? "The provider refused to edit the copy found on the work."
                             : "The provider did not confirm the corrected copy.");
         }

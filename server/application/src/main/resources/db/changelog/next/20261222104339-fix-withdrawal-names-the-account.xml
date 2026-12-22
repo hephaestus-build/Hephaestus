@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797936219717-1" author="hephaestus">
+        <comment>Allow feedback to record that another account than the current one wrote the comment. NOT VALID adds the check without a table scan. The previous release writes only values from the old list, so it runs beside the new check.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback DROP CONSTRAINT ck_feedback_stop_reason,
+              ADD CONSTRAINT ck_feedback_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED','WRITTEN_BY_ANOTHER_ACCOUNT')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback DROP CONSTRAINT ck_feedback_stop_reason,
+              ADD CONSTRAINT ck_feedback_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED'));
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797936219717-2" author="hephaestus">
+        <comment>No row has the new value yet, so the validation finds none to refuse.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback VALIDATE CONSTRAINT ck_feedback_stop_reason;
+        </sql>
+        <rollback>
+            <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback DROP CONSTRAINT ck_feedback_stop_reason,
+              ADD CONSTRAINT ck_feedback_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED','WRITTEN_BY_ANOTHER_ACCOUNT')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797936219717-3" author="hephaestus">
+        <comment>Allow feedback_copy to record that another account than the current one wrote the comment. NOT VALID adds the check without a table scan. The previous release writes only values from the old list, so it runs beside the new check.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_copy DROP CONSTRAINT ck_feedback_copy_stop_reason,
+              ADD CONSTRAINT ck_feedback_copy_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED','WRITTEN_BY_ANOTHER_ACCOUNT')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_copy DROP CONSTRAINT ck_feedback_copy_stop_reason,
+              ADD CONSTRAINT ck_feedback_copy_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED'));
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797936219717-4" author="hephaestus">
+        <comment>No row has the new value yet, so the validation finds none to refuse.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_copy VALIDATE CONSTRAINT ck_feedback_copy_stop_reason;
+        </sql>
+        <rollback>
+            <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_copy DROP CONSTRAINT ck_feedback_copy_stop_reason,
+              ADD CONSTRAINT ck_feedback_copy_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED','WRITTEN_BY_ANOTHER_ACCOUNT')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797936219717-5" author="hephaestus">
+        <comment>Allow feedback_thread_resolution to record that another account than the current one wrote the comment. NOT VALID adds the check without a table scan. The previous release writes only values from the old list, so it runs beside the new check.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_thread_resolution DROP CONSTRAINT ck_feedback_thread_resolution_stop_reason,
+              ADD CONSTRAINT ck_feedback_thread_resolution_stop_reason
+              CHECK (stop_reason IN ('FAILED','GONE','HUMAN_CONTROLLED','NOT_PERMITTED','PERSON_SUPPRESSED','REPLIED','UNAVAILABLE','UNSUPPORTED','WITHDRAWN','WRITTEN_BY_ANOTHER_ACCOUNT')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_thread_resolution DROP CONSTRAINT ck_feedback_thread_resolution_stop_reason,
+              ADD CONSTRAINT ck_feedback_thread_resolution_stop_reason
+              CHECK (stop_reason IN ('FAILED','GONE','HUMAN_CONTROLLED','NOT_PERMITTED','PERSON_SUPPRESSED','REPLIED','UNAVAILABLE','UNSUPPORTED','WITHDRAWN'));
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797936219717-6" author="hephaestus">
+        <comment>No row has the new value yet, so the validation finds none to refuse.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_thread_resolution VALIDATE CONSTRAINT ck_feedback_thread_resolution_stop_reason;
+        </sql>
+        <rollback>
+            <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_thread_resolution DROP CONSTRAINT ck_feedback_thread_resolution_stop_reason,
+              ADD CONSTRAINT ck_feedback_thread_resolution_stop_reason
+              CHECK (stop_reason IN ('FAILED','GONE','HUMAN_CONTROLLED','NOT_PERMITTED','PERSON_SUPPRESSED','REPLIED','UNAVAILABLE','UNSUPPORTED','WITHDRAWN','WRITTEN_BY_ANOTHER_ACCOUNT')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

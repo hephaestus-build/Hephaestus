@@ -57,8 +57,8 @@ public class ConnectionTokenController {
     @ApiResponse(
             responseCode = "409",
             description =
-                    "The connection takes no token or is not active, the integration is off on this server, or the connection "
-                            + "or its token changed during the request",
+                    "The connection takes no token or is not active, the integration is off on this server, or the workspace, "
+                            + "the connection or its token changed during the request",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",

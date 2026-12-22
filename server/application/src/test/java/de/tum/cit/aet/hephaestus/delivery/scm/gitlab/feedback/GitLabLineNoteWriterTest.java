@@ -236,7 +236,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1, original, EDITED", "2, original, UNSUPPORTED", "1, different, UNSUPPORTED"})
+    @CsvSource({"1, original, EDITED", "2, original, WRITTEN_BY_ANOTHER_ACCOUNT", "1, different, UNSUPPORTED"})
     void shouldEditOnlyTheRecordedBotNoteInItsDiscussion(long author, String key, CopyUpdateKind expected) {
         var original = item("Old words", "original");
         var replacement = item("Corrected words", "revision");
@@ -336,15 +336,17 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
         other.put("id", 5303061);
         Map<String, Object> system = restNote(5303062, "DiffNote", original, 1);
         system.put("system", true);
+        Map<String, Object> anonymous = restNote(5303062, "DiffNote", original, 1);
+        anonymous.remove("author");
         Map<String, Object> bodiless = restNote(5303062, "DiffNote", original, 1);
         bodiless.remove("body");
         List<Map<String, Object>> answers = List.of(
-                restNote(5303062, "DiffNote", original, 2),
                 restNote(5303062, "DiffNote", "Looks good to me", 1),
                 restNote(5303062, null, original, 1),
                 restNote(5303062, "DiscussionNote", original, 1),
                 other,
                 system,
+                anonymous,
                 bodiless);
         for (var answer : answers) {
             rest.answer(200, Map.of("id", 1));

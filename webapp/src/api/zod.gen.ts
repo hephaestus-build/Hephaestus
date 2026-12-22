@@ -645,7 +645,7 @@ export const zConnectGitHubRequest = z.object({
  */
 export const zConnectOutlineRequest = z.object({
 	kind: z.enum(["OUTLINE"]),
-	serverUrl: z.string().min(1),
+	serverUrl: z.string().min(1).max(512),
 	token: z.string().min(1).max(512),
 });
 
@@ -1364,6 +1364,7 @@ export const zFeedbackStopReason = z.enum([
 	"DEADLINE_PASSED",
 	"RESTORE_HELD",
 	"LINEAGE_CLOSED",
+	"WRITTEN_BY_ANOTHER_ACCOUNT",
 ]);
 
 export const zFeedbackCheck = z.object({

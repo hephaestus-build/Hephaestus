@@ -10,6 +10,8 @@ public enum FeedbackThreadStopReason {
     GONE,
     /** The thread no longer starts with the owned note. Final. */
     UNSUPPORTED,
+    /** Another account than the current one wrote the note. A later decision can try again. */
+    WRITTEN_BY_ANOTHER_ACCOUNT,
     /** A person replied after the owned note: Hephaestus does not close a conversation that a person continues. Final. */
     REPLIED,
     /** The feedback was withdrawn. */

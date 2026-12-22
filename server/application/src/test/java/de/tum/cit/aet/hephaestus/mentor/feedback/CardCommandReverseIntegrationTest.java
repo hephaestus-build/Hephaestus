@@ -101,6 +101,59 @@ class CardCommandReverseIntegrationTest extends AbstractCardCommandIntegrationTe
     }
 
     @Test
+    void shouldRestoreAfterThePersonAsksAgainWhenTheAccountThatWroteTheCopiesIsBack() {
+        var page = withdrawn();
+        provider.otherAccount = true;
+        accepted(send(page, UUID.randomUUID(), card(page).path("revision").asString(), "POST_EXACT"));
+        run();
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+        });
+
+        provider.otherAccount = false;
+        var retry = card(page);
+        assertThat(retry.path("allowedCommands").get(0).asString()).isEqualTo("POST_EXACT");
+        accepted(send(page, UUID.randomUUID(), retry.path("revision").asString(), "POST_EXACT"));
+        run();
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+            assertThat(copy.getStopReason()).isNull();
+        });
+    }
+
+    /** The words that a restore without an answer put back stay on the work until the earlier account is back. */
+    @Test
+    void shouldWithdrawTheWordsOfALostRestoreOnceTheAccountThatWroteThemIsBack() {
+        var page = withdrawn();
+        var summary = children().getFirst().getId();
+        accepted(send(page, UUID.randomUUID(), card(page).path("revision").asString(), "POST_EXACT"));
+        provider.updateFailure = Failure.AFTER_CREATE;
+        run();
+        assertThat(provider.physical).containsEntry(summary, "Add a focused regression test.");
+        provider.updateFailure = Failure.NONE;
+        provider.otherAccount = true;
+        withdraw();
+        run();
+
+        var onWork = card(page);
+        assertThat(onWork.path("copyState").asString()).isEqualTo("POSTED");
+        UUID refused = UUID.randomUUID();
+        accepted(send(page, refused, onWork.path("revision").asString(), "WITHDRAW"));
+        run();
+        assertThat(command(page, refused).path("state").asString()).isEqualTo("REFUSED");
+        assertThat(provider.physical).containsEntry(summary, "Add a focused regression test.");
+
+        provider.otherAccount = false;
+        UUID done = UUID.randomUUID();
+        accepted(send(page, done, card(page).path("revision").asString(), "WITHDRAW"));
+        run();
+        assertThat(command(page, done).path("state").asString()).isEqualTo("DONE");
+        assertThat(provider.physical).containsEntry(summary, "This feedback was withdrawn.");
+        assertThat(card(page).path("copyState").asString()).isEqualTo("WITHDRAWN");
+    }
+
+    @Test
     void shouldKeepAnUnconfirmedRestoreWhenDeliveryPauses() {
         var page = withdrawn();
         accepted(send(page, UUID.randomUUID(), card(page).path("revision").asString(), "POST_EXACT"));

@@ -60,7 +60,8 @@ const WITHDRAWN_AT = new Date("2026-07-28T16:10:00Z");
  * retracted. `lines` is what the removal left on each line note, and `send` is the removal itself.
  */
 function withdrawnFromWork(
-	lines: Pick<FeedbackCopy, "state" | "readback" | "lastError">,
+	lines: Pick<FeedbackCopy, "state" | "readback" | "lastError"> &
+		Partial<Pick<FeedbackCopy, "stopReason">>,
 	send: Pick<FeedbackSend, "state" | "attemptCount" | "lastError">,
 ): ReviewFeedbackDetail {
 	const summary = longFeedbackDetail.copies.find((copy) => copy.kind === "SUMMARY");
@@ -613,6 +614,71 @@ export const WithdrawalNotConfirmed = meta.story({
 		events.getByText("Provider visibility is unknown.");
 		await expect(panel.getByRole("button", { name: "Retry withdrawal" })).toBeEnabled();
 		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
+	},
+});
+
+/**
+ * The workspace changed its token to another account, which may not change the line notes. The page
+ * names no account, and it says how a person can remove the notes.
+ */
+export const WithdrawalStoppedByAnotherAccount = meta.story({
+	args: {
+		feedback: ready(
+			withdrawnFromWork(
+				{
+					state: "POSTED",
+					readback: null,
+					stopReason: "WRITTEN_BY_ANOTHER_ACCOUNT",
+					lastError: "Another account than the current one wrote the posted copy.",
+				},
+				{ state: "DONE", attemptCount: 1, lastError: null },
+			),
+		),
+	},
+	play: async ({ args, userEvent }) => {
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		panel.getByText(
+			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry withdrawal. The observations behind it are unchanged.",
+		);
+		const events = history(panelElement);
+		events.getByText("Retraction incomplete");
+		await expect(
+			events.getAllByText(
+				"Another account than the one Hephaestus uses now wrote it, so Hephaestus could not remove it.",
+			),
+		).toHaveLength(2);
+		await expect(events.queryByText("Last error")).toBeNull();
+		await userEvent.click(panel.getByRole("button", { name: "Retry withdrawal" }));
+		await expect(args.onRetryWithdrawal).toHaveBeenCalledOnce();
+	},
+});
+
+/** A restore lost its answer before the withdrawal, so retracted copies can still show their words. */
+export const WithdrawalAfterALostRestoreStoppedByAnotherAccount = meta.story({
+	args: {
+		feedback: ready(
+			withdrawnFromWork(
+				{
+					state: "RETRACTED",
+					readback: "TRANSIENT",
+					stopReason: "WRITTEN_BY_ANOTHER_ACCOUNT",
+					lastError: "Another account than the current one wrote the posted copy.",
+				},
+				{ state: "DONE", attemptCount: 1, lastError: null },
+			),
+		),
+	},
+	play: async ({ args, userEvent }) => {
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		await expect(
+			history(panelElement).getAllByText(
+				"An earlier restore may have put its words back. Another account than the one Hephaestus uses now wrote it, so Hephaestus could not change it.",
+			),
+		).toHaveLength(2);
+		await userEvent.click(panel.getByRole("button", { name: "Retry withdrawal" }));
+		await expect(args.onRetryWithdrawal).toHaveBeenCalledOnce();
 	},
 });
 

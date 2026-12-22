@@ -25,9 +25,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The REST calls on a merge request's notes and discussions that both the line note writer and the thread resolution
- * writer make: one authorized exchange that records the rate limit and holds every write to Silent Mode, and the
- * token's own account.
+ * The REST calls on notes and discussions that the summary, line note and thread resolution writers make: one
+ * authorized exchange that records the rate limit and holds every write to Silent Mode, and the token's own account.
  */
 @Component
 @ConditionalOnServerRole
@@ -114,6 +113,21 @@ class GitLabNotesApi {
         return URI.create(GitLabDiffVersionReader.mergeRequestApi(tokenService.resolveServerUrl(scopeId), mr)
                 + "/discussions"
                 + (discussion == null ? "" : "/" + discussion));
+    }
+
+    /** Whether GitLab found nothing at the address. It proves absence only while the item is {@link #readable}. */
+    static boolean notFound(Answer read) {
+        return read.status() == 404
+                && GitLabDiscussionNotes.NOTE_ABSENT.matcher(read.text()).matches();
+    }
+
+    /** Whether the account can read the merge request or issue at {@code item}. */
+    boolean readable(long scopeId, Request item, int iid) {
+        Answer answer = exchange(scopeId, HttpMethod.GET, item, null);
+        JsonNode json = answer.status() == 200 ? answer.json() : null;
+        return json != null
+                && json.path("iid").isIntegralNumber()
+                && json.path("iid").longValue() == iid;
     }
 
     // The token's own account is the only author whose copy a correction may edit.

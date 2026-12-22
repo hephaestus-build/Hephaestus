@@ -379,6 +379,7 @@
   "work.reason.workspace-disabled": "The workspace is disabled.",
   "work.reason.workspace-inactive": "The workspace is inactive.",
   "work.reason.write-unconfirmed": "The provider did not confirm the change.",
+  "work.reason.written-by-another-account": "Hephaestus now uses a different account than the one that wrote the comment.",
   "trial.refused.other-kind": "This practice reviews another kind of work. Try it on work of the kind that it reviews.",
   "trial.refused.not-reviewed-by-hephaestus": "Hephaestus does not review this version, because its reviewer is not Hephaestus. A stopped practice is reviewed by nobody, and so is a copy of it. Save a version that Hephaestus reviews, and try that version.",
   "trial.refused.unoffered-capabilities": "This version asks for a review event or an About role that this kind of work does not offer. Save a version without them, and try that version.",

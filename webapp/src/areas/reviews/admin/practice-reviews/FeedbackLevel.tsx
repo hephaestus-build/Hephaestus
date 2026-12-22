@@ -28,7 +28,9 @@ import {
 	FEEDBACK_SEND_ACTION_LABELS,
 	FEEDBACK_SEND_STATE_DEFS,
 	type WithdrawalCorrection,
+	restoreUnconfirmed,
 	withdrawalCorrection,
+	writtenByAnotherAccount,
 } from "@/areas/reviews/vocabulary/feedback-send-defs";
 import { WITHHOLDING_REASON_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
 import { DotSeparator } from "@/components/common/DotSeparator";
@@ -483,6 +485,18 @@ function decisionEvent(decision: FeedbackDecision): SheetEvent {
 	};
 }
 
+/** What another account's authorship stopped, as far as the copy records it. */
+function anotherAccountLine(copy: FeedbackCopy): string {
+	const cause =
+		"Another account than the one Hephaestus uses now wrote it, so Hephaestus could not";
+	if (copy.state === "POSTED") {
+		return `${cause} remove it.`;
+	}
+	return restoreUnconfirmed(copy)
+		? `An earlier restore may have put its words back. ${cause} change it.`
+		: `${cause} restore its words.`;
+}
+
 function copyEvent(
 	copy: FeedbackCopy,
 	feedbackStopReason: FeedbackRecord["stopReason"],
@@ -508,7 +522,11 @@ function copyEvent(
 								Open the comment
 							</InlineLink>
 						)}
-						{hasText(copy.lastError) && <LastError error={copy.lastError} />}
+						{writtenByAnotherAccount(copy) ? (
+							<span className="w-full">{anotherAccountLine(copy)}</span>
+						) : (
+							hasText(copy.lastError) && <LastError error={copy.lastError} />
+						)}
 					</span>
 				),
 			};
@@ -656,6 +674,12 @@ function withdrawnOnWorkNow(feedback: FeedbackRecord): string {
 			return "It is withdrawn. Hephaestus is still removing the copies it posted on the work. The observations behind it are unchanged.";
 		}
 		case "retryable": {
+			const kept = copiesStillOnWork(feedback.copies).filter(writtenByAnotherAccount).length;
+			if (kept > 0) {
+				const them = kept === 1 ? "it" : "them";
+				const which = kept === remaining ? them : `${String(kept)} of them`;
+				return `It is withdrawn, but ${copies} may still be on the work. Another account than the one Hephaestus uses now wrote ${which}, so Hephaestus could not remove ${them}. Someone who can delete other people’s comments there can remove ${them}. Or connect the earlier account again and select Retry withdrawal. The observations behind it are unchanged.`;
+			}
 			return `It is withdrawn, but ${copies} may still be on the work. At least one removal is unconfirmed. Check each copy above for details. The observations behind it are unchanged.`;
 		}
 		case "needsAttention": {

@@ -83,11 +83,16 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
             if (!(node instanceof Map<?, ?> found)
                     || !thread.equals(found.get("id"))
                     || !(found.get("isResolved") instanceof Boolean current)
-                    || !startsWithOwn(found, note))
+                    || !(startsWithOwn(found, note) instanceof Boolean own))
                 return ThreadChange.of(
                         copy.copyId(),
                         ThreadChange.Outcome.NOT_OWNED,
                         "The thread no longer starts with the owned note");
+            if (!own)
+                return ThreadChange.of(
+                        copy.copyId(),
+                        ThreadChange.Outcome.WRITTEN_BY_ANOTHER_ACCOUNT,
+                        "Another account than the current one wrote the note");
             // A bot is no GitHub User, so a resolve by the app's bot names no resolver; a person always has one.
             boolean resolvedByOther = current
                     && found.get("resolvedBy") instanceof Map<?, ?> resolver
@@ -144,7 +149,7 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
         if (response == null || !response.getErrors().isEmpty()) return null;
         if (!(response.field("node").getValue() instanceof Map<?, ?> found)
                 || !thread.equals(found.get("id"))
-                || !startsWithOwn(found, note)) return null;
+                || !Boolean.TRUE.equals(startsWithOwn(found, note))) return null;
         return found.get("isResolved") instanceof Boolean resolved ? resolved : null;
     }
 
@@ -174,12 +179,18 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
         return false;
     }
 
-    private static boolean startsWithOwn(Map<?, ?> thread, String note) {
+    /**
+     * Whether the token's account wrote the recorded note that starts the thread. Null when the thread starts with
+     * another note, or when GitHub does not say who wrote it.
+     */
+    private static @Nullable Boolean startsWithOwn(Map<?, ?> thread, String note) {
         return thread.get("comments") instanceof Map<?, ?> comments
-                && comments.get("nodes") instanceof List<?> nodes
-                && !nodes.isEmpty()
-                && nodes.getFirst() instanceof Map<?, ?> first
-                && note.equals(first.get("id"))
-                && Boolean.TRUE.equals(first.get("viewerDidAuthor"));
+                        && comments.get("nodes") instanceof List<?> nodes
+                        && !nodes.isEmpty()
+                        && nodes.getFirst() instanceof Map<?, ?> first
+                        && note.equals(first.get("id"))
+                        && first.get("viewerDidAuthor") instanceof Boolean own
+                ? own
+                : null;
     }
 }

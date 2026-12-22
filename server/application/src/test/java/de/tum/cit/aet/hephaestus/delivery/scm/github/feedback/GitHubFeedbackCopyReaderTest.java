@@ -71,7 +71,7 @@ class GitHubFeedbackCopyReaderTest {
         assertThat(read(node, true).status()).isEqualTo(CopyReadback.Status.NOT_OWNED);
         node = thread();
         ((ObjectNode) node.path("comments").path("nodes").path(0)).put("viewerDidAuthor", false);
-        assertThat(read(node, true).status()).isEqualTo(CopyReadback.Status.NOT_OWNED);
+        assertThat(read(node, true).status()).isEqualTo(CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT);
         node = thread();
         ((ObjectNode) node.path("comments").path("nodes").path(0)).put("body", "No retained marker");
         assertThat(read(node, true).status()).isEqualTo(CopyReadback.Status.NOT_OWNED);
@@ -161,8 +161,8 @@ class GitHubFeedbackCopyReaderTest {
         var provider = mock(GitHubGraphQlClientProvider.class);
         when(provider.forScope(1L)).thenReturn(FeedbackReadbackFixtures.client("github", data));
         var subjects = mock(GitHubPrNodeIdResolver.class);
-        when(subjects.resolve(1, "group", "repo", 3)).thenReturn("PR_3");
-        when(subjects.resolveIssue(1, "group", "repo", 3)).thenReturn("I_3");
+        when(subjects.resolveSubject(1, "group/repo#3")).thenReturn("PR_3");
+        when(subjects.resolveSubject(1, "group/repo/issues/3")).thenReturn("I_3");
         return new GitHubFeedbackCopyReader(provider, subjects, ScmFeedbackFixtures.resolver());
     }
 

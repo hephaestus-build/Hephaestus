@@ -37,6 +37,11 @@ public class InstanceProviderResourceRepairController {
 
     @GetMapping
     @Operation(operationId = "listInstanceProviderRepairs")
+    @ApiResponse(responseCode = "200", description = "A page of the provider repairs of this instance")
+    @ApiResponse(
+            responseCode = "403",
+            description = "The account is not an instance admin",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public OffsetPageDTO<ProviderResourceRepairDTO> list(
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {

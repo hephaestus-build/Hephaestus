@@ -31,6 +31,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/slack/me/personal-context")
 @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
 @Tag(name = "Slack User Preferences", description = "Current user's Slack privacy preferences")
+@ApiResponse(
+        responseCode = "403",
+        description = "The request does not come from the person in the web app",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 class SlackPersonalContextController {
 
     private final SlackPersonalContextService service;
@@ -49,6 +53,10 @@ class SlackPersonalContextController {
             responseCode = "200",
             description = "Granted",
             content = @Content(schema = @Schema(implementation = SlackUserWorkspacePreferencesDTO.class)))
+    @ApiResponse(
+            responseCode = "400",
+            description = "The version of the terms is absent or not valid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
             description = "Slack is not connected for this workspace, or the account has no Slack link for its team",
@@ -70,6 +78,10 @@ class SlackPersonalContextController {
             summary = "Stop using your personal context in this workspace's Slack direct messages",
             operationId = "revokeSlackPersonalContext")
     @ApiResponse(responseCode = "204", description = "Revoked, or there was no grant to revoke")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace does not exist, or the account cannot open it",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<Void> revoke(WorkspaceContext workspace) {
         service.revoke(workspace.id(), owner());
         return ResponseEntity.noContent().build();

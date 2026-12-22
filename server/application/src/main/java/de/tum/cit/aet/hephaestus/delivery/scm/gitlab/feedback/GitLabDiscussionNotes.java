@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Reads GitLab's notes, discussions and diff positions, builds note paths, and builds the receipts of an edited or
- * unsupported note, for {@link GitLabLineNoteWriter} and {@link GitLabThreadResolutionWriter}, without a provider call.
+ * unsupported note, for the GitLab writers of this package, without a provider call.
  */
 public final class GitLabDiscussionNotes {
 
@@ -122,17 +122,28 @@ public final class GitLabDiscussionNotes {
                 .collect(Collectors.joining("/"));
     }
 
-    // A reply can turn a plain Note into a DiscussionNote without changing its identity or author.
     static boolean ownNote(JsonNode note, long id, String type, long author) {
+        return sameNote(note, id, type)
+                && note.path("author").path("id").isIntegralNumber()
+                && note.path("author").path("id").longValue() == author;
+    }
+
+    /** Whether this is the recorded note, and GitLab names another account than {@code account} as its author. */
+    static boolean writtenByAnother(JsonNode note, long id, String type, long account) {
+        return sameNote(note, id, type)
+                && note.path("author").path("id").isIntegralNumber()
+                && note.path("author").path("id").longValue() != account;
+    }
+
+    // A reply can turn a plain Note into a DiscussionNote without changing its identity or author.
+    private static boolean sameNote(JsonNode note, long id, String type) {
         return note.path("id").isIntegralNumber()
                 && note.path("id").longValue() == id
                 && ("Note".equals(type)
                         ? note.path("type").isNull() || "DiscussionNote".equals(text(note, "type"))
                         : type.equals(text(note, "type")))
                 && note.path("system").isBoolean()
-                && !note.path("system").booleanValue()
-                && note.path("author").path("id").isIntegralNumber()
-                && note.path("author").path("id").longValue() == author;
+                && !note.path("system").booleanValue();
     }
 
     // The receipt keeps the identity and address the copy was delivered under.

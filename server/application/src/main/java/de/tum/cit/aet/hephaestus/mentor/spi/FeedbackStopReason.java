@@ -76,7 +76,12 @@ public enum FeedbackStopReason {
      * The quiet edit was not sent: its lineage's oldest revision passed the retention cutoff after the edit was decided
      * (ADR 0184 rule 5). The next review posts new feedback instead.
      */
-    LINEAGE_CLOSED;
+    LINEAGE_CLOSED,
+    /**
+     * Another account than the workspace's current one wrote the comment, so Hephaestus did not change it. After a
+     * withdrawal, a copy that is still posted carries this reason.
+     */
+    WRITTEN_BY_ANOTHER_ACCOUNT;
 
     /** The reasons that say that the work closed, merged or moved to a new version, so a copy on it is out of date. */
     public static final Set<FeedbackStopReason> WORK_MOVED_ON = Collections.unmodifiableSet(EnumSet.of(

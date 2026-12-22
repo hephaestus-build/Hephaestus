@@ -85,10 +85,12 @@ public class CardCommandSettlement {
         var own = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, copyFeedbackId);
         boolean restore = restore(command);
         boolean done = command.getCommand() == CardCommandKind.WITHDRAW
-                // Done once every copy is confirmed off the work. A copy whose write is unknown may be on it (G3).
+                // Done once every copy is confirmed off the work. A copy whose write or restore is unknown may be on
+                // it (G3).
                 ? own.stream()
                         .noneMatch(copy -> copy.getState() == FeedbackCopyState.POSTED
-                                || copy.getState() == FeedbackCopyState.WRITE_STARTED)
+                                || copy.getState() == FeedbackCopyState.WRITE_STARTED
+                                || copy.restoreUnconfirmed())
                 : posted(workspaceId, copyFeedbackId, own, restore);
         var state = done ? CardCommandState.DONE : CardCommandState.REFUSED;
         @Nullable CardCommandRefusal refusal = done ? null : refusal(command, reason, restore);

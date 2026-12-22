@@ -94,6 +94,11 @@ class GitLabMrResolver {
         return new MrCoordinates(projectPath, iid);
     }
 
+    // Copies already posted on an issue are still read, edited, retracted and erased (ADR 0160 d5).
+    static boolean isIssueSubject(String subjectExternalId) {
+        return subjectExternalId.lastIndexOf('#') > subjectExternalId.lastIndexOf('!');
+    }
+
     /** Splits {@code "project/full/path#42"} (GitLab issue external-id convention) into path + iid. */
     static MrCoordinates parseIssueSubjectExternalId(String subjectExternalId) {
         if (subjectExternalId == null || subjectExternalId.isBlank()) {

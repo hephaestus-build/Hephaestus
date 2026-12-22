@@ -116,6 +116,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     private boolean readbackUnavailable;
     private boolean movedByProvider;
 
+    /** Whether the reader already names the other account of {@code provider.otherAccount} as the author. */
+    private boolean authorRead;
+
     /** Runs once, at the start of the next provider read. */
     private @Nullable Runnable duringRead;
 
@@ -1403,6 +1406,35 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 });
     }
 
+    /** The account can change before the edit reads the comment, or between that read and the write. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWithholdAnEditOfACopyThatAnotherAccountWrote(boolean read) {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var onWork = Map.copyOf(provider.physical);
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "other-account")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.otherAccount = true;
+        authorRead = read;
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .hasSize(2)
+                .allSatisfy(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+                });
+        var row = feedback.findById(revision).orElseThrow();
+        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+        assertThat(provider.physical).isEqualTo(onWork);
+    }
+
     /**
      * Retention deletes the predecessor before the edit's first write. The edit writes nothing and ends withheld for
      * the closed lineage, not failed.
@@ -1488,6 +1520,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                         UUID external = UUID.fromString(copy.externalRef());
                         String body = provider.physical.get(external);
                         if (body == null) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
+                        if (provider.otherAccount && authorRead)
+                            return CopyReadback.refused(copy.copyId(), CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT);
                         if (!copy.writeMarker().equals(provider.markers.get(external)))
                             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
                         boolean moved = movedByProvider && copy.anchor() != null;

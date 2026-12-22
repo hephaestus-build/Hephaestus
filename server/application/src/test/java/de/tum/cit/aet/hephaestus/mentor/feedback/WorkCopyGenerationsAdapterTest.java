@@ -264,7 +264,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
     @ParameterizedTest
     @EnumSource(
             value = CopyUpdateKind.class,
-            names = {"UNSUPPORTED", "TRANSIENT"})
+            names = {"UNSUPPORTED", "TRANSIENT", "WRITTEN_BY_ANOTHER_ACCOUNT"})
     void leavesPublishedHistoryEmptyWhenTheProviderRefusesOrCannotConfirmTheEdit(CopyUpdateKind outcome) {
         prepare(false);
         String oldKey = DeliveryKeys.key(DeliveryKeys.Kind.WORK, workspace.getId(), "lost copy");

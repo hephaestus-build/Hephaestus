@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.stereotype.Component;
 
@@ -37,6 +38,40 @@ class GitHubPrNodeIdResolver {
      */
     String resolveIssue(long scopeId, String owner, String name, int number) {
         return resolveNodeId(scopeId, owner, name, number, "GetIssueNodeId", "repository.issue.id", "Issue");
+    }
+
+    /** The node ID of the pull request or issue that {@code subject} names. */
+    String resolveSubject(long scopeId, String subject) {
+        if (GitHubSummaryWriter.isIssueSubject(subject)) {
+            var issue = GitHubSummaryWriter.parseIssueSubjectExternalId(subject);
+            return resolveIssue(scopeId, issue.owner(), issue.name(), issue.number());
+        }
+        var pull = GitHubSummaryWriter.parseSubjectExternalId(subject);
+        return resolve(scopeId, pull.owner(), pull.name(), pull.number());
+    }
+
+    /**
+     * Whether {@code read}, a {@code node(id:)} query for a comment on {@code subject}, shows that the comment is gone.
+     * GitHub answers alike for a deleted comment and for one that the token cannot see, so the comment is gone only
+     * while the same token can read the pull request or issue.
+     */
+    boolean commentGone(long scopeId, String subject, ClientGraphQlResponse read) {
+        if (!resolvesToNothing(read)) return false;
+        try {
+            resolveSubject(scopeId, subject);
+            return true;
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
+    }
+
+    // GitHub reports an id that resolves to nothing as a null node with a free-text error.
+    private static boolean resolvesToNothing(ClientGraphQlResponse read) {
+        if (read.getErrors().isEmpty()) return read.field("node").getValue() == null;
+        return read.getErrors().stream().anyMatch(error -> {
+            String message = error.getMessage();
+            return message != null && message.toLowerCase(Locale.ROOT).contains("could not resolve to a node");
+        });
     }
 
     private String resolveNodeId(

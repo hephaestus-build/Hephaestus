@@ -31,6 +31,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.conformance.InlineFeedbackContract;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -118,7 +120,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @ParameterizedTest
-    @CsvSource({"true, original, EDITED", "false, original, UNSUPPORTED", "true, different, UNSUPPORTED"})
+    @CsvSource({"true, original, EDITED", "false, original, WRITTEN_BY_ANOTHER_ACCOUNT", "true, different, UNSUPPORTED"
+    })
     void shouldEditOnlyTheRecordedBotCommentInItsThread(boolean author, String key, CopyUpdateKind expected) {
         var original = note("original", 10);
         var replacement = note("revision", 10, "Corrected words");
@@ -167,6 +170,36 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                     .singleElement()
                     .satisfies(body -> assertThat(body).contains("Corrected words", replacement.writeMarker()));
         else assertThat(writes).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, true, GONE", "false, true, GONE", "true, false, TRANSIENT", "false, false, TRANSIENT"})
+    void shouldReportALineNoteGoneOnlyWhileItsPullRequestIsReadable(
+            boolean error, boolean readable, CopyUpdateKind expected) {
+        when(provider.forScope(1L)).thenReturn(ScriptedGraphQlClient.of(request -> {
+            if (request.document().equals("GetPullRequestNodeId"))
+                return Mono.just(GraphQlResponses.of(
+                        readable ? Map.of("repository", Map.of("pullRequest", Map.of("id", "PR_42"))) : Map.of(),
+                        List.of()));
+            assertThat(request.document()).contains("ReadPracticeCopy");
+            return Mono.just(GraphQlResponses.of(
+                    Map.of(),
+                    error
+                            ? List.of(GraphQlResponses.error(
+                                    "Could not resolve to a node with the global id of 'PRRC_1'", "node"))
+                            : List.of()));
+        }));
+        var reading = new GitHubLineNoteWriter(
+                provider,
+                new GitHubPrNodeIdResolver(provider),
+                guard,
+                ScmFeedbackFixtures.resolver(),
+                ScmFeedbackFixtures.formatter());
+        var copy = new CopyReceipt(UUID.randomUUID(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
+
+        assertThat(reading.retract(TARGET, List.of(copy)))
+                .singleElement()
+                .satisfies(update -> assertThat(update.kind()).isEqualTo(expected));
     }
 
     @Test

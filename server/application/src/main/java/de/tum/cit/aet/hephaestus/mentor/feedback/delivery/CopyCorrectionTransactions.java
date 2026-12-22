@@ -55,6 +55,26 @@ public class CopyCorrectionTransactions {
             copies.recordError(workspaceId, feedbackId, copyId, null, readback == null ? null : readback.name(), error);
     }
 
+    /**
+     * Records that the provider keeps a posted copy from the current account, because another account wrote it. The
+     * copy keeps its state. A new request can correct it once the workspace uses the earlier account again. The refusal
+     * says nothing about an earlier restore, so a retracted copy keeps the record that its words may be back.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void writtenByAnotherAccount(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+        store.lock(workspaceId, feedbackId);
+        if (!owns(owner)) return;
+        var copy = copies.findByIdAndWorkspaceId(copyId, workspaceId).orElseThrow();
+        var readback = copy.getState() == FeedbackCopyState.RETRACTED ? copy.getReadback() : null;
+        copies.recordError(
+                workspaceId,
+                feedbackId,
+                copyId,
+                FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT.name(),
+                readback == null ? null : readback.name(),
+                "Another account than the current one wrote the posted copy.");
+    }
+
     // Only a new request clears the policy refusal. The provider may still owe an earlier write its answer.
     static boolean restoreBlocked(FeedbackCopy copy) {
         return copy.getState() == FeedbackCopyState.RETRACTED

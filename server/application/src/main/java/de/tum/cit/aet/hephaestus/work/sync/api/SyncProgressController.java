@@ -5,7 +5,11 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,6 +35,11 @@ public class SyncProgressController {
 
     @GetMapping
     @Operation(summary = "Whether a sync is running in this workspace")
+    @ApiResponse(responseCode = "200", description = "Whether a sync is running")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace does not exist, or the account cannot open it",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<WorkspaceSyncProgressDTO> getWorkspaceSyncProgress(WorkspaceContext workspace) {
         return ResponseEntity.ok(new WorkspaceSyncProgressDTO(syncStatusService.isSyncing(workspace.id())));
     }

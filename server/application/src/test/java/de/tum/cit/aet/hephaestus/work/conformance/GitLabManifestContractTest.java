@@ -7,9 +7,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectParser;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabSummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -62,8 +61,7 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
         var provider = mock(GitLabGraphQlClientProvider.class);
         when(provider.forScope(WORKSPACE)).thenReturn(client);
         return new Summary(
-                new GitLabSummaryWriter(
-                        provider, mock(OutboundEgressGuard.class), targets, ScmFeedbackFixtures.formatter()),
+                ScriptedGitLabNotes.summaryWriter(provider, mock(OutboundEgressGuard.class), targets),
                 new SummaryHandle("gid://gitlab/Note/789", null));
     }
 }

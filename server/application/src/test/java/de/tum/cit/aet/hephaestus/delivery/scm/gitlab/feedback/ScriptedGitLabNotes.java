@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient.Request;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -225,7 +226,28 @@ public final class ScriptedGitLabNotes {
         var client = ScriptedGraphQlClient.of(this::answer);
         when(provider.forScope(anyLong())).thenReturn(client);
         when(provider.forWrites(anyLong(), any())).thenReturn(client);
-        channel = new GitLabSummaryWriter(provider, egressGuard, targets, ScmFeedbackFixtures.formatter());
+        channel = summaryWriter(provider, egressGuard, targets, rest);
+    }
+
+    /** A summary writer for a test outside this package, whose provider refuses no edit: it makes no REST call. */
+    public static GitLabSummaryWriter summaryWriter(
+            GitLabGraphQlClientProvider provider, OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
+        return summaryWriter(provider, egressGuard, targets, new ScriptedGitLabRest());
+    }
+
+    private static GitLabSummaryWriter summaryWriter(
+            GitLabGraphQlClientProvider provider,
+            OutboundEgressGuard egressGuard,
+            ScmFeedbackTargetResolver targets,
+            ScriptedGitLabRest rest) {
+        var tokens = mock(GitLabTokenService.class);
+        return new GitLabSummaryWriter(
+                provider,
+                new GitLabNotesApi(provider, () -> rest.builder(), tokens, egressGuard),
+                tokens,
+                egressGuard,
+                targets,
+                ScmFeedbackFixtures.formatter());
     }
 
     void rejectPositions(boolean reject) {

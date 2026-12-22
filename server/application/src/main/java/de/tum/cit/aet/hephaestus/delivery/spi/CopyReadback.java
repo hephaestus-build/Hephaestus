@@ -19,6 +19,8 @@ public record CopyReadback(
         MOVED_BY_PROVIDER,
         GONE,
         NOT_OWNED,
+        /** The recorded note is there, and another account than the reading one wrote it. */
+        WRITTEN_BY_ANOTHER_ACCOUNT,
         HUMAN_EDITED,
         UNAVAILABLE;
 
