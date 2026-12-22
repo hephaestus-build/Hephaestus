@@ -174,7 +174,7 @@ final class PersonDataOpenWrites {
     /** Whether every transaction up to the bound ended. */
     private static boolean passed(String bound, JdbcTemplate jdbc) {
         // The lowest open transaction id. A comparison of xid8 values does not wrap around.
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT pg_snapshot_xmin(pg_current_snapshot())>?::xid8", Boolean.class, bound));
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject("SELECT pg_snapshot_xmin(pg_current_snapshot())>?::xid8", Boolean.class, bound));
     }
 }

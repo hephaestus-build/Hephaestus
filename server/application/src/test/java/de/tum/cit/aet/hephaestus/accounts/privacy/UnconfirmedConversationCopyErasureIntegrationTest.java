@@ -1112,9 +1112,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         long mate = teammate("D0SHARED");
         deliveredTo(main, CHANNEL, developer, mate);
         Asked onItsWay = ended(conversations.findOrCreateMain(workspace.getId(), mate), "D0SHARED");
-        post(onItsWay, Duration.ZERO);
-        jdbc.update(
-                "UPDATE agent_action SET subject_account_id=? WHERE idempotency_key=?", mate, postKey(onItsWay));
+        post(onItsWay, mate, Duration.ZERO);
         UUID first = previewId();
         UUID second =
                 personData.preview(administrator, mate, List.of()).request().getId();
@@ -1700,6 +1698,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** The outbox row of an answer whose send Slack has not answered yet, enqueued {@code age} ago. */
     private void post(Asked asked, Duration age) {
+        post(asked, developer, age);
+    }
+
+    private void post(Asked asked, long account, Duration age) {
         jdbc.update(
                 """
                 INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
@@ -1713,7 +1715,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 postKey(asked),
                 postKey(asked),
                 asked.question().toString(),
-                developer,
+                account,
                 age.toSeconds());
     }
 

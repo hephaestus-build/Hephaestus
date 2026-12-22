@@ -166,7 +166,7 @@ public class PersonDataService implements AccountErasure {
     @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
     public void requestErasure(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
-        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, false);
+        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, Caller.ADMINISTRATOR);
     }
 
     /**
@@ -178,7 +178,13 @@ public class PersonDataService implements AccountErasure {
     @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
     public void requestErasureInRecovery(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
-        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, true);
+        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, Caller.RECOVERY);
+    }
+
+    /** Who starts or resumes an erasure. */
+    private enum Caller {
+        ADMINISTRATOR,
+        RECOVERY
     }
 
     private void startErasure(
@@ -186,7 +192,7 @@ public class PersonDataService implements AccountErasure {
             long administratorId,
             boolean externalCopiesRemoved,
             boolean externalCopiesUnconfirmed,
-            boolean recovery) {
+            Caller caller) {
         if (externalCopiesRemoved && externalCopiesUnconfirmed)
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -225,7 +231,7 @@ public class PersonDataService implements AccountErasure {
             try {
                 var found = rebuildStopped(r, true);
                 // A resolution that recovery replays covers a copy that the rebuild found.
-                if (!found.isEmpty() && !(recovery && resolved)) {
+                if (!found.isEmpty() && !(caller == Caller.RECOVERY && resolved)) {
                     requests.saveAndFlush(r);
                     throw new ExternalCopiesFoundOnResume(found);
                 }
@@ -242,7 +248,7 @@ public class PersonDataService implements AccountErasure {
                 throw unresolved;
             }
             if (resolved) {
-                if (recovery) replies.resolveReplies(id);
+                if (caller == Caller.RECOVERY) replies.resolveReplies(id);
                 else replies.resolve(id);
             }
             // A removal that ended at the wait bound may have removed its copy since: the resume reads its outcome now.
