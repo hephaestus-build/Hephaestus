@@ -221,14 +221,11 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
 
     private boolean allows(RequestMethod method, String path, Authentication token) {
         var request = request(method, path);
-        var authorization =
-                chainOf(request)
-                        .getFilters()
-                        .stream()
-                        .filter(AuthorizationFilter.class::isInstance)
-                        .map(AuthorizationFilter.class::cast)
-                        .findFirst()
-                        .orElseThrow();
+        var authorization = chainOf(request).getFilters().stream()
+                .filter(AuthorizationFilter.class::isInstance)
+                .map(AuthorizationFilter.class::cast)
+                .findFirst()
+                .orElseThrow();
         var result = authorization.getAuthorizationManager().authorize(() -> token, request);
         return result == null || result.isGranted();
     }
