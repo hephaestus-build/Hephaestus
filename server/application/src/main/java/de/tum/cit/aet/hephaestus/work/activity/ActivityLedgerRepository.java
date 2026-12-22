@@ -201,8 +201,8 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
             @Param("after") long after,
             @Param("last") long last);
 
-    @WorkspaceAgnostic("Provider source rows are shared; reconcileRepository checks that the workspace monitors the"
-            + " repository before any chunk is written")
+    @WorkspaceAgnostic("Provider source rows are shared; reconcileSource checks, with the workspace held, that it"
+            + " monitors the repository before each chunk is written")
     @Modifying
     @Query(value = CANDIDATES + """
             INSERT INTO activity_event

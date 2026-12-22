@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,6 +40,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -96,6 +99,9 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ActivityScmFacts users;
 
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
+
     private ActivityLedgerReconciler reconciler;
     private WorkspaceActorSelector actorSelector;
     private long workspaceId;
@@ -133,7 +139,11 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         actorSelector = mock(WorkspaceActorSelector.class);
         when(actorSelector.connectedProviderId(workspaceId)).thenReturn(Optional.of(providerId));
         reconciler = new ActivityLedgerReconciler(
-                ledgerRepository, new ActivityPersonWriteAdmission(users, fence), transactions, actorSelector);
+                ledgerRepository,
+                new ActivityPersonWriteAdmission(users, fence),
+                transactions,
+                actorSelector,
+                workspaceLocks);
     }
 
     private long author(long nativeId, String login) {
@@ -340,7 +350,11 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
             return fence.holdForWrite(invocation.getArgument(0));
         });
         reconciler = new ActivityLedgerReconciler(
-                ledgerRepository, new ActivityPersonWriteAdmission(users, observedFence), transactions, actorSelector);
+                ledgerRepository,
+                new ActivityPersonWriteAdmission(users, observedFence),
+                transactions,
+                actorSelector,
+                workspaceLocks);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var eraser = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                 fence.holdForErasure(List.of(new PersonIdentity(providerId, "2", null)));
@@ -370,6 +384,23 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 release.countDown();
             }
         }
+        assertThat(jdbc.queryForList("SELECT id FROM activity_event WHERE workspace_id=?", UUID.class, workspaceId))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRestoreNothingWhenTheWorkspaceLeavesTheRepositoryWhileTheRepairWaits() throws Exception {
+        issue("PULL_REQUEST", 1, authorId);
+        var erasure = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> assertThat(workspaceLocks.lock(workspaceId)).isPresent(),
+                () -> jdbc.update("DELETE FROM repository_to_monitor WHERE id = ?", monitorId));
+
+        var repair = CompletableFuture.supplyAsync(() -> reconciler.reconcileRepository(workspaceId, repositoryId));
+        erasure.commitAfter(repair);
+
+        assertThat(repair.get(20, TimeUnit.SECONDS)).isZero();
         assertThat(jdbc.queryForList("SELECT id FROM activity_event WHERE workspace_id=?", UUID.class, workspaceId))
                 .isEmpty();
     }
