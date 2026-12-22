@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A GitHub connection that an admin disconnected or suspended stays that way until a person connects it again. A server restart, a repeated installation event, or a suspension or rename of that installation on GitHub no longer changes the workspace or its current connection. One installation that Hephaestus cannot connect no longer stops the check of the other installations at the server start.
+After an admin disconnects or suspends a GitHub connection, only a person can connect it again. A server restart or a repeated installation event no longer activates a suspended connection, links a disconnected workspace to its GitHub organization again, or ends the current connection of the workspace. If GitHub suspends or renames that installation, or removes a repository from it, the current GitHub connection of the workspace keeps its state and its repositories. One installation that Hephaestus cannot connect no longer stops the check of the other installations at the server start.

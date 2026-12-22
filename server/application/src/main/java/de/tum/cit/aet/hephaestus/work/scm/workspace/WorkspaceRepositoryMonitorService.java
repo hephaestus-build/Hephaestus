@@ -298,7 +298,18 @@ public class WorkspaceRepositoryMonitorService {
                     workspaceId);
             return Optional.empty();
         }
-        connectionCommands.fenceActiveInstallation(workspaceId, installationId);
+        boolean active = connectionCommands
+                .fenceActiveInstallation(workspaceId, installationId)
+                .isPresent();
+        if (!active
+                && connectionQueries.hasConnectionInState(
+                        workspaceId, IntegrationKind.GITHUB, IntegrationState.ACTIVE)) {
+            log.info(
+                    "Skipped repository removal: reason=anotherConnectionInUse, installationId={}, workspaceId={}",
+                    installationId,
+                    workspaceId);
+            return Optional.empty();
+        }
         var monitorOpt = monitors.monitorOf(workspaceId, expectedNativeId);
         if (monitorOpt.isEmpty()) {
             log.debug("Skipped repository removal: reason=notMonitored, workspaceId={}", workspaceId);

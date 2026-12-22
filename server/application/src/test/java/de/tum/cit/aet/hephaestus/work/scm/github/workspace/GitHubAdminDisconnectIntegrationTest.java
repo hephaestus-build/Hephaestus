@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -21,7 +22,9 @@ import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrateg
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
@@ -43,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -87,6 +91,12 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubConnectionStrategy strategy;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private WorkspaceRepositoryMonitorService removals;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -229,6 +239,45 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         lifecycle.resumeForInstallation(earlier.id());
 
         assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+    }
+
+    @Test
+    void shouldKeepTheRepositoryOfTheCurrentInstallationWhenGitHubRemovesItFromTheDisconnectedOne() {
+        var earlier = installation();
+        var disconnected = connectedByAPerson(earlier);
+        disconnect(disconnected);
+        var current = installation();
+        connect(disconnected.getWorkspace(), current);
+        long repository = newId();
+        String name = current.login() + "/moved";
+        long workspaceId = disconnected.getWorkspace().getId();
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace(disconnected), name, repository));
+
+        removals.removeRepositoryMonitorForInstallation(earlier.id(), name, repository);
+        assertThat(monitors.findByWorkspaceId(workspaceId)).hasSize(1);
+
+        removals.removeRepositoryMonitorForInstallation(current.id(), name, repository);
+        assertThat(monitors.findByWorkspaceId(workspaceId)).isEmpty();
+    }
+
+    /** {@code boundBefore}: the history then already holds the bind, so the transition alone would report success. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseABindWhenAnAdminSuspendsTheConnectionAfterTheCheck(boolean boundBefore) {
+        var installation = installation();
+        if (boundBefore) restart(installation);
+        var connection = boundBefore ? connection(installation) : connectedByAPerson(installation);
+        end(connection, IntegrationState.SUSPENDED);
+
+        assertThatThrownBy(() -> service.upsertGitHubAppConnection(
+                        workspace(connection),
+                        1L,
+                        installation.id(),
+                        installation.login(),
+                        "install-bind-" + installation.id()))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(state(connection)).isEqualTo(IntegrationState.SUSPENDED);
     }
 
     @Test

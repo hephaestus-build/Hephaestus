@@ -212,9 +212,14 @@ The state of the connection decides what the next server start or installation e
 Only a pending or active connection binds automatically. The other states wait for a person to connect again.
 `IntegrationState#admitsAutomaticBind` owns this rule. The audit rows record what happened and do not decide it.
 
-Reports from GitHub about an installation that waits change nothing, with one exception.
-If GitHub paused the workspace before the admin ended the connection, GitHub's unsuspend event or the next server start still releases that pause.
-An active GitHub connection of the workspace owns the pause instead.
+GitHub can also report that such an installation is suspended, renamed or has another repository selection.
+These reports do not change the workspace.
+Three reports still apply:
+
+- An uninstall at GitHub ends a suspended connection. If no other source control connection is active, the workspace closes.
+- A repository that GitHub removed from the installation leaves the workspace, unless another GitHub connection of the workspace is active.
+- GitHub's unsuspend event, or the next server start, releases a pause that GitHub caused before the admin ended the connection.
+  An active GitHub connection of the workspace owns the pause instead.
 
 ### A redelivered or older payload changes nothing
 
