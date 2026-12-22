@@ -383,19 +383,22 @@ for (const [groupName, packages] of [
 		assert.deepEqual(rule.matchDepNames, packages);
 		assert.deepEqual(rule.matchUpdateTypes, ["minor", "patch"]);
 		assert.equal(rule.matchFileNames, undefined, "the group spans every package");
-		// Renovate applies the rules in order, so a later group of a whole manifest would take its package back.
-		const lastManifestGroup = rules.findLastIndex(
-			(candidate) =>
-				typeof candidate.groupName === "string" &&
-				candidate.matchDepNames === undefined &&
-				candidate.matchPackageNames === undefined &&
-				Array.isArray(candidate.matchFileNames) &&
-				candidate.matchFileNames.some((name) =>
-					/(?:package\.json|pnpm-workspace\.yaml)$/u.test(String(name)),
-				),
-		);
-		assert.notEqual(lastManifestGroup, -1);
-		assert.ok(index > lastManifestGroup);
+		// Renovate applies the rules in order, so a later rule can take a package back or hold it.
+		const files = [
+			"package.json",
+			...["webapp", "extension", "docs", "figma-plugin"].map((dir) => `${dir}/package.json`),
+		];
+		const overriding = rules.slice(index + 1).filter((later) => {
+			const names = strings(later.matchDepNames) ?? strings(later.matchPackageNames);
+			const globs = strings(later.matchFileNames);
+			return (
+				(names === undefined || anyName(names, [...packages])) &&
+				(globs === undefined ||
+					globs.some((glob) => files.some((file) => matchesGlob(file, glob)))) &&
+				["groupName", "enabled", "dependencyDashboardApproval"].some((key) => key in later)
+			);
+		});
+		assert.deepEqual(overriding, [], `a later rule overrides the ${groupName} rule`);
 	});
 }
 
