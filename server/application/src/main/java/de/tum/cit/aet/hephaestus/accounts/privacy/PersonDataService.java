@@ -171,9 +171,9 @@ public class PersonDataService implements AccountErasure {
 
     /**
      * Erasure recovery's {@link #requestErasure(UUID, long, boolean, boolean)}, with the administrator's replayed
-     * resolution. The resolution covered the copies that the page showed then. A removed copy's record may have ended
-     * only in this recovery, so the replay resolves only replies. A removed copy resolves only by a replayed fact that
-     * names it.
+     * resolution. The resolution also covers a copy that the rebuild finds, although no page may have shown it. A
+     * removed copy's record may have ended only in this recovery, so the replay resolves only replies. A removed copy
+     * resolves only by a replayed fact that names it.
      */
     @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
     public void requestErasureInRecovery(
@@ -828,9 +828,11 @@ public class PersonDataService implements AccountErasure {
      * <p>Before the second selection, it compares with the record of the last confirmation, not with what the frozen
      * rows say now: a selected copy that was posted since is new too, because an open page can lack it (#6793). When it
      * finds one, the record takes the copies that the rebuilt selection lists, so the next Resume can confirm them.
+     * After the second selection there is no record, and it compares with what the frozen rows say now.
      *
-     * @param confirming whether an administrator's Resume calls it. The record then takes that list also when nothing
-     *     is new, for a request that an earlier release admitted without a record
+     * @param confirming whether a Resume calls it, by an administrator or by recovery with a replayed resolution. The
+     *     record then takes that list also when nothing is new, for a request that an earlier release admitted without
+     *     a record
      * @return the copies outside Hephaestus that the rebuild found and the request did not list. No confirmation covers
      *     them, so the erasure must wait for an administrator. The request keeps the rebuilt selection, which lists them.
      *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.

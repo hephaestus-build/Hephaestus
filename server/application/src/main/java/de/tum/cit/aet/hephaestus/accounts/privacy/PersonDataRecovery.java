@@ -224,7 +224,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             int releasesWithoutDisclosure =
                     researchSteps.reapply(replays, manifest.restorePoint()).size();
             // A restore can hold data that a sync stored again for an erased identity after its erasure; nothing reads
-            // it before every repair removed it (#6185).
+            // it before every repair removed it (#6185). A repair leaves rows that an incomplete erasure counts.
             int reerased = 0;
             for (var repair : repairs) reerased += repair.repairAll();
             journal.recordReplayed(replays, manifest.restorePoint());

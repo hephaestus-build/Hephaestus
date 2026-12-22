@@ -7,8 +7,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A copy outside Hephaestus whose provider write started and that nothing settled, so nothing says where its words are.
- * An erasure that meets it is admitted and stops with its hold until an administrator settles the copy. The request page
- * lists the copy by {@link #copies()}, and the reason names the copy and the check that settles it.
+ * An erasure that meets one that can still settle ({@link #settles()}) is admitted and stops with its hold until an
+ * administrator settles the copy. The request page lists the copy by {@link #copies()}, and the reason names the copy
+ * and the check that settles it.
  */
 public final class PersonDataCopyUnresolved extends ResponseStatusException {
     @Serial

@@ -32,7 +32,7 @@ Each step is idempotent, so a restart with the same manifest is safe.
 After the last step, the journal holds each replayed fact, so a later restart replays nothing.
 
 After the facts, the restricted-identity sweep removes what the restored data holds again for erased people: GitHub or GitLab profiles, memberships and item links.
-If a person's erasure still waits for an administrator, the memberships and item links can stay for that erasure.
+If a person's erasure is not complete, the memberships, item links and item text can stay for that erasure.
 
 These conditions stop startup before the first step:
 

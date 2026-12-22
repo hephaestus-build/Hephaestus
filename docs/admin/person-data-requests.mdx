@@ -219,6 +219,7 @@ If the sweep removes such a write first, the receipt does not count it.
 
 An earlier release can have linked an erased person to an issue or pull request again.
 The first passes of the restricted-identity sweep after the upgrade remove such a link.
+If the person's erasure is still running or stopped, the link can stay for that erasure.
 
 An earlier release can also have written an erased person's item text again ([issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208)).
 The upgrade to the release that adds the mark corrects these items:
@@ -309,7 +310,8 @@ The request lists the copy.
 
 An erasure that an earlier release started can have erased some stores before it stops with one of these two codes.
 It keeps their receipts.
-It also stops once for the copies that it lists for you to remove, even if you confirmed them before the upgrade.
+If it was still running at the upgrade, it also stops once for the copies that it lists for you to remove.
+This happens even if you confirmed them before the upgrade.
 
 **Fix:**
 
@@ -323,7 +325,10 @@ It also stops once for the copies that it lists for you to remove, even if you c
    If Resume finds a copy outside Hephaestus that you did not confirm, it stops and the request lists that copy.
    This can also be a copy that the page showed only after your last confirmation.
    Remove the copy, and then resume again.
+   If you already removed it, resume again and confirm the removal.
    This does not apply to a new Slack reply that Hephaestus deletes itself: Resume continues and deletes it.
+   Reload the page before you resume, so that it shows each copy.
+   Once the erasure has started its stores, Resume can accept a copy that an older page does not show.
    Do not start a second request: the first request keeps the receipts of the stores that it completed.
 
 **Check:** The request shows **Erasure complete**.

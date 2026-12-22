@@ -672,7 +672,8 @@ groups:
           summary: A request for the person data copy fence has waited more than ten minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonDataReerased
-        # The sweep removed data that a sync stored again for an erased person; each repair is worth a look.
+        # The sweep removed data that a sync stored again for an erased person. One repair right after an erasure is
+        # expected; any other is worth a look.
         expr: sum(increase(person_data_reerased_total{job="hephaestus"}[30m])) > 0
         labels:
           severity: warning
