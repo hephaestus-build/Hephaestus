@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import lombok.With;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -12,21 +13,53 @@ import org.jspecify.annotations.Nullable;
  * redaction of its owner applied. Some rows and columns are only for the checks of the assembler, such as feedback
  * without its complete support, the slug of a practice that this release does not ship, and a review digest that does
  * not match. The file does not name them.
+ *
+ * @param bundled slug → the definition this release ships under that slug, from the bundled catalogue only
  */
-public final class ResearchRows {
+@With
+public record ResearchRows(
+        List<ResultRow> results,
+        List<ProblemRow> problems,
+        List<ReviewRow> reviews,
+        List<ReviewPracticeRow> reviewPractices,
+        List<ItemRow> items,
+        List<PracticeRow> practices,
+        List<PracticeVersionRow> practiceVersions,
+        List<FeedbackRow> feedback,
+        List<BasisRow> basis,
+        List<DecisionRow> decisions,
+        List<ResponseRow> responses,
+        Map<String, Standard> bundled) {
 
-    private List<ResultRow> results = List.of();
-    private List<ProblemRow> problems = List.of();
-    private List<ReviewRow> reviews = List.of();
-    private List<ReviewPracticeRow> reviewPractices = List.of();
-    private List<ItemRow> items = List.of();
-    private List<PracticeRow> practices = List.of();
-    private List<PracticeVersionRow> practiceVersions = List.of();
-    private List<FeedbackRow> feedback = List.of();
-    private List<BasisRow> basis = List.of();
-    private List<DecisionRow> decisions = List.of();
-    private List<ResponseRow> responses = List.of();
-    private Map<String, Standard> bundled = Map.of();
+    /** The rows before the first part runs. */
+    public static final ResearchRows NONE = new ResearchRows(
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            Map.of());
+
+    public ResearchRows {
+        results = List.copyOf(results);
+        problems = List.copyOf(problems);
+        reviews = List.copyOf(reviews);
+        reviewPractices = List.copyOf(reviewPractices);
+        items = List.copyOf(items);
+        practices = List.copyOf(practices);
+        practiceVersions = List.copyOf(practiceVersions);
+        feedback = List.copyOf(feedback);
+        basis = List.copyOf(basis);
+        decisions = List.copyOf(decisions);
+        responses = List.copyOf(responses);
+        bundled = Map.copyOf(bundled);
+    }
 
     /**
      * {@code legacyCapture} is true for a migrated result: the capture contract was not established for it. Whatever
@@ -101,113 +134,4 @@ public final class ResearchRows {
 
     /** The review digest and the public criteria of a definition that this release ships. */
     public record Standard(String reviewDigest, String criteria) {}
-
-    public List<ResultRow> results() {
-        return results;
-    }
-
-    public ResearchRows results(List<ResultRow> rows) {
-        results = List.copyOf(rows);
-        return this;
-    }
-
-    public List<ProblemRow> problems() {
-        return problems;
-    }
-
-    public ResearchRows problems(List<ProblemRow> rows) {
-        problems = List.copyOf(rows);
-        return this;
-    }
-
-    public List<ReviewRow> reviews() {
-        return reviews;
-    }
-
-    public ResearchRows reviews(List<ReviewRow> rows) {
-        reviews = List.copyOf(rows);
-        return this;
-    }
-
-    public List<ReviewPracticeRow> reviewPractices() {
-        return reviewPractices;
-    }
-
-    public ResearchRows reviewPractices(List<ReviewPracticeRow> rows) {
-        reviewPractices = List.copyOf(rows);
-        return this;
-    }
-
-    public List<ItemRow> items() {
-        return items;
-    }
-
-    public ResearchRows items(List<ItemRow> rows) {
-        items = List.copyOf(rows);
-        return this;
-    }
-
-    public List<PracticeRow> practices() {
-        return practices;
-    }
-
-    public ResearchRows practices(List<PracticeRow> rows) {
-        practices = List.copyOf(rows);
-        return this;
-    }
-
-    public List<PracticeVersionRow> practiceVersions() {
-        return practiceVersions;
-    }
-
-    public ResearchRows practiceVersions(List<PracticeVersionRow> rows) {
-        practiceVersions = List.copyOf(rows);
-        return this;
-    }
-
-    public List<FeedbackRow> feedback() {
-        return feedback;
-    }
-
-    public ResearchRows feedback(List<FeedbackRow> rows) {
-        feedback = List.copyOf(rows);
-        return this;
-    }
-
-    public List<BasisRow> basis() {
-        return basis;
-    }
-
-    public ResearchRows basis(List<BasisRow> rows) {
-        basis = List.copyOf(rows);
-        return this;
-    }
-
-    public List<DecisionRow> decisions() {
-        return decisions;
-    }
-
-    public ResearchRows decisions(List<DecisionRow> rows) {
-        decisions = List.copyOf(rows);
-        return this;
-    }
-
-    public List<ResponseRow> responses() {
-        return responses;
-    }
-
-    public ResearchRows responses(List<ResponseRow> rows) {
-        responses = List.copyOf(rows);
-        return this;
-    }
-
-    /** Slug → the definition this release ships under that slug, from the bundled catalogue only. */
-    public Map<String, Standard> bundled() {
-        return bundled;
-    }
-
-    public ResearchRows bundled(Map<String, Standard> standards) {
-        bundled = Map.copyOf(standards);
-        return this;
-    }
 }

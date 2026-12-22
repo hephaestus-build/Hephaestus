@@ -82,7 +82,7 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         when(rows.feedback(anyLong(), any())).thenReturn(List.of());
         var adapter = new ResearchFeedbackAdapter(rows, feedback, 3, 100);
 
-        adapter.read(WINDOW, new ResearchRows());
+        adapter.read(WINDOW, ResearchRows.NONE);
 
         var read = ArgumentCaptor.forClass(UUID[].class);
         verify(rows).feedback(eq(7L), read.capture());
@@ -103,7 +103,7 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         admit(Set.of(all.get(2), all.get(9)));
         when(rows.feedback(anyLong(), any())).thenReturn(List.of());
 
-        new ResearchFeedbackAdapter(rows, feedback, 4, 3).read(WINDOW, new ResearchRows());
+        new ResearchFeedbackAdapter(rows, feedback, 4, 3).read(WINDOW, ResearchRows.NONE);
 
         var read = ArgumentCaptor.forClass(UUID[].class);
         verify(rows).feedback(eq(7L), read.capture());
@@ -118,7 +118,7 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         admit(new HashSet<>(all.subList(0, 3)));
         when(rows.feedback(anyLong(), any())).thenReturn(List.of());
 
-        new ResearchFeedbackAdapter(rows, feedback, 3, 3).read(WINDOW, new ResearchRows());
+        new ResearchFeedbackAdapter(rows, feedback, 3, 3).read(WINDOW, ResearchRows.NONE);
 
         var read = ArgumentCaptor.forClass(UUID[].class);
         verify(rows).feedback(eq(7L), read.capture());
@@ -134,7 +134,7 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         admit(new HashSet<>(all));
         var adapter = new ResearchFeedbackAdapter(rows, feedback, 3, 5);
 
-        assertThatThrownBy(() -> adapter.read(WINDOW, new ResearchRows()))
+        assertThatThrownBy(() -> adapter.read(WINDOW, ResearchRows.NONE))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT))
@@ -152,7 +152,7 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         serve(new ArrayList<>(), 3);
         when(rows.feedback(anyLong(), any())).thenReturn(List.of());
 
-        new ResearchFeedbackAdapter(rows, feedback, 3, 5).read(WINDOW, new ResearchRows());
+        new ResearchFeedbackAdapter(rows, feedback, 3, 5).read(WINDOW, ResearchRows.NONE);
 
         verify(rows).firstCandidates(anyLong(), any(), any(), any(), eq(3));
         verify(rows, never()).candidatesAfter(anyLong(), any(), any(), any(), any(), eq(3));
@@ -211,8 +211,6 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
     }
 
     private ResearchRows readAll() {
-        var read = new ResearchRows();
-        new ResearchFeedbackAdapter(rows, feedback, 3, 5).read(WINDOW, read);
-        return read;
+        return new ResearchFeedbackAdapter(rows, feedback, 3, 5).read(WINDOW, ResearchRows.NONE);
     }
 }

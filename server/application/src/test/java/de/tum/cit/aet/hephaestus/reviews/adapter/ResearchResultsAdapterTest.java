@@ -29,7 +29,7 @@ class ResearchResultsAdapterTest extends BaseUnitTest {
     void shouldReadAWindowThatHoldsExactlyTheLimit() {
         holds(ResearchWindow.Limit.RESULTS.rows());
 
-        new ResearchResultsAdapter(rows).read(WINDOW, new ResearchRows());
+        new ResearchResultsAdapter(rows).read(WINDOW, ResearchRows.NONE);
 
         verify(rows).results(eq(7L), any(), any(), any());
     }
@@ -38,7 +38,7 @@ class ResearchResultsAdapterTest extends BaseUnitTest {
     void shouldRefuseAWindowOverTheLimitBeforeItReadsTheResults() {
         holds(ResearchWindow.Limit.RESULTS.rows() + 1L);
 
-        assertThatThrownBy(() -> new ResearchResultsAdapter(rows).read(WINDOW, new ResearchRows()))
+        assertThatThrownBy(() -> new ResearchResultsAdapter(rows).read(WINDOW, ResearchRows.NONE))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));

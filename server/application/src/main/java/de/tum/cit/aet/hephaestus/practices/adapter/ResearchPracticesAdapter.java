@@ -32,25 +32,25 @@ class ResearchPracticesAdapter implements ResearchDatasetSource {
     }
 
     @Override
-    public void read(ResearchWindow window, ResearchRows into) {
+    public ResearchRows read(ResearchWindow window, ResearchRows earlier) {
         Long[] practiceIds = Stream.concat(
-                        into.results().stream().map(ResultRow::practiceId),
-                        into.reviewPractices().stream().map(ReviewPracticeRow::practiceId))
+                        earlier.results().stream().map(ResultRow::practiceId),
+                        earlier.reviewPractices().stream().map(ReviewPracticeRow::practiceId))
                 .distinct()
                 .toArray(Long[]::new);
         Long[] versionIds = Stream.concat(
-                        into.results().stream().map(ResultRow::practiceVersionId),
-                        into.reviewPractices().stream().map(ReviewPracticeRow::practiceVersionId))
+                        earlier.results().stream().map(ResultRow::practiceVersionId),
+                        earlier.reviewPractices().stream().map(ReviewPracticeRow::practiceVersionId))
                 .filter(Objects::nonNull)
                 .distinct()
                 .toArray(Long[]::new);
-        into.practices(rows.practices(window.workspaceId(), practiceIds).stream()
+        return earlier.withPractices(rows.practices(window.workspaceId(), practiceIds).stream()
                         .map(row -> new PracticeRow(row.getId(), row.getCatalogSlug()))
                         .toList())
-                .practiceVersions(rows.versions(window.workspaceId(), versionIds).stream()
+                .withPracticeVersions(rows.versions(window.workspaceId(), versionIds).stream()
                         .map(row -> new PracticeVersionRow(row.getId(), row.getPracticeId(), row.getReviewDigest()))
                         .toList())
-                .bundled(bundled.bySlug().entrySet().stream()
+                .withBundled(bundled.bySlug().entrySet().stream()
                         .collect(Collectors.toMap(
                                 entry -> entry.getKey(),
                                 entry -> new ResearchRows.Standard(

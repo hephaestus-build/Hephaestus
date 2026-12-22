@@ -240,8 +240,8 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 Instant.parse("2026-10-20T06:00:00Z"),
                 new ResearchQuestion("2026-10-04", "AET"),
                 Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L),
-                new ResearchRows()
-                        .results(List.of(
+                ResearchRows.NONE
+                        .withResults(List.of(
                                 // Migrated: retains its practice version and an end marker, but no capture contract.
                                 new ResultRow(
                                         legacy,
@@ -329,23 +329,23 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         null,
                                         null,
                                         null)))
-                        .problems(List.of(new ProblemRow(legacyProblem, legacy, 0, "MAJOR")))
-                        .reviews(List.of(
+                        .withProblems(List.of(new ProblemRow(legacyProblem, legacy, 0, "MAJOR")))
+                        .withReviews(List.of(
                                 new ReviewRow(review, "ITEM", "EVENT", "COMPLETE", AT, AT),
                                 new ReviewRow(mixedReview, "SCAN", "SCHEDULE", "COMPLETE", AT, AT),
                                 new ReviewRow(legacyReview, "ITEM", "BACKFILL", "COMPLETE", AT, null)))
-                        .reviewPractices(List.of(
+                        .withReviewPractices(List.of(
                                 new ReviewPracticeRow(review, 11L, 31L, "DONE", null),
                                 new ReviewPracticeRow(mixedReview, 12L, 32L, "WITHHELD", "free text, not a code"),
                                 new ReviewPracticeRow(mixedReview, 11L, 31L, "WITHHELD", "ROLE_UNAVAILABLE"),
                                 new ReviewPracticeRow(legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT")))
-                        .items(List.of(new ItemRow(21L, "scm.pull_request"), new ItemRow(22L, "scm.pull_request")))
-                        .practices(List.of(
+                        .withItems(List.of(new ItemRow(21L, "scm.pull_request"), new ItemRow(22L, "scm.pull_request")))
+                        .withPractices(List.of(
                                 new PracticeRow(11L, "small-pull-requests"), new PracticeRow(12L, "private-custom")))
-                        .practiceVersions(List.of(
+                        .withPracticeVersions(List.of(
                                 new PracticeVersionRow(31L, 11L, BUNDLED_DIGEST),
                                 new PracticeVersionRow(32L, 12L, CUSTOM_DIGEST)))
-                        .feedback(List.of(
+                        .withFeedback(List.of(
                                 new FeedbackRow(
                                         complete, review, 21L, PARTICIPANT, "ON_WORK", "DELIVERED", null, AT, AT, null),
                                 new FeedbackRow(
@@ -381,16 +381,16 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         AT,
                                         null,
                                         null)))
-                        .basis(List.of(
+                        .withBasis(List.of(
                                 new BasisRow(complete, legacy, legacyProblem, 0),
                                 new BasisRow(complete, bound, null, 1),
                                 new BasisRow(partial, bound, null, 0),
                                 // The second half of this piece's support lies outside the window.
                                 new BasisRow(partial, outsideWindow, null, 1)))
-                        .decisions(List.of(
+                        .withDecisions(List.of(
                                 new DecisionRow(complete, "WITHDRAW", AT), new DecisionRow(complete, "RESTORE", AT)))
-                        .responses(responses)
-                        .bundled(Map.of(
+                        .withResponses(responses)
+                        .withBundled(Map.of(
                                 "small-pull-requests", new ResearchRows.Standard(BUNDLED_DIGEST, PUBLIC_CRITERIA))));
     }
 
@@ -594,7 +594,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
         var olderBundle = snapshot();
         olderBundle
                 .rows()
-                .bundled(Map.of(
+                .withBundled(Map.of(
                         "small-pull-requests", new ResearchRows.Standard("v6:" + "d".repeat(64), PUBLIC_CRITERIA)));
         var drifted = ResearchDatasetAssembler.assemble(
                 olderBundle,

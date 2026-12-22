@@ -23,12 +23,12 @@ class ResearchResultsAdapter implements ResearchDatasetSource {
     }
 
     @Override
-    public void read(ResearchWindow window, ResearchRows into) {
+    public ResearchRows read(ResearchWindow window, ResearchRows earlier) {
         long workspaceId = window.workspaceId();
         Long[] accounts = window.accountIds();
         window.requireWithin(
                 ResearchWindow.Limit.RESULTS, rows.countResults(workspaceId, accounts, window.from(), window.to()));
-        into.results(rows.results(workspaceId, accounts, window.from(), window.to()).stream()
+        return earlier.withResults(rows.results(workspaceId, accounts, window.from(), window.to()).stream()
                         .map(row -> new ResultRow(
                                 row.getId(),
                                 row.getReviewId(),
@@ -47,7 +47,7 @@ class ResearchResultsAdapter implements ResearchDatasetSource {
                                 row.getEndReason(),
                                 row.getActiveMark()))
                         .toList())
-                .problems(rows.problems(workspaceId, accounts, window.from(), window.to()).stream()
+                .withProblems(rows.problems(workspaceId, accounts, window.from(), window.to()).stream()
                         .map(row ->
                                 new ProblemRow(row.getId(), row.getResultId(), row.getPosition(), row.getSeverity()))
                         .toList());

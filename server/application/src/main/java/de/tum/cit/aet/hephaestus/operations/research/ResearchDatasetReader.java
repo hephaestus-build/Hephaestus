@@ -61,15 +61,15 @@ class ResearchDatasetReader {
         }
         Map<Long, Long> grants = consent.currentGrants(rows.members(workspaceId));
         var window = new ResearchWindow(workspaceId, List.copyOf(grants.keySet()), from, to);
-        var read = new ResearchRows();
-        sources.forEach(source -> source.read(window, read));
+        var read = ResearchRows.NONE;
+        for (var source : sources) read = source.read(window, read);
         // The items stay here until Work owns its part of the export.
         Long[] itemIds = Stream.concat(
                         read.results().stream().map(ResultRow::itemId),
                         read.feedback().stream().map(FeedbackRow::itemId).filter(Objects::nonNull))
                 .distinct()
                 .toArray(Long[]::new);
-        read.items(rows.items(workspaceId, itemIds).stream()
+        read = read.withItems(rows.items(workspaceId, itemIds).stream()
                 .map(item -> new ItemRow(item.getId(), item.getKind()))
                 .toList());
         return new ResearchSnapshot(workspaceId, cutoff, question, grants, read);

@@ -47,8 +47,8 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
     }
 
     private ResearchRows read(ResearchWindow window) {
-        var rows = new ResearchRows();
-        inOrder().forEach(source -> source.read(window, rows));
+        var rows = ResearchRows.NONE;
+        for (var source : inOrder()) rows = source.read(window, rows);
         return rows;
     }
 

@@ -9,8 +9,7 @@ package de.tum.cit.aet.hephaestus.operations.research.spi;
  * out feedback whose support is not in the export, and withholds the slug of a practice that this release does not
  * ship. Nothing else may release these rows.
  *
- * <p>Parts run in {@link Phase} order. A part sees the rows that earlier phases returned through {@link ResearchRows}
- * and returns its own through the same object.
+ * <p>Parts run in {@link Phase} order. A part gets the rows of the earlier phases and returns them with its own added.
  */
 public interface ResearchDatasetSource {
 
@@ -29,9 +28,9 @@ public interface ResearchDatasetSource {
     Phase phase();
 
     /**
-     * Reads this owner's rows for the window and adds them to {@code rows}. A part whose rows can grow without bound
+     * Returns {@code earlier} with this owner's rows for the window added. A part whose rows can grow without bound
      * refuses the window with {@link ResearchWindow#tooMany()} as soon as it holds one row more than its limit, before
      * it materializes the rest.
      */
-    void read(ResearchWindow window, ResearchRows rows);
+    ResearchRows read(ResearchWindow window, ResearchRows earlier);
 }

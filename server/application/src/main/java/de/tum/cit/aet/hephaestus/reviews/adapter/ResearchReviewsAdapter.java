@@ -30,13 +30,13 @@ class ResearchReviewsAdapter implements ResearchDatasetSource {
     }
 
     @Override
-    public void read(ResearchWindow window, ResearchRows into) {
+    public ResearchRows read(ResearchWindow window, ResearchRows earlier) {
         UUID[] reviewIds = Stream.concat(
-                        into.results().stream().map(ResultRow::reviewId),
-                        into.feedback().stream().map(FeedbackRow::reviewId))
+                        earlier.results().stream().map(ResultRow::reviewId),
+                        earlier.feedback().stream().map(FeedbackRow::reviewId))
                 .distinct()
                 .toArray(UUID[]::new);
-        into.reviews(rows.reviews(window.workspaceId(), reviewIds).stream()
+        return earlier.withReviews(rows.reviews(window.workspaceId(), reviewIds).stream()
                         .map(row -> new ReviewRow(
                                 row.getId(),
                                 row.getKind(),
@@ -45,7 +45,7 @@ class ResearchReviewsAdapter implements ResearchDatasetSource {
                                 row.getOrderedAt(),
                                 row.getCompletedAt()))
                         .toList())
-                .reviewPractices(rows.reviewPractices(window.workspaceId(), reviewIds).stream()
+                .withReviewPractices(rows.reviewPractices(window.workspaceId(), reviewIds).stream()
                         .map(row -> new ReviewPracticeRow(
                                 row.getReviewId(),
                                 row.getPracticeId(),

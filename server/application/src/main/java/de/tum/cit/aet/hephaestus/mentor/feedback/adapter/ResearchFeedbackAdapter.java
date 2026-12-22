@@ -58,10 +58,10 @@ class ResearchFeedbackAdapter implements ResearchDatasetSource {
     }
 
     @Override
-    public void read(ResearchWindow window, ResearchRows into) {
+    public ResearchRows read(ResearchWindow window, ResearchRows earlier) {
         long workspaceId = window.workspaceId();
         UUID[] ids = shown(window).toArray(UUID[]::new);
-        into.feedback(rows.feedback(workspaceId, ids).stream()
+        return earlier.withFeedback(rows.feedback(workspaceId, ids).stream()
                         .map(row -> new FeedbackRow(
                                 row.getId(),
                                 row.getReviewId(),
@@ -74,14 +74,14 @@ class ResearchFeedbackAdapter implements ResearchDatasetSource {
                                 row.getDeliveredAt(),
                                 row.getReplacesId()))
                         .toList())
-                .basis(rows.basis(workspaceId, ids).stream()
+                .withBasis(rows.basis(workspaceId, ids).stream()
                         .map(row -> new BasisRow(
                                 row.getFeedbackId(), row.getResultId(), row.getProblemId(), row.getOrdinal()))
                         .toList())
-                .decisions(rows.decisions(workspaceId, ids).stream()
+                .withDecisions(rows.decisions(workspaceId, ids).stream()
                         .map(row -> new DecisionRow(row.getFeedbackId(), row.getAction(), row.getDecidedAt()))
                         .toList())
-                .responses(rows.responses(workspaceId, ids).stream()
+                .withResponses(rows.responses(workspaceId, ids).stream()
                         .map(row -> new ResponseRow(
                                 row.getFeedbackId(),
                                 FeedbackResolution.DISAGREE.name().equals(row.getResolution())

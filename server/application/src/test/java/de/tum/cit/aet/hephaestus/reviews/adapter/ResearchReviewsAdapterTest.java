@@ -26,9 +26,8 @@ class ResearchReviewsAdapterTest extends BaseUnitTest {
     void shouldNotTellThatAPersonHeldAPracticeBack() {
         var practices = List.of(ran("CONSENT_WITHHELD"), ran("NO_RECORDED_RESULT"), ran("UNLISTED_CODE"), ran(null));
         when(rows.reviewPractices(eq(7L), any())).thenReturn(practices);
-        var read = new ResearchRows();
 
-        new ResearchReviewsAdapter(rows).read(WINDOW, read);
+        var read = new ResearchReviewsAdapter(rows).read(WINDOW, ResearchRows.NONE);
 
         assertThat(read.reviewPractices())
                 .extracting(ReviewPracticeRow::reason)
