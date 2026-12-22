@@ -76,6 +76,24 @@ class ProviderChangesTest extends BaseUnitTest {
         assertThat(adapter.recognizes(null)).isFalse();
     }
 
+    /** A hold does not change whose webhook it is. The dispatch permit of the removal refuses while changes are held. */
+    @ParameterizedTest
+    @CsvSource({
+        "false, https://example.org, true, true",
+        "true, https://example.org, true, true",
+        "false, https://example.org, false, false",
+        "true, https://example.org, false, false"
+    })
+    void shouldLetARemovalGoOnToItsPermitAfterAConfirmedMove(
+            boolean held, String stored, boolean confirmed, boolean removable) {
+        lenient().when(settings.readProviderChanges()).thenReturn(Optional.of(new Row(held, stored, confirmed)));
+
+        assertThat(adapter.isRemovable("https://old.example.org/webhooks")).isEqualTo(removable);
+        assertThat(adapter.isRemovable("https://example.org/webhooks")).isTrue();
+        assertThat(adapter.isRemovable("not a url")).isFalse();
+        assertThat(adapter.isRemovable(null)).isFalse();
+    }
+
     @ParameterizedTest
     @CsvSource({"false, , true", "true, , false", "false, https://example.org, false"})
     void shouldBeUndecidedOnlyWithoutAnAddressAndWithoutAHold(

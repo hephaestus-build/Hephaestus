@@ -54,6 +54,11 @@ public final class InstallationWebhooksFixture implements InstallationWebhooks, 
     }
 
     @Override
+    public boolean isRemovable(@Nullable String url) {
+        return urls.hasOwnOrigin(url) || (ScmOrigin.of(url).isPresent() && confirmed);
+    }
+
+    @Override
     public boolean isUndecided() {
         return !held && stored == null;
     }

@@ -60,7 +60,7 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
         if (target.isEmpty()) return Removal.VERIFIED_ABSENT;
         String url = target.get().getUrl();
         if (url == null) return Removal.NEEDS_AUTHORIZATION;
-        if (!webhooks.recognizes(url)) return Removal.ADMIN_CONFIRMATION;
+        if (!webhooks.isRemovable(url)) return Removal.ADMIN_CONFIRMATION;
         String recorded = resource.ownershipHash();
         if (recorded == null) return Removal.NEEDS_AUTHORIZATION;
         // A subscription from before its URL was recorded has the hash of its route at this server's address. After a

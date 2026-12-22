@@ -66,7 +66,13 @@ The scheduled sync then recovers their effect, as [Which providers deliver again
 An instance admin can stop these changes at any time, for example before a copy of the server starts.
 
 1. On **Public address of this server**, select **Hold changes again…** and then **Hold changes**.
-2. To end the hold, select **Allow changes again…** and then **Allow changes**.
+2. To end the hold, make sure that no other server runs with this data.
+   Then select **Allow changes again…** and **Allow changes**.
+   This confirms the address, so Hephaestus then also replaces its recorded webhooks that post to another address.
+
+A backup from a version that stored no address has no address to compare.
+If it also records no webhook, a server that starts on it stores its own address, and it can then replace stored access tokens.
+To run a copy from such a backup, follow [Isolated restore drill](./backup-restore#isolated-restore-drill), which holds the changes first.
 
 A hold does not undo a change that was already sent.
 A change that Hephaestus already started can still reach the provider.

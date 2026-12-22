@@ -20,6 +20,14 @@ public interface InstallationWebhooks {
      */
     boolean recognizes(@Nullable String url);
 
+    /**
+     * Whether a claimed removal may go on to its dispatch permit for a recorded webhook that posts to {@code url}: one at
+     * this server's address, or at any readable address after an instance admin confirmed a move. Unlike
+     * {@link #recognizes}, it does not ask whether changes are allowed now. The permit asks that, and only the permit
+     * takes the claim back.
+     */
+    boolean isRemovable(@Nullable String url);
+
     /** Whether no address is stored and nothing is held, so that a check must read the webhooks at the provider. */
     boolean isUndecided();
 

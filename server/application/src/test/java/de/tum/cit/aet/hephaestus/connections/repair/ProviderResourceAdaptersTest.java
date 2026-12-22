@@ -256,6 +256,16 @@ class ProviderResourceAdaptersTest {
         verify(client, never()).deregisterProjectWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
 
         installation.confirmMove();
+        installation.hold();
+        assertThat(adapter.remove(
+                        new Resource(IntegrationKind.GITLAB, origin, ResourceType.GROUP_HOOK, "99", "42", hash),
+                        TOKEN,
+                        installation::providerChangesAllowed))
+                .as("the permit answers a hold, so the claim can be taken back")
+                .isEqualTo(Removal.CANCELLED);
+        verify(client, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
+
+        installation.confirmMove();
         when(client.deregisterGroupWebhookWithCredentials(origin, TOKEN.token(), 99L, 42L))
                 .thenReturn(true);
         assertThat(adapter.remove(
@@ -358,6 +368,13 @@ class ProviderResourceAdaptersTest {
         // Without a recorded hash, the route proves the owner, although its address is the old one.
         when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
                 .thenReturn(List.of(new OutlineWebhookSubscription().id("old").url(url)));
+        installation.hold();
+        assertThat(adapter.remove(target, TOKEN, installation::providerChangesAllowed))
+                .as("the permit answers a hold, so the claim can be taken back")
+                .isEqualTo(Removal.CANCELLED);
+        verify(client, never()).deleteWebhookSubscription(anyString(), anyString(), anyString());
+
+        installation.confirmMove();
         when(client.deleteWebhookSubscription(target.origin(), TOKEN.token(), "old"))
                 .thenReturn(true);
         assertThat(adapter.remove(target, TOKEN, () -> true)).isEqualTo(Removal.TERMINAL_SUCCESS);

@@ -34,6 +34,11 @@ public final class PublicAddressRows {
         jdbc.update("UPDATE instance_settings SET public_address_confirmed_at = now() WHERE id = 1");
     }
 
+    /** An instance admin holds the changes at providers. */
+    public static void hold(JdbcTemplate jdbc) {
+        jdbc.update("UPDATE instance_settings SET provider_changes_held = TRUE WHERE id = 1");
+    }
+
     /** As after an upgrade that finds a recorded webhook: no address is stored, and nothing is held. */
     public static void becomeUndecided(JdbcTemplate jdbc, PublicApiUrls urls) {
         belongTo(jdbc, urls);

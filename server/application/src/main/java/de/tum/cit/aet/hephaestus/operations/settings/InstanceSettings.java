@@ -110,7 +110,7 @@ public class InstanceSettings {
     @Column(name = "public_address", length = 512)
     private @Nullable String publicAddress;
 
-    /** When an instance admin confirmed {@link #publicAddress}. Null: a server stored it at its start. */
+    /** When an instance admin confirmed {@link #publicAddress}. Null: a server start or a webhook check stored it. */
     @Column(name = "public_address_confirmed_at")
     private @Nullable Instant publicAddressConfirmedAt;
 

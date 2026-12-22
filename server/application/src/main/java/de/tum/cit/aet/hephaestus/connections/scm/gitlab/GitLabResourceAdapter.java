@@ -99,7 +99,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
         boolean owned = resource.ownershipHash()
                 .equals(ProviderResourceAdapter.fingerprint(target.get().url()));
         if (!owned) return Removal.DIFFERENT_OWNER;
-        if (!webhooks.recognizes(target.get().url())) return Removal.ADMIN_CONFIRMATION;
+        if (!webhooks.isRemovable(target.get().url())) return Removal.ADMIN_CONFIRMATION;
         if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
         boolean completed = project.isPresent()
                 ? client.deregisterProjectWebhookWithCredentials(

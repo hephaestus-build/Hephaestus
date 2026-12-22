@@ -119,6 +119,9 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     /** What the connection held when GitLab was asked to delete a hook. */
     private volatile @Nullable HookSet heldAtRemoval;
 
+    /** Runs once, while a removal reads the group's hooks. */
+    private volatile @Nullable Runnable duringTheRemovalRead;
+
     private volatile int refusal = 401;
     private Connection connection;
     private long workspaceId;
@@ -263,6 +266,30 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(current().getAttentionProblem()).isNull();
     }
 
+    @Test
+    void shouldKeepTheRemovalDueWhenAnAdminHoldsChangesWhileItReadsTheHooks() {
+        gitlab.put(OLD_HOOK, OLD_ORIGIN + URI.create(releaseCandidateUrl()).getRawPath());
+        storeWorkingToken();
+        PublicAddressRows.confirmMove(jdbc, urls);
+        duringTheRemovalRead = () -> PublicAddressRows.hold(jdbc);
+
+        check();
+
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            sweep();
+            assertThat(duringTheRemovalRead).as("a removal read the hooks").isNull();
+            assertThat(repairs()).containsExactly("PENDING");
+        });
+        assertThat(gitlab).containsOnlyKeys(OLD_HOOK, NEW_HOOK);
+
+        PublicAddressRows.confirmMove(jdbc, urls);
+
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            sweep();
+            assertThat(gitlab).containsOnlyKeys(NEW_HOOK);
+        });
+    }
+
     /** After an upgrade: the first hook that GitLab reports decides, and the same check then goes on. */
     @Test
     void shouldStoreThisAddressAndReplaceTheHookWhenNoAddressIsStoredAndTheHookPostsHere() {
@@ -339,7 +366,12 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
                 });
         when(provider.latestDelivery(anyLong(), any(), anyLong(), anyLong())).thenReturn(Delivery.NO_EVENTS);
         when(provider.listGroupWebhooksWithCredentials(anyString(), anyString(), eq(GROUP)))
-                .thenAnswer(call -> listed());
+                .thenAnswer(call -> {
+                    Runnable step = duringTheRemovalRead;
+                    duringTheRemovalRead = null;
+                    if (step != null) step.run();
+                    return listed();
+                });
         when(provider.deregisterGroupWebhookWithCredentials(anyString(), anyString(), eq(GROUP), anyLong()))
                 .thenAnswer(call -> {
                     heldAtRemoval = held();

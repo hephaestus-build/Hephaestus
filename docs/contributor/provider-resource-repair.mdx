@@ -108,7 +108,8 @@ GitHub's `202` remains unresolved.
 GitLab requires a complete authorized listing and an exact hook ownership marker before deletion.
 Outline requires a complete subscription listing and the captured callback URL hash.
 
-A hook with a matching hash that posts to another public address is deleted only after a confirmed move (`InstallationWebhooks#recognizes`). Without one, its removal requires admin confirmation.
+A hook with a matching hash that posts to another public address is deleted only after a confirmed move (`InstallationWebhooks#isRemovable`). Without one, its removal requires admin confirmation.
+This check ignores a hold, because only the dispatch permit can take the claim back.
 An Outline subscription without a recorded hash matches by its route, also at the old address.
 A restored copy of the database holds the hooks and the tokens of the installation that it was copied from.
 

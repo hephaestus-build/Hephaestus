@@ -45,6 +45,16 @@ class ProviderChangesAdapter implements ProviderChangesQuery, InstallationWebhoo
 
     @Override
     @Transactional(readOnly = true)
+    public boolean isRemovable(@Nullable String url) {
+        if (urls.hasOwnOrigin(url)) return true;
+        return ScmOrigin.of(url).isPresent()
+                && settings.readProviderChanges()
+                        .filter(ProviderChanges::getConfirmed)
+                        .isPresent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isUndecided() {
         return settings.readProviderChanges()
                 .filter(row -> stateOf(row) == ProviderChangesState.ADDRESS_UNKNOWN)
