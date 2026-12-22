@@ -141,7 +141,7 @@ Look for these defects in the final diff.
   created (`server/AGENTS.md` § Test tiers).
 - Before you push, run `vp run format`.
   The pre-push hook then runs the checks of the changed trees. Run one yourself first only if a skill says so.
-  It runs no server unit or integration tests. `vp run check:push --plan` prints what it runs.
+  It runs no server tests. `vp run check:push --plan` prints what it runs.
   Do not skip it with `--no-verify`.
   `vp run check` runs every gate. Run it when you change a shared input, such as the lockfile, or push a ref other than `HEAD`.
   CI runs the complete suites (`docs/contributor/local-verification.mdx`).
