@@ -24,7 +24,8 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
     /** The client and registrar classes with their tests, by name: the connection flow of Outline shares their package. */
     private static final String CLIENT = ".*\\.connections\\.outline\\."
             + "(OutlineApiClient|OutlineContentClient|OutlineWebhookClient|OutlineEnvelope"
-            + "|OutlineWebhookRegistrar|OutlineWebhookRegistrarTest|OutlineClientModels|OutlineApiFixtureDeserializationTest|OutlineDeserializationToleranceTest)(\\$.*)?";
+            + "|OutlineWebhookRegistrar|OutlineWebhookRegistrarTest|OutlineClientModels"
+            + "|OutlineApiFixtureDeserializationTest|OutlineDeserializationToleranceTest)(\\$.*)?";
 
     @Test
     void outlineWireModelsStayOnTheExtractSeam() {
