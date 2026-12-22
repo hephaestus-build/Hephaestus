@@ -3,10 +3,13 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.spi.AdviceErasureListener;
 import de.tum.cit.aet.hephaestus.mentor.spi.AdviceRevisionTexts;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
@@ -15,7 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import jakarta.persistence.EntityManager;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -30,7 +32,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -83,7 +84,7 @@ class ConversationAdviceErasureIntegrationTest extends AbstractWorkspaceIntegrat
     private AdviceRevisionTexts adviceTexts;
 
     @Autowired
-    private ApplicationEventPublisher events;
+    private ConnectionResultErasure resultErasure;
 
     @Autowired
     private ConversationFeedbackErasure slackThreads;
@@ -241,17 +242,16 @@ class ConversationAdviceErasureIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(redacted(read.answer())).containsExactly(false);
     }
 
-    /** A6: a source withdrawal (an SCM mirror erasure, through DerivedResultEraser) erases the answer. */
+    /** A6: a source withdrawal (the end of a code-host connection, through DerivedResultEraser) erases the answer. */
     @Test
     void shouldEraseTheAnswerThatReadAdviceWhenItsEvidenceIsWithdrawn() {
         Result evidence = observed();
         UUID revision = revision(1, evidence);
         Answered read = answerReading(revision, "Name the rollback.");
 
-        // The SCM erasure takes the fence before it publishes the event.
         transactions.executeWithoutResult(status -> {
             context.exclude(List.of(ws));
-            events.publishEvent(new ScmMirrorErasedEvent(ws));
+            resultErasure.erase(new IntegrationRef(IntegrationKind.GITHUB, ws, "instance", 1L));
         });
 
         assertThat(revisionText(revision)).isNull();

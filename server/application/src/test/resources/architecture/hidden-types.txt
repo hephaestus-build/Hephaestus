@@ -139,12 +139,6 @@ de.tum.cit.aet.hephaestus.reviews.context.AttemptTranscripts -> de.tum.cit.aet.h
 de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x6
 de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x10
 
-# Work has no interface with work.outline.domain.OutlineCollectionRepository yet.
-de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository x4
-
-# Work has no interface with work.outline.domain.OutlineDocumentErasure yet.
-de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure x5
-
 # Work has no interface with work.outline.domain.OutlineDocumentRepository yet.
 de.tum.cit.aet.hephaestus.mentor.outline.adapter.OutlineDocumentStatesAdapter -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository x3
 

@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
@@ -26,9 +28,9 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarte
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
-import de.tum.cit.aet.hephaestus.reviews.spi.DocumentFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -37,7 +39,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -54,7 +55,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -116,10 +116,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     private JdbcTemplate jdbc;
 
     @Autowired
-    private ApplicationEventPublisher events;
-
-    @Autowired
-    private DocumentFeedbackErasure documents;
+    private ConnectionResultErasure results;
 
     @Autowired
     private ConversationFeedbackErasure slack;
@@ -201,7 +198,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
     /** How the source of the result behind the feedback leaves the workspace, and whether the answers go with it. */
     enum Withdrawal {
-        SCM_MIRROR_ERASURE("scm.pull_request", true),
+        CODE_HOST_DISCONNECT("scm.pull_request", true),
         OUTLINE_DISCONNECT("docs.document", true),
         SLACK_DISCONNECT("chat.thread", true),
         SLACK_CHANNEL_ERASURE("chat.thread", true),
@@ -300,9 +297,9 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         long ws = workspace.getId();
         switch (withdrawal) {
             // Each withdrawal's production caller holds the workspace's context fence; a retention takes none.
-            case SCM_MIRROR_ERASURE -> underTheFence(ws, () -> events.publishEvent(new ScmMirrorErasedEvent(ws)));
-            case OUTLINE_DISCONNECT -> documents.eraseAllDocumentsForWorkspace(ws);
-            case SLACK_DISCONNECT -> underTheFence(ws, () -> slack.eraseAllConversationForWorkspace(ws));
+            case CODE_HOST_DISCONNECT -> disconnect(ws, IntegrationKind.GITHUB);
+            case OUTLINE_DISCONNECT -> disconnect(ws, IntegrationKind.OUTLINE);
+            case SLACK_DISCONNECT -> disconnect(ws, IntegrationKind.SLACK);
             case SLACK_CHANNEL_ERASURE -> underTheFence(ws, () -> slack.eraseForThreads(ws, List.of(source)));
             case SLACK_RETENTION -> slack.expireForThreads(ws, List.of(source));
         }
@@ -512,6 +509,10 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                         shown("call-1")));
         assertThat(settled(feedback)).startsWith("DELIVERED/POSTED/");
         return new ClaimedInAChannel(channel, showing, feedback);
+    }
+
+    private void disconnect(long ws, IntegrationKind kind) {
+        underTheFence(ws, () -> results.erase(new IntegrationRef(kind, ws, "instance", 1L)));
     }
 
     private void underTheFence(long ws, Runnable erasure) {

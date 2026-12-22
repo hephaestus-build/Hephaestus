@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
@@ -20,7 +18,6 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -51,7 +48,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private final Clock clock;
     private final ProviderResourceRepairs resourceRepairs;
     private final ProviderResourceRegistrations resourceRegistrations;
-    private final PrivacyJournal journal;
+    private final ConnectionErasures erasures;
     private final ConnectionLifecycleEffects lifecycleEffects;
 
     @PersistenceContext
@@ -67,7 +64,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             Clock clock,
             ProviderResourceRepairs resourceRepairs,
             ProviderResourceRegistrations resourceRegistrations,
-            PrivacyJournal journal,
+            ConnectionErasures erasures,
             ProviderNames.Registered tools) {
         this.connectionRepository = connectionRepository;
         this.auditRepository = auditRepository;
@@ -78,7 +75,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         this.clock = clock;
         this.resourceRepairs = resourceRepairs;
         this.resourceRegistrations = resourceRegistrations;
-        this.journal = journal;
+        this.erasures = erasures;
         this.tools = tools;
         this.lifecycleEffects = new ConnectionLifecycleEffects(eventPublisher);
     }
@@ -155,7 +152,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      * the admin's next click succeeds.
      *
      * <p>Once the fence and the state check have passed, and while the row lock is still held,
-     * the strategy erases the integration's local data in this transaction. An erase failure propagates
+     * {@link ConnectionErasures} erases the integration's local data in this transaction. An erase failure propagates
      * and rolls everything back, leaving the connection ACTIVE with its credentials so the admin can
      * retry. Provider teardown is prepared from the stored credentials before they are cleared, but runs
      * only after the transition commits, so a rolled-back disconnect never touches the provider. It is
@@ -184,12 +181,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private boolean disconnectAdmitted(
             Connection connection, Cause cause, @Nullable ConnectionStrategy strategy, Consumer<Connection> admit) {
         if (strategy != null) {
-            return end(
-                    connection,
-                    cause,
-                    Ending.DISCONNECTED,
-                    admit,
-                    locked -> eraseAndRecord(locked, () -> strategy.eraseLocalData(locked.toRef())));
+            return end(connection, cause, Ending.DISCONNECTED, admit, locked -> erasures.erase(locked.toRef()));
         }
         if (tools.connectableKinds().contains(connection.getKind())) {
             throw new ConnectionModeConflictException(
@@ -208,19 +200,13 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      */
     @Transactional
     public boolean disconnectForErasure(Connection connection, Cause cause, Runnable erase) {
-        return end(connection, cause, Ending.ERASED, locked -> {}, locked -> eraseAndRecord(locked, erase));
+        return end(connection, cause, Ending.ERASED, locked -> {}, locked -> erase.run());
     }
 
     /** As {@link #disconnectForErasure(Connection, Cause, Runnable)}, if another step of the caller erases the data. */
     @Transactional
     public boolean disconnectForErasure(Connection connection, Cause cause) {
         return end(connection, cause, Ending.ERASED, locked -> {}, locked -> {});
-    }
-
-    /** The erasure's fact commits with the erasure, and only an ending that erased records it. */
-    private void eraseAndRecord(Connection locked, Runnable erase) {
-        erase.run();
-        ConnectionErasures.record(journal, locked.getId(), locked.getWorkspaceId());
     }
 
     /**
@@ -337,9 +323,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         Connection connection = lockCurrent(requested, identities, admit);
         long connectionId = connection.getId();
         if (connection.getState() == IntegrationState.UNINSTALLED) {
-            journal.confirmPending(
-                    PrivacyJournalKind.CONNECTION_ERASED,
-                    Map.of("workspaceId", workspaceId, "connectionId", connectionId));
+            erasures.confirmPending(workspaceId, connectionId);
             log.debug("Connection {} already ended, no-op", connectionId);
             return false;
         }

@@ -12,7 +12,5 @@ public interface ConversationFeedbackErasure {
      */
     int expireForThreads(long workspaceId, Collection<Long> slackThreadIds);
 
-    int eraseAllConversationForWorkspace(long workspaceId);
-
     int eraseConversationFeedbackAboutUser(long workspaceId, long aboutUserId);
 }

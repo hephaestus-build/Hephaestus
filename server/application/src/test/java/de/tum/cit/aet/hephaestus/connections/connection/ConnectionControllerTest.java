@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -301,8 +300,5 @@ class ConnectionControllerTest extends BaseUnitTest {
             }
             return nextInitiation;
         }
-
-        @Override
-        public void eraseLocalData(IntegrationRef ref) {}
     }
 }

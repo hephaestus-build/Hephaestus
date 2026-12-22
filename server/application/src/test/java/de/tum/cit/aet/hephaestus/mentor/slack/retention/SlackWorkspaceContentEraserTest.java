@@ -1,11 +1,17 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -18,7 +24,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelReposi
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -28,6 +33,8 @@ import org.mockito.Mock;
 
 @Tag("unit")
 class SlackWorkspaceContentEraserTest extends BaseUnitTest {
+
+    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.SLACK, 42L, "T1", 7L);
 
     @Mock
     private SlackMessageRepository slackMessageRepository;
@@ -48,9 +55,6 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
     private ConversationContextFence contextFence;
 
     @Mock
-    private ConversationFeedbackErasure conversationFeedbackErasure;
-
-    @Mock
     private AgentActions actions;
 
     @Mock
@@ -66,7 +70,7 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
     private SlackWorkspaceContentEraser eraser;
 
     @Test
-    void eraseWorkspace_dropsAllIngestedContentConsentAndDerivedFeedback() {
+    void eraseWorkspace_dropsAllIngestedContentAndConsent() {
         eraser.eraseWorkspace(42L);
 
         verify(events).deleteQueuedAndHandledByHeader(42L, IntegrationKind.SLACK, ProviderEvent.PRODUCER, "MENTOR");
@@ -80,8 +84,6 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
                                 ActionKind.SLACK_JOIN,
                                 ActionKind.SLACK_CONSENT,
                                 ActionKind.MENTOR_EFFECT));
-        // Derived CONVERSATION feedback first (before slack_thread, the artifact it points at).
-        verify(conversationFeedbackErasure).eraseAllConversationForWorkspace(42L);
         // Ingested content.
         verify(slackMessageRepository).deleteByWorkspaceId(42L);
         verify(slackThreadRepository).deleteByWorkspaceId(42L);
@@ -105,13 +107,42 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
     void eraseWorkspace_locksTheChannelsBeforeTheContextFenceAndTheFenceBeforeTheConversations() {
         eraser.eraseWorkspace(42L);
 
-        var order =
-                inOrder(actions, slackMonitoredChannelRepository, contextFence, events, conversationFeedbackErasure);
+        var order = inOrder(actions, slackMonitoredChannelRepository, contextFence, events, conversationEntries);
         order.verify(actions).eraseKinds(eq(42L), anyList());
         order.verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
         order.verify(contextFence).exclude(List.of(42L));
         order.verify(events)
                 .deleteQueuedAndHandledByHeader(42L, IntegrationKind.SLACK, ProviderEvent.PRODUCER, "MENTOR");
-        order.verify(conversationFeedbackErasure).eraseAllConversationForWorkspace(42L);
+        order.verify(conversationEntries).redactSlackEntries(42L);
+    }
+
+    /** At the end of a connection the results go between the two steps, so the first takes only what comes before them. */
+    @Test
+    void shouldTakeOnlyTheActionsAndTheChannelsBeforeTheContextFence() {
+        eraser.hold(REF);
+
+        verify(actions).eraseKinds(eq(42L), anyList());
+        verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
+        verifyNoInteractions(contextFence, events, conversationEntries, slackMessageRepository, slackThreadRepository);
+    }
+
+    @Test
+    void shouldEraseTheRowsUnderTheFenceThatConnectionsHolds() {
+        when(contextFence.heldExclusively(42L)).thenReturn(true);
+
+        eraser.erase(REF);
+
+        verify(slackMessageRepository).deleteByWorkspaceId(42L);
+        verify(slackThreadRepository).deleteByWorkspaceId(42L);
+        verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
+        verify(contextFence, never()).exclude(any());
+        verifyNoInteractions(actions);
+    }
+
+    @Test
+    void shouldEraseNothingWithoutTheContextFence() {
+        assertThatThrownBy(() -> eraser.erase(REF)).isInstanceOf(IllegalStateException.class);
+
+        verifyNoInteractions(events, conversationEntries, slackMessageRepository, slackThreadRepository);
     }
 }

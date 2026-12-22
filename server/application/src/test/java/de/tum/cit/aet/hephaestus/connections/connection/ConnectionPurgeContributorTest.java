@@ -13,7 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -24,14 +23,12 @@ import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistration
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.lang.reflect.Field;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
@@ -67,7 +64,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @Mock
     private ConnectionStrategy connectionStrategy;
 
-    private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
+    private final ConnectionErasures erasures = mock(ConnectionErasures.class);
     private CredentialBundleConverter credentialConverter;
     private ConnectionLifecycle connectionLifecycle;
     private final ProviderNames.Registered tools = mock(ProviderNames.Registered.class);
@@ -89,7 +86,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 Clock.systemUTC(),
                 resourceRepairs,
                 resourceRegistrations,
-                journal,
+                erasures,
                 tools);
         lenient().when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
@@ -116,14 +113,10 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
 
         assertThat(tornDownWithCredentials).isTrue();
-        verify(connectionStrategy).eraseLocalDataForPurge(erasureRef(connection));
+        verify(erasures).erase(erasureRef(connection));
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
         verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong(), anyLong());
-        assertThat(journal.facts())
-                .containsExactly(new RecordingPrivacyJournal.Fact(
-                        PrivacyJournalKind.CONNECTION_ERASED,
-                        Map.of("workspaceId", WORKSPACE_ID, "connectionId", 55L)));
     }
 
     @Test
@@ -139,7 +132,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
 
         assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
-        verify(connectionStrategy, never()).eraseLocalDataForPurge(any());
+        verify(erasures, never()).erase(any());
     }
 
     @Test
@@ -152,7 +145,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
         // Recovery could not disconnect it again without the strategy; the workspace purge fact covers its data.
-        assertThat(journal.facts()).isEmpty();
+        verify(erasures, never()).erase(any());
     }
 
     @Test
@@ -164,7 +157,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
 
         verify(auditRepository, never()).save(any());
-        verify(connectionStrategy, never()).eraseLocalDataForPurge(any());
+        verify(erasures, never()).erase(any());
     }
 
     @Test
@@ -214,6 +207,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 connectionRepository,
                 auditRepository,
                 connectionLifecycle,
+                erasures,
                 teardowns.getBeanProvider(ProviderTeardown.class),
                 new ConnectionStrategies(strategies),
                 tools);

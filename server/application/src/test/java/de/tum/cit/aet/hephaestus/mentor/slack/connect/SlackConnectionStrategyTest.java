@@ -6,14 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
@@ -22,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Initiat
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -52,9 +49,6 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     private SlackOAuthClient oauthClient;
 
     @Mock
-    private SlackWorkspaceContentEraser workspaceContentEraser;
-
-    @Mock
     private SlackMessageService messageService;
 
     private SlackConnectionStrategy strategy;
@@ -65,7 +59,6 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 oauthStateService,
                 oauthClient,
                 mock(OAuthExchangeRepair.class),
-                workspaceContentEraser,
                 messageService,
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.test"))));
@@ -184,20 +177,11 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     }
 
     @Test
-    void eraseLocalData_erasesWorkspaceContentWithoutCallingSlack() {
-        strategy.eraseLocalData(new IntegrationRef(IntegrationKind.SLACK, 42L, "T1", 7L));
-
-        verify(workspaceContentEraser).eraseWorkspace(42L);
-        verifyNoInteractions(oauthClient);
-    }
-
-    @Test
     void initiate_withoutClientId_failsFast() {
         SlackConnectionStrategy misconfigured = new SlackConnectionStrategy(
                 oauthStateService,
                 oauthClient,
                 mock(OAuthExchangeRepair.class),
-                workspaceContentEraser,
                 messageService,
                 "",
                 new PublicApiUrls(AuthPropertiesFixture.defaults()));
@@ -221,7 +205,6 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 oauthStateService,
                 oauthClient,
                 mock(OAuthExchangeRepair.class),
-                workspaceContentEraser,
                 messageService,
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(issuer))));

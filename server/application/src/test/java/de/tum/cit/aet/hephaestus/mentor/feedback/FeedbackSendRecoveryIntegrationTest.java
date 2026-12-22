@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
-import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesScmMirrorErasureListener;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
-import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -64,7 +63,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private ConversationContextLocks contextLocks;
 
     @Autowired
-    private PracticesScmMirrorErasureListener mirrorErasure;
+    private ConnectionResultErasure resultErasure;
 
     @Test
     void shouldSettleTheUncertainWriteBeforeItsOwnWithdrawalRuns() {
@@ -354,7 +353,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             contextLocks.exclude(List.of(workspaceId));
-            mirrorErasure.onScmMirrorErased(new ScmMirrorErasedEvent(workspaceId));
+            resultErasure.erase(new IntegrationRef(IntegrationKind.GITHUB, workspaceId, "instance", 1L));
         });
 
         assertThat(feedback.findById(feedbackId)).isEmpty();

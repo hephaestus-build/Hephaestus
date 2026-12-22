@@ -7,11 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
-import de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
@@ -84,7 +84,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private OutlineMirrorRetentionService retention;
 
     @Autowired
-    private OutlineConnectionStrategy outline;
+    private ConnectionErasures erasures;
 
     @Autowired
     private RestoredCollectionErasures recovery;
@@ -153,8 +153,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered readFirst = answerReadingArchive(List.of(first), readCall(FILE), "From the first.");
         Answered readSecond = answerReadingArchive(List.of(second), readCall(FILE), "From the second.");
 
-        transactions.executeWithoutResult(status ->
-                outline.eraseLocalData(new IntegrationRef(IntegrationKind.OUTLINE, ws, TEAM, connection.getId())));
+        transactions.executeWithoutResult(
+                status -> erasures.erase(new IntegrationRef(IntegrationKind.OUTLINE, ws, TEAM, connection.getId())));
 
         assertThat(redacted(readFirst.answer(), readSecond.answer())).containsExactly(true, true);
         assertThat(documents.existsById(first.getId())).isFalse();

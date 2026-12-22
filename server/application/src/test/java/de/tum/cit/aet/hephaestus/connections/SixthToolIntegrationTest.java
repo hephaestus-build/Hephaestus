@@ -24,6 +24,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure.Rows;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
@@ -41,6 +43,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -209,10 +212,35 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
                 public ConnectInitiation initiate(InitiateRequest request) {
                     throw new UnsupportedOperationException("The test stores the connection itself");
                 }
+            };
+        }
+
+        /** A submission tool has no derived rows of its own, and says so: the start refuses rows without an owner. */
+        @Bean
+        ConnectionDataErasure sixthDerivedRows() {
+            return erasure(Rows.DERIVED, ref -> {});
+        }
+
+        @Bean
+        ConnectionDataErasure sixthSourceRows(Received received) {
+            return erasure(Rows.SOURCE, received.erased()::add);
+        }
+
+        private static ConnectionDataErasure erasure(Rows rows, Consumer<IntegrationRef> erase) {
+            return new ConnectionDataErasure() {
+                @Override
+                public boolean covers(IntegrationKind kind) {
+                    return kind == TOOL;
+                }
 
                 @Override
-                public void eraseLocalData(IntegrationRef ref) {
-                    received.erased().add(ref);
+                public Rows rows() {
+                    return rows;
+                }
+
+                @Override
+                public void erase(IntegrationRef ref) {
+                    erase.accept(ref);
                 }
             };
         }

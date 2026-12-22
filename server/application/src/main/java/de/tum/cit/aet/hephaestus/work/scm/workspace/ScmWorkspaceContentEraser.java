@@ -1,7 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -24,15 +28,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Hard-deletes a workspace's SCM mirror while preserving repositories another workspace monitors.
- * Derived workspace rows are erased first through {@link ScmMirrorErasedEvent}; operational audit
- * and instance-global identity rows are retained.
+ * Hard-deletes a workspace's SCM mirror while preserving repositories another workspace monitors, at the end of its
+ * code-host connection and at its purge. The event evidence copied from the mirror goes first through {@link
+ * ScmMirrorErasedEvent}; operational audit and instance-global identity rows are retained. Reviews erases the results
+ * derived from the work.
  */
 @Component
-public class ScmWorkspaceContentEraser {
+public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
 
     private static final Logger log = LoggerFactory.getLogger(ScmWorkspaceContentEraser.class);
 
@@ -77,6 +83,23 @@ public class ScmWorkspaceContentEraser {
         this.context = context;
     }
 
+    @Override
+    public boolean covers(IntegrationKind kind) {
+        return kind.family() == IntegrationFamily.SCM;
+    }
+
+    @Override
+    public Rows rows() {
+        return Rows.SOURCE;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void erase(IntegrationRef ref) {
+        context.requireExcluded(ref.workspaceId());
+        eraseMirror(ref.workspaceId());
+    }
+
     /**
      * Irreversibly erases the workspace's SCM mirror. Idempotent: an already-erased (or
      * never-populated) workspace deletes 0 rows and completes normally.
@@ -85,6 +108,10 @@ public class ScmWorkspaceContentEraser {
      */
     @Transactional
     public void eraseWorkspaceScmMirror(long workspaceId) {
+        eraseMirror(workspaceId);
+    }
+
+    private void eraseMirror(long workspaceId) {
         Workspace workspace = workspaceLookup.find(workspaceId).orElse(null);
         if (workspace == null) {
             log.debug("Skipped SCM mirror erase: reason=workspaceNotFound, workspaceId={}", workspaceId);

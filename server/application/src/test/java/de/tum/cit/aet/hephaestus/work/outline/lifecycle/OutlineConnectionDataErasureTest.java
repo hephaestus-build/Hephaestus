@@ -1,0 +1,75 @@
+package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+
+class OutlineConnectionDataErasureTest extends BaseUnitTest {
+    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 5L, "team-9", 7L);
+
+    @Mock
+    private OutlineDocumentErasure documents;
+
+    @Mock
+    private OutlineCollectionRepository collections;
+
+    @Mock
+    private ConversationContextLocks context;
+
+    @InjectMocks
+    private OutlineConnectionDataErasure erasure;
+
+    @ParameterizedTest
+    @EnumSource(IntegrationKind.class)
+    void shouldCoverOnlyOutline(IntegrationKind kind) {
+        assertThat(erasure.covers(kind)).isEqualTo(kind == IntegrationKind.OUTLINE);
+    }
+
+    /** A mirror write shares a registration before it writes a document. */
+    @Test
+    void shouldHoldTheRegistrationsBeforeTheDocumentsAndEraseNothingYet() {
+        erasure.hold(REF);
+
+        var order = inOrder(collections, documents);
+        order.verify(collections).lockWorkspaceForRemoval(5L);
+        order.verify(documents).lockWorkspace(5L);
+        verifyNoMoreInteractions(collections, documents);
+        verifyNoInteractions(context);
+    }
+
+    @Test
+    void shouldEraseTheDocumentsAndTheRegistrationsUnderTheContextFence() {
+        erasure.erase(REF);
+
+        var order = inOrder(context, documents, collections);
+        order.verify(context).requireExcluded(5L);
+        order.verify(documents).eraseWorkspace(5L);
+        order.verify(collections).deleteByWorkspaceId(5L);
+    }
+
+    @Test
+    void shouldEraseNothingWithoutTheContextFence() {
+        doThrow(new IllegalStateException("no fence")).when(context).requireExcluded(5L);
+
+        assertThatThrownBy(() -> erasure.erase(REF)).hasMessage("no fence");
+
+        verify(context).requireExcluded(5L);
+        verifyNoInteractions(documents, collections);
+    }
+}

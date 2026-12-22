@@ -4,8 +4,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -42,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceDataSy
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryManagementNotAllowedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -135,9 +132,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
-
-    @Autowired
-    private ScmWorkspaceContentEraser scmWorkspaceContentEraser;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -964,18 +958,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private void disconnect(Connection connection) {
-        ConnectionStrategy strategy = mock(ConnectionStrategy.class);
-        doAnswer(invocation -> {
-                    scmWorkspaceContentEraser.eraseWorkspaceScmMirror(connection.getWorkspaceId());
-                    return null;
-                })
-                .when(strategy)
-                .eraseLocalData(any());
         connectionLifecycle.disconnect(
                 connection,
                 new ConnectionLifecycle.Cause(
                         "DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
-                strategy);
+                mock(ConnectionStrategy.class));
     }
 
     /**

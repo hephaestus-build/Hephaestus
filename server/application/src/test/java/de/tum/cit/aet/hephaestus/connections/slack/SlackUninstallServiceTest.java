@@ -14,7 +14,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
@@ -23,23 +22,19 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -80,7 +75,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     private SlackTokenCheck tokens;
 
     @Mock
-    private ConnectionStrategy connectionStrategy;
+    private ConnectionErasures erasures;
 
     @Mock
     private Connection connection;
@@ -88,11 +83,8 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     @Mock
     private IntegrationAttention attention;
 
-    private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
-
     @BeforeEach
     void setUp() {
-        lenient().when(connectionStrategy.kind()).thenReturn(IntegrationKind.SLACK);
         lenient().when(connection.getId()).thenReturn(7L);
         lenient().when(connection.grant()).thenReturn(CHECKED);
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
@@ -111,9 +103,8 @@ class SlackUninstallServiceTest extends BaseUnitTest {
                 connectionCommands,
                 credentials,
                 tokens,
-                new ConnectionStrategies(List.of(connectionStrategy)),
+                erasures,
                 attention,
-                journal,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -135,11 +126,8 @@ class SlackUninstallServiceTest extends BaseUnitTest {
         verify(connectionLifecycle).uninstallFromProvider(eq(connection), cause.capture(), eq(CHECKED));
         assertThat(cause.getValue().eventType()).isEqualTo(eventType);
         assertThat(cause.getValue().correlationId()).isEqualTo(correlationId);
-        verify(connectionStrategy).eraseLocalData(REF);
+        verify(erasures).erase(REF);
         verify(attention).report(7L, WORKSPACE, Problem.CREDENTIAL_REVOKED, false);
-        assertThat(journal.facts())
-                .containsExactly(new RecordingPrivacyJournal.Fact(
-                        PrivacyJournalKind.CONNECTION_ERASED, Map.of("workspaceId", WORKSPACE, "connectionId", 7L)));
     }
 
     @Test
@@ -202,9 +190,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
         uninstall(service(), "tokens_revoked", "EvSecond");
 
-        verify(connectionStrategy, never()).eraseLocalData(any());
-        verifyNoInteractions(attention);
-        assertThat(journal.facts()).isEmpty();
+        verifyNoInteractions(erasures, attention);
     }
 
     @Test
@@ -212,16 +198,13 @@ class SlackUninstallServiceTest extends BaseUnitTest {
         when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
         when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED)))
                 .thenReturn(true);
-        doThrow(new IllegalStateException("erase failed"))
-                .when(connectionStrategy)
-                .eraseLocalData(REF);
+        doThrow(new IllegalStateException("erase failed")).when(erasures).erase(REF);
         var service = service();
 
         assertThatThrownBy(() -> uninstall(service, "app_uninstalled", "EvErase"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("erase failed");
         verifyNoInteractions(attention);
-        assertThat(journal.facts()).isEmpty();
     }
 
     @Test
@@ -266,8 +249,6 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
     private void assertNothingEnded() {
         verify(connectionLifecycle, never()).uninstallFromProvider(any(), any(), any());
-        verify(connectionStrategy, never()).eraseLocalData(any());
-        verifyNoInteractions(attention);
-        assertThat(journal.facts()).isEmpty();
+        verifyNoInteractions(erasures, attention);
     }
 }

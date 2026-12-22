@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
@@ -14,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -69,7 +67,6 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
     private final OAuthStateService oauthStateService;
     private final SlackOAuthClient oauthClient;
     private final OAuthExchangeRepair exchangeRepairs;
-    private final SlackWorkspaceContentEraser workspaceContentEraser;
     private final SlackMessageService messageService;
     private final String clientId;
     private final String scopes;
@@ -79,14 +76,12 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
             OAuthStateService oauthStateService,
             SlackOAuthClient oauthClient,
             OAuthExchangeRepair exchangeRepairs,
-            SlackWorkspaceContentEraser workspaceContentEraser,
             SlackMessageService messageService,
             @Value("${hephaestus.integration.slack.client-id:}") String clientId,
             PublicApiUrls publicApiUrls) {
         this.oauthStateService = oauthStateService;
         this.oauthClient = oauthClient;
         this.exchangeRepairs = exchangeRepairs;
-        this.workspaceContentEraser = workspaceContentEraser;
         this.messageService = messageService;
         this.clientId = clientId;
         this.scopes = String.join(",", DEFAULT_SCOPES);
@@ -203,14 +198,6 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
     @Override
     public boolean returnsToWorkspace() {
         return true;
-    }
-
-    @Override
-    public void eraseLocalData(IntegrationRef ref) {
-        workspaceContentEraser.eraseWorkspace(ref.workspaceId());
-        log.info(
-                "slack.audit: erase — cleared ingested Slack content, derived practice rows and consent for workspace={}",
-                ref.workspaceId());
     }
 
     private static String enc(String value) {

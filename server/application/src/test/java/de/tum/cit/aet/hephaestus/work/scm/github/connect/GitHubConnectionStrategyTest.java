@@ -11,14 +11,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
-import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubProperties;
@@ -29,7 +26,6 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.installation.VerifiedIns
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationReader;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import java.net.URI;
 import java.time.Instant;
@@ -51,16 +47,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     private OAuthStates oauthStates;
 
     @Mock
-    private ConnectionService connectionService;
-
-    @Mock
-    private GitHubAppTokenService appTokenService;
-
-    @Mock
     private GitHubAppUserAuthorizationClient userAuthorization;
-
-    @Mock
-    private ScmWorkspaceContentEraser contentEraser;
 
     @Mock
     private GitHubInstallationReader installations;
@@ -81,7 +68,6 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                 new GitHubProperties(new GitHubProperties.App(123, null, privateKey, installationUrl, null, null)),
                 oauthStates,
                 userAuthorization,
-                contentEraser,
                 installations,
                 binding);
     }
@@ -305,14 +291,6 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                 .contains("/");
         assertThat(strategy().providerInitiatedLanding(Map.of("code", "code-1")))
                 .isEmpty();
-    }
-
-    @Test
-    void shouldEraseTheWorkspaceMirrorWithoutCallingGitHub() {
-        strategy().eraseLocalData(new IntegrationRef(IntegrationKind.GITHUB, 7L, "4242", 9L));
-
-        verify(contentEraser).eraseWorkspaceScmMirror(7L);
-        verifyNoInteractions(connectionService, appTokenService);
     }
 
     private void givenAccessible(UserInstallation installation) {

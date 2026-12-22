@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -21,18 +20,18 @@ import org.springframework.stereotype.Component;
 class RestoredConnectionErasure implements RestoredDisconnects {
     private final ConnectionRepository connections;
     private final ConnectionLifecycle connectionLifecycle;
+    private final ConnectionErasures erasures;
     private final ProviderNames.Registered tools;
-    private final ConnectionStrategies strategies;
 
     RestoredConnectionErasure(
             ConnectionRepository connections,
             ConnectionLifecycle connectionLifecycle,
-            ConnectionStrategies strategies,
+            ConnectionErasures erasures,
             ProviderNames.Registered tools) {
         this.connections = connections;
         this.connectionLifecycle = connectionLifecycle;
+        this.erasures = erasures;
         this.tools = tools;
-        this.strategies = strategies;
     }
 
     @Override
@@ -54,10 +53,10 @@ class RestoredConnectionErasure implements RestoredDisconnects {
             connectionLifecycle.disconnectForErasure(connection, cause);
             return true;
         }
-        // Without its strategy nothing can erase the connection's data, so recovery stops rather than skip it.
-        ConnectionStrategy strategy = strategies.require(connection.getKind());
+        // Without the owners of its rows nothing can erase the connection's data, so recovery stops rather than skip
+        // it.
         var ref = new IntegrationRef(connection.getKind(), workspaceId, connection.getInstanceKey(), connectionId);
-        connectionLifecycle.disconnectForErasure(connection, cause, () -> strategy.eraseLocalData(ref));
+        connectionLifecycle.disconnectForErasure(connection, cause, () -> erasures.erase(ref));
         return true;
     }
 }

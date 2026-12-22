@@ -17,7 +17,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
@@ -38,16 +37,13 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -96,7 +92,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     @Mock
     private ProviderResourceRegistrations resourceRegistrations;
 
-    private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
+    private final ConnectionErasures erasures = mock(ConnectionErasures.class);
     private CredentialBundleConverter credentialConverter;
     private ConnectionLifecycle connectionLifecycle;
     private final ProviderNames.Registered tools = mock(ProviderNames.Registered.class);
@@ -124,7 +120,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 Clock.fixed(Instant.parse("2026-11-03T12:00:00Z"), ZoneOffset.UTC),
                 resourceRepairs,
                 resourceRegistrations,
-                journal,
+                erasures,
                 tools);
         // This build cannot connect Figma. A stored connection of it can still end.
         lenient().when(tools.connectableKinds()).thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
@@ -269,7 +265,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         ArgumentCaptor<ConnectionAudit> audit = ArgumentCaptor.forClass(ConnectionAudit.class);
         verify(auditRepository).save(audit.capture());
         assertThat(audit.getValue().getToState()).isEqualTo(IntegrationState.UNINSTALLED);
-        assertThat(journal.facts()).as("an ending that erases no local data").isEmpty();
+        verify(erasures, never()).erase(any());
     }
 
     /** The hooks of an admin's disconnect stay until {@link ProviderTeardown} removed them at the provider. */
@@ -335,19 +331,18 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         verify(activeSyncJobs).requestCancelForTeardown(workspace.getId(), 55L);
         assertThat(stored.getProviderTeardownRequestedAt()).isNull();
-        assertThat(journal.facts()).isEmpty();
+        verify(erasures, never()).erase(any());
     }
 
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void shouldEndARestoredConnectionOfAToolThatNoWorkspaceCanConnectAndSayThatNothingWasErased(CapturedOutput output) {
         var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig());
-        var recovery = new RestoredConnectionErasure(
-                connectionRepository, connectionLifecycle, new ConnectionStrategies(List.of()), tools);
+        var recovery = new RestoredConnectionErasure(connectionRepository, connectionLifecycle, erasures, tools);
         assertThat(recovery.disconnectAgain(7L, 55L)).isTrue();
         assertThat(output).contains("ends without an erasure", "kind=FIGMA", "connectionId=55");
         assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        assertThat(journal.facts()).isEmpty();
+        verify(erasures, never()).erase(any());
     }
 
     @Test
@@ -365,7 +360,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         connection.setCredentials(new BearerToken("xoxb-secret", null), credentialConverter);
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), "100", connection.getId());
-        InOrder order = inOrder(connectionRepository, activeSyncJobs, strategy, auditRepository);
+        InOrder order = inOrder(connectionRepository, activeSyncJobs, erasures, auditRepository);
 
         connectionLifecycle.disconnect(connection, adminCause(), strategy);
 
@@ -373,15 +368,12 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         // between the check and the state write.
         order.verify(connectionRepository).acquireLifecycleLock(connection.getId(), workspace.getId());
         order.verify(activeSyncJobs).requestCancelForTeardown(workspace.getId(), connection.getId());
-        order.verify(strategy).eraseLocalData(ref);
+        order.verify(erasures).erase(ref);
         order.verify(auditRepository).save(any(ConnectionAudit.class));
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
         assertThat(connection.getProviderTeardownRequestedAt()).isEqualTo(Instant.parse("2026-11-03T12:00:00Z"));
         verify(eventPublisher).publishEvent(new ProviderTeardownRequested(connection.getId(), workspace.getId()));
-        assertThat(journal.facts())
-                .containsExactly(new RecordingPrivacyJournal.Fact(
-                        PrivacyJournalKind.CONNECTION_ERASED, Map.of("workspaceId", 7L, "connectionId", 55L)));
         // Conversations drop what the connection made readable when they hear this.
         verify(eventPublisher)
                 .publishEvent(new ConnectionLifecycleEvent.Deactivated(connection.getId(), 7L, IntegrationKind.GITHUB));
@@ -393,8 +385,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         connection.setCredentials(new BearerToken("xoxb-secret", null), credentialConverter);
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
         doThrow(new QueryTimeoutException("statement timeout erasing workspace mirror"))
-                .when(strategy)
-                .eraseLocalData(any());
+                .when(erasures)
+                .erase(any());
 
         assertThatThrownBy(() -> connectionLifecycle.disconnect(connection, adminCause(), strategy))
                 .isInstanceOf(QueryTimeoutException.class);
@@ -451,7 +443,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 .hasMessageContaining("active sync job 99")
                 .hasMessageContaining("Disconnect again");
 
-        verifyNoInteractions(strategy);
+        verify(erasures, never()).erase(any());
         assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
         verify(auditRepository, never()).save(any());
         verify(connectionRepository, never()).save(any());
@@ -552,9 +544,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         assertThat(current.getState()).isEqualTo(IntegrationState.ACTIVE);
         verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong(), anyLong());
-        verifyNoInteractions(strategy, erase);
+        verifyNoInteractions(strategy, erase, erasures);
         verify(auditRepository, never()).save(any());
-        assertThat(journal.facts()).isEmpty();
     }
 
     @Test

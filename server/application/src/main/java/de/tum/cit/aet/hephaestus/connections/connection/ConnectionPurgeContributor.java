@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
@@ -25,6 +24,7 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
     private final ConnectionRepository connectionRepository;
     private final ConnectionAuditRepository audits;
     private final ConnectionLifecycle connectionLifecycle;
+    private final ConnectionErasures erasures;
     private final ObjectProvider<ProviderTeardown> providerTeardown;
     private final ConnectionStrategies strategies;
     private final ProviderNames providerNames;
@@ -33,12 +33,14 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
             ConnectionRepository connectionRepository,
             ConnectionAuditRepository audits,
             ConnectionLifecycle connectionLifecycle,
+            ConnectionErasures erasures,
             ObjectProvider<ProviderTeardown> providerTeardown,
             ConnectionStrategies strategies,
             ProviderNames providerNames) {
         this.connectionRepository = connectionRepository;
         this.audits = audits;
         this.connectionLifecycle = connectionLifecycle;
+        this.erasures = erasures;
         this.providerTeardown = providerTeardown;
         this.providerNames = providerNames;
         this.strategies = strategies;
@@ -55,19 +57,18 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
             if (c.getState() == IntegrationState.UNINSTALLED) {
                 continue;
             }
-            ConnectionStrategy strategy = strategies.find(c.getKind()).orElse(null);
             var cause = new Cause(
                     "WORKSPACE_PURGED",
                     "SYSTEM",
                     "workspace-purge",
                     "workspace-" + workspaceId + "-purge-" + c.getId(),
                     "Cascade from workspace PURGE");
-            if (strategy == null) {
+            if (strategies.kinds().contains(c.getKind())) {
+                var ref = new IntegrationRef(c.getKind(), workspaceId, c.getInstanceKey(), c.getId());
+                connectionLifecycle.disconnectForErasure(c, cause, () -> erasures.erase(ref));
+            } else {
                 // The provider's purge contributor erases the data under this purge's fact.
                 connectionLifecycle.disconnectForErasure(c, cause);
-            } else {
-                var ref = new IntegrationRef(c.getKind(), workspaceId, c.getInstanceKey(), c.getId());
-                connectionLifecycle.disconnectForErasure(c, cause, () -> strategy.eraseLocalDataForPurge(ref));
             }
         }
         // Last, because each disconnect above writes a row.

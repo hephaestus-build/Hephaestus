@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import java.net.URI;
@@ -27,22 +26,6 @@ public interface ConnectionStrategy extends CapabilityImplementation {
      * Validate the request and return a redirect or the result of an inline credential check.
      */
     ConnectInitiation initiate(InitiateRequest request);
-
-    /**
-     * Erases the data this integration mirrored into the workspace. Joins the caller's transaction and
-     * throws on failure, so a disconnect that cannot erase leaves the connection as it was. Idempotent.
-     */
-    void eraseLocalData(IntegrationRef ref);
-
-    /**
-     * Erases the data as {@link #eraseLocalData} does, inside a workspace purge. The purge holds the workspace row
-     * exclusively and deletes the workspace's conversations itself. So an integration that tells the conversations of
-     * an erasure tells them nothing here: their listener would take the context fence after that row ({@code
-     * docs/contributor/transactions.mdx} § Lock in one order).
-     */
-    default void eraseLocalDataForPurge(IntegrationRef ref) {
-        eraseLocalData(ref);
-    }
 
     record InitiateRequest(
             long workspaceId,

@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -852,11 +851,6 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         @Override
         public boolean returnsToWorkspace() {
             return returnsToWorkspace;
-        }
-
-        @Override
-        public void eraseLocalData(IntegrationRef ref) {
-            throw new UnsupportedOperationException("eraseLocalData() not exercised by OAuthCallbackController");
         }
     }
 

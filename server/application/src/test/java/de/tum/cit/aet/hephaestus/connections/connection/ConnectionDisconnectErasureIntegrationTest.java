@@ -110,6 +110,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -394,6 +397,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 connectionRepository,
                 connectionAuditRepository,
                 connectionLifecycle,
+                erasures,
                 teardowns,
                 strategies,
                 providerNames);

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.slack;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
@@ -13,9 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -53,9 +50,8 @@ class SlackUninstallService implements SlackRemoval {
     private final ConnectionCommands connectionCommands;
     private final CredentialReader credentials;
     private final SlackTokenCheck tokens;
-    private final ConnectionStrategy connectionStrategy;
+    private final ConnectionErasures erasures;
     private final IntegrationAttention attention;
-    private final PrivacyJournal journal;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -65,9 +61,8 @@ class SlackUninstallService implements SlackRemoval {
             ConnectionCommands connectionCommands,
             CredentialReader credentials,
             SlackTokenCheck tokens,
-            ConnectionStrategies strategies,
+            ConnectionErasures erasures,
             IntegrationAttention attention,
-            PrivacyJournal journal,
             TransactionTemplate transactions,
             Clock clock) {
         this.connectionService = connectionService;
@@ -75,9 +70,8 @@ class SlackUninstallService implements SlackRemoval {
         this.connectionCommands = connectionCommands;
         this.credentials = credentials;
         this.tokens = tokens;
-        this.connectionStrategy = strategies.require(IntegrationKind.SLACK);
+        this.erasures = erasures;
         this.attention = attention;
-        this.journal = journal;
         this.transactions = transactions;
         this.clock = clock;
     }
@@ -123,8 +117,7 @@ class SlackUninstallService implements SlackRemoval {
             // Slack sends both notices for one removal, in any order. Only the one that ends the connection reports it.
             if (!connectionLifecycle.uninstallFromProvider(connection, cause, refused)) return;
             long connectionId = connection.getId();
-            connectionStrategy.eraseLocalData(connection.toRef());
-            ConnectionErasures.record(journal, connectionId, connection.getWorkspaceId());
+            erasures.erase(connection.toRef());
             attention.report(connectionId, connection.getWorkspaceId(), Problem.CREDENTIAL_REVOKED, false);
         });
     }

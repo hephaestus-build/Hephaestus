@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
@@ -16,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.installation.VerifiedIns
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationReader;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -54,7 +52,6 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
     private final GitHubProperties.App app;
     private final OAuthStates oauthStates;
     private final GitHubAppUserAuthorizationClient userAuthorization;
-    private final ScmWorkspaceContentEraser contentEraser;
     private final GitHubInstallationReader installations;
     private final GitHubInstallationBinding binding;
 
@@ -62,13 +59,11 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
             GitHubProperties gitHubProperties,
             OAuthStates oauthStates,
             GitHubAppUserAuthorizationClient userAuthorization,
-            ScmWorkspaceContentEraser contentEraser,
             GitHubInstallationReader installations,
             GitHubInstallationBinding binding) {
         this.app = gitHubProperties.app();
         this.oauthStates = oauthStates;
         this.userAuthorization = userAuthorization;
-        this.contentEraser = contentEraser;
         this.installations = installations;
         this.binding = binding;
     }
@@ -231,10 +226,5 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
-    }
-
-    @Override
-    public void eraseLocalData(IntegrationRef ref) {
-        contentEraser.eraseWorkspaceScmMirror(ref.workspaceId());
     }
 }

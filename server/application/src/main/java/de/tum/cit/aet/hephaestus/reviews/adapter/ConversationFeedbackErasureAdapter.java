@@ -31,12 +31,6 @@ public class ConversationFeedbackErasureAdapter implements ConversationFeedbackE
 
     @Override
     @Transactional
-    public int eraseAllConversationForWorkspace(long ws) {
-        return eraser.erase(ws, rows.conversationResultIds(ws), AdviceStaleCause.WITHDRAWAL);
-    }
-
-    @Override
-    @Transactional
     public int eraseConversationFeedbackAboutUser(long ws, long account) {
         return eraser.erase(ws, rows.conversationResultIdsForDeveloper(ws, account), AdviceStaleCause.WITHDRAWAL);
     }

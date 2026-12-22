@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabGroups;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
@@ -32,19 +30,16 @@ import org.springframework.stereotype.Component;
 @Component
 public class GitLabConnectionStrategy implements ConnectionStrategy {
 
-    private final ScmWorkspaceContentEraser contentEraser;
     private final GitLabGroups groups;
     private final WorkspaceProviderAccounts providerAccounts;
     private final GitLabInstance instance;
     private final GitLabPreflightService preflight;
 
     public GitLabConnectionStrategy(
-            ScmWorkspaceContentEraser contentEraser,
             GitLabGroups groups,
             WorkspaceProviderAccounts providerAccounts,
             GitLabInstance instance,
             GitLabPreflightService preflight) {
-        this.contentEraser = contentEraser;
         this.groups = groups;
         this.providerAccounts = providerAccounts;
         this.instance = instance;
@@ -72,10 +67,5 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
             throw new InvalidInputException("The GitLab group has changed. Create a workspace for the new group.");
         }
         return new ConnectInitiation.ReconnectSource(new BearerToken(token, null), serverUrl);
-    }
-
-    @Override
-    public void eraseLocalData(IntegrationRef ref) {
-        contentEraser.eraseWorkspaceScmMirror(ref.workspaceId());
     }
 }

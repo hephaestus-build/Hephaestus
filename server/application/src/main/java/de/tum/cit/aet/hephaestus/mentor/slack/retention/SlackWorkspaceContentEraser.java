@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -15,21 +17,23 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Erase raw and derived data in the caller's transaction, using {@link ConversationFeedbackErasure} across the module
- * boundary. The Hephaestus messages written in Slack are erased and the Slack DM identities of Hephaestus conversations are
- * forgotten; the conversations stay.
+ * Erases the Slack rows of a workspace, in the caller's transaction: at the end of its Slack connection and at its
+ * purge. The Hephaestus messages written in Slack are erased and the Slack DM identities of Hephaestus conversations
+ * are forgotten; the conversations stay. Reviews erases the results derived from the messages.
  */
+@Slf4j
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class SlackWorkspaceContentEraser {
+public class SlackWorkspaceContentEraser implements ConnectionDataErasure {
 
     private final SlackMessageRepository slackMessageRepository;
     private final SlackThreadRepository slackThreadRepository;
@@ -37,15 +41,51 @@ public class SlackWorkspaceContentEraser {
     private final ConversationEntryService conversationEntries;
     private final ConversationContextFence contextFence;
     private final ConversationService conversations;
-    private final ConversationFeedbackErasure conversationFeedbackErasure;
     private final AgentActions actions;
     private final StoredEvents events;
     private final MentorWorkspaceErasure mentorRows;
     private final SlackPersonalContextGrantRepository personalContext;
 
-    /** Idempotent: an already-erased (or never-populated) workspace deletes 0 rows. */
+    @Override
+    public boolean covers(IntegrationKind kind) {
+        return kind == IntegrationKind.SLACK;
+    }
+
+    @Override
+    public Rows rows() {
+        return Rows.SOURCE;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void hold(IntegrationRef ref) {
+        holdWorkspace(ref.workspaceId());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void erase(IntegrationRef ref) {
+        if (!contextFence.heldExclusively(ref.workspaceId()))
+            throw new IllegalStateException(
+                    "The Slack rows of workspace " + ref.workspaceId() + " go only under its context fence");
+        eraseRows(ref.workspaceId());
+        log.info("slack.audit: erase — cleared ingested Slack content and consent for workspace={}", ref.workspaceId());
+    }
+
+    /** For the workspace purge. Idempotent: an already-erased (or never-populated) workspace deletes 0 rows. */
     @Transactional
     public void eraseWorkspace(long workspaceId) {
+        holdWorkspace(workspaceId);
+        contextFence.exclude(List.of(workspaceId));
+        eraseRows(workspaceId);
+    }
+
+    /**
+     * The actions go here and not under the fence: a delivery locks its action before the feedback that it sends, and
+     * the results and their feedback go before {@link #erase}. A channel erasure locks its channel row, then the fence,
+     * then its events: this erasure keeps that order.
+     */
+    private void holdWorkspace(long workspaceId) {
         actions.eraseKinds(
                 workspaceId,
                 List.of(
@@ -53,12 +93,12 @@ public class SlackWorkspaceContentEraser {
                         ActionKind.SLACK_JOIN,
                         ActionKind.SLACK_CONSENT,
                         ActionKind.MENTOR_EFFECT));
-        // A channel erasure locks its channel row, then the fence, then its events: this erasure keeps that order.
         slackMonitoredChannelRepository.lockByWorkspaceId(workspaceId);
-        contextFence.exclude(List.of(workspaceId));
+    }
+
+    private void eraseRows(long workspaceId) {
         events.deleteQueuedAndHandledByHeader(
                 workspaceId, IntegrationKind.SLACK, ProviderEvent.PRODUCER, Producer.MENTOR.name());
-        conversationFeedbackErasure.eraseAllConversationForWorkspace(workspaceId);
         slackMessageRepository.deleteByWorkspaceId(workspaceId);
         slackThreadRepository.deleteByWorkspaceId(workspaceId);
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);
