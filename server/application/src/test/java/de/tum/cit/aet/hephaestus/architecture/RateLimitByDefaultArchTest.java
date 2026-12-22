@@ -59,7 +59,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
  * budget: {@link RateLimited} names it, {@link RateLimitExempt} says why it needs none. An operation is costly when it
  *
  * <ul>
- *   <li>answers 202, so it queues work;
+ *   <li>answers 202, so it queues work, or answers a number that its documentation does not explain;
  *   <li>builds a file;
  *   <li>calls another system, queues a run that calls a model, or stores a batch or schedule of reviews that a driver
  *       starts later, itself or through the methods that it calls.
@@ -104,9 +104,10 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
                 .importClasses(Undeclared.class, UndeclaredTables.class, Provider.class, ProviderClient.class);
 
         assertThat(undeclared(samples))
-                .hasSize(13)
+                .hasSize(14)
                 .anyMatch(found -> found.startsWith("Undeclared.openAsAProperty is open"))
-                .anyMatch(found -> found.startsWith("Undeclared.acceptsByNumber answers 202"))
+                .anyMatch(found -> found.startsWith("Undeclared.acceptsByNumber answers a number"))
+                .anyMatch(found -> found.startsWith("Undeclared.acceptsAsDocumented answers 202"))
                 .anyMatch(found -> found.startsWith("Undeclared.writesTheAnswer builds a file"))
                 .anyMatch(found -> found.startsWith("UndeclaredTables.table builds a file"))
                 .anyMatch(found -> found.startsWith("Undeclared.startsReviewsLater calls")
@@ -197,6 +198,9 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
     private static Optional<String> needsBudget(JavaMethod method, Map<JavaCodeUnit, Step> costly) {
         if (isOpen(method)) return Optional.of("is open to anyone");
         if (answersAccepted(method)) return Optional.of("answers 202, so it queues work");
+        if (answersUnexplainedNumber(method)) {
+            return Optional.of("answers a number, which can be 202, and documents no success");
+        }
         if (buildsFile(method)) return Optional.of("builds a file");
         Step step = costly.get(method);
         if (step == null) return Optional.empty();
@@ -218,16 +222,31 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
 
     private static boolean answersAccepted(JavaMethod method) {
         var status = AnnotatedElementUtils.findMergedAnnotation(method.reflect(), ResponseStatus.class);
-        // The compiler replaces the constants of a number, so a plain 202 shows only in the documented answer.
         return (status != null && status.code() == HttpStatus.ACCEPTED)
-                || AnnotatedElementUtils.findMergedRepeatableAnnotations(method.reflect(), ApiResponse.class).stream()
-                        .anyMatch(answer -> answer.responseCode().equals("202"))
+                || documentsAnswer(method, "202")
                 || method.getFieldAccesses().stream()
                         .anyMatch(access -> access.getTargetOwner().isEquivalentTo(HttpStatus.class)
                                 && access.getName().equals("ACCEPTED"))
                 || method.getMethodCallsFromSelf().stream()
                         .anyMatch(call -> call.getTargetOwner().isEquivalentTo(ResponseEntity.class)
                                 && call.getName().equals("accepted"));
+    }
+
+    /** The class file of a call does not show its number to ArchUnit, so the documented success has to name it. */
+    private static boolean answersUnexplainedNumber(JavaMethod method) {
+        return !documentsAnswer(method, "2")
+                && method.getMethodCallsFromSelf().stream()
+                        .anyMatch(call -> call.getTargetOwner().isEquivalentTo(ResponseEntity.class)
+                                && call.getName().equals("status")
+                                && call.getTarget()
+                                        .getRawParameterTypes()
+                                        .getFirst()
+                                        .isEquivalentTo(int.class));
+    }
+
+    private static boolean documentsAnswer(JavaMethod method, String code) {
+        return AnnotatedElementUtils.findMergedRepeatableAnnotations(method.reflect(), ApiResponse.class).stream()
+                .anyMatch(answer -> answer.responseCode().startsWith(code));
     }
 
     private static boolean buildsFile(JavaMethod method) {
@@ -408,8 +427,13 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
         }
 
         @PostMapping("/accepts-by-number")
-        @ApiResponse(responseCode = "202", description = "Accepted")
         public ResponseEntity<Void> acceptsByNumber() {
+            return ResponseEntity.status(202).build();
+        }
+
+        @PostMapping("/accepts-as-documented")
+        @ApiResponse(responseCode = "202", description = "Accepted")
+        public ResponseEntity<Void> acceptsAsDocumented() {
             return ResponseEntity.status(202).build();
         }
 

@@ -484,7 +484,7 @@ hephaestus:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_REVIEW_READ_CAPACITY:120}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_REVIEW_READ_PERIOD:1m}
             # Operations that need no sign-in and have no budget of their own — keyed by account, else by client IP, IPv6 by
-            # its /64. One address can stand for a whole lecture hall. A sign-in spends three of them.
+            # its /64. One address can stand for a whole lecture hall. A sign-in in the web app spends four of them.
             open-request:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_CAPACITY:1200}
                 period: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_PERIOD:1m}

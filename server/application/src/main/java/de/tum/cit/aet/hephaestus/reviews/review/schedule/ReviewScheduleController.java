@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -69,7 +70,7 @@ public class ReviewScheduleController {
         return schedules.replace(ws, scheduleId, input, precondition(etag));
     }
 
-    @RateLimited(RateLimit.START_WORK)
+    @RateLimitExempt(reason = "a stop must always work, and enabling a schedule never brings its next run forward")
     @PatchMapping("/{scheduleId}")
     @Operation(operationId = "setReviewScheduleEnabled", summary = "Enable or disable a review schedule")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "REVIEW_SCHEDULE")
