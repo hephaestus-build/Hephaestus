@@ -104,7 +104,10 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isArray();
     }
 
-    /** The detail shows each edge of the basis in its order, so a result that two edges name shows twice. */
+    /**
+     * The detail shows each edge of an operational basis in its order, so a result that two edges name shows twice. It
+     * shows no edge while the review is personal.
+     */
     @Test
     @WithAdminUser
     void shouldShowEachEdgeOfTheBasisInItsOrderWithARepeatedResult() {
@@ -118,6 +121,12 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         edge(parent, repeated.getId(), null, 0);
         edge(parent, other.getId(), null, 1);
         edge(parent, repeated.getId(), problem, 2);
+        detail(parent)
+                .jsonPath("$.resultCount")
+                .isEqualTo(0)
+                .jsonPath("$.basis")
+                .isEmpty();
+        new TeamReviewRows(jdbcClient).audience(reviewId, ReviewAudience.OPERATIONAL, null);
         var order = List.of(
                 repeated.getId().toString(),
                 other.getId().toString(),

@@ -115,6 +115,15 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews);
 
+    /** The ids among {@code ids} that {@link #findForStaff} finds. */
+    @Query(value = """
+        SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND\s""" + TeamAudience.STAFF_RESULT, nativeQuery = true)
+    List<UUID> findIdsForStaff(
+            @Param("workspaceId") long workspaceId,
+            @Param("ids") UUID[] ids,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
+
     List<Result> findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(long workspaceId, UUID reviewId);
 
     /** An item's results, newest first, without those of a team review: a team's content reads only on its routes. */
