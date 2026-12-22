@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -80,9 +80,9 @@ describe("one submitted version", () => {
 			{ level: 1, name: "\u2068Journey map\u2069, version 1" },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(screen.getByText("Linked place").closest("[role=listitem]")?.textContent).toContain(
-			"Ask the depot",
-		);
+		const cited = screen.getByText("Linked place").closest("[role=listitem]");
+		expect(cited?.textContent).toContain("Ask the depot");
+		await waitFor(() => expect(document.activeElement).toBe(cited));
 		expect(scrolledTo).toStrictEqual(["Linked placeAsk the depot"]);
 		screen.getByText("Ask the kiosk");
 	});

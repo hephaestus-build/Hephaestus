@@ -1,6 +1,8 @@
+import { keepFocus } from "@ui-sdk/core";
 import type { ReactElement } from "react";
 
 import { cn } from "cn";
+import { FOCUS_RING_INSET } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -76,8 +78,13 @@ function leftOutText(leftOut: readonly LeftOutContent[]): string {
 	);
 }
 
-function scrollToCited(element: HTMLElement | null) {
-	element?.scrollIntoView({ block: "center" });
+function goToCited(element: HTMLElement | null) {
+	if (element === null) {
+		return;
+	}
+	element.scrollIntoView({ block: "center" });
+	// Following the citation removed its link, so focus fell to the page. A reader who has moved on keeps their focus.
+	keepFocus(() => element);
 }
 
 /** One submitted version as it was captured. It never changes, and it is read-only. */
@@ -157,8 +164,9 @@ function VersionContent({
 						<div
 							key={key}
 							role="listitem"
-							ref={cited ? scrollToCited : undefined}
-							className={cn("px-4 py-2", cited && "bg-muted")}
+							ref={cited ? goToCited : undefined}
+							tabIndex={cited ? -1 : undefined}
+							className={cn("px-4 py-2", cited && ["bg-muted", FOCUS_RING_INSET])}
 						>
 							{cited && <p className="font-medium">Linked place</p>}
 							<p dir="auto" className="break-words whitespace-pre-line">

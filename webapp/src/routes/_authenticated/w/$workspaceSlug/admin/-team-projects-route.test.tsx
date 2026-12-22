@@ -451,6 +451,7 @@ describe("team projects admin page", () => {
 			const address = `${window.location.origin}/join/acme#made-up-token`;
 			const link = await screen.findByRole("textbox", { name: "Join link" }, ROUTE_RENDER_WAIT);
 			expect(link.getAttribute("value")).toBe(address);
+			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Join link" }));
 			screen.getByText(/Stops working on 31 December 2026\./u);
 
 			await user.click(screen.getByRole("button", { name: "Copy link of Team Wayfinding" }));
@@ -487,6 +488,7 @@ describe("team projects admin page", () => {
 				ROUTE_RENDER_WAIT,
 			);
 			expect(revoked).toStrictEqual([WAYFINDING.id]);
+			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Join link" }));
 			expect(screen.queryByRole("textbox", { name: "Join link" })).toBeNull();
 		});
 
