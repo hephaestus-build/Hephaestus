@@ -20,8 +20,8 @@ import java.util.UUID;
 @Table(name = "provider_resource_operation_owner")
 @IdClass(ProviderResourceOperationOwner.Key.class)
 public class ProviderResourceOperationOwner {
-    /** Hibernate takes the parts of a key in the order of their names. */
-    record Key(long connectionId, UUID operationId, long workspaceId) implements Serializable {}
+    /** The primary key has its columns in this order. The workspace is first, so a read by workspace uses its index. */
+    record Key(long workspaceId, long connectionId, UUID operationId) implements Serializable {}
 
     @Id
     @Column(name = "workspace_id", nullable = false, updatable = false)

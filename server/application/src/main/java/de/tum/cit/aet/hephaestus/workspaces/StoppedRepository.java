@@ -5,10 +5,8 @@ import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
-import java.io.Serial;
 import java.io.Serializable;
 import java.util.UUID;
-import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -29,21 +27,11 @@ class StoppedRepository {
     @Column(name = "receipt")
     private @Nullable UUID receipt;
 
+    /** The primary key has its columns in this order. The workspace is first, so a read by workspace uses its index. */
     @Embeddable
-    @Getter
-    @NoArgsConstructor
-    @EqualsAndHashCode
-    static class Id implements Serializable {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        @Column(name = "workspace_id", nullable = false)
-        private Long workspaceId;
-
-        @Column(name = "provider_id", nullable = false)
-        private Long providerId;
-
-        @Column(name = "native_id", nullable = false)
-        private Long nativeId;
-    }
+    record Id(
+            @Column(name = "workspace_id", nullable = false) Long workspaceId,
+            @Column(name = "provider_id", nullable = false) Long providerId,
+            @Column(name = "native_id", nullable = false) Long nativeId)
+            implements Serializable {}
 }
