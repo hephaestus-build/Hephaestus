@@ -8,8 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
@@ -34,6 +36,10 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private List<SecurityFilterChain> filterChains;
+
+    @Autowired
+    @Qualifier("hostSecurityFilterChain")
+    private SecurityFilterChain hostChain;
 
     @Autowired
     private AuthProperties authProperties;
@@ -122,14 +128,101 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 .anyMatch(route -> route.startsWith("POST /api/workspaces/"));
     }
 
-    private boolean allows(RequestMethod method, String path, Authentication token) {
+    /**
+     * The rules of the whole host API, written out: also a path that no controller serves yet, so a later route never
+     * starts open.
+     */
+    @Test
+    void shouldAdmitOnlyTheListedCallersToEachPathOfTheHostApi() {
+        String submit = HostScope.SUBMIT.value();
+        String readFeedback = HostScope.READ_FEEDBACK.value();
+        Map<String, Authentication> callers = Map.of(
+                "anonymous",
+                new AnonymousAuthenticationToken(
+                        "test", "anonymous", List.of(new SimpleGrantedAuthority("ROLE_ANONYMOUS"))),
+                "no scope",
+                new PreAuthenticatedAuthenticationToken("host", null, List.of()),
+                submit,
+                new PreAuthenticatedAuthenticationToken(
+                        "host", null, List.of(new SimpleGrantedAuthority("SCOPE_" + submit))),
+                readFeedback,
+                new PreAuthenticatedAuthenticationToken(
+                        "host", null, List.of(new SimpleGrantedAuthority("SCOPE_" + readFeedback))));
+        String workspace = "/api/workspaces/probe/host";
+        String team = workspace + "/teams/probe";
+        Map<String, Set<String>> listed = Map.ofEntries(
+                Map.entry("POST /api/host/pairings", callers.keySet()),
+                Map.entry("POST /api/host/pairings/probe/session", callers.keySet()),
+                Map.entry("POST /api/host/session/refresh", callers.keySet()),
+                Map.entry("POST /api/host/session/logout", callers.keySet()),
+                Map.entry("GET /api/host/teams", Set.of(submit)),
+                Map.entry("HEAD /api/host/teams", Set.of(submit)),
+                Map.entry("GET " + team, Set.of(submit)),
+                Map.entry("HEAD " + team, Set.of(submit)),
+                Map.entry("POST " + team + "/previews", Set.of(submit)),
+                Map.entry("POST " + team + "/submissions", Set.of(submit)),
+                Map.entry("POST " + team + "/reviews", Set.of(submit)),
+                Map.entry("GET " + team + "/latest-review", Set.of(readFeedback)),
+                Map.entry("HEAD " + team + "/latest-review", Set.of(readFeedback)),
+                Map.entry("GET " + team + "/reviews/probe", Set.of(readFeedback)),
+                Map.entry("HEAD " + team + "/reviews/probe", Set.of(readFeedback)));
+        var admitted = new HashMap<String, Set<String>>();
+        for (String path : List.of(
+                "/api/host",
+                "/api/host/pairings",
+                "/api/host/pairings/probe",
+                "/api/host/pairings/probe/session",
+                "/api/host/pairings/probe/session/unlisted",
+                "/api/host/session",
+                "/api/host/session/refresh",
+                "/api/host/session/logout",
+                "/api/host/session/unlisted",
+                "/api/host/teams",
+                "/api/host/teams/probe",
+                "/api/host/unlisted",
+                workspace,
+                workspace + "/teams",
+                workspace + "/unlisted",
+                team,
+                team + "/previews",
+                team + "/submissions",
+                team + "/latest-review",
+                team + "/reviews",
+                team + "/reviews/probe",
+                team + "/reviews/probe/unlisted",
+                team + "/unlisted")) {
+            for (var method : RequestMethod.values()) {
+                assertThat(chainOf(request(method, path)))
+                        .as("%s %s", method, path)
+                        .isSameAs(hostChain);
+                callers.forEach((caller, token) -> {
+                    if (allows(method, path, token)) {
+                        admitted.computeIfAbsent(method + " " + path, route -> new HashSet<>())
+                                .add(caller);
+                    }
+                });
+            }
+        }
+        assertThat(admitted).isEqualTo(listed);
+    }
+
+    private static MockHttpServletRequest request(RequestMethod method, String path) {
         var request = new MockHttpServletRequest(method.name(), path);
         request.setServletPath(path);
+        return request;
+    }
+
+    private SecurityFilterChain chainOf(MockHttpServletRequest request) {
+        return filterChains.stream()
+                .filter(chain -> chain.matches(request))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private boolean allows(RequestMethod method, String path, Authentication token) {
+        var request = request(method, path);
         var authorization =
-                filterChains.stream()
-                        .filter(chain -> chain.matches(request))
-                        .findFirst()
-                        .orElseThrow()
+                chainOf(request)
                         .getFilters()
                         .stream()
                         .filter(AuthorizationFilter.class::isInstance)
