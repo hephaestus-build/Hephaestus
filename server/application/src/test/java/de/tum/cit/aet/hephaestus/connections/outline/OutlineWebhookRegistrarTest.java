@@ -206,7 +206,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     }
 
     @Test
-    void ensureSubscription_deletesTheNewSubscriptionWhenTheConnectionLeftActiveMeanwhile() {
+    void ensureSubscription_leavesTheRemovalToTheCompletionWhenTheConnectionLeftActiveMeanwhile() {
         stubActiveConnection(HookSet.NONE);
         stubCreateReturning("sub-99");
         when(subscriptions.complete(any(), any(), any())).thenReturn(false);
@@ -218,7 +218,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     }
 
     @Test
-    void ensureSubscription_deletesTheNewSubscriptionWhenStoringItFails() {
+    void ensureSubscription_deletesNothingAtOutlineWhenStoringTheNewSubscriptionFails() {
         stubActiveConnection(HookSet.NONE);
         stubCreateReturning("sub-99");
         when(subscriptions.complete(any(), any(), any())).thenThrow(new IllegalStateException("optimistic lock"));
@@ -285,16 +285,6 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
 
         verify(outlineApiClient, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
         verify(attention).reportUnlessOther(CONNECTION_ID, WORKSPACE_ID, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
-    }
-
-    @Test
-    void ensureSubscription_projectsTheRouteOfAHealthyStoredSubscription() {
-        stubActiveConnection(held("sub-1", ROUTE));
-        when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok")).thenReturn(List.of(upstream("sub-1", true)));
-
-        registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
-
-        // A reactivated connection's route left the projection while the connection was not ACTIVE.
     }
 
     @Test
