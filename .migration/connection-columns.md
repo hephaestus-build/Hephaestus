@@ -19,8 +19,24 @@ It has then changed nothing, and you do not have to restore a backup.
 2. List the connections in the application database with the query below. `rule` is the rule that the connection breaks.
 3. Correct each listed connection: connect it again, or disconnect the one that is wrong.
 4. Run the query again. When it returns no rows, start the upgrade again.
+   If it still lists a connection that you disconnected, wait and run it again. This can take about a day.
 
-You can also run the query before the window, while the previous release runs.
+The previous release keeps the webhook IDs of a disconnected connection until it has removed the webhooks at the provider.
+If the provider does not confirm the removal, an hourly check deletes the IDs 24 hours after the disconnect.
+Until then, the query lists the connection and the migration stops.
+
+For this reason, also run the query at least two days before the window, while the previous release runs.
+You then have the time to correct a connection and to wait.
+
+**If the query still lists a disconnected connection after more than a day.** A disconnect deletes only the webhook IDs.
+It does not correct a server address or another ID.
+
+1. For Slack or Outline, connect the same Slack workspace or the same Outline server again. This stores its settings again.
+2. Run the query again.
+3. If it still lists the connection, do not start the upgrade. Keep the previous release running.
+4. Report the rule, the provider and the version of the previous release to the maintainers. Do not send the IDs or the server address.
+
+Do not change the connection by SQL.
 
 ```sql
 WITH stored AS (
