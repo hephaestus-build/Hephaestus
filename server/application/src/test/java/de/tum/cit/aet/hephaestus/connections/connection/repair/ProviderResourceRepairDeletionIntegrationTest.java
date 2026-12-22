@@ -363,6 +363,10 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         var reference = references.findByRepair_Id(id).getFirst();
         transactions.executeWithoutResult(status -> {
             var workspace = workspaces.findById(reference.getWorkspaceId()).orElseThrow();
+            var former =
+                    connections.findById(reference.getConnection().getId()).orElseThrow();
+            ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
+            connections.saveAndFlush(former);
             var replacement = new Connection(
                     workspace,
                     IntegrationKind.OUTLINE,

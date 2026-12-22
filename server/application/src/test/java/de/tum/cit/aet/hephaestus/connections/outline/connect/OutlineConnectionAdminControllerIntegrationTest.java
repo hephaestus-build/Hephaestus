@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.outline.connect;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -33,6 +33,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +44,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -55,7 +62,11 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * The key replacement is proved here end to end, on the rows it writes; the probe's behaviour lives in
  * {@link OutlineConnectionAdminServiceTest}.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@TestPropertySource(
+        properties = {
+            "hephaestus.integration.outline.enabled=true",
+            "hephaestus.integration.outline.allowed-origins=https://outline.example.test"
+        })
 class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String SERVER_URL = "https://outline.example.test";
@@ -208,55 +219,102 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
             value = IntegrationState.class,
             names = {"ACTIVE", "SUSPENDED"})
     @WithAdminUser
-    void shouldLeaveBothTeamsUntouchedWhenTheWorkspaceCannotIdentifyTheConnection(IntegrationState siblingState) {
+    void shouldRefuseAnotherTeamWhileTheWorkspaceHoldsAConnection(IntegrationState held) {
         ensureAdminMembership(workspace);
-        Connection other = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                "team-2",
-                new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
-        other.setCredentials(new BearerToken("other-key", null), credentialConverter);
-        ConnectionFixtures.reachState(other, siblingState);
-        var stored = connectionRepository.saveAndFlush(other);
-
-        tokenRequest().expectStatus().isNotFound().expectBody(Void.class);
-        replaceRequest("new-key").expectStatus().isNotFound().expectBody(Void.class);
-        webTestClient
-                .get()
-                .uri("/workspaces/{slug}/outline/collections/candidates", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-
-        verifyNoInteractions(outlineApiClient, outlineContentClient);
-        assertThat(connectionService.findBearerToken(workspace.getId(), connection.getId()))
-                .map(BearerToken::token)
-                .contains("outline-token");
-        assertThat(connectionRepository.findByIdAndWorkspaceId(stored.getId(), workspace.getId()))
-                .get()
-                .extracting(Connection::getState)
-                .isEqualTo(siblingState);
-        if (siblingState == IntegrationState.ACTIVE) {
-            assertThat(connectionService.findBearerToken(workspace.getId(), stored.getId()))
-                    .map(BearerToken::token)
-                    .contains("other-key");
+        if (held == IntegrationState.SUSPENDED) {
+            var suspended = connectionRepository.findById(connection.getId()).orElseThrow();
+            ConnectionFixtures.reachState(suspended, held);
+            connectionRepository.saveAndFlush(suspended);
         }
+        acceptTeam("team-2");
+
+        connectRequest("team-2")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo(
+                        "This workspace already has an Outline connection. Disconnect it before you connect another one.");
+
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
+                .extracting(Connection::getInstanceKey, Connection::getState)
+                .containsExactly(tuple("team-1", held));
+    }
+
+    /** The row of a former team is written again, not inserted, so the index answers at a later write. */
+    @Test
+    @WithAdminUser
+    void shouldRefuseAFormerTeamWhileAnotherOneIsConnected() {
+        ensureAdminMembership(workspace);
+        long former = formerTeam("team-2");
+        acceptTeam("team-2");
+
+        connectRequest("team-2")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo(
+                        "This workspace already has an Outline connection. Disconnect it before you connect another one.");
+
+        assertThat(connectionRepository.findById(former)).hasValueSatisfying(row -> {
+            assertThat(row.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+            assertThat(row.hasCredentials()).isFalse();
+        });
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldConnectAnotherTeamAfterADisconnect() {
+        ensureAdminMembership(workspace);
+        disconnect();
+        acceptTeam("team-2");
+
+        connectRequest("team-2").expectStatus().isOk().expectBody(Void.class);
+
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
+                .extracting(Connection::getInstanceKey, Connection::getState)
+                .containsExactlyInAnyOrder(
+                        tuple("team-1", IntegrationState.UNINSTALLED), tuple("team-2", IntegrationState.ACTIVE));
+    }
+
+    /** Both requests are past the key check before either one writes, so only the database can choose. */
+    @Test
+    @WithAdminUser
+    void shouldConnectOneTeamWhenTwoConnectAtOnce() throws Exception {
+        ensureAdminMembership(workspace);
+        disconnect();
+        var bothChecked = new CyclicBarrier(2);
+        for (String team : List.of("team-2", "team-3")) {
+            lenient().when(outlineApiClient.validateToken(SERVER_URL, team + "-key")).thenAnswer(call -> {
+                bothChecked.await(30, TimeUnit.SECONDS);
+                return new OutlineIdentity(team, "Acme", "user-1");
+            });
+        }
+
+        List<HttpStatusCode> answers;
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            // The request threads have no security context.
+            String token = TestAuthUtils.getCurrentUserToken();
+            Consumer<HttpHeaders> headers = request -> request.setBearerAuth(token);
+            var second = executor.submit(() -> connectStatus("team-2", headers));
+            var third = executor.submit(() -> connectStatus("team-3", headers));
+            answers = List.of(second.get(60, TimeUnit.SECONDS), third.get(60, TimeUnit.SECONDS));
+        }
+
+        assertThat(answers).containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.CONFLICT);
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
+                .filteredOn(row -> row.getState() != IntegrationState.UNINSTALLED)
+                .singleElement()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.ACTIVE);
     }
 
     @Test
     @WithAdminUser
     void shouldServeTheLiveConnectionWhenTheWorkspaceOnceUsedAnotherTeam() {
         ensureAdminMembership(workspace);
-        var former = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                "team-2",
-                new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
-        ConnectionFixtures.reachState(former, IntegrationState.ACTIVE);
-        ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
-        connectionRepository.saveAndFlush(former);
+        formerTeam("team-2");
 
         tokenRequest().expectStatus().isOk().expectBody(Void.class);
 
@@ -264,6 +322,52 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     // --- helpers ---
+
+    private long formerTeam(String team) {
+        var former = new Connection(
+                workspace,
+                IntegrationKind.OUTLINE,
+                team,
+                new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
+        ConnectionFixtures.reachState(former, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
+        return connectionRepository.saveAndFlush(former).getId();
+    }
+
+    private void disconnect() {
+        var current = connectionRepository.findById(connection.getId()).orElseThrow();
+        ConnectionFixtures.reachState(current, IntegrationState.UNINSTALLED);
+        current.setCredentials(null, credentialConverter);
+        connectionRepository.saveAndFlush(current);
+    }
+
+    private void acceptTeam(String team) {
+        lenient()
+                .when(outlineApiClient.validateToken(SERVER_URL, team + "-key"))
+                .thenReturn(new OutlineIdentity(team, "Acme", "user-1"));
+    }
+
+    private WebTestClient.ResponseSpec connectRequest(String team) {
+        return connectRequest(team, TestAuthUtils.withCurrentUser());
+    }
+
+    private HttpStatusCode connectStatus(String team, Consumer<HttpHeaders> headers) {
+        return connectRequest(team, headers)
+                .expectBody(Void.class)
+                .returnResult()
+                .getStatus();
+    }
+
+    private WebTestClient.ResponseSpec connectRequest(String team, Consumer<HttpHeaders> headers) {
+        return webTestClient
+                .post()
+                .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
+                .headers(headers)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "kind", "OUTLINE", "userInput", Map.of("server_url", SERVER_URL, "token", team + "-key")))
+                .exchange();
+    }
 
     private WebTestClient.ResponseSpec replaceRequest(String token) {
         return webTestClient

@@ -548,15 +548,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 example.document().getWorkspaceId()));
     }
 
-    /** The document vanished in Outline when its connection was the only live one: with two, nothing is mirrored. */
     private void tombstone(OutlineDocument document) {
-        long workspaceId = document.getWorkspaceId();
-        String others = "UPDATE connection SET state = ? WHERE workspace_id = ? AND id <> ?";
-        jdbc.update(others, "UNINSTALLED", workspaceId, document.getConnectionId());
-        var grant = outlineAccess.require(workspaceId).grant();
+        var grant = outlineAccess.require(document.getWorkspaceId()).grant();
         assertThat(retention.tombstone(grant, document.getDocumentId(), Instant.now(), null, null))
                 .isTrue();
-        jdbc.update(others, "ACTIVE", workspaceId, document.getConnectionId());
     }
 
     /** A later turn of the same conversation, whose basis reads the example's answer, and the answer it stores. */
@@ -696,32 +691,39 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         identities.saveAndFlush(link);
         long colleagueId = Objects.requireNonNull(colleague.getId());
         String subject = UUID.randomUUID().toString();
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("outline-" + UUID.randomUUID()));
-        var membership = new Membership();
-        membership.setWorkspace(workspace);
-        membership.setId(new Membership.Id(workspace.getId(), colleagueId));
-        memberships.saveAndFlush(membership);
+        // A workspace holds one Outline connection, so each example has a workspace of its own.
+        var first = workspaceOf(colleagueId);
+        var second = workspaceOf(colleagueId);
+        var control = workspaceOf(colleagueId);
 
         return new Fixture(
                 Objects.requireNonNull(provider.getId()),
                 subject,
                 adminId,
-                example(workspace, ORIGIN + "/", TEAM_ONE, subject, colleagueId, copies),
-                // A basis reads its conversation's history, so bound attempts keep apart in their own conversations.
+                example(first, ORIGIN + "/", TEAM_ONE, subject, colleagueId, copies),
                 example(
-                        workspace,
+                        second,
                         ORIGIN,
                         TEAM_TWO,
                         subject,
-                        reader(workspace, otherProviderId, copies, colleagueId),
+                        reader(second, otherProviderId, copies, colleagueId),
                         copies),
                 example(
-                        workspace,
+                        control,
                         OTHER_ORIGIN,
                         "team-control",
                         subject,
-                        reader(workspace, otherProviderId, copies, colleagueId),
+                        reader(control, otherProviderId, copies, colleagueId),
                         copies));
+    }
+
+    private Workspace workspaceOf(long memberId) {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("outline-" + UUID.randomUUID()));
+        var membership = new Membership();
+        membership.setWorkspace(workspace);
+        membership.setId(new Membership.Id(workspace.getId(), memberId));
+        memberships.saveAndFlush(membership);
+        return workspace;
     }
 
     /** A colleague of its own, with an identity: the person-data write fence admits no account without one. */
