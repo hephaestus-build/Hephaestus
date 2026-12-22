@@ -9,8 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /**
- * The feedback rows of one research export, by the ids of the feedback that the export may name. Which feedback that is
- * stays with {@code FeedbackRepository#findShownIds}: a team review's feedback is never in the export (ADR 0167
+ * The feedback rows of one research export, by the ids of the feedback that the audience rule admits. Which feedback
+ * that is stays with {@code FeedbackRepository#findShownIds}: a team review's feedback is never in the export (ADR 0167
  * decision 3).
  */
 interface ResearchFeedbackRepository extends Repository<Feedback, UUID> {

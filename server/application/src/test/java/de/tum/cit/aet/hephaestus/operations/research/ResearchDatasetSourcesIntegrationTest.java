@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.operations.research;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource.Phase;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
@@ -51,11 +53,16 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHaveOnePartOfEachOwnerInOrder() {
-        assertThat(inOrder())
-                .extracting(source -> source.getClass().getName().replaceAll(".*hephaestus\\.(\\w+)\\..*", "$1"))
-                .containsExactlyInAnyOrder("reviews", "reviews", "mentor", "practices");
-        assertThat(inOrder()).extracting(ResearchDatasetSource::phase).isSortedAccordingTo(Comparator.naturalOrder());
+    void shouldHaveOnePartForEachPhaseFromItsOwner() {
+        assertThat(sources)
+                .extracting(
+                        ResearchDatasetSource::phase,
+                        source -> source.getClass().getName().replaceAll(".*hephaestus\\.(\\w+)\\..*", "$1"))
+                .containsExactlyInAnyOrder(
+                        tuple(Phase.RESULTS, "reviews"),
+                        tuple(Phase.FEEDBACK, "mentor"),
+                        tuple(Phase.REVIEWS, "reviews"),
+                        tuple(Phase.CATALOG, "practices"));
     }
 
     @Test

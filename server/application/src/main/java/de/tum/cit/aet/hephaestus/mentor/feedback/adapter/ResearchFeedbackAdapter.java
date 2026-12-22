@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>The feedback of the window is read in pages of keys, and each page passes the audience rule of
  * {@code FeedbackRepository#findShownIds} before it counts. So no more than one page of candidates and the feedback that
- * the export may name are in memory, and the window is refused at the first row over the limit. Candidates that the
+ * the rule admits are in memory, and the window is refused at the first row over the limit. Candidates that the
  * audience rule drops, such as a team review's feedback, never count (ADR 0167 decision 3).
  */
 @Component
@@ -92,7 +92,7 @@ class ResearchFeedbackAdapter implements ResearchDatasetSource {
                         .toList());
     }
 
-    /** The feedback of the window that the export may name, refused at the first one over the limit. */
+    /** The feedback of the window that the audience rule admits, refused at the first one over the limit. */
     private List<UUID> shown(ResearchWindow window) {
         var shown = new ArrayList<UUID>();
         @Nullable UUID after = null;

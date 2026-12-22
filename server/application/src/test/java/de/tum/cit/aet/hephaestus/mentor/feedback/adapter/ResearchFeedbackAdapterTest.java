@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -110,6 +111,22 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadAWindowThatHoldsExactlyTheLimit() {
+        // The admitted rows fill the first page and the limit. The pages after it hold only dropped candidates.
+        var all = keys(7);
+        serve(all, 3);
+        admit(new HashSet<>(all.subList(0, 3)));
+        when(rows.feedback(anyLong(), any())).thenReturn(List.of());
+
+        new ResearchFeedbackAdapter(rows, feedback, 3, 3).read(WINDOW, new ResearchRows());
+
+        var read = ArgumentCaptor.forClass(UUID[].class);
+        verify(rows).feedback(eq(7L), read.capture());
+        assertThat(read.getValue()).containsExactlyElementsOf(all.subList(0, 3));
+        verify(rows, times(2)).candidatesAfter(anyLong(), any(), any(), any(), any(), eq(3));
+    }
+
+    @Test
     void shouldRefuseTheWindowAtTheFirstAdmittedRowOverTheLimit() {
         // Every candidate is admitted, the limit is five and a page holds three: the second page holds the sixth row.
         var all = keys(30);
@@ -118,7 +135,9 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         var adapter = new ResearchFeedbackAdapter(rows, feedback, 3, 5);
 
         assertThatThrownBy(() -> adapter.read(WINDOW, new ResearchRows()))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT))
                 .hasMessageContaining("too many records");
 
         // The pages after the one that crossed the limit are never read, and no row is materialized.
