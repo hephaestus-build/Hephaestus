@@ -197,6 +197,15 @@ export const handlers = [
 	http.get("*/admin/settings/operator", () =>
 		HttpResponse.json({ notEmployer: false, etag: '"0"' }, { headers: { ETag: '"0"' } }),
 	),
+	// The data belongs to this server's address unless a test says so.
+	http.get("*/admin/settings/public-address", () =>
+		HttpResponse.json({
+			configuredAddress: "https://hephaestus.example.org",
+			storedAddress: "https://hephaestus.example.org",
+			state: "ALLOWED",
+			etag: '"0"',
+		}),
+	),
 	// No restore has held sends unless a test says so.
 	http.get("*/admin/restore-barrier", () =>
 		HttpResponse.json({

@@ -455,6 +455,7 @@ function WorkspaceSettingsPage() {
 					<QueryErrorAlert
 						error={settingsQuery.error}
 						title="We could not verify the current instance settings"
+						retrySubject="instance settings"
 						{...readRetry(settingsQuery)}
 					/>
 				) : null}
@@ -478,6 +479,7 @@ function WorkspaceSettingsPage() {
 			<QueryErrorAlert
 				error={settingsQuery.error}
 				title="We could not load instance settings"
+				retrySubject="instance settings"
 				{...readRetry(settingsQuery)}
 			/>
 		);

@@ -60,6 +60,7 @@ export function InstanceOperatorStatementCard({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load who runs this server"
+						retrySubject="who runs this server"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -69,6 +70,7 @@ export function InstanceOperatorStatementCard({
 						{state.refreshFailure !== undefined && (
 							<QueryErrorAlert
 								title="This statement may be out of date"
+								retrySubject="who runs this server"
 								{...state.refreshFailure}
 							/>
 						)}

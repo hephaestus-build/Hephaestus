@@ -20,6 +20,8 @@ export type ReadRetry =
 export type QueryErrorAlertProps = ReadRetry & {
 	error: unknown;
 	title: string;
+	/** What Retry loads again. Names the button on a page where more than one read can fail. */
+	retrySubject?: string;
 	retryDisabled?: boolean;
 	/**
 	 * A `useFocusOnLeave` ref for Retry. Bound for the button's whole life: unbinding a focused
@@ -85,6 +87,7 @@ export function QueryErrorAlert({
 	title,
 	onRetry,
 	pending = false,
+	retrySubject,
 	retryDisabled,
 	retryRef,
 	className,
@@ -95,6 +98,7 @@ export function QueryErrorAlert({
 	const detail =
 		(status === 404 && GENERIC_NOT_FOUND.test(raw)) || INTERNAL_DETAIL.test(raw) ? "" : raw;
 	const showRetry = onRetry != null && (pending || problemIsRetryable(error));
+	const retryLabel = pending ? "Retrying…" : "Retry";
 	const what = LOAD_TITLE.exec(title)?.groups?.what;
 	const shownTitle = what != null && retitle != null ? retitle(what) : title;
 
@@ -114,9 +118,10 @@ export function QueryErrorAlert({
 						type="button"
 						variant="outline"
 						size="sm"
+						aria-label={retrySubject === undefined ? undefined : `${retryLabel} (${retrySubject})`}
 						onClick={onRetry}
 					>
-						{pending ? "Retrying…" : "Retry"}
+						{retryLabel}
 					</Button>
 				</AlertAction>
 			)}

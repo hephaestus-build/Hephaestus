@@ -62,6 +62,7 @@ testReadRetry({
 	heading: "Public activity pages",
 	loaded: { role: "switch", name: "Allow public activity pages" },
 	refusalTitle: "You do not have access to the public activity setting",
+	retrySubject: "public activity setting",
 	prepare: () => {
 		servePolicy({ status: 403 });
 	},
@@ -460,7 +461,7 @@ describe("instance settings route", () => {
 			await screen.findByText("You do not have access to the public activity setting");
 			expect(screen.queryByRole("switch", { name: "Allow public activity pages" })).toBeNull();
 			expect(screen.queryByText("Off. No workspace can publish a page.")).toBeNull();
-			expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+			expect(screen.queryByRole("button", { name: "Retry (public activity setting)" })).toBeNull();
 
 			accepted.resolve();
 			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
@@ -475,7 +476,7 @@ describe("instance settings route", () => {
 
 			const readsBeforeRetry = policy.count;
 			policy.answer = { status: 200, body: { allowed: true } };
-			await user.click(screen.getByRole("button", { name: "Retry" }));
+			await user.click(screen.getByRole("button", { name: "Retry (public activity setting)" }));
 			const fresh = await screen.findByRole("switch", { name: "Allow public activity pages" });
 			expect(fresh.getAttribute("aria-checked")).toBe("true");
 			screen.getByText("On. Workspaces can publish their page.");
@@ -664,7 +665,7 @@ describe("instance settings route", () => {
 		screen.getByText("On. Workspaces can publish their page.");
 
 		policy.answer = { status: 200, body: { allowed: false } };
-		await user.click(screen.getByRole("button", { name: "Retry" }));
+		await user.click(screen.getByRole("button", { name: "Retry (public activity setting)" }));
 		await screen.findByText("Off. No workspace can publish a page.");
 		expect(screen.queryByText("This setting may be out of date")).toBeNull();
 		expect(policy.count).toBe(3);
@@ -686,7 +687,9 @@ describe("instance settings route", () => {
 
 			await screen.findByText(title, undefined, ROUTE_RENDER_WAIT);
 			expect(screen.queryByRole("switch", { name: "Allow public activity pages" })).toBeNull();
-			expect(screen.queryByRole("button", { name: "Retry" }) !== null).toBe(retry);
+			expect(
+				screen.queryByRole("button", { name: "Retry (public activity setting)" }) !== null,
+			).toBe(retry);
 		},
 	);
 });
@@ -754,7 +757,7 @@ describe("silent mode settings read", () => {
 		expect(read.count).toBe(2);
 		await screen.findByText("You do not have access to instance settings");
 		expectSettingsWithdrawn();
-		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Retry (instance settings)" })).toBeNull();
 		screen.getByRole("button", { name: "Send test email" });
 		await screen.findByRole("switch", { name: "Allow public activity pages" });
 
@@ -766,7 +769,7 @@ describe("silent mode settings read", () => {
 		expect(screen.queryByText("We could not verify the current instance settings")).toBeNull();
 
 		read.answer = { status: 200, body: off(2, 7) };
-		await user.click(screen.getByRole("button", { name: "Retry" }));
+		await user.click(screen.getByRole("button", { name: "Retry (instance settings)" }));
 		await screen.findByRole("button", { name: "Turn on silent mode…" });
 		screen.getByText(/last changed by account #7/u);
 		expect(screen.queryByText("Silent mode is on: workspace delivery is blocked")).toBeNull();
@@ -871,7 +874,7 @@ describe("silent mode settings read", () => {
 		expect(read.count).toBe(2);
 		await screen.findByText("We could not verify the current instance settings");
 		// The open modal dialog sets aria-hidden on the page behind it, which includes its Retry.
-		screen.getByRole("button", { name: "Retry", hidden: true });
+		screen.getByRole("button", { name: "Retry (instance settings)", hidden: true });
 		screen.getByText(/last changed by account #7/u);
 		expect(reason.value).toBe("outage");
 
@@ -1153,6 +1156,31 @@ describe("public address of this server", () => {
 		state: "ALLOWED",
 		etag: '"8"',
 	};
+
+	it("names each Retry by what it loads when two reads fail", async () => {
+		const user = userEvent.setup();
+		const policy = servePolicy({ status: 503 });
+		server.use(
+			http.get(
+				"*/admin/settings/public-address",
+				() => HttpResponse.json({ status: 503, title: "Service Unavailable" }, { status: 503 }),
+				{ once: true },
+			),
+			http.get("*/admin/settings/public-address", () => HttpResponse.json(moved)),
+		);
+		renderRouteAt("/admin/settings");
+
+		await screen.findByRole(
+			"button",
+			{ name: "Retry (public activity setting)" },
+			ROUTE_RENDER_WAIT,
+		);
+		await user.click(await screen.findByRole("button", { name: "Retry (public address)" }));
+
+		await screen.findByRole("button", { name: "This server moved here…" });
+		screen.getByRole("button", { name: "Retry (public activity setting)" });
+		expect(policy.count).toBe(1);
+	});
 
 	it("confirms the address it read with the revision it read, and shows the answer", async () => {
 		const served = serveAddress(moved);

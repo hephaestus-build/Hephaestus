@@ -50,7 +50,7 @@ export const Failed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the public address")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retry (public address)" })).toBeVisible();
 	},
 });
 

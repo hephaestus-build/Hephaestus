@@ -112,6 +112,7 @@ export function PublicAddressCard({ state, outcome, pending, onConfirm }: Public
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the public address"
+						retrySubject="public address"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -140,7 +141,11 @@ function ReadyAddress({
 	return (
 		<div className="flex flex-col gap-4">
 			{refreshFailure !== undefined && (
-				<QueryErrorAlert title="This address may be out of date" {...refreshFailure} />
+				<QueryErrorAlert
+					title="This address may be out of date"
+					retrySubject="public address"
+					{...refreshFailure}
+				/>
 			)}
 			<AlertRegion>
 				{outcome !== undefined && !isOutdated(outcome, address) && (
