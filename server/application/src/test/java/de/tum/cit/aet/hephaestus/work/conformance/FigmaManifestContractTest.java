@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.consumer.ConsumerSubjectMath;
 import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry;
 import de.tum.cit.aet.hephaestus.delivery.framework.IntegrationFrameworkBootstrap;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
@@ -59,9 +58,9 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
         assertThat(figma.enabled()).isFalse();
         assertThat(figma.capabilities().declared()).isEmpty();
         assertThat(figma.reviewContribution()).isEqualTo(IntegrationManifest.ReviewContribution.none());
-        assertThat(ConsumerSubjectMath.streamNameFor(figma.kind())).isEmpty();
         new IntegrationFrameworkBootstrap(
                         registry,
+                        List.of(),
                         List.of(),
                         List.of(),
                         List.of(),

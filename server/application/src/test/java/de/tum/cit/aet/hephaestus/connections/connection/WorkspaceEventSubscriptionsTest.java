@@ -5,14 +5,20 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.outline.connect.OutlineDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.github.webhook.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.spi.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventSubscriptions.Subscription;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +40,14 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        subscriptions = new WorkspaceEventSubscriptions(workspaces, connections, true, true, true);
+        subscriptions = new WorkspaceEventSubscriptions(
+                workspaces,
+                connections,
+                List.of(
+                        new GitHubDeliveryRoute(workspaces),
+                        new GitLabDeliveryRoute(),
+                        new SlackDeliveryRoute(),
+                        new OutlineDeliveryRoute()));
         lenient().when(workspaces.admitted(WS)).thenReturn(Optional.of(new Admitted(WS, "acme")));
         lenient().when(workspaces.monitoredRepositories(WS)).thenReturn(Set.of());
     }
@@ -87,10 +100,41 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNotReachAGitLabWorkspaceWhenTheAdapterIsDisabled() {
-        subscriptions = new WorkspaceEventSubscriptions(workspaces, connections, true, true, false);
+    void shouldReachNoWorkspaceWhenTheAdapterRegistersNoRoute() {
+        connection(
+                IntegrationKind.GITLAB,
+                new ConnectionConfig.GitLabConfig("https://gitlab.test", 1L, null, Set.of(), null));
+        subscriptions = new WorkspaceEventSubscriptions(
+                workspaces, connections, List.of(new GitHubDeliveryRoute(workspaces), new SlackDeliveryRoute()));
 
         assertThat(subscriptions.subscribers("gitlab.?connection.42.push")).isEmpty();
+    }
+
+    @Test
+    void shouldReachTheWorkspaceOfAProviderThatThisCodeDoesNotName() {
+        connection(IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
+        subscriptions = new WorkspaceEventSubscriptions(workspaces, connections, List.of(new FileRoute()));
+
+        assertThat(subscriptions.subscribers("figma.file-42.update")).containsExactly(new Subscription(WS, 42L));
+        assertThat(subscriptions.subscribers("figma.file-43.update")).isEmpty();
+    }
+
+    /** A provider whose adapter exists only here. */
+    private static final class FileRoute implements DeliveryRoute {
+        @Override
+        public IntegrationKind kind() {
+            return IntegrationKind.FIGMA;
+        }
+
+        @Override
+        public Set<String> filters(ConnectionView connection, Admitted workspace) {
+            return Set.of("figma.file-" + connection.id() + ".>");
+        }
+
+        @Override
+        public boolean matches(ConnectionConfig config, long workspaceId, Map<String, String> headers) {
+            return true;
+        }
     }
 
     @Test

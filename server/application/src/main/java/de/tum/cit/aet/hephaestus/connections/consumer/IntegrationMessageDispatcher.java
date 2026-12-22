@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectParser;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -19,9 +20,8 @@ import org.springframework.stereotype.Component;
  * <p>Splits the routing problem into three independent steps:
  * <ol>
  *   <li>Map subject prefix → {@link IntegrationKind} via {@link
- *       ConsumerSubjectMath#kindFromSubjectPrefix(String)} (the single provider-routing
- *       allow-list; never calls {@link IntegrationKind#valueOf(String)} on subject
- *       input).</li>
+ *       ConsumerSubjectMath#kindFromSubjectPrefix(String)}, which answers
+ *       empty for a prefix that names no kind.</li>
  *   <li>Hand the full subject to that kind's registered {@link SubjectParser} to obtain
  *       an {@link EventTypeKey}.</li>
  *   <li>Look the key up in the {@link IntegrationMessageHandlerRegistry}.</li>
@@ -73,7 +73,7 @@ public class IntegrationMessageDispatcher {
     List<String> claimableProviders() {
         return parsersByKind.keySet().stream()
                 .filter(registry::hasEnabledHandler)
-                .flatMap(kind -> ConsumerSubjectMath.streamNameFor(kind).stream())
+                .map(kind -> kind.name().toLowerCase(Locale.ROOT))
                 .toList();
     }
 

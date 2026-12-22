@@ -118,6 +118,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                List.of(),
                 List.of(FixtureIntegration.credentialProvider()),
                 validator());
     }

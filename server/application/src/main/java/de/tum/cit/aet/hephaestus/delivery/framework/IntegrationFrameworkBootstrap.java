@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.spi.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier;
@@ -37,6 +38,7 @@ public class IntegrationFrameworkBootstrap {
     private final List<SubjectParser> subjectParsers;
     private final List<WebhookSignatureVerifier> signatureVerifiers;
     private final List<SubjectKeyDeriver> subjectKeyDerivers;
+    private final List<DeliveryRoute> deliveryRoutes;
     private final List<ApiCredentialProvider> credentialProviders;
     private final ReviewContractValidator reviewContract;
 
@@ -46,6 +48,7 @@ public class IntegrationFrameworkBootstrap {
             List<SubjectParser> subjectParsers,
             List<WebhookSignatureVerifier> signatureVerifiers,
             List<SubjectKeyDeriver> subjectKeyDerivers,
+            List<DeliveryRoute> deliveryRoutes,
             List<ApiCredentialProvider> credentialProviders,
             ReviewContractValidator reviewContract) {
         this.manifests = manifests;
@@ -53,6 +56,7 @@ public class IntegrationFrameworkBootstrap {
         this.subjectParsers = subjectParsers;
         this.signatureVerifiers = signatureVerifiers;
         this.subjectKeyDerivers = subjectKeyDerivers;
+        this.deliveryRoutes = deliveryRoutes;
         this.credentialProviders = credentialProviders;
         this.reviewContract = reviewContract;
     }
@@ -111,6 +115,10 @@ public class IntegrationFrameworkBootstrap {
         if (declared.contains(Capability.WEBHOOK_INGEST)
                 && subjectParsers.stream().noneMatch(p -> p.kind() == kind)) {
             violations.add(kind + " receives deliveries, but has no SubjectParser bean");
+        }
+        if (declared.contains(Capability.WEBHOOK_INGEST)
+                && deliveryRoutes.stream().noneMatch(r -> r.kind() == kind)) {
+            violations.add(kind + " receives deliveries, but has no DeliveryRoute bean");
         }
         // A kind with its own address (GitLab's and Outline's connection routes) derives the subject there: its
         // controller injects what it needs.

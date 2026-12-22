@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.consumer;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Arrays;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -15,9 +14,8 @@ import org.jspecify.annotations.Nullable;
  * {@code slack.<team>.>} (Slack interactivity/button postbacks stay on the separate signed HTTP
  * endpoint); Outline change notifications use per-subscription filters {@code outline.<subscriptionId>.>}.
  *
- * <p>{@link #kindFromSubjectPrefix(String)} is the single source of truth for provider inbox-subject routing. It
- * lists the kinds that publish to provider inbox (GitHub, GitLab, Slack, Outline) and never calls
- * {@link IntegrationKind#valueOf(String)} on subject-derived input.
+ * <p>{@link #kindFromSubjectPrefix(String)} is the single source of truth for provider inbox-subject routing. The first
+ * token of a subject is the lower-case name of its {@link IntegrationKind}.
  */
 public final class ConsumerSubjectMath {
 
@@ -43,17 +41,6 @@ public final class ConsumerSubjectMath {
     public static boolean isRemovalNotice(String subject) {
         return REMOVAL_NOTICE_SUBJECT.matcher(subject).matches();
     }
-
-    /** Subject-prefix allow-list — the kinds that publish to provider inbox. */
-    private static final Map<String, IntegrationKind> PREFIX_TO_KIND = Map.of(
-            "github",
-            IntegrationKind.GITHUB,
-            "gitlab",
-            IntegrationKind.GITLAB,
-            "slack",
-            IntegrationKind.SLACK,
-            "outline",
-            IntegrationKind.OUTLINE);
 
     private ConsumerSubjectMath() {}
 
@@ -134,42 +121,8 @@ public final class ConsumerSubjectMath {
         return streamName + ".?connection." + connectionId + ".>";
     }
 
-    /**
-     * Wildcard subject filter that matches every installation-level event for the given
-     * {@link IntegrationKind}. Only GitHub publishes installation events today; the kind
-     * stays a parameter so the SPI signature remains vendor-neutral.
-     *
-     * @return the subject e.g. {@code github.?.?.>}
-     * @throws UnsupportedOperationException if {@code kind} has no installation semantics
-     */
-    public static String installationAwareSubjectFilter(@Nullable IntegrationKind kind) {
-        if (kind == null) {
-            throw new IllegalArgumentException("kind must not be null");
-        }
-        return switch (kind) {
-            case GITHUB -> buildSubjectPrefix("github", "?/?") + ".>";
-            case GITLAB, SLACK, OUTLINE, FIGMA ->
-                throw new UnsupportedOperationException("Installation-aware subject filter not yet supported for kind="
-                        + kind + " (only GITHUB publishes installation events today)");
-        };
-    }
-
-    /**
-     * Resolves the provider inbox name for an {@link IntegrationKind}; a null kind returns
-     * {@link Optional#empty()} so callers can short-circuit on the path.
-     */
-    public static Optional<String> streamNameFor(@Nullable IntegrationKind kind) {
-        if (kind == null) {
-            return Optional.empty();
-        }
-        return switch (kind) {
-            case GITHUB -> Optional.of("github");
-            case GITLAB -> Optional.of("gitlab");
-            case OUTLINE -> Optional.of("outline");
-            case SLACK -> Optional.of("slack");
-            case FIGMA -> Optional.empty();
-        };
-    }
+    /** Matches every installation-level event. Only GitHub publishes them. */
+    public static final String INSTALLATION_FILTER = "github.?.?.>";
 
     /**
      * Wildcard subject filter matching every event for a single subscription-scoped stream. Format:
@@ -221,8 +174,8 @@ public final class ConsumerSubjectMath {
     }
 
     /**
-     * Explicit allow-list mapping of subject prefix → {@link IntegrationKind}. Returns
-     * {@link Optional#empty()} for null, blank, dot-less, or unknown prefixes.
+     * The {@link IntegrationKind} that the first token names, ignoring case. Returns {@link Optional#empty()} for null,
+     * blank, dot-less, or unknown prefixes.
      */
     public static Optional<IntegrationKind> kindFromSubjectPrefix(@Nullable String fullSubject) {
         if (fullSubject == null || fullSubject.isBlank()) {
@@ -232,8 +185,10 @@ public final class ConsumerSubjectMath {
         if (firstDot <= 0) {
             return Optional.empty();
         }
-        String prefix = fullSubject.substring(0, firstDot).toLowerCase(Locale.ROOT);
-        return Optional.ofNullable(PREFIX_TO_KIND.get(prefix));
+        String prefix = fullSubject.substring(0, firstDot);
+        return Arrays.stream(IntegrationKind.values())
+                .filter(kind -> kind.name().equalsIgnoreCase(prefix))
+                .findFirst();
     }
 
     /**

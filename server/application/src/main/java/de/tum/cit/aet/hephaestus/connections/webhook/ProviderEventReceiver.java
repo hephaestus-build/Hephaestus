@@ -9,12 +9,12 @@ import de.tum.cit.aet.hephaestus.connections.consumer.ConsumerSubjectMath;
 import de.tum.cit.aet.hephaestus.connections.consumer.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.spi.VerifiedWebhookHandoff;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import jakarta.persistence.EntityManager;
@@ -35,6 +35,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +73,7 @@ public class ProviderEventReceiver {
 
     private final EventTraceContext traceContext;
     private final TransactionTemplate transactions;
+    private final Map<IntegrationKind, DeliveryRoute> routes;
     private final Map<IntegrationKind, VerifiedWebhookHandoff> handoffs = new EnumMap<>(IntegrationKind.class);
     private final ExecutorService stores = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -81,13 +84,15 @@ public class ProviderEventReceiver {
             MeterRegistry meters,
             EventTraceContext traceContext,
             TransactionTemplate transactions,
-            List<VerifiedWebhookHandoff> handoffs) {
+            List<VerifiedWebhookHandoff> handoffs,
+            List<DeliveryRoute> routes) {
         this.store = store;
         this.subscriptions = subscriptions;
         this.connections = connections;
         this.meters = meters;
         this.traceContext = traceContext;
         this.transactions = transactions;
+        this.routes = routes.stream().collect(Collectors.toUnmodifiableMap(DeliveryRoute::kind, Function.identity()));
         for (var handoff : handoffs) {
             if (this.handoffs.putIfAbsent(handoff.kind(), handoff) != null) {
                 throw new IllegalArgumentException("Duplicate verified webhook handoff for " + handoff.kind());
@@ -151,8 +156,7 @@ public class ProviderEventReceiver {
                 arrivals.add(new ProviderEventStore.Arrival(
                         null, provider, subject, deliveryKey, installationHeaders, body));
             } else if (kind == IntegrationKind.GITHUB
-                    && ConsumerSubjectMath.matchesFilter(
-                            ConsumerSubjectMath.installationAwareSubjectFilter(kind), subject)) {
+                    && ConsumerSubjectMath.matchesFilter(ConsumerSubjectMath.INSTALLATION_FILTER, subject)) {
                 rejected(provider, "work-event-without-source");
                 return 0;
             }
@@ -225,7 +229,8 @@ public class ProviderEventReceiver {
                     // Retry selection on the current route instead of attributing an old event to a new config.
                     throw new TransientDataAccessResourceException("Connection changed during webhook admission");
                 }
-                if (!matchesVerifiedRoute(kind, connection, workspaceId, stored)) {
+                var route = routes.get(kind);
+                if (route == null || !route.matches(connection.getConfig(), workspaceId, stored)) {
                     rejected(provider, "connection-route-mismatch");
                     continue;
                 }
@@ -263,41 +268,6 @@ public class ProviderEventReceiver {
         log.info("Webhook admission refused: provider={}, reason={}", provider, reason);
         meters.counter(IntegrationCoreMetrics.WEBHOOK_REJECTED, "provider", provider, "reason", reason)
                 .increment();
-    }
-
-    /** Route metadata comes from signature verification, never from a request's passthrough headers. */
-    private static boolean matchesVerifiedRoute(
-            IntegrationKind kind, Connection connection, long workspaceId, Map<String, String> headers) {
-        return switch (kind) {
-            case GITHUB ->
-                connection
-                                .getConfig()
-                                .sourceOrigin(kind)
-                                .filter(PersonSourceNamespace.GITHUB_DEFAULT_URL::equals)
-                                .isPresent()
-                        && switch (connection.getConfig()) {
-                            case ConnectionConfig.GitHubAppConfig config ->
-                                config.installationId() != null
-                                        && config.installationId()
-                                                .toString()
-                                                .equals(headers.get(ProviderEvent.GITHUB_INSTALLATION_ID));
-                            case ConnectionConfig.GitHubPatConfig ignored -> true;
-                            default -> false;
-                        };
-            case SLACK -> true;
-            case FIGMA -> false;
-            case GITLAB ->
-                connection.getConfig() instanceof ConnectionConfig.GitLabConfig config
-                        && Long.toString(workspaceId).equals(headers.get(ProviderEvent.ROUTE_WORKSPACE))
-                        && ScmOrigin.of(config.serverUrl())
-                                .map(origin -> origin.equals(headers.get(ProviderEvent.ROUTE_ORIGIN)))
-                                .orElse(false)
-                        && config.gitlabGroupId().toString().equals(headers.get(ProviderEvent.ROUTE_GROUP_ID));
-            case OUTLINE ->
-                connection.getConfig() instanceof ConnectionConfig.OutlineConfig config
-                        && config.webhookRoute() != null
-                        && config.webhookRoute().equals(headers.get(ProviderEvent.OUTLINE_ROUTE));
-        };
     }
 
     @PreDestroy

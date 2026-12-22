@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -49,7 +50,7 @@ class ConsumerSubjectMathTest extends BaseUnitTest {
     }
 
     @Nested
-    @DisplayName("repositoryFilter / organizationFilter / installationAwareSubjectFilter")
+    @DisplayName("repositoryFilter / organizationFilter / INSTALLATION_FILTER")
     class FilterShapes {
 
         @Test
@@ -70,29 +71,26 @@ class ConsumerSubjectMathTest extends BaseUnitTest {
         }
 
         @Test
-        void installationAwareSubjectFilterForGithubMatchesAllInstallationEvents() {
-            assertThat(ConsumerSubjectMath.installationAwareSubjectFilter(IntegrationKind.GITHUB))
-                    .isEqualTo("github.?.?.>");
-        }
-
-        @Test
-        void installationAwareSubjectFilterRejectsNonInstallationKinds() {
-            assertThatThrownBy(() -> ConsumerSubjectMath.installationAwareSubjectFilter(IntegrationKind.GITLAB))
-                    .isInstanceOf(UnsupportedOperationException.class)
-                    .hasMessageContaining("GITLAB");
-            assertThatThrownBy(() -> ConsumerSubjectMath.installationAwareSubjectFilter(IntegrationKind.SLACK))
-                    .isInstanceOf(UnsupportedOperationException.class);
-        }
-
-        @Test
-        void installationAwareSubjectFilterRejectsNullKind() {
-            assertThatThrownBy(() -> ConsumerSubjectMath.installationAwareSubjectFilter(null))
-                    .isInstanceOf(IllegalArgumentException.class);
+        void shouldMatchOnlyInstallationLevelSubjects() {
+            assertThat(ConsumerSubjectMath.matchesFilter(
+                            ConsumerSubjectMath.INSTALLATION_FILTER, "github.?.?.installation"))
+                    .isTrue();
+            assertThat(ConsumerSubjectMath.matchesFilter(
+                            ConsumerSubjectMath.INSTALLATION_FILTER, "github.acme.?.organization"))
+                    .isFalse();
         }
     }
 
     @Nested
     class PrefixToKind {
+
+        @Test
+        void shouldReadEveryKindFromTheFirstTokenOfItsSubjects() {
+            for (var kind : IntegrationKind.values()) {
+                assertThat(ConsumerSubjectMath.kindFromSubjectPrefix(kind.name().toLowerCase(Locale.ROOT) + ".a.b"))
+                        .contains(kind);
+            }
+        }
 
         @Test
         void recognisesKnownKindsCaseInsensitively() {
@@ -106,7 +104,6 @@ class ConsumerSubjectMathTest extends BaseUnitTest {
 
         @Test
         void unknownPrefixReturnsEmpty() {
-            // Explicit allow-list — never reflects on input; bitbucket is not in the map.
             assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("bitbucket.repo.event"))
                     .isEmpty();
         }
@@ -125,28 +122,6 @@ class ConsumerSubjectMathTest extends BaseUnitTest {
             assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("")).isEmpty();
             assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("   ")).isEmpty();
             assertThat(ConsumerSubjectMath.kindFromSubjectPrefix(".github.x")).isEmpty();
-        }
-    }
-
-    @Nested
-    class StreamNameFor {
-
-        @Test
-        void streamingKindsHaveStreamNames() {
-            assertThat(ConsumerSubjectMath.streamNameFor(IntegrationKind.GITHUB))
-                    .contains("github");
-            assertThat(ConsumerSubjectMath.streamNameFor(IntegrationKind.GITLAB))
-                    .contains("gitlab");
-            assertThat(ConsumerSubjectMath.streamNameFor(IntegrationKind.SLACK)).contains("slack");
-            assertThat(ConsumerSubjectMath.streamNameFor(IntegrationKind.OUTLINE))
-                    .contains("outline");
-        }
-
-        @Test
-        void nullKindReturnsEmpty() {
-            // Returning Optional.empty() (rather than throwing) lets callers short-circuit without a
-            // surrounding try/catch on the hot path.
-            assertThat(ConsumerSubjectMath.streamNameFor(null)).isEmpty();
         }
     }
 

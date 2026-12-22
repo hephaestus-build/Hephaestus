@@ -21,12 +21,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.consumer.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.outline.connect.OutlineDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.github.webhook.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.spi.VerifiedWebhookHandoff;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
@@ -386,7 +391,12 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 meters,
                 mock(EventTraceContext.class),
                 new TransactionTemplate(manager),
-                handoffs);
+                handoffs,
+                List.of(
+                        new GitHubDeliveryRoute(mock(WorkspaceEventScope.class)),
+                        new GitLabDeliveryRoute(),
+                        new SlackDeliveryRoute(),
+                        new OutlineDeliveryRoute()));
         ReflectionTestUtils.setField(receiver, "entityManager", entities);
         receivers.add(receiver);
         return receiver;

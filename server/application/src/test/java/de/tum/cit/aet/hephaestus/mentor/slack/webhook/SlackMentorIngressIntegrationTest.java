@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.consumer.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventIntake;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
@@ -147,6 +148,9 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ProviderEventSubscriptions subscriptions;
 
     @Autowired
+    private List<DeliveryRoute> routes;
+
+    @Autowired
     private EventTraceContext traceContext;
 
     @Autowired
@@ -200,7 +204,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         });
         var handoff = new SlackMentorHandoff(store, intake, connectionMetadata, identityResolver, mentor, mapper);
         receiver = new ProviderEventReceiver(
-                store, subscriptions, connections, meters, traceContext, transactions, List.of(handoff));
+                store, subscriptions, connections, meters, traceContext, transactions, List.of(handoff), routes);
         ReflectionTestUtils.setField(receiver, "entityManager", entityManager);
     }
 

@@ -123,11 +123,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x2
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java FIGMA x2 | A member grant supplies no workspace event subscription.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java GITHUB x3 | Moved from workspace.adapter: Connections routes each provider event to its connections.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java GITLAB x2 | Moved from workspace.adapter: Connections routes each provider event to its connections.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java OUTLINE x2 | Moved from workspace.adapter: Connections routes each provider event to its connections.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java SLACK x2 | Moved from workspace.adapter: Connections routes each provider event to its connections.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceLinkableConnectionsAdapter.java OUTLINE x1 | Moved from WorkspaceOnboardingLinks: only Slack and Outline connections take an account link.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceLinkableConnectionsAdapter.java SLACK x1 | Moved from WorkspaceOnboardingLinks: only Slack and Outline connections take an account link.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceSourceConnectionAdapter.java FIGMA x1 | Moved from WorkspaceActivationService: the exhaustive switch names the non-SCM kinds.
@@ -147,11 +142,6 @@ de/tum/cit/aet/hephaestus/connections/connection/repair/ProviderResourceRepairs.
 de/tum/cit/aet/hephaestus/connections/connection/repair/ProviderResourceRepairs.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/connection/repair/ProviderResourceRepairs.java OUTLINE x1
 de/tum/cit/aet/hephaestus/connections/connection/repair/ProviderResourceRepairs.java SLACK x3
-de/tum/cit/aet/hephaestus/connections/consumer/ConsumerSubjectMath.java FIGMA x2 | This build has no installation events or subject parser for queued versions.
-de/tum/cit/aet/hephaestus/connections/consumer/ConsumerSubjectMath.java GITHUB x4
-de/tum/cit/aet/hephaestus/connections/consumer/ConsumerSubjectMath.java GITLAB x3
-de/tum/cit/aet/hephaestus/connections/consumer/ConsumerSubjectMath.java OUTLINE x3
-de/tum/cit/aet/hephaestus/connections/consumer/ConsumerSubjectMath.java SLACK x3
 de/tum/cit/aet/hephaestus/connections/egress/SilentModeGraphQlInterceptor.java scm.graphql x1
 de/tum/cit/aet/hephaestus/workspaces/framework/MonitoredRepositoryScope.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/framework/MonitoredRepositoryScope.java GITLAB x1
@@ -169,11 +159,7 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java FIGMA x1 | Reject webhook admission for a provider with no webhook route.
-de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java GITHUB x6
-de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java GITLAB x1
-de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java OUTLINE x1
-de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java SLACK x1
+de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java GITHUB x5
 de/tum/cit/aet/hephaestus/connections/webhook/WebhookIngestPipeline.java GITHUB x1
 de/tum/cit/aet/hephaestus/mentor/adapter/LocalMentorAuthorization.java SLACK x5
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorAttempts.java SLACK x2

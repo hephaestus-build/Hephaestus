@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.connections.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.spi.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectKeyDeriver;
@@ -20,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.framework.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -80,6 +84,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                List.of(),
                 List.of(credentialProvider(IntegrationKind.GITLAB)));
 
         assertThatThrownBy(bootstrap::validate)
@@ -100,11 +105,30 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseIncomingEventsThatReachNoConnection() {
+        var kind = IntegrationKind.OUTLINE;
+        var registry = new IntegrationManifestRegistry(List.of(manifest(kind, Set.of(Capability.WEBHOOK_INGEST))));
+        var bootstrap = bootstrap(
+                registry,
+                List.of(implementation(kind, Capability.WEBHOOK_INGEST)),
+                List.of(subjectParser(kind)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(credentialProvider(kind)));
+
+        assertThatThrownBy(bootstrap::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("OUTLINE receives deliveries, but has no DeliveryRoute bean");
+    }
+
+    @Test
     void shouldRefuseAnImplementationThatItsAdapterDoesNotDeclare() {
         var registry = new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.GITLAB, Set.of())));
         var bootstrap = bootstrap(
                 registry,
                 List.of(implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH)),
+                List.of(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -126,6 +150,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 List.of(subjectParser(IntegrationKind.SLACK)),
                 List.of(verifier),
                 List.of(subjectKeyDeriver(IntegrationKind.SLACK)),
+                List.of(deliveryRoute(IntegrationKind.SLACK)),
                 List.of(credentialProvider(IntegrationKind.SLACK)));
 
         assertThatCode(bootstrap::validate).doesNotThrowAnyException();
@@ -142,6 +167,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 List.of(subjectParser(IntegrationKind.SLACK)),
                 List.of(verifier),
                 List.of(),
+                List.of(deliveryRoute(IntegrationKind.SLACK)),
                 List.of(credentialProvider(IntegrationKind.SLACK)));
 
         assertThatThrownBy(bootstrap::validate)
@@ -163,6 +189,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 List.of(subjectParser(kind)),
                 List.of(),
                 List.of(),
+                List.of(deliveryRoute(kind)),
                 List.of(credentialProvider(kind)));
 
         assertThatCode(bootstrap::validate).doesNotThrowAnyException();
@@ -170,7 +197,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
 
     private static IntegrationFrameworkBootstrap bootstrap(
             IntegrationManifestRegistry registry, List<ApiCredentialProvider> credentialProviders) {
-        return bootstrap(registry, List.of(), List.of(), List.of(), List.of(), credentialProviders);
+        return bootstrap(registry, List.of(), List.of(), List.of(), List.of(), List.of(), credentialProviders);
     }
 
     private static IntegrationFrameworkBootstrap bootstrap(
@@ -179,6 +206,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
             List<SubjectParser> subjectParsers,
             List<WebhookSignatureVerifier> signatureVerifiers,
             List<SubjectKeyDeriver> subjectKeyDerivers,
+            List<DeliveryRoute> deliveryRoutes,
             List<ApiCredentialProvider> credentialProviders) {
         return new IntegrationFrameworkBootstrap(
                 registry,
@@ -186,6 +214,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 subjectParsers,
                 signatureVerifiers,
                 subjectKeyDerivers,
+                deliveryRoutes,
                 credentialProviders,
                 // A validator over an empty world: these tests are about capability wiring, and
                 // every manifest
@@ -262,6 +291,25 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
             @Override
             public String deriveDedupKey(byte[] body, Map<String, String> headers) {
                 return "test";
+            }
+        };
+    }
+
+    private static DeliveryRoute deliveryRoute(IntegrationKind kind) {
+        return new DeliveryRoute() {
+            @Override
+            public IntegrationKind kind() {
+                return kind;
+            }
+
+            @Override
+            public Set<String> filters(ConnectionView connection, Admitted workspace) {
+                return Set.of();
+            }
+
+            @Override
+            public boolean matches(ConnectionConfig config, long workspaceId, Map<String, String> headers) {
+                return false;
             }
         };
     }
