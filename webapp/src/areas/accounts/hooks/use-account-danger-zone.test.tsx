@@ -16,7 +16,7 @@ import {
 } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { problemType } from "@/lib/problem-detail";
 import { currentUser, exportReady } from "@/mocks/fixtures/auth";
@@ -48,6 +48,11 @@ function renderWithClient(node: ReactNode) {
 		</QueryClientProvider>,
 	);
 }
+
+// The hook always reads which workspaces only the reader owns.
+beforeEach(() => {
+	server.use(http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("aet")])));
+});
 
 function captureExportDownloads() {
 	const createObjectURL = vi.fn<typeof URL.createObjectURL>(() => "blob:account-export");
