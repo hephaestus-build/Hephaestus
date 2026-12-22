@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
+import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.spi.EgressExemption;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;

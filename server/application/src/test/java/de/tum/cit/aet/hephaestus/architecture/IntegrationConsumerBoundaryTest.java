@@ -51,7 +51,7 @@ class IntegrationConsumerBoundaryTest extends HephaestusArchitectureTest {
                 .resideInAPackage(BASE_PACKAGE + ".reviews..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.connections.consumer..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.connections.inbox..")
                 .because("the agent run queue is PostgreSQL-backed; depending on "
                         + "connections.consumer would mix bean clusters across roles and break the "
                         + "runtime-role isolation locked by RuntimeRoleBoundaryTest")

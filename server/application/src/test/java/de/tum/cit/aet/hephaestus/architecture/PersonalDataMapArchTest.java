@@ -214,7 +214,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "Protect the integrity of adopted resources against unresolved provider removals and authorization exchanges",
                     "Legitimate interest in integrity and security, GDPR Art. 6(1)(f)",
                     "Delete when the fence resolves or an instance admin releases it",
-                    "de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairDeletionIntegrationTest"));
+                    "de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDeletionIntegrationTest"));
 
     private record SecurityRetention(
             String adr, String purpose, String legalBasis, String deletionTrigger, String deletionProof) {}

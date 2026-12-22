@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.slack;
 
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import org.springframework.modulith.NamedInterface;
 
 /** Asks Slack about a stored bot token. */

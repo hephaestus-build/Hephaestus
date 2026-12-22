@@ -75,7 +75,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership$Id is a
 de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission$Id is a part of an entity
 de.tum.cit.aet.hephaestus.workspaces.Membership$Id is a part of an entity
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures is a part of an entity
-de.tum.cit.aet.hephaestus.workspaces.framework.ResourceReaders is a part of an entity
+de.tum.cit.aet.hephaestus.workspaces.resource.ResourceReaders is a part of an entity
 de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings is a part of an entity
 
 # A repository gives every caller the owner's rows. Publish a query interface of the owner.
@@ -225,14 +225,14 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ModelEgressConfig is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallsInFlight is a Spring bean
-de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox is a Spring bean
-de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventIntake is a Spring bean
-de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore is a Spring bean
+de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox is a Spring bean
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventIntake is a Spring bean
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore is a Spring bean
 de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard is a Spring bean
 de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory is a Spring bean
-de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer is a Spring bean
-de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry is a Spring bean
-de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitTracker is a Spring bean
+de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer is a Spring bean
+de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting is a Spring bean
 de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline is a Spring bean
 de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties is a Spring bean
@@ -361,11 +361,11 @@ de.tum.cit.aet.hephaestus.work.contributors.ContributorService is a Spring bean
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource is a Spring bean
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor is a Spring bean
 de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry is a Spring bean
-de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry is a Spring bean
-de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry is a Spring bean
-de.tum.cit.aet.hephaestus.work.framework.ItemSourceRegistry is a Spring bean
-de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels is a Spring bean
-de.tum.cit.aet.hephaestus.work.framework.ScanScopes is a Spring bean
+de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry is a Spring bean
+de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels is a Spring bean
+de.tum.cit.aet.hephaestus.work.registry.ScanScopes is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService is a Spring bean
@@ -443,7 +443,7 @@ de.tum.cit.aet.hephaestus.workspaces.context.ElevationRefusingRoutes is a Spring
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextResolver is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedWebMvcConfiguration is a Spring bean
-de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties is a Spring bean
+de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.project.HostSessionAuthenticator is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLockStatement is a Spring bean
@@ -496,8 +496,8 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxGatewayRateLimitFilter is a class
 de.tum.cit.aet.hephaestus.aimodels.proxy.UpstreamHeaders is a class
 de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle is a class
-de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler is a class
-de.tum.cit.aet.hephaestus.connections.spi.ProviderReply$Exchange is a class
+de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler is a class
+de.tum.cit.aet.hephaestus.connections.api.ProviderReply$Exchange is a class
 de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys is a class
 de.tum.cit.aet.hephaestus.delivery.action.ActionVariants is a class
 de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys is a class
@@ -538,7 +538,7 @@ de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog is a class
 de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint is a class
 de.tum.cit.aet.hephaestus.work.evidence.StrictJson is a class
 de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths is a class
-de.tum.cit.aet.hephaestus.work.framework.CronSchedules is a class
+de.tum.cit.aet.hephaestus.work.sync.CronSchedules is a class
 de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent is a class
 de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity is a class
 de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload is a class
@@ -561,5 +561,5 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission is a class
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextArgumentResolver is a class
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextExecutor is a class
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder is a class
-de.tum.cit.aet.hephaestus.workspaces.framework.MonitoredRepositoryScope is a class
+de.tum.cit.aet.hephaestus.workspaces.resource.MonitoredRepositoryScope is a class
 de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository$Key is a class

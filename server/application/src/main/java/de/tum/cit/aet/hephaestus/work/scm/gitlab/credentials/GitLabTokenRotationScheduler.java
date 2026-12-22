@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;

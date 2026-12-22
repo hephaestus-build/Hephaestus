@@ -858,13 +858,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidator",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuard",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy",
-            "de.tum.cit.aet.hephaestus.connections.oauth.state.HmacOAuthStateService",
+            "de.tum.cit.aet.hephaestus.connections.oauth.HmacOAuthStateService",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicy",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidator",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
             "de.tum.cit.aet.hephaestus.connections.connection.EncryptionContext",
-            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential",
+            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential",
         )
     )
     targetTests.set(
@@ -872,13 +872,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidatorTest",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuardTest",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicyTest",
-            "de.tum.cit.aet.hephaestus.connections.oauth.state.HmacOAuthStateServiceTest",
+            "de.tum.cit.aet.hephaestus.connections.oauth.HmacOAuthStateServiceTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicyTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidatorTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookieTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
             "de.tum.cit.aet.hephaestus.connections.connection.EncryptionContextTest",
-            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredentialTest",
+            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredentialTest",
         )
     )
 }

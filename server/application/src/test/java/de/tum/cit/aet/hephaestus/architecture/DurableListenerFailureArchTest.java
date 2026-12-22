@@ -72,7 +72,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated(connections.events.ConnectionLifecycleEvent$Deactivated)",
                     new Escape(
                             Set.of(
-                                    "connections.spi.CredentialUnreadableException",
+                                    "connections.api.CredentialUnreadableException",
                                     "platform.security.EncryptionException"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The token read is"
                                     + " ProviderResourceRepairs.retainedCredential, which catches"
@@ -117,7 +117,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "connections.connection.repair.ProviderResourceRepairDispatcher.on(connections.events.ConnectionCredentialsReplacedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.spi.CredentialUnreadableException",
+                                    "connections.api.CredentialUnreadableException",
                                     "platform.security.EncryptionException",
                                     "platform.errors.InvalidInputException"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
@@ -130,7 +130,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "connections.connection.repair.ProviderResourceRepairDispatcher.on(connections.connection.repair.ProviderResourceRepairRequested)",
                     new Escape(
                             Set.of(
-                                    "connections.spi.CredentialUnreadableException",
+                                    "connections.api.CredentialUnreadableException",
                                     "platform.security.EncryptionException",
                                     "platform.errors.InvalidInputException"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
@@ -143,20 +143,20 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "connections.connection.ProviderTeardown.on(connections.connection.ProviderTeardownRequested)",
                     new Escape(
                             Set.of(
-                                    "connections.spi.CredentialUnreadableException",
+                                    "connections.api.CredentialUnreadableException",
                                     "platform.security.EncryptionException",
                                     "work.scm.domain.common.exception.InstallationNotFoundException",
                                     "platform.errors.InvalidInputException",
-                                    "connections.outline.client.OutlineApiException",
-                                    "connections.outline.client.OutlineRateLimitedException",
+                                    "connections.outline.OutlineApiException",
+                                    "connections.outline.OutlineRateLimitedException",
                                     "mentor.slack.connect.SlackOAuthException"),
                             "#5196: provider failures outside the recorded removal")),
             Map.entry(
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.spi.CredentialUnreadableException",
-                                    "connections.spi.FeedbackDeliveryException",
+                                    "connections.api.CredentialUnreadableException",
+                                    "connections.api.FeedbackDeliveryException",
                                     "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
                                     "work.scm.domain.common.exception.InstallationNotFoundException",
                                     "work.scm.domain.common.exception.InstallationSuspendedException",
@@ -179,7 +179,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "platform.errors.EntityNotFoundException",
                                     "platform.errors.JournalPendingException",
                                     "connections.egress.OutboundEgressSuppressedException",
-                                    "connections.spi.FeedbackDeliveryException"),
+                                    "connections.api.FeedbackDeliveryException"),
                             "#5196: the privacy journal is not ready, or the confirmation cannot be sent; the"
                                     + " try-with-resources of the copy fence passes these on")));
 

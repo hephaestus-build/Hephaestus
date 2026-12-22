@@ -44,10 +44,10 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumer",
+                    "de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventClaimers",
+                    "de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener", RuntimeRole.SERVER_PROPERTY),
             // Admin surfaces and the services behind them are server-only: a context without the server role does
@@ -199,21 +199,21 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter", RuntimeRole.SERVER_PROPERTY),
             // Connection-management OAuth surface — server-only.
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.oauth.state.HmacOAuthStateService",
+                    "de.tum.cit.aet.hephaestus.connections.oauth.HmacOAuthStateService",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateNonceStore",
+                    "de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateNonceCleanupJob",
+                    "de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceCleanupJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionController",
+                    "de.tum.cit.aet.hephaestus.connections.connection.ConnectionController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminService",
+                    "de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy",
@@ -233,7 +233,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.outline.connect.OutlineConnectionAdminController",
+                    "de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionAdminController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAdminController",

@@ -31,7 +31,7 @@
             "agentruns::spi",
             "agentruns::stage-telemetry",
             "connections::api",
-            "connections::spi",
+            "connections::provider",
             "delivery::spi",
             "operations::research-spi",
             "operations::settings-spi",

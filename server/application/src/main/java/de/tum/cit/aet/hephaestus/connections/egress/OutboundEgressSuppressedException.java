@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.egress;
 
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
 import java.io.Serial;
 import org.springframework.modulith.NamedInterface;
 

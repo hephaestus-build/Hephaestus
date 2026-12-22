@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.slack;
 
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;

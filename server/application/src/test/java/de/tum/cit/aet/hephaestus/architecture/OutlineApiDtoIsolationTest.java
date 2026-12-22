@@ -28,7 +28,7 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
                 .onlyBeAccessed()
                 .byClassesThat()
                 .resideInAnyPackage(
-                        "..connections.outline.client..",
+                        "..connections.outline..",
                         "..work.outline.sync..",
                         "..work.outline.collection..",
                         "..work.outline.lifecycle..",

@@ -75,7 +75,7 @@ public final class ArchitectureTestConstants {
             BASE_PACKAGE + ".work.itemevent..",
             BASE_PACKAGE + ".work.spi..",
             BASE_PACKAGE + ".work.sync..",
-            BASE_PACKAGE + ".workspaces.framework..",
+            BASE_PACKAGE + ".workspaces.resource..",
             BASE_PACKAGE + ".workspaces.handler..");
 
     /** The ports that a provider adapter implements or calls. Each owner publishes its own. */
