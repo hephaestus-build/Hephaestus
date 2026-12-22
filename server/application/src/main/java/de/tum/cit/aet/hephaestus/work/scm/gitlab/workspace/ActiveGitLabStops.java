@@ -54,6 +54,21 @@ public class ActiveGitLabStops {
     }
 
     /**
+     * As {@link #stop} without a receipt, on the server of the named connection, for the recovery after a restore. The
+     * recovery replays a disconnect first, and a project that was stopped before it stays stopped on that server. No
+     * other server runs meanwhile, so nothing holds the connection.
+     *
+     * @return {@code false} when the workspace has no such GitLab connection
+     */
+    @Transactional
+    public boolean stopAgain(long workspaceId, long connectionId, long nativeId) {
+        var source = sources.find(workspaceId, connectionId).filter(named -> named.kind() == IntegrationKind.GITLAB);
+        source.ifPresent(
+                named -> stops.stop(workspaceId, IdentityProviderType.GITLAB, named.serverUrl(), nativeId, null));
+        return source.isPresent();
+    }
+
+    /**
      * Ends the stop and its receipt.
      *
      * @return {@code false} when the workspace has no active GitLab connection

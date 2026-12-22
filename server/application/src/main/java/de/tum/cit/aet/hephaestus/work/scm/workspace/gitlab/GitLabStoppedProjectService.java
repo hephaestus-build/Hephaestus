@@ -87,7 +87,8 @@ public class GitLabStoppedProjectService {
         journal.record(
                 stopReceipt,
                 PrivacyJournalKind.REPOSITORY_REMOVED,
-                // The native ID lets a recovery stop the project again when its backup lacks the repository row.
+                // The native ID and the connection let a recovery stop the project again when its backup lacks the
+                // repository row or when the connection ended later.
                 Map.of(
                         "workspaceId",
                         workspaceId,
@@ -96,7 +97,9 @@ public class GitLabStoppedProjectService {
                         "itemId",
                         repositoryItemId,
                         "nativeId",
-                        project.nativeId()));
+                        project.nativeId(),
+                        "connectionId",
+                        stopped.connectionId()));
         changes.recordAdministrativeChange(
                 workspaceId,
                 stopped.connectionId(),

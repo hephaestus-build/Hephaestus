@@ -48,7 +48,11 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     @Override
     @Transactional
     public boolean removeStoppedProjectAgain(
-            long workspaceId, long repositoryId, @Nullable Long recordedNativeId, UUID receipt) {
+            long workspaceId,
+            long repositoryId,
+            @Nullable Long recordedNativeId,
+            @Nullable Long connectionId,
+            UUID receipt) {
         Long known = recordedNativeId;
         if (known == null) {
             var repository = repositories.findById(repositoryId);
@@ -57,10 +61,12 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         if (known == null) return false;
         long nativeId = known;
         // The stop, with its receipt spent: the live removal left the project excluded and kept no receipt.
-        stops.stop(workspaceId, nativeId, null);
+        boolean stopped = connectionId == null
+                ? stops.stop(workspaceId, nativeId, null)
+                : stops.stopAgain(workspaceId, connectionId, nativeId);
         monitorSources.monitorIdOf(workspaceId, nativeId).ifPresent(monitorId -> removeMonitor(workspaceId, monitorId));
         unindexAndDeleteOrphans(workspaceId, List.of(repositoryId));
-        return true;
+        return stopped;
     }
 
     /** The live removal's own write, events and orphan sweep. */

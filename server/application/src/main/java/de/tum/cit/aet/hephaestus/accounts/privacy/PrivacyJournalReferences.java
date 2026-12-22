@@ -222,9 +222,9 @@ final class PrivacyJournalReferences {
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
-            // A fact that an earlier release recorded has no nativeId; recovery cannot stop a project that the restore
-            // lacks.
-            case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId");
+            // A fact that an earlier release recorded has no nativeId or no connectionId; recovery then stops only a
+            // project that the restore names, on the server of its active connection.
+            case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
             // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
             case MEMBERSHIP_ENDED -> Set.of("endedBy");
             // One decision withdraws the Slack users that it lists. A fact that an earlier release recorded names one.
@@ -246,8 +246,10 @@ final class PrivacyJournalReferences {
     }
 
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {
-        // The native ID of a stopped project comes with its item: a removal of kept work or of a monitor has none.
-        if (refs.containsKey("nativeId") && !refs.containsKey("itemId")) return false;
+        // The native ID and the connection of a stopped project come with its item: a removal of kept work or of a
+        // monitor has neither.
+        if ((refs.containsKey("nativeId") || refs.containsKey("connectionId")) && !refs.containsKey("itemId"))
+            return false;
         if (refs.containsKey("repositoryId")) return !refs.containsKey("monitorId");
         return refs.containsKey("monitorId") && !refs.containsKey("itemId");
     }

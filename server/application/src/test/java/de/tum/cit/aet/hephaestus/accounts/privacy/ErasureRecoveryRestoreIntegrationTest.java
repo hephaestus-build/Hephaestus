@@ -94,6 +94,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories.Stop;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -1441,6 +1443,65 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         // The same manifest is safe after a restart.
         recover(manifest);
         assertThat(gitLabStops(gitLabWorkspace).excludes(nativeId)).isTrue();
+    }
+
+    /** Row 29, a workspace that disconnected after it stopped the project: recovery replays the disconnect first. */
+    @Test
+    void shouldStopAGitLabProjectAgainWhenTheWorkspaceDisconnectedAfterTheStop() throws Exception {
+        var gitLabWorkspace = gitLabWorkspace();
+        long workspaceId = gitLabWorkspace.getId();
+        long connectionId = gitLabStops(gitLabWorkspace).connectionId();
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"%1$s","kind":"REPOSITORY_REMOVED",
+                  "refs":{"workspaceId":%2$d,"repositoryId":%3$d,"itemId":%4$d,"nativeId":%5$d,"connectionId":%6$d}},
+                 {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%2$d,"connectionId":%6$d}}]}
+                """.formatted(
+                        UUID.randomUUID(),
+                        workspaceId,
+                        above(JournalIdSequence.REPOSITORY),
+                        above(JournalIdSequence.ITEM),
+                        nativeId,
+                        connectionId);
+
+        var events = recovering(manifest);
+
+        assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
+                .isEqualTo(0);
+        assertThat(stops.find(workspaceId)).as("the workspace is disconnected").isEmpty();
+        var stopped = beans.getBean(StoppedRepositories.class);
+        assertThat(stopped.stopped(workspaceId, IdentityProviderType.GITLAB, GITLAB_URL))
+                .as("the project stays stopped on its server, so a later connection does not follow it")
+                .containsExactly(new Stop(nativeId, null));
+        // The same manifest is safe after a restart.
+        recover(manifest);
+        assertThat(stopped.stopped(workspaceId, IdentityProviderType.GITLAB, GITLAB_URL))
+                .containsExactly(new Stop(nativeId, null));
+    }
+
+    /** Row 29, a fact of an earlier release names no connection, and a disconnect leaves none that is active. */
+    @Test
+    void shouldCountAStopWhoseServerNeitherTheFactNorAnActiveConnectionNames() throws Exception {
+        var gitLabWorkspace = gitLabWorkspace();
+        long connectionId = gitLabStops(gitLabWorkspace).connectionId();
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"%1$s","kind":"REPOSITORY_REMOVED",
+                  "refs":{"workspaceId":%2$d,"repositoryId":%3$d,"itemId":%4$d,"nativeId":987654321}},
+                 {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%2$d,"connectionId":%5$d}}]}
+                """.formatted(
+                        UUID.randomUUID(),
+                        gitLabWorkspace.getId(),
+                        above(JournalIdSequence.REPOSITORY),
+                        above(JournalIdSequence.ITEM),
+                        connectionId);
+
+        var events = recovering(manifest);
+
+        assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
+                .isEqualTo(1);
+        assertThat(completionValue(events, "person_data.recovery.status")).isEqualTo("COMPLETED");
     }
 
     /** Row 29, a fact of an earlier release names no native ID: recovery counts the stop that it cannot write. */

@@ -201,6 +201,10 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(stops.find(own.getId()).orElseThrow().excludes(repository.getNativeId()))
                 .isTrue();
         assertThat(stoppedProjects.getStoppedProjects(own.getId())).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT refs->>'connectionId' FROM privacy_journal WHERE entry_id = ?", Long.class, second))
+                .as("a recovery finds the project's server through it, also after a disconnect")
+                .isEqualTo(stops.find(own.getId()).orElseThrow().connectionId());
     }
 
     /**

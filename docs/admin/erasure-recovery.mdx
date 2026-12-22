@@ -109,7 +109,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
 | `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserIds`, `scope`, `decidedAt` | the journal event |
-| `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId` | the journal event |
+| `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId`, `connectionId` | the journal event |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
 | `SLACK_REPLIES_SETTLED` | `identities`, `replyDigests`, and optionally `accountId` | the fact's object in the journal bucket: the event does not carry `replyDigests` |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
@@ -233,7 +233,12 @@ Rules for these kinds:
   `nativeId` is the GitLab ID of the stopped project.
   Recovery writes the stop again from it, even when the backup lacks the repository.
   The next group sync then skips the project.
-  A fact from an earlier release has no `nativeId`.
+  `connectionId` is the GitLab connection that the project was stopped on.
+  It gives recovery the GitLab server of the project, also after a later disconnect.
+  A fact from an earlier release has no `connectionId`.
+  Recovery then uses the server of the active GitLab connection.
+  If the workspace has none, recovery cannot stop the project and counts it.
+  A fact from an earlier release can also have no `nativeId`.
   Recovery then reads the project from the restored repository.
   If the backup lacks that repository too, recovery cannot stop the project and counts it.
   See step 6 of [Check that it worked](#check-that-it-worked).
@@ -758,7 +763,7 @@ Use this keep-until in step 3 of [Replay the default project end changes](#repla
    No available version ends after the smallest `keepUntilDay` of its workspace's facts and its team project's facts.
 6. Read `person_data.recovery.repository_stops.skipped` in the `person_data.recovery.completed` record.
    A value above `0` counts the stopped GitLab projects that recovery could not stop again.
-   Each is a fact from an earlier release for a project that the backup lacks.
+   Each is a fact from an earlier release for a project that the backup lacks, or a project of a GitLab connection that the restore does not hold or that ended.
    A group sync can add such a project again. Find it in the incident record.
    If a sync added it, select **Stop monitoring** on it again under **Manage repositories**.
    Then select **Remove synced work** under **Stopped projects**.

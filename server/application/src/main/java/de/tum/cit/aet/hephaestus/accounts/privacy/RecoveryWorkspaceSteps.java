@@ -74,6 +74,7 @@ class RecoveryWorkspaceSteps {
                     workspaceId,
                     RecoveryOrder.id(fact, "repositoryId"),
                     fact.refs().containsKey("nativeId") ? RecoveryOrder.id(fact, "nativeId") : null,
+                    fact.refs().containsKey("connectionId") ? RecoveryOrder.id(fact, "connectionId") : null,
                     fact.entryId());
         } else {
             repositories.removeKeptWorkAgain(workspaceId, RecoveryOrder.id(fact, "repositoryId"));
