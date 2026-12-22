@@ -190,7 +190,7 @@ public class GitHubInstallationBinding {
         }
         boolean activated = connector.toInstallation(
                 bound,
-                appTokens.getConfiguredAppId(),
+                appTokens.appId(),
                 installationId,
                 installation.accountLogin(),
                 "install-bind-" + installationId);

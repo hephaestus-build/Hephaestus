@@ -23,7 +23,7 @@ class GitHubInstallationUsage {
         return connections
                 .findByInstanceKey(workspaceId, IntegrationKind.GITHUB, Long.toString(installationId))
                 .filter(connection -> connection.state() == IntegrationState.ACTIVE)
-                .map(ConnectionSnapshot::id);
+                .map(ConnectionView::id);
     }
 
     /**

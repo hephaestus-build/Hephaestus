@@ -315,8 +315,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         callbacks.completeFirstConnection(
                 new StateBinding(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), null),
                 ConnectFinalization.Completed.ofGitHubInstallation(
-                        appTokens.getConfiguredAppId(),
-                        new VerifiedInstallation(installation, RepositorySelection.ALL)));
+                        appTokens.appId(), new VerifiedInstallation(installation, RepositorySelection.ALL)));
     }
 
     private Workspace workspace() {

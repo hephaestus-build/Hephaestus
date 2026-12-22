@@ -83,7 +83,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         binding = new GitHubInstallationBinding(
                 appTokens, copies, requests, workspaceLocks, workspaces, connector, scopeFilter, work);
         lenient().when(scopeFilter.isOrganizationAllowed("acme")).thenReturn(true);
-        lenient().when(appTokens.getConfiguredAppId()).thenReturn(APP);
+        lenient().when(appTokens.appId()).thenReturn(APP);
         lenient().when(requests.hold(eq(INSTALLATION), eq(ACCOUNT), any())).thenReturn(true);
     }
 

@@ -401,7 +401,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         callbacks.completeFirstConnection(
                 attempt,
                 ConnectFinalization.Completed.ofGitHubInstallation(
-                        configuredApp.getConfiguredAppId(), new VerifiedInstallation(data(), RepositorySelection.ALL)));
+                        configuredApp.appId(), new VerifiedInstallation(data(), RepositorySelection.ALL)));
     }
 
     private InstallationData data() {
