@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
@@ -40,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ResultQueriesImpl implements ResultQueries {
     private final ObjectProvider<ResultFreshness> freshness;
+    private final ReviewPracticeFilters practices;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -49,11 +51,7 @@ public class ResultQueriesImpl implements ResultQueries {
     }
 
     private static final String JOIN =
-            " FROM result r JOIN practice p ON p.id=r.practice_id AND p.workspace_id=r.workspace_id LEFT JOIN"
-                    + " practice_group g ON g.id=p.group_id AND g.workspace_id=p.workspace_id JOIN item i ON"
-                    + " i.id=r.item_id AND i.workspace_id=r.workspace_id LEFT JOIN practice_version v ON"
-                    + " v.id=r.practice_version_id AND v.workspace_id=r.workspace_id JOIN practice_version cv ON"
-                    + " cv.id=p.current_version_id AND cv.workspace_id=p.workspace_id ";
+            " FROM result r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id ";
     private static final String PROBLEM_JOIN =
             JOIN + " JOIN problem child ON child.result_id=r.id AND child.workspace_id=r.workspace_id ";
 
@@ -64,9 +62,9 @@ public class ResultQueriesImpl implements ResultQueries {
             "EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id AND"
                     + " m.kind='ACCEPTED' AND m.removed_at IS NULL)";
     private static final String CURRENTNESS = "CASE WHEN r.evidence_version=" + EvidenceVersion.MIGRATED
-            + " THEN 'UNVERIFIABLE' WHEN r.ended_at IS NOT NULL THEN 'STALE' WHEN v.id IS NULL OR NOT ("
+            + " THEN 'UNVERIFIABLE' WHEN r.ended_at IS NOT NULL THEN 'STALE' WHEN r.practice_version_id IS NULL OR NOT ("
             + Result.CAPTURED_PROOF_SQL
-            + ") THEN 'UNVERIFIABLE' WHEN v.review_digest=cv.review_digest THEN 'CURRENT' ELSE 'STALE' END";
+            + ") THEN 'UNVERIFIABLE' WHEN " + ReviewPracticeFilters.CURRENT_DIGEST + " THEN 'CURRENT' ELSE 'STALE' END";
 
     @Override
     public Page<Result> list(
@@ -98,9 +96,11 @@ public class ResultQueriesImpl implements ResultQueries {
 
     private Selection resultSelection(long workspaceId, ResultQueryFilter filter, boolean displayableOnly) {
         var selection = selection(workspaceId, filter);
-        return displayableOnly
-                ? new Selection(selection.where() + " AND r.outcome <> 'DOES_NOT_APPLY'", selection.params())
-                : selection;
+        var where = new StringBuilder(selection.where());
+        if (displayableOnly) where.append(" AND r.outcome <> 'DOES_NOT_APPLY'");
+        if (filter.currentness() != null)
+            sourceCurrentness(workspaceId, JOIN, where, selection.params(), filter.currentness());
+        return new Selection(where.toString(), selection.params());
     }
 
     @Override
@@ -157,7 +157,10 @@ public class ResultQueriesImpl implements ResultQueries {
         if (child.openOnly())
             where.append(
                     " AND r.ended_at IS NULL AND r.outcome='NOT_MET' AND NOT " + INCORRECT + " AND NOT " + ACCEPTED);
-        if (child.openOnly()) sourceCurrentness(workspaceId, PROBLEM_JOIN, where, params, Currentness.CURRENT);
+        var wanted = filter.currentness();
+        if (child.openOnly() && wanted != null && wanted != Currentness.CURRENT) where.append(" AND false");
+        else if (child.openOnly()) sourceCurrentness(workspaceId, PROBLEM_JOIN, where, params, Currentness.CURRENT);
+        else if (wanted != null) sourceCurrentness(workspaceId, PROBLEM_JOIN, where, params, wanted);
         return new Selection(where.toString(), params);
     }
 
@@ -301,6 +304,7 @@ public class ResultQueriesImpl implements ResultQueries {
     /** Freshness is read before LIMIT and count, so a filtered page agrees with every row it renders. */
     private void sourceCurrentness(
             long workspaceId, String joined, StringBuilder where, Map<String, Object> params, Currentness wanted) {
+        practices.bindCurrentPins(workspaceId, joined, where, params);
         var candidates = session()
                 .createNativeQuery(
                         "SELECT DISTINCT r.id,r.workspace_id,r.review_id,r.practice_id,r.item_id,r.ended_at" + joined
@@ -312,24 +316,16 @@ public class ResultQueriesImpl implements ResultQueries {
                 .filter(entry -> entry.getValue() == wanted)
                 .map(Map.Entry::getKey)
                 .toList();
-        String source = "false";
-        if (!matching.isEmpty()) {
-            // Open-only can add a second predicate beside an explicit currentness filter.
-            String key = "source" + wanted.name();
-            params.put(key, matching.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}")));
-            source = "r.id = ANY(CAST(:" + key + " AS uuid[]))";
-        }
-        where.append(" AND (((")
+        // Only rows that passed the SQL checks reached the source check. A source can make one
+        // of those rows stale or unverifiable, but it cannot make a rejected row current.
+        params.put("sourceIds", matching.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}")));
+        where.append(" AND ((")
                 .append(CURRENTNESS)
                 .append(")='")
                 .append(wanted.name())
-                .append("' AND (")
-                .append(CURRENTNESS)
-                .append(")<>'CURRENT') OR ((")
-                .append(CURRENTNESS)
-                .append(")='CURRENT' AND ")
-                .append(source)
-                .append("))");
+                .append("'")
+                .append(wanted == Currentness.CURRENT ? " AND " : " OR ")
+                .append("r.id = ANY(CAST(:sourceIds AS uuid[])))");
     }
 
     private Selection selection(long ws, ResultQueryFilter f) {
@@ -346,8 +342,7 @@ public class ResultQueriesImpl implements ResultQueries {
         if (f.reviewId() == null) where.append(" AND r.lineage_setup_id IS NULL");
         add(where, params, "r.item_id=:itemId", "itemId", f.itemId());
         add(where, params, "i.kind=:itemKind", "itemKind", f.itemKind());
-        add(where, params, "p.slug=:practiceSlug", "practiceSlug", f.practiceSlug());
-        add(where, params, "g.slug=:groupSlug", "groupSlug", f.groupSlug());
+        practices.bySlug(ws, f.practiceSlug(), f.groupSlug(), "r.practice_id", where, params);
         add(where, params, "r.person_account_id=:developerId", "developerId", f.developerId());
         add(where, params, "r.recorded_at>=:from", "from", f.from());
         add(where, params, "r.recorded_at<:to", "to", f.to());
@@ -369,7 +364,6 @@ public class ResultQueriesImpl implements ResultQueries {
                         : f.severities().stream().map(Enum::name).toList());
         if (f.markedIncorrect() != null) where.append(" AND " + (f.markedIncorrect() ? "" : "NOT ") + INCORRECT);
         if (f.accepted() != null) where.append(" AND " + (f.accepted() ? "" : "NOT ") + ACCEPTED);
-        if (f.currentness() != null) sourceCurrentness(ws, JOIN, where, params, f.currentness());
         return new Selection(where.toString(), params);
     }
 

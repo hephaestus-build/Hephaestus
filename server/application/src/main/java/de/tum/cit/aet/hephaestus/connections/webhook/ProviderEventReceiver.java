@@ -217,7 +217,7 @@ public class ProviderEventReceiver {
                     continue;
                 }
                 ConnectionConfig configured = Objects.requireNonNull(configurations.get(candidate.connectionId()));
-                if (connection.getKind() != kind || connection.getState() != IntegrationState.ACTIVE) {
+                if (connection.getKind() != kind || !admits(connection.getState(), subject)) {
                     rejected(provider, "connection-not-active");
                     continue;
                 }
@@ -251,6 +251,12 @@ public class ProviderEventReceiver {
             return handled + store.store(arrivals);
         });
         return count == null ? 0 : count;
+    }
+
+    /** A suspended connection still holds its data, so it takes the notice that ends it, and nothing else. */
+    private static boolean admits(IntegrationState state, String subject) {
+        return state == IntegrationState.ACTIVE
+                || (state == IntegrationState.SUSPENDED && ConsumerSubjectMath.isRemovalNotice(subject));
     }
 
     private void rejected(String provider, String reason) {

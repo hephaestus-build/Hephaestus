@@ -115,6 +115,9 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     protected static final Instant AT = Instant.parse("2026-10-14T00:00:00Z");
 
+    /** The provider id of the next work that {@link #laterResult} adds; the fixture's own work has 42. */
+    private long nextSourceId = 1000;
+
     @BeforeEach
     void createFeedbackContext() {
         var owner = persistUser("feedback-owner");
@@ -291,13 +294,54 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     itemId,
                     workspace.getId());
         });
+        return resultRow(Objects.requireNonNull(practiceId), versionId, outcome, AT);
+    }
+
+    /**
+     * A result on the practice of {@code sibling}, about new work, from a new review that the work occasioned. The
+     * review then becomes {@link #reviewId}, and its work {@link #itemId}.
+     */
+    protected Result laterResult(Result sibling, ResultOutcome outcome, Instant recordedAt) {
+        long work = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
+                        + " (?,'scm.pull_request',?,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                nextSourceId++,
+                Timestamp.from(AT)));
+        UUID siblingReview = sibling.getReviewId();
+        createReviewOn(work);
+        jdbc.update("UPDATE review SET origin='EVENT' WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update(
+                    "INSERT INTO"
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level)"
+                            + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level"
+                            + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
+                    reviewId,
+                    workspace.getId(),
+                    siblingReview,
+                    sibling.getPracticeId());
+            jdbc.update(
+                    "INSERT INTO"
+                            + " review_item(review_id,practice_id,item_id,workspace_id,item_version,state)"
+                            + " VALUES (?,?,?,?,'v1','LISTED')",
+                    reviewId,
+                    sibling.getPracticeId(),
+                    itemId,
+                    workspace.getId());
+        });
+        return resultRow(sibling.getPracticeId(), sibling.getPracticeVersionId(), outcome, recordedAt);
+    }
+
+    private Result resultRow(long practiceId, @Nullable Long versionId, ResultOutcome outcome, Instant recordedAt) {
         var evidence = AdmittedResultFixtures.evidence("scm.pull-request.core");
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             var row = results.saveAndFlush(Result.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(workspace.getId())
                     .reviewId(reviewId)
-                    .practiceId(Objects.requireNonNull(practiceId))
+                    .practiceId(practiceId)
                     .practiceVersionId(versionId)
                     .itemId(itemId)
                     .itemVersion("v1")
@@ -319,7 +363,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                             .set("receipts", JsonNodeFactory.instance.arrayNode()))
                     .evidence(evidence)
                     .evidenceVersion((short) 1)
-                    .recordedAt(AT)
+                    .recordedAt(recordedAt)
                     .build());
             if (outcome == ResultOutcome.NOT_MET) {
                 problems.saveAndFlush(Problem.builder()

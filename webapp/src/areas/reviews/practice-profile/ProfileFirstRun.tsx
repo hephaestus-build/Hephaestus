@@ -6,6 +6,7 @@ import type { MemberReviewReadiness, ProfileReviewRef } from "@/api/types.gen";
 import { reviewEventPhrases } from "@/areas/reviews/vocabulary/review-event-defs";
 import { InlineLink } from "@/components/common/InlineLink";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { ALL_PRACTICE_GROUPS_LEVEL } from "@/components/practice-vocabulary/practice-profile-address";
 import {
 	OWN_REVIEW_STATUS_DEFS,
 	reviewProgressWords,
@@ -21,8 +22,6 @@ import {
 import { itemName } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 import { useWorkProvider } from "@/lib/work-provider-context";
-
-import { ALL_PRACTICE_GROUPS_LEVEL } from "./practice-profile-search";
 
 type Blocker = NonNullable<MemberReviewReadiness["blocker"]>;
 
