@@ -10,8 +10,10 @@ import {
 	triggerSyncJobMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { returnedJobMessage } from "@/areas/connections/admin/integrations/sync-format";
+import { WorkspaceFailedEventsNotice } from "@/areas/connections/admin/integrations/WorkspaceFailedEventsNotice";
 import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
 import { useConnectionSyncStatus } from "@/areas/connections/hooks/use-connection-sync-status";
+import { useFailedEventsCheck } from "@/areas/connections/hooks/use-failed-events-check";
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
 import { queryLoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -37,9 +39,11 @@ function IntegrationsOverview() {
 	const catalogOptions = getIntegrationCatalogOptions({ path: { workspaceSlug: slug } });
 	const catalogQuery = useQuery(catalogOptions);
 	useQueryReadRefusal(catalogOptions.queryKey, catalogQuery.isError, catalogQuery.error);
+	const { hasFailedEvents, failure: checkFailure } = useFailedEventsCheck(slug);
 	const state = queryLoadState(catalogQuery);
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
+	const checkRetryRef = useFocusOnLeave(headingId);
 
 	let catalog: ReactNode;
 	if (state.status === "error") {
@@ -82,6 +86,14 @@ function IntegrationsOverview() {
 				headingId={catalogQuery.isSuccess ? headingId : undefined}
 			/>
 
+			{hasFailedEvents && <WorkspaceFailedEventsNotice workspaceSlug={slug} />}
+			{checkFailure !== undefined && state.status === "ready" && (
+				<QueryErrorAlert
+					title="We could not check for failed events"
+					retryRef={checkRetryRef}
+					{...checkFailure}
+				/>
+			)}
 			{catalog}
 		</PageLayout>
 	);

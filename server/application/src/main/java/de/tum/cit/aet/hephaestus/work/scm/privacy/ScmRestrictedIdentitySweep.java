@@ -60,10 +60,16 @@ import tools.jackson.databind.JsonNode;
  * sweep removes it with the erasure's own stores when a pass sees it.
  *
  * <p>An erased identity's rows that an ERASING or FAILED request froze stay that request's to erase, so its receipts
- * stay true. Every other row of the identity is repaired, also while the request runs or stopped. The profile and each
- * membership store are repaired in separate short transactions: no transaction holds a user row and a membership row
- * together. A store that cannot be repaired waits for the next pass, and the pass that left it fails: only a finished
- * pass resets the age that the stale alert reads, and erasure recovery keeps access closed.
+ * stay true. A request that has not selected the person's data again yet does not know the rows of the writes that were
+ * open at its admission (#6793). Until that selection, the sweep leaves every membership, item link and authored item
+ * of the identity, so that the request finds and counts them. A request that stopped before it keeps them until an
+ * administrator resumes it, as it keeps its frozen rows. The profile, which names the person, is removed at once. A
+ * left row is not a failed pass. After that selection, the sweep repairs every row that the request did not freeze,
+ * also while the request runs or stopped.
+ *
+ * <p>The profile and each membership store are repaired in separate short transactions: no transaction holds a user row
+ * and a membership row together. A store that cannot be repaired waits for the next pass, and the pass that left it
+ * fails: only a finished pass resets the age that the stale alert reads, and erasure recovery keeps access closed.
  */
 @Component
 @ConditionalOnServerRole
@@ -335,10 +341,10 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
 
     /**
      * Erases the store's rows of the candidate in one short transaction. A deleted row would be missing from the step of
-     * the request that froze it, so for a {@code frozenFor} identity the rows that an unfinished request froze stay. They
-     * are read inside this transaction while it holds the requests' rows, so a Resume cannot freeze a row between the
-     * read and the delete. A lock conflict retries this transaction; a pass that still cannot repair it counts it as
-     * deferred for the next pass.
+     * the request that froze it, so for a {@code frozenFor} identity the rows that an unfinished request holds stay. They
+     * are read inside this transaction while it holds the requests' rows, so no Resume and no pass of the request can
+     * select a row between the read and the delete. A lock conflict retries this transaction; a pass that still cannot
+     * repair it counts it as deferred for the next pass.
      */
     private boolean erase(
             String storeName,
@@ -354,7 +360,9 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                 if (frozenFor != null) {
                     // A request's step holds its row only while it erases one store.
                     jdbc.execute("SET LOCAL lock_timeout = '30s'");
-                    held = requests.frozenRows(frozenFor).getOrDefault(storeName, Set.of());
+                    var request = requests.held(frozenFor);
+                    if (request.everyRow()) return 0L;
+                    held = request.frozen().getOrDefault(storeName, Set.of());
                 }
                 Set<PersonDataSelection.RowKey> frozenHere = held;
                 var outside = new PersonDataSelection(store.select(scope).rows().stream()

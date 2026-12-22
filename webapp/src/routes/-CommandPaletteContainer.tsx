@@ -7,7 +7,6 @@ import {
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { practiceSetupLevelFor } from "@/areas/practices/admin/practices/practice-search";
-import { practiceLevel } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { CommandPalette } from "@/components/command-palette/CommandPalette";
 import {
 	type DataPage,
@@ -16,6 +15,7 @@ import {
 	memberSearchPage,
 	type PalettePage,
 } from "@/components/command-palette/palette-pages";
+import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";

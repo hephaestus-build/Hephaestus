@@ -228,17 +228,19 @@ export function FeedbackLevel({
 							<FeedbackBody feedback={record} />
 						)}
 					</SheetSection>
-					{record.basis.length > 0 && (
-						<Section
-							level={3}
-							size="lg"
-							title="Based on"
-							foldKey={levelFoldKey("feedback", "based-on")}
-							className="min-w-0"
-						>
+					<Section
+						level={3}
+						size="lg"
+						title="Based on"
+						foldKey={levelFoldKey("feedback", "based-on")}
+						className="min-w-0"
+					>
+						{record.basis.length > 0 ? (
 							<FeedbackBasisList basis={record.basis} />
-						</Section>
-					)}
+						) : (
+							<p className="text-sm text-muted-foreground">{BASIS_NOT_LISTED}</p>
+						)}
+					</Section>
 					{record.checks.length > 0 && (
 						<Section
 							level={3}
@@ -301,6 +303,9 @@ function FeedbackWhat({ feedback }: { feedback: FeedbackRecord }) {
 		</ReviewFactGrid>
 	);
 }
+
+/** The server leaves out personal observations and does not say how many there are. */
+const BASIS_NOT_LISTED = "No observations listed. Observations from personal reviews stay private.";
 
 interface BasisResult {
 	resultId: string;

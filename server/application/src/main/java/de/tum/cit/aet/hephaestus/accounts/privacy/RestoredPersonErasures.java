@@ -34,10 +34,12 @@ class RestoredPersonErasures {
     private static final String STORE_FAILURE = "STORE_ERASURE_FAILED";
 
     /**
-     * The stops that recovery resumes, as Resume would: a store failure, whose retry the restore lost, and a frozen
-     * selection that lacks data. A temporary store failure keeps the erasure erasing for the next pass.
+     * The stops that recovery resumes, as Resume would: a store failure, whose retry the restore lost, a frozen
+     * selection that lacks data, and a write that did not end, which the restore did not bring back. A temporary store
+     * failure keeps the erasure erasing for the next pass.
      */
-    private static final Set<String> RESUMABLE = Set.of(STORE_FAILURE, PersonDataSelectionIncomplete.FAILURE_CODE);
+    private static final Set<String> RESUMABLE =
+            Set.of(STORE_FAILURE, PersonDataSelectionIncomplete.FAILURE_CODE, PersonDataOpenWrites.NOT_ENDED);
 
     private final PersonDataService service;
     private final PersonDataRequestRepository requests;
@@ -100,13 +102,14 @@ class RestoredPersonErasures {
                 .queryForList(
                         """
                         SELECT id FROM person_data_request
-                        WHERE (state = 'ERASING' OR (state = 'FAILED' AND failure_code IN (?, ?)))
+                        WHERE (state = 'ERASING' OR (state = 'FAILED' AND failure_code IN (?, ?, ?)))
                           AND created_at <= ?
                         ORDER BY created_at
                         """,
                         UUID.class,
                         STORE_FAILURE,
                         PersonDataSelectionIncomplete.FAILURE_CODE,
+                        PersonDataOpenWrites.NOT_ENDED,
                         Timestamp.from(restorePoint))
                 .stream()
                 .map(Objects::requireNonNull)
@@ -130,7 +133,7 @@ class RestoredPersonErasures {
         if (request.getState() != PersonDataRequest.State.FAILED || stop == null || !RESUMABLE.contains(stop)) return;
         boolean found;
         try {
-            found = !service.rebuildStopped(request).isEmpty();
+            found = !service.rebuildStopped(request, false).isEmpty();
         } catch (PersonDataCopyUnresolved unresolved) {
             found = true;
         }

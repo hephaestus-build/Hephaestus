@@ -37,6 +37,15 @@ public enum IntegrationState implements Lifecycle<IntegrationState> {
         return Optional.ofNullable(Objects.requireNonNull(LEGAL.get(this)).get(Objects.requireNonNull(next)));
     }
 
+    /**
+     * Whether a provider event or a server start may bind a connection in this state. A disconnected or suspended
+     * connection waits for a person: the provider can still report the installation, and that report is not a new
+     * decision.
+     */
+    public boolean admitsAutomaticBind() {
+        return this == PENDING || this == ACTIVE;
+    }
+
     @Override
     public boolean canTransitionTo(IntegrationState next) {
         return transitionTo(next).isPresent();

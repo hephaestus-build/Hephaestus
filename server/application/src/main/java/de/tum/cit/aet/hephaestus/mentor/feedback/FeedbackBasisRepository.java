@@ -3,9 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
@@ -113,26 +110,6 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
 
     List<FeedbackBasis> findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(
             long workspaceId, Collection<UUID> feedbackIds);
-
-    /**
-     * The later results that can close feedback on these practices: live, of the no-setup lineage, not migrated
-     * history, and from a review that the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other result, and checking one
-     * reads the work behind it, so the query leaves them out.
-     */
-    @Query(
-            value = """
-        SELECT r.* FROM result r JOIN review v ON v.workspace_id = r.workspace_id AND v.id = r.review_id
-        WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(:developerIds)
-           AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
-           AND r.ended_at IS NULL AND r.lineage_setup_id IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND v.""" + TeamAudience.REVIEW + """
-           AND r.evidence_version <>""" + " " + EvidenceVersion.MIGRATED + " ORDER BY r.recorded_at, r.id",
-            nativeQuery = true)
-    List<Result> findLaterOpportunities(
-            @Param("workspaceId") long workspaceId,
-            @Param("developerIds") Long[] developerIds,
-            @Param("practiceIds") Long[] practiceIds,
-            @Param("from") Instant from,
-            @Param("to") Instant to);
 
     @Query(value = """
         SELECT i.id AS id, i.kind AS kind, i.source_id AS sourceId, i.parent_id AS parentId,
