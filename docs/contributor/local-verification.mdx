@@ -5,12 +5,12 @@ title: Local verification
 | Command                 | What success proves                                                | Excludes                                                                                                                         |
 | ----------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `vp run check:affected` | Selected gates passed, including any tests they contain            | Unselected scopes, verification-only suites and builds, and CI-only checks                                                       |
-| `vp run check:push`     | Selected static checks, prose checks and focused unit tests passed | Complete frontend unit projects and Node suites, every Java test tier, Storybook, browser suites, builds other than the webapp bundle, and live-service tests |
+| `vp run check:push`     | The text checks of the changed trees passed, and the changed files have the correct format and pass lint | Every test, build, compiler and code generator, and the format and lint of files that did not change |
 | `vp run check`          | Every gate the `quality` task in `vite.config.ts` runs passed      | Distributable builds, browser and live-service tests, images, mutation analysis, and release security                            |
 | `vp run verify`         | The local verification suites and builds passed                    | Server integration and database tests, full-application E2E, live-service tests, images, mutation analysis, and release security |
 
 Run the tests of your change, and let the pre-push hook run `check:push`.
-The hook runs the static checks of the changed trees and the tests that the change touches directly ([Pre-push hook](#pre-push-hook)).
+The hook runs only checks that end in seconds, and no test ([Pre-push hook](#pre-push-hook)).
 `vp run check:push --plan` prints what it selects.
 `check:affected` runs the gates of the changed scopes without a push, with the tests that they contain.
 PR CI runs the complete suites.
@@ -156,13 +156,32 @@ Examples are a repeated push of a head that a gated push already sent, and a pus
 A push of a known commit to a new branch name still runs them.
 Pull request CI still runs every check.
 
-The pre-push hook runs `vp run check:push` with one task worker.
-It compares the same paths as `check:affected` and runs the static checks that `check:affected` selects for those scopes.
-`scripts/check-push.test.ts` names each exception with its reason, and fails when `check:affected` runs a check that the hook does not.
+The pre-push hook runs `vp run check:push`.
+It ends within about two minutes, also on a busy machine.
+It runs no test, no build, no Gradle, no type check of a whole tree and no code generator.
+Pull request CI runs those.
+
+The hook compares the same paths as `check:affected`, and runs these checks:
+
+- **Format** of the changed files, with the configuration that `vp run format` uses.
+- **Java format** of the changed Java files, without Gradle.
+  `scripts/check-java-format.ts` starts the formatter that Spotless pins, from the Gradle cache of the machine.
+  The hook says that it did not check the Java format when the cache is missing.
+  It says the same without a JDK of the version in `.java-version`.
+  `vp run format` repairs the changed Java files with the same formatter.
+  It starts Gradle only for a Gradle file, without a merge base, or when that formatter cannot run.
+- **Lint** of the changed source files that Oxlint reads. `oxlintTargets` in `scripts/lib/push-gates.ts` lists the paths outside `webapp/` and `extension/`.
+  The lint of a TypeScript file also type-checks that file.
+- **Markdown lint** of the changed docs pages.
+- **Text checks** of the changed trees, such as the prose, the docs addresses, the API rules and the shrinking lists.
+  `pushChecks` in `scripts/lib/push-gates.ts` lists them for each scope.
+
+`scripts/check-push.test.ts` fails when CI does not run a check of that list.
+The commit-msg hook checks each commit message before that.
 
 Before any check, the hook compares `node_modules` with `pnpm-lock.yaml`.
 If pnpm installed `node_modules` from a different lockfile, the hook stops with one line: run `pnpm install --frozen-lockfile`.
-An outdated install makes the type checks report thousands of errors that the change did not cause.
+An outdated install makes the lint report thousands of errors that the change did not cause.
 
 The hook does not write source files.
 `git push --no-verify` skips the hook.
@@ -171,26 +190,16 @@ If the hook cannot read the queue, it says so and checks against `origin/main` o
 A change under `db/changelog/` or to `db/master.xml` also runs the [changelog immutability guard](./database-migration#ci-validation) against the merge base.
 It refuses a changed released change set and a new raw SQL or custom change set without a rollback.
 
-The hook stops at the first failed check.
-To see every failure in one run, run `vp run check:push --keep-going` before you push.
-It runs each selected check to the end, then lists the failed checks.
-It exits with the status of the first failed check, as the hook does.
+These two checks and the release-note check run first. If one of them refuses the push, the hook stops there.
+Otherwise the hook runs every selected check and prints the output of those that failed.
 
 To see what a push would select before you push, run `vp run check:push --plan`.
 It prints the base, the merge base, the head, and whether uncommitted or untracked changes count.
-It also prints the scopes, the static tasks, the focused Node tests and the frontend unit selection.
-It says whether the push selects the server scope, and whether the migration order and changelog checks apply.
+It also prints the scopes and the checks, and says whether the migration order and changelog checks apply.
 It runs no check, reads no merge queue and calls no GitHub API.
 The plan certifies nothing: the hook still runs every check at push.
 
-For Node, it runs changed test files, existing source companion tests and the CI contract suites for workflow changes.
-A change under `.vite-hooks/` runs each test that runs a hook as a process.
-Such a test names the hook directory, `core.hooksPath` or the hook installer.
-This selection does not cover every fixture or resource input.
-The complete Node suites remain in `check` and CI.
-
-A server change runs one Gradle invocation: Spotless, PMD, and the compilation of main and test code.
-CI runs every Java test tier, including the architecture tier.
+CI compiles the server and runs PMD and every Java test tier, including the architecture tier.
 A pull request run executes the architecture tier for a server change, and the merge group executes it again before the merge.
 For a stacked layer, a change of only migrations and a [rename-only head](./ci-cd.mdx#rename-only-heads), the merge group is the first run of the tier.
 A failure shows in the check `Server tests / Architecture`.
@@ -206,31 +215,22 @@ After a change to a module boundary, run the affected architecture test class be
 A docs or instruction change also runs the instruction gate.
 The workflow parser and CI linters remain outside the hook.
 
-For the webapp and the extension, the hook runs the changed test files and the colocated test of each changed source, such as `Dialog.test.tsx` beside `Dialog.tsx`.
-It never runs a complete unit project.
+CI owns each check that needs a build, a compiler or a test runner:
 
-Through the router, one component reaches most route tests.
-A test helper, a network mock, the setup file, a shared input such as `package.json`, or a resource reaches every test.
-A complete unit project is too slow for a hook on one worker.
-The type check and lint of the tree catch a broken import or a deleted file.
-When a changed file can reach tests that did not run, the hook says so.
-
-| The hook checks | Only PR CI checks |
+| Only CI checks | CI job |
 | --- | --- |
-| Format, lint and type check of each changed tree | The complete webapp and extension unit projects |
-| The changed frontend tests and the colocated tests of changed sources | Tests that reach a change through imports, a helper, a mock, the setup file or a shared input |
-| Changed Node tests, their source companions, the CI contract suites for workflow changes, and the tests that run a hook for a hook change | The complete Node suites |
-| Spotless, PMD, and the compilation of main and test code for a server change | The Java test tiers and the check that each test is in a tier |
-| The webapp build and its bundle budget, for a webapp change | Storybook, the browser suites, the other builds and the images |
+| Compilation of main and test code, PMD, and the format of the Gradle scripts | `Quality / Server` |
+| The Java test tiers | `Server tests` |
+| Generated API clients, configuration reference, schema drift and ERD | `Build / Generated API` |
+| Lint and type check of the whole webapp, and its build with the bundle budget | `Quality / Webapp` |
+| Webapp unit tests | `Quality / Webapp tests` |
+| Lint, type check, tests and build of the extension | `Quality / Extension` |
+| Type check of the tooling, the docs build and the rendered diagrams | `Quality / Tooling and docs` |
+| Node test suites | `Quality / Tooling and docs tests` |
 
-Without a merge base, the hook cannot choose, so it runs the complete unit projects.
-For the extension, that is the unit project, without Storybook.
-To run a complete frontend unit project before you push, run `vp run test:webapp` or `vp run test:extension`.
-Each test runner uses one worker.
-If a frontend unit run prints nothing for five minutes, the hook stops it and fails.
-On Linux and macOS, each Node process of the run first writes a diagnostic report, and the hook prints their directory.
+To see a failure of one of these before CI, run its task by name, such as `vp run test:webapp`.
 
-The webapp build takes seconds, and the browser suites in CI build the same bundle.
+Without a merge base, the hook runs every text check, and CI formats and lints the changed files.
 
 A change under `scripts/` selects the tooling checks and each tree whose CI path filter in `cicd.yml` names the file.
 Pull request CI runs the same trees for that change.
@@ -239,9 +239,9 @@ A generated file selects the trees that read it. The ERD selects docs. A generat
 The check that regenerates them from their sources runs only in CI.
 
 An unknown path selects every scoped check.
-The hook does not fetch, install tools, start a browser or build an artifact other than the webapp bundle.
+The hook does not fetch, install tools, start a browser or build an artifact.
 If a pinned tool is absent from the shared cache, run `vp run check` once in any worktree of the clone.
-The hook reports its selected scope and the suites that still require the full gate or CI.
+The hook reports its selected scopes and the result of each check.
 It checks the current worktree, its HEAD and pending changes.
 Before you push another local ref, run the full gate on that exact commit.
 
@@ -307,9 +307,9 @@ their inputs and cached outputs.
 Vite does not cache a second verdict over the Java build. The scoped
 commands `format:java:check` and `lint:java` use the same native tasks. Test execution remains uncached.
 
-`gate:server` and the Java check of the pre-push hook run Gradle with `--continue`.
+`gate:server` runs Gradle with `--continue`.
 Thus, one run reports each failure that another failure does not block.
-PMD needs the compiled main and test code, so both runs compile it.
+PMD needs the compiled main and test code, so the run compiles it.
 
 Gradle reports individual deprecations through `org.gradle.warning.mode=all`. The pinned
 [GraphQL code-generation plugin](https://github.com/kobylynskyi/graphql-java-codegen/blob/v5.10.0/plugins/gradle/graphql-java-codegen-gradle-plugin/src/main/java/io/github/kobylynskyi/graphql/codegen/gradle/GraphQLCodegenGradleTask.java#L1022)
