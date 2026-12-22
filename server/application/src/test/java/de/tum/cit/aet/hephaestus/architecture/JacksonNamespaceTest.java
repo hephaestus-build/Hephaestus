@@ -5,7 +5,6 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPac
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.platform.openapi.JSpecifyRequiredModelConverter;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -14,18 +13,13 @@ import org.junit.jupiter.api.Test;
  * it.
  *
  * <p>Annotation imports ({@code com.fasterxml.jackson.annotation.*}) stay valid: Jackson 3 reads that shared
- * namespace natively. {@link JSpecifyRequiredModelConverter} implements swagger-core's {@code ModelConverter}, whose
- * API exposes a Jackson 2 {@code JavaType}, and its test reads swagger-core's Jackson 2 output.
+ * namespace natively.
  */
 class JacksonNamespaceTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldUseJackson3WhenCodeReadsOrWritesJson() {
         ArchRule rule = noClasses()
-                .that()
-                .doNotBelongToAnyOf(JSpecifyRequiredModelConverter.class)
-                .and()
-                .doNotHaveFullyQualifiedName(JSpecifyRequiredModelConverter.class.getName() + "Test")
                 .should()
                 .dependOnClassesThat(resideInAPackage("com.fasterxml.jackson..")
                         .and(not(resideInAPackage("com.fasterxml.jackson.annotation.."))))
