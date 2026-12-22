@@ -139,7 +139,14 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 rows, references, connections, hooks, resources, repairs, removals, event -> {}, clock);
         ReflectionTestUtils.setField(registrations, "entityManager", Objects.requireNonNull(entities));
         dispatcher = new ProviderResourceRepairDispatcher(
-                rows, references, resources, repairs, registrations, manager, clock, new SimpleMeterRegistry());
+                rows,
+                references,
+                resources,
+                repairs,
+                registrations,
+                manager,
+                clock,
+                new ProviderResourceRepairMetrics(rows, new SimpleMeterRegistry()));
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
     }
 

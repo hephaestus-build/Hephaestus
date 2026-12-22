@@ -2,19 +2,16 @@ package de.tum.cit.aet.hephaestus.connections.repair;
 
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,7 +42,7 @@ public class ProviderResourceRepairDispatcher {
     private final ProviderResourceRegistrations registrations;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    private final MeterRegistry metrics;
+    private final ProviderResourceRepairMetrics metrics;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -58,7 +55,7 @@ public class ProviderResourceRepairDispatcher {
             ProviderResourceRegistrations registrations,
             PlatformTransactionManager transactionManager,
             Clock clock,
-            MeterRegistry metrics) {
+            ProviderResourceRepairMetrics metrics) {
         this.repairs = repairs;
         this.references = references;
         this.resources = resources;
@@ -111,7 +108,7 @@ public class ProviderResourceRepairDispatcher {
                         () -> Boolean.TRUE.equals(transactions.execute(status -> permitDispatch(repairId, attempt)))))
                 .orElse(Removal.NEEDS_AUTHORIZATION);
         transactions.executeWithoutResult(status -> finish(attempt, repairId, outcome));
-        count(attempt, outcome.name().toLowerCase(Locale.ROOT));
+        metrics.ended(attempt.resource().kind(), outcome);
     }
 
     private void discover(UUID repairId, Attempt attempt) {
@@ -123,11 +120,11 @@ public class ProviderResourceRepairDispatcher {
             case Discovery.Found found -> registrations.recordDiscovered(repairId, found.resources());
             case Discovery.NotAuthorized _ -> {
                 transactions.executeWithoutResult(status -> finish(attempt, repairId, Removal.NEEDS_AUTHORIZATION));
-                count(attempt, "needs_authorization");
+                metrics.ended(attempt.resource().kind(), Removal.NEEDS_AUTHORIZATION);
             }
             case Discovery.Unconfirmed _ -> {
                 transactions.executeWithoutResult(status -> finish(attempt, repairId, Removal.AWAITING_CONFIRMATION));
-                count(attempt, "discovery_unconfirmed");
+                metrics.discoveryUnconfirmed(attempt.resource().kind());
             }
         }
     }
@@ -149,7 +146,7 @@ public class ProviderResourceRepairDispatcher {
                                 .getClass()
                                 .getName())
                 .log("Hephaestus could not process a provider removal; it tries again later");
-        count(attempt, "internal_error");
+        metrics.failed(attempt.resource().kind());
         transactions.executeWithoutResult(status -> {
             ProviderResourceRepair repair = attempted(attempt, repairId);
             if (repair == null) return;
@@ -163,16 +160,6 @@ public class ProviderResourceRepairDispatcher {
                             : ProviderResourceRepair.State.PENDING,
                     clock.instant());
         });
-    }
-
-    private void count(Attempt attempt, String outcome) {
-        metrics.counter(
-                        ConnectionMetrics.INTEGRATION_PROVIDER_REPAIR_ATTEMPTS,
-                        "kind",
-                        attempt.resource().kind().path(),
-                        "outcome",
-                        outcome)
-                .increment();
     }
 
     private @Nullable Attempt claim(UUID id) {

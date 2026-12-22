@@ -175,7 +175,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 registrations,
                 manager,
                 Clock.systemUTC(),
-                new SimpleMeterRegistry());
+                new ProviderResourceRepairMetrics(rows, new SimpleMeterRegistry()));
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
         transactions = new TransactionTemplate(manager);
     }
