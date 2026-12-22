@@ -383,6 +383,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 .requestedById(accountId(upstream.admin()))
                 .budgetUsd(budgetUsd)
                 .requestKey(UUID.randomUUID())
+                .requestDigest("a".repeat(64))
                 .practiceIds(Arrays.stream(selected).map(Practice::getId).toList())
                 .reuse(reuse)
                 .build());

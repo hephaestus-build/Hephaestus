@@ -734,6 +734,34 @@ export const PartialScan = meta.story({
 	},
 });
 
+/** A practice about the repository itself judges no file, so its row counts none. */
+export const PracticeAboutTheRepositoryItself = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailScanManyJobs,
+			practices: reviewDetailScanManyJobs.practices.slice(0, 1).flatMap((practice) => [
+				{
+					...practice,
+					itemCounts: { listed: 4, reviewed: 4, reused: 0, withheld: 0, notReviewed: 0 },
+				},
+				{
+					...practice,
+					practiceSlug: "states-its-license",
+					practiceName: "The repository states its license",
+					level: "ITEM" as const,
+					itemCounts: { listed: 1, reviewed: 1, reused: 0, withheld: 0, notReviewed: 0 },
+				},
+			]),
+		}),
+		onRequestReview: undefined,
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("The repository states its license")).toBeVisible();
+		await expect(panel.getAllByText(/^Files:/u)).toHaveLength(1);
+	},
+});
+
 /** Without its execution details the review keeps its request and its end, and claims no start. */
 export const RuntimeExpired = meta.story({
 	args: { review: ready(reviewDetailExpiredRuntime) },

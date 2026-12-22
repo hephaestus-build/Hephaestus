@@ -677,9 +677,11 @@ function ReviewPracticeList({
 								{practice.status !== "DONE" &&
 									(!recorded || hasText(practice.reason)) &&
 									reason !== undefined && <span>{reason}</span>}
-								{review.kind === "SCAN" && itemCountsLine(practice) !== "" && (
-									<span className="text-xs">Files: {itemCountsLine(practice)}</span>
-								)}
+								{review.kind === "SCAN" &&
+									practice.level === "MEMBER" &&
+									itemCountsLine(practice) !== "" && (
+										<span className="text-xs">Files: {itemCountsLine(practice)}</span>
+									)}
 								{practice.script !== null && (
 									<span className="text-xs">
 										<PracticeScriptTraceLine

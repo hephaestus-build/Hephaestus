@@ -16,4 +16,4 @@ The routes under `/workspaces/{workspaceSlug}/practices/scans` are removed:
 
 Error answers name `reviewId` and `activeReviewId` in place of `scanId` and `activeScanId`, and the SARIF file names `reviewId`.
 
-The report body changes too. It no longer embeds the scan summary or `complete`; it has `reviewId`, `status`, `ref`, `requestedBy` and `budgetUsd`, and the review itself comes from `GET /practices/reviews/{reviewId}`. A review schedule no longer has `setupId`, and a comparison of two reviews no longer has the difference `UNKNOWN`.
+The report body changes too. It no longer embeds the scan summary or `complete`; it has `reviewId`, `status`, `ref`, `requestedBy` and `budgetUsd`, and the review itself comes from `GET /practices/reviews/{reviewId}`. A review schedule no longer has `setupId`. A review and its comparison with an earlier one no longer have `evidence`, and the comparison no longer has the difference `UNKNOWN`.
