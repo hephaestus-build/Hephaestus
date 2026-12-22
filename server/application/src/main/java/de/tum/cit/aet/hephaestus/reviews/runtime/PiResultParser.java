@@ -265,10 +265,10 @@ public class PiResultParser {
      * One admitted practice's program run, as {@link SandboxLayout#PRACTICE_SCRIPT_REPORT_FILE} reported it.
      *
      * @param programDigest the SHA-256 of the staged script as the runner reported it; null for the built-in
-     * @param stopReason why the program stopped without a candidate; null exactly when it returned one, or did not
-     *     finish
-     * @param calls the calls the program made, {@code {review}}; null when the practice is not named by the report
-     * @param coverageReached the reads the program's host counted; null when not named by the report
+     * @param stopReason why the program stopped without a candidate; null when it returned one, and when no valid
+     *     entry names the practice
+     * @param calls the calls the program made, {@code {review}}; null when no valid entry names the practice
+     * @param coverageReached the reads the program's host counted; null when no valid entry names the practice
      * @param reviewSessions what the practice's review sessions did as the runner counted it,
      *     {@code {modelCalls, evidenceRefusals, formatRefusals}}; null when the report does not say. These are the
      *     runner's own counts, not the calls that the proxy billed.
@@ -350,19 +350,24 @@ public class PiResultParser {
             "durationMs");
 
     /**
-     * The program runs of one attempt, one per admitted practice. An entry with a value outside the contract, a
-     * duplicate slug, or a slug the job did not admit is dropped and counted. An admitted practice that a whole
-     * report does not name did not finish. A truncated report says nothing about the practices it does not name, so
-     * they get no run.
+     * The program runs of one attempt, exactly one per admitted practice. A practice gets {@link
+     * ScriptRunStatus#NOT_FINISHED} when no valid entry says how its program ended: the report is missing, unreadable or
+     * truncated before it, or does not name it, or its entry is a duplicate or outside the contract. An entry of a
+     * practice that the job did not admit is dropped. Each defect of a report that exists is counted.
      *
-     * <p>A missing or unreadable report yields no runs at all. It says nothing about any program, and recording "did
-     * not finish" for each would turn a lost file into a claim about the programs. An invalid report never creates a
-     * verdict: it only explains execution.
+     * <p>A report never creates a verdict: it only explains execution.
      *
      * @param admitted the program kind of each admitted practice, by slug: custom when its commit holds a script
      */
     public List<PracticeScriptRunReport> parsePracticeScriptReport(
             byte @Nullable [] reportFile, Map<String, ScriptKind> admitted) {
+        Map<String, PracticeScriptRunReport> runs = reportedRuns(practiceScriptEntries(reportFile), admitted);
+        admitted.forEach((slug, kind) -> runs.putIfAbsent(slug, PracticeScriptRunReport.notFinished(slug, kind)));
+        return List.copyOf(runs.values());
+    }
+
+    /** The entries of the report; empty when there is none to read. */
+    private Iterable<JsonNode> practiceScriptEntries(byte @Nullable [] reportFile) {
         if (reportFile == null || reportFile.length == 0) {
             return List.of();
         }
@@ -397,6 +402,11 @@ public class PiResultParser {
                             "no report schema version 3, bounded practices array or truncation flag"));
             return List.of();
         }
+        return entries;
+    }
+
+    private Map<String, PracticeScriptRunReport> reportedRuns(
+            Iterable<JsonNode> entries, Map<String, ScriptKind> admitted) {
         Set<String> named = new HashSet<>();
         Map<String, PracticeScriptRunReport> runs = new TreeMap<>();
         for (JsonNode entry : entries) {
@@ -410,19 +420,13 @@ public class PiResultParser {
             boolean first = named.add(slug);
             PracticeScriptRunReport run = practiceScriptRun(slug, entry, admitted.get(slug));
             if (run == null || !first) {
-                // The runner did name the practice, so it gets no run rather than one the runner did not report.
                 recordFailure("practice_script_report", new IllegalArgumentException("invalid or duplicate entry"));
                 runs.remove(slug);
                 continue;
             }
             runs.put(slug, run);
         }
-        if (!truncated.asBoolean()) {
-            admitted.forEach((slug, kind) -> {
-                if (!named.contains(slug)) runs.put(slug, PracticeScriptRunReport.notFinished(slug, kind));
-            });
-        }
-        return List.copyOf(runs.values());
+        return runs;
     }
 
     private static @Nullable PracticeScriptRunReport practiceScriptRun(

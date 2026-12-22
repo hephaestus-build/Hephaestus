@@ -158,14 +158,16 @@ The server exports these meters.
 | `agent.job.retention.stripped`, `agent.job.retention.deleted` | Rows that the retention sweep pruned. |
 | `llm.budget.exhausted`, `llm.budget.blocked` | A crossed budget cap, and work that a cap refused. `surface="model_call"` counts model calls of a running job that the model proxy refused. |
 | `practice.review.refused` | Refused reviews, by `phase` (`submission` or `execution`) and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. |
-| `agent.review.practice_scripts` | One count for each practice in the report of a review attempt, by `status`: `ok`, `withheld`, `failed`, `not_reached` or `not_finished`. |
+| `agent.review.practice_scripts` | One count for each practice that a review attempt gave to its sandbox, by `status`: `ok`, `withheld`, `failed`, `not_reached` or `not_finished`. The status `not_finished` means that the review has no record of how the script ended. An attempt that returns to the queue counts none. |
 
-A growing share of `failed`, `not_reached` or `not_finished` in `agent.review.practice_scripts` means that scripts stop before they return a result.
+A growing share of `failed` or `not_reached` in `agent.review.practice_scripts` means that scripts stop before they return a result.
+A growing share of `not_finished` means that sandboxes stop before they write their report, or that the server cannot read it.
+The counter `agent.pi.result.parse.failure` with `stage="practice_script_report"` counts the defects of reports that the server read.
 
 ## Why practice scripts stop early [#the-trace-line]
 
 Each practice of a review runs one script: its practice script, or the built-in review.
-The review's sheet under **Practice reviews → Reviews** has one trace line for each practice that ran a script.
+The review's sheet under **Practice reviews → Reviews** has one trace line for each practice that the review's last sandbox received.
 The line starts with how the script ended:
 
 | The line starts with | Meaning | Fix |
@@ -173,7 +175,7 @@ The line starts with how the script ended:
 | **… returned a candidate observation** | The script returned a valid candidate observation. Admission can still withhold it. | None. |
 | **… stopped without a candidate observation** | The script stopped, for the reason that the line gives, such as `it raised an error` or `it ran out of time`. | For an error, select **Edit the script**, and [test the script locally](/contributor/practice-script-runner#test-a-script-locally). For time or budget, see below. |
 | **The review ended before … started** | The attempt ran out of time or budget, or was cancelled, before it reached this practice. | See below. |
-| **… did not finish** | The review's report does not name the script, for example because the sandbox stopped. | See below. If it continues, read the sandbox log that the job keeps. |
+| **The review has no record of how … ended** | The review's report is missing, is not valid, or does not say how the script ended. For example, the sandbox stopped before it wrote the report. The script can still have returned a result. | See below. If it continues, read the sandbox log that the job keeps. |
 
 The practices of a review share the timeout of the **Practice reviews** assignment.
 If many practices of one review run out of time, raise that timeout on the **AI models** page.

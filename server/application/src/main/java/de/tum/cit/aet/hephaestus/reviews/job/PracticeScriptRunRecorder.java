@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallback
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser.PracticeScriptRunReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
@@ -21,6 +22,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -30,6 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 @ConditionalOnAgentRuntime
 @RequiredArgsConstructor
+@Slf4j
 class PracticeScriptRunRecorder {
 
     private final PiResultParser parser;
@@ -44,12 +47,20 @@ class PracticeScriptRunRecorder {
      * composition: it returned its report, and its requeue transaction records it. The counter moves only when the rows
      * commit.
      *
-     * @param report the collected report; {@code null} when the runner wrote none, which records nothing
+     * @param report the collected report; {@code null} when the runner wrote none, which records each admissible practice
+     *     as {@link ScriptRunStatus#NOT_FINISHED}
      */
     void record(ReviewJob job, byte @Nullable [] report, Instant finishedAt) {
-        if (report == null) return;
-        // The runner is given only the admissible practices, so only they can be missing from its report.
-        var admitted = assignments.admissible(job).stream()
+        List<ReviewAssignmentSnapshot> admissible;
+        try {
+            // The runner is given only the admissible practices, so only they can be missing from its report.
+            admissible = assignments.admissible(job);
+        } catch (JobPreparationException e) {
+            // Without its frozen assignments a run has no practice version to name. The attempt must still end.
+            log.warn("Review script runs not recorded, assignments unavailable: jobId={}", job.getId(), e);
+            return;
+        }
+        var admitted = admissible.stream()
                 .collect(Collectors.toMap(ReviewAssignmentSnapshot::practiceSlug, Function.identity()));
         long workspaceId = job.getWorkspaceId();
         Map<String, ScriptKind> kinds = new HashMap<>();

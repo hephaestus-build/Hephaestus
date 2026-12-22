@@ -38,6 +38,10 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
     private static final Map<String, ScriptKind> ADMITTED =
             Map.of("comment-quality", ScriptKind.BUILTIN, "error-handling", ScriptKind.CUSTOM);
 
+    private static final List<PracticeScriptRunReport> NO_RECORD = List.of(
+            PracticeScriptRunReport.notFinished("comment-quality", ScriptKind.BUILTIN),
+            PracticeScriptRunReport.notFinished("error-handling", ScriptKind.CUSTOM));
+
     private static final String DIGEST = "0123456789abcdef".repeat(4);
 
     private static final String ERROR_PLACEHOLDER = "\"@@error@@\"";
@@ -368,10 +372,13 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRecordNoRunForAnAdmittedPracticeWhenATruncatedReportDoesNotNameIt() {
+    void shouldRecordAnAdmittedPracticeAsNotFinishedWhenATruncatedReportDoesNotNameIt() {
         List<PracticeScriptRunReport> runs = parse(report(true, ok("comment-quality")));
 
-        assertThat(runs).extracting(PracticeScriptRunReport::practiceSlug).containsExactly("comment-quality");
+        assertThat(runs)
+                .extracting(PracticeScriptRunReport::practiceSlug, PracticeScriptRunReport::status)
+                .containsExactly(
+                        tuple("comment-quality", ScriptRunStatus.OK), tuple("error-handling", ScriptRunStatus.NOT_FINISHED));
         assertThat(failures()).isZero();
     }
 
@@ -423,33 +430,44 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
 
     @ParameterizedTest
     @MethodSource("entriesOutsideTheContract")
-    void shouldDropAnEntryWithoutClaimingTheProgramDidNotFinishWhenItIsOutsideTheContract(Consumer<ObjectNode> defect) {
+    void shouldKeepNothingOfAnEntryButItsPracticeWhenItIsOutsideTheContract(Consumer<ObjectNode> defect) {
         ObjectNode entry = entry("comment-quality", "ok", null);
         defect.accept(entry);
 
         List<PracticeScriptRunReport> runs = parse(report(entry.toString(), ok("error-handling")));
 
-        assertThat(runs).extracting(PracticeScriptRunReport::practiceSlug).containsExactly("error-handling");
+        assertThat(runs)
+                .extracting(PracticeScriptRunReport::practiceSlug, PracticeScriptRunReport::status)
+                .containsExactly(
+                        tuple("comment-quality", ScriptRunStatus.NOT_FINISHED), tuple("error-handling", ScriptRunStatus.OK));
+        assertThat(runs.getFirst())
+                .isEqualTo(PracticeScriptRunReport.notFinished("comment-quality", ScriptKind.BUILTIN));
         assertThat(failures()).isEqualTo(1d);
     }
 
     @Test
-    void shouldDropTheEntryWhenACustomProgramNamesNoDigest() {
+    void shouldRecordNotFinishedWhenACustomProgramNamesNoDigest() {
         ObjectNode entry = entry("error-handling", "ok", null);
         entry.set("program", MAPPER.readTree("{\"kind\":\"custom\",\"digest\":null}"));
 
         List<PracticeScriptRunReport> runs = parse(report(ok("comment-quality"), entry.toString()));
 
-        assertThat(runs).extracting(PracticeScriptRunReport::practiceSlug).containsExactly("comment-quality");
+        assertThat(runs)
+                .extracting(PracticeScriptRunReport::practiceSlug, PracticeScriptRunReport::status)
+                .containsExactly(
+                        tuple("comment-quality", ScriptRunStatus.OK), tuple("error-handling", ScriptRunStatus.NOT_FINISHED));
         assertThat(failures()).isEqualTo(1d);
     }
 
     @Test
-    void shouldDropEveryEntryOfASlugWhenTheReportNamesItTwice() {
+    void shouldRecordNotFinishedWhenTheReportNamesAPracticeTwice() {
         List<PracticeScriptRunReport> runs =
                 parse(report(ok("comment-quality"), failedWithError("comment-quality", "boom"), ok("error-handling")));
 
-        assertThat(runs).extracting(PracticeScriptRunReport::practiceSlug).containsExactly("error-handling");
+        assertThat(runs)
+                .extracting(PracticeScriptRunReport::practiceSlug, PracticeScriptRunReport::status)
+                .containsExactly(
+                        tuple("comment-quality", ScriptRunStatus.NOT_FINISHED), tuple("error-handling", ScriptRunStatus.OK));
     }
 
     @ParameterizedTest
@@ -466,15 +484,15 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
                 "[]",
                 "{}"
             })
-    void shouldRecordNothingWhenTheReportIsInvalid(String report) {
-        assertThat(parse(report)).isEmpty();
+    void shouldRecordEveryAdmittedPracticeAsNotFinishedWhenTheReportIsInvalid(String report) {
+        assertThat(parse(report)).containsExactlyElementsOf(NO_RECORD);
         assertThat(failures()).isEqualTo(1d);
     }
 
     @Test
-    void shouldRecordNothingWhenThereIsNoReport() {
-        assertThat(parser.parsePracticeScriptReport(null, ADMITTED)).isEmpty();
-        assertThat(parser.parsePracticeScriptReport(new byte[0], ADMITTED)).isEmpty();
+    void shouldRecordEveryAdmittedPracticeAsNotFinishedWhenThereIsNoReport() {
+        assertThat(parser.parsePracticeScriptReport(null, ADMITTED)).containsExactlyElementsOf(NO_RECORD);
+        assertThat(parser.parsePracticeScriptReport(new byte[0], ADMITTED)).containsExactlyElementsOf(NO_RECORD);
         assertThat(failures()).isZero();
     }
 
@@ -483,8 +501,8 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
         String entries = report(ok("comment-quality"));
         String atLimit = entries + " ".repeat(PiResultParser.PRACTICE_SCRIPT_REPORT_MAX_BYTES - entries.length());
 
-        assertThat(parse(atLimit)).hasSize(ADMITTED.size());
-        assertThat(parse(atLimit + " ")).isEmpty();
+        assertThat(run(parse(atLimit), "comment-quality").status()).isEqualTo(ScriptRunStatus.OK);
+        assertThat(parse(atLimit + " ")).containsExactlyElementsOf(NO_RECORD);
         assertThat(failures()).isEqualTo(1d);
     }
 
@@ -507,8 +525,10 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
         String overLimit = report(admitted.keySet().stream().map(shortEntry).toArray(String[]::new));
 
         assertThat(parser.parsePracticeScriptReport(atLimit.getBytes(UTF_8), admitted))
-                .hasSize(admitted.size());
+                .filteredOn(run -> run.status() == ScriptRunStatus.OK)
+                .hasSize(PiResultParser.PRACTICE_SCRIPT_REPORT_MAX_ENTRIES);
         assertThat(parser.parsePracticeScriptReport(overLimit.getBytes(UTF_8), admitted))
-                .isEmpty();
+                .hasSize(admitted.size())
+                .allSatisfy(run -> assertThat(run.status()).isEqualTo(ScriptRunStatus.NOT_FINISHED));
     }
 }

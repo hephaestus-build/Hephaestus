@@ -107,7 +107,7 @@ export const EveryResult = meta.story({
 			"Withheld",
 			"Failed: error",
 			"Failed: ran out of time",
-			"Did not finish",
+			"Not recorded",
 		]);
 		await expect(canvas.queryByText(/\$|USD/u)).not.toBeInTheDocument();
 	},
@@ -173,7 +173,7 @@ export const NotFinished = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
 		const row = scriptRow(table, "Decisions are written down");
-		await expect(row.getByText("Did not finish")).toBeVisible();
+		await expect(row.getByText("Not recorded")).toBeVisible();
 		await expect(cellUnder(table, row, "Time")).toHaveTextContent("—none");
 		const guide = row.getByRole("link", {
 			name: /^Why scripts stop early for Decisions are written down/u,

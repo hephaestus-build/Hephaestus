@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -87,13 +89,52 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRecordNothingWhenThereIsNoHostReport() {
+    void shouldRecordEachAdmissiblePracticeAsNotFinishedWhenThereIsNoHostReport() {
         var runs = mock(ScriptRunRepository.class);
         var assignments = mock(ReviewJobAssignments.class);
+        var job = RuntimeReviewTestData.job();
+        when(assignments.admissible(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
+        var recorded = new ArrayList<ScriptRun>();
+        doAnswer(invocation -> {
+                    Iterable<ScriptRun> rows = invocation.getArgument(0);
+                    rows.forEach(recorded::add);
+                    return rows;
+                })
+                .when(runs)
+                .saveAll(any());
         var mapper = new JsonMapper();
         var meters = new SimpleMeterRegistry();
         new PracticeScriptRunRecorder(new PiResultParser(mapper, meters), runs, meters, mapper, assignments)
-                .record(RuntimeReviewTestData.job(), null, Instant.EPOCH);
-        verifyNoInteractions(runs, assignments);
+                .record(job, null, Instant.EPOCH);
+
+        assertThat(recorded).singleElement().satisfies(run -> {
+            assertThat(run.getId().getPracticeId()).isEqualTo(31);
+            assertThat(run.getPracticeVersionId()).isEqualTo(32);
+            assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.NOT_FINISHED);
+            assertThat(run.getStopReason()).isNull();
+            assertThat(run.getCalls()).isNull();
+            assertThat(run.getDurationMs()).isNull();
+        });
+        assertThat(meters.counter("agent.review.practice_scripts", "status", "not_finished")
+                        .count())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldLetTheAttemptEndWithoutRunsWhenItsAssignmentsAreUnavailable() {
+        var runs = mock(ScriptRunRepository.class);
+        var assignments = mock(ReviewJobAssignments.class);
+        var job = RuntimeReviewTestData.job();
+        when(assignments.admissible(job))
+                .thenThrow(new JobPreparationException(
+                        JobPreparationException.Reason.INPUT_CONTRACT_INVALID,
+                        "The review is unavailable in this workspace"));
+        var mapper = new JsonMapper();
+        var meters = new SimpleMeterRegistry();
+        var recorder = new PracticeScriptRunRecorder(
+                new PiResultParser(mapper, meters), runs, meters, mapper, assignments);
+
+        assertThatCode(() -> recorder.record(job, null, Instant.EPOCH)).doesNotThrowAnyException();
+        verifyNoInteractions(runs);
     }
 }
