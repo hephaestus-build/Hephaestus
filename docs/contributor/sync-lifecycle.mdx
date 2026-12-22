@@ -231,7 +231,7 @@ These reports change the workspace, but they do not activate the connection.
 If GitHub suspends the installation too, the workspace stays paused until GitHub releases it.
 If GitHub reports an uninstall, the connection ends. If no other source control connection is active, the workspace closes.
 
-A paused workspace skips a rename and a new repository selection.
+GitHub's rename and selection events skip a paused workspace.
 The next server start reads both from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
 
 A disconnected installation no longer changes the workspace. A suspended one does not either while another source control connection is active.

@@ -69,6 +69,10 @@ public class GitHubInstallationRequests {
     /** Whether the workspace's connection to the installation waits for a person to connect it again. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean awaitsPerson(long workspaceId, long installationId) {
+        return waits(workspaceId, installationId);
+    }
+
+    private boolean waits(long workspaceId, long installationId) {
         return connections
                 .findReferenced(new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId)))
                 .filter(connection -> !connection.state().admitsAutomaticBind())
@@ -78,7 +82,7 @@ public class GitHubInstallationRequests {
     /** Whether the installation waits for a person and GitHub's reports on it do not change the workspace meanwhile. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean isOutOfUse(long workspaceId, long installationId) {
-        return awaitsPerson(workspaceId, installationId) && !reports.appliesTo(workspaceId, installationId);
+        return waits(workspaceId, installationId) && !reports.appliesTo(workspaceId, installationId);
     }
 
     /** An adopted installation got its one workspace from the admin; an event never creates another. */

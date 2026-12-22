@@ -410,6 +410,8 @@ public class ConnectionService {
      *
      * @return whether the row is active
      * @throws IllegalStateException if an admin disconnected the row, or ended it after it was read
+     * @throws org.springframework.web.server.ResponseStatusException if the removal of the installation at GitHub is
+     *     still unresolved
      */
     @Transactional
     public boolean upsertGitHubAppConnection(
@@ -423,7 +425,9 @@ public class ConnectionService {
                 new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()),
                 null);
 
-        var suspended = findReferenced(ref).filter(row -> row.getState() == IntegrationState.SUSPENDED);
+        var suspended = connectionRepository
+                .findByWorkspaceIdAndKindAndInstanceKey(ref.workspaceId(), ref.kind(), instanceKey)
+                .filter(row -> row.getState() == IntegrationState.SUSPENDED);
         if (suspended.isPresent()) {
             followAccountName(suspended.get(), appId, installationId, accountLogin);
             return false;
