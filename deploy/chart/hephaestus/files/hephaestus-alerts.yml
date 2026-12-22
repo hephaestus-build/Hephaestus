@@ -212,9 +212,15 @@ groups:
         annotations:
           summary: Integration events kept retrying for 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # The claim takes the oldest due event whose scope is free, so a due event that keeps waiting means that no server
-      # claims, or that a handler holds its scope. A suspended workspace's events are not due for the claim but count
-      # here, so a long suspension also fires.
+      # The gauge includes the delay between attempts. A different failure ends the lock wait.
+      - alert: HephaestusProviderEventLockWait
+        expr: max by (provider) (integration_consumer_oldest_lock_wait_seconds{job="hephaestus"}) > 900
+        labels:
+          severity: warning
+        annotations:
+          summary: A database lock or a write fence has blocked a provider event for over 15 minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The age starts at receipt. Lock waits have their own gauge. A long suspension also fires.
       - alert: HephaestusProviderEventsWaiting
         expr: max by (provider) (integration_consumer_oldest_due_seconds{job="hephaestus"}) > 300
         for: 15m

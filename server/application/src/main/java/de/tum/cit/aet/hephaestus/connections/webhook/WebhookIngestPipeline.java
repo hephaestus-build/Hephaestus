@@ -51,7 +51,7 @@ import tools.jackson.databind.ObjectMapper;
  * pipeline derives the subject and delivery key via the per-kind {@link SubjectKeyDeriver}
  * and checks whether a handler reads it. For a delivery with a handler, it answers 202 after
  * {@link ProviderEventReceiver} returns, and 503 when PostgreSQL cannot store it. A delivery with no handler
- * gets 202 without an inbox write.
+ * gets 202 without an inbox write. A verifier that throws ends the request with 500 and stores nothing.
  *
  * <p>Error responses carry only a coarse category ({@code "invalid"} / {@code "missing-signature"} /
  * {@code "stale-timestamp"}). The verifier's {@code Invalid.reason} — which distinguishes a missing secret from a
@@ -141,13 +141,7 @@ public class WebhookIngestPipeline {
         try {
             result = verifier.verify(request);
         } catch (RuntimeException e) {
-            // The type only: a verifier that fails while reading the body can quote that unauthenticated body.
-            log.warn(
-                    "Verifier {} threw for kind={}: {}",
-                    verifier.getClass().getSimpleName(),
-                    kind,
-                    e.getClass().getName());
-            return problem(HttpStatus.UNAUTHORIZED, "invalid");
+            throw verifierFault(kind, e);
         }
 
         return switch (result) {
@@ -164,6 +158,19 @@ public class WebhookIngestPipeline {
             }
             case VerificationResult.MissingSignature() -> problem(HttpStatus.UNAUTHORIZED, "missing-signature");
         };
+    }
+
+    /**
+     * A verifier returns a result for every request, so an exception is a fault of the server. The error advice answers
+     * some types, such as {@link IllegalArgumentException}, with a client error, after which Hephaestus does not ask
+     * GitHub to redeliver the event. It answers this type with 500. It also logs the exception, so this one names only
+     * the type of the fault and where it occurred: the message of the fault can quote the unauthenticated body.
+     */
+    private static IllegalStateException verifierFault(IntegrationKind kind, RuntimeException fault) {
+        var reported = new IllegalStateException("Signature check failed for kind=" + kind + ": "
+                + fault.getClass().getName());
+        reported.setStackTrace(fault.getStackTrace());
+        return reported;
     }
 
     /**

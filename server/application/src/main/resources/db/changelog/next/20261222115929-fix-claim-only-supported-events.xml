@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797940769983-1" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_event ADD COLUMN IF NOT EXISTS handler_key varchar(550), ADD COLUMN IF NOT EXISTS lock_wait_started_at timestamptz</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_event DROP COLUMN IF EXISTS lock_wait_started_at, DROP COLUMN IF EXISTS handler_key</sql></rollback>
+    </changeSet>
+    <changeSet id="1797940769983-2" author="hephaestus" runInTransaction="false">
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_provider_event_handler; CREATE INDEX CONCURRENTLY idx_provider_event_handler ON provider_event (handler_key, available_at, id) WHERE state = 'QUEUED'</sql>
+        <rollback><sql>DROP INDEX CONCURRENTLY IF EXISTS idx_provider_event_handler</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

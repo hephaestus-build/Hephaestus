@@ -3,13 +3,14 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProcessedEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.RouteAdmission;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import jakarta.annotation.PreDestroy;
+import java.io.Serial;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,7 +31,6 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.availability.AvailabilityChangeEvent;
 import org.springframework.boot.availability.LivenessState;
 import org.springframework.context.ApplicationEventPublisher;
@@ -66,13 +66,6 @@ public class ProviderEventConsumer {
      * How long a stopping server waits for an interrupted handler; it fits {@link ProviderEventClaimers#SHUTDOWN_RELEASE}.
      */
     private static final Duration SHUTDOWN_STOP_GRACE = Duration.ofSeconds(2);
-
-    private @Nullable EvaluationObservations evaluation;
-
-    @Autowired(required = false)
-    void observeEvaluation(EvaluationObservations observer) {
-        evaluation = observer;
-    }
 
     private final ProviderEventStore store;
     private final ProviderEventClaimers.Slots slots;
@@ -111,7 +104,7 @@ public class ProviderEventConsumer {
             ApplicationEventPublisher events,
             Clock clock) {
         this.store = store;
-        this.slots = new ProviderEventClaimers.Slots(properties.claimers());
+        this.slots = new ProviderEventClaimers.Slots(properties.claimers(), dispatcher);
         this.dispatcher = dispatcher;
         this.routeAdmissions = routeAdmissions;
         this.inbox = inbox;
@@ -182,7 +175,6 @@ public class ProviderEventConsumer {
      *
      * @return whether an event was claimed
      */
-    @SuppressWarnings("try") // A handler can still be talking to a provider when a lease is taken back.
     public boolean claimAndHandle() {
         Optional<ProviderEventStore.Assignment> assignment;
         try {
@@ -199,10 +191,8 @@ public class ProviderEventConsumer {
         if (assignment.isEmpty()) return false;
         var reserved = assignment.orElseThrow();
         var claimed = reserved.event();
-        try (var call = evaluation == null
-                ? null
-                : evaluation.beginCall(EvaluationObservations.CallKind.PROVIDER_EVENT, Long.toString(claimed.id()))) {
-            handle(claimed);
+        try {
+            notifications.process(claimed.id(), () -> handle(claimed));
         } catch (RuntimeException failure) {
             // The outcome could not be recorded; the lease expires and the reaper returns the event.
             log.warn(
@@ -230,11 +220,10 @@ public class ProviderEventConsumer {
     private void handleAttempt(ProviderEventStore.Claimed claimed, long start) {
         ProviderEvent event = claimed.event();
         AtomicReference<@Nullable Throwable> failure = new AtomicReference<>();
-        AtomicReference<@Nullable IntegrationMessageHandler> handled = new AtomicReference<>();
-        AtomicBoolean erasedByHandler = new AtomicBoolean();
+        AtomicReference<@Nullable Dispatch> handled = new AtomicReference<>();
         BoundedRun run = new BoundedRun(() -> traceContext.process(event, () -> {
             try {
-                handled.set(dispatch(claimed, erasedByHandler));
+                handled.set(dispatch(claimed));
             } catch (Throwable thrown) {
                 if (thrown instanceof VirtualMachineError && !(thrown instanceof StackOverflowError)) throw thrown;
                 failure.set(thrown);
@@ -270,44 +259,66 @@ public class ProviderEventConsumer {
             failed(claimed, thrown, start);
             return;
         }
-        if (!erasedByHandler.get() && !store.complete(claimed.id(), claimed.leaseEpoch())) {
+        Dispatch result = handled.get();
+        if (result == null) {
+            // The handler was disabled between selection and dispatch. Preserve the due time and retry budget.
+            if (!store.release(claimed.id(), claimed.leaseEpoch())) dropIfFenced(claimed, start);
+            return;
+        }
+        if (!result.erased() && !store.complete(claimed.id(), claimed.leaseEpoch())) {
             dropIfFenced(claimed, start);
+            return;
+        }
+        if (!result.admitted()) {
+            meters.handled(event, IntegrationMessageMeters.Outcome.SKIPPED, System.nanoTime() - start);
             return;
         }
         meters.handled(event, IntegrationMessageMeters.Outcome.COMPLETED, System.nanoTime() - start);
         lastHandledAt = clock.instant();
-        IntegrationMessageHandler handler = handled.get();
         Long workspaceId = claimed.workspaceId();
-        if (handler != null && workspaceId != null) {
+        if (workspaceId != null) {
             // Liveness watermark: the event arrived and was dispatched, also when its handler did nothing with it.
-            EventTypeKey key = handler.key();
+            EventTypeKey key = result.handler().key();
             processedEvents.recordEventProcessed(workspaceId, key.kind(), key.eventType());
         }
     }
 
+    private record Dispatch(IntegrationMessageHandler handler, boolean admitted, boolean erased) {}
+
+    private static final class UnparseableEventSubjectException extends PayloadParsingException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        UnparseableEventSubjectException() {
+            super("The inbox subject has no route");
+        }
+    }
+
     @Nullable
-    private IntegrationMessageHandler dispatch(ProviderEventStore.Claimed claimed, AtomicBoolean erasedByHandler) {
+    private Dispatch dispatch(ProviderEventStore.Claimed claimed) {
         ProviderEvent event = claimed.event();
         return new IntegrationDispatchScope(claimed.workspaceId()).call(() -> {
             Optional<IntegrationMessageHandler> handler = dispatcher.dispatch(event.subject());
-            if (handler.isEmpty()) return null;
+            if (handler.isEmpty()) {
+                if (dispatcher.parse(event.subject()).isEmpty()) throw new UnparseableEventSubjectException();
+                return null;
+            }
             IntegrationMessageHandler resolved = handler.get();
             Optional<RouteAdmission> admission = routeAdmissions.stream()
                     .filter(candidate -> candidate.owns(event.subject()))
                     .findFirst();
             boolean[] admitted = {true};
-            erasedByHandler.set(inbox.dispatch(claimed, () -> {
+            boolean erased = inbox.dispatch(claimed, () -> {
                 if (admission.isEmpty()) resolved.onMessage(event);
                 else admitted[0] = admission.get().admit(claimed.workspaceId(), event, () -> resolved.onMessage(event));
-            }));
+            });
             if (!admitted[0]) {
                 log.info(
                         "Skipped event: reason=routeNotAdmitted, scopeId={}, route={}",
                         claimed.workspaceId(),
                         ConsumerSubjectMath.routeLabel(event.subject()));
-                return null;
             }
-            return resolved;
+            return new Dispatch(resolved, admitted[0], erased);
         });
     }
 
@@ -315,6 +326,7 @@ public class ProviderEventConsumer {
         if (dropIfFenced(claimed, start)) return;
         ProviderEvent event = claimed.event();
         if (IntegrationPoisonHandler.diagnosticCause(thrown) instanceof ProviderEventBusyException busy) {
+            if (!retryContention(claimed, thrown, start)) return;
             log.atDebug()
                     .addKeyValue("event.name", "integration.message.retry")
                     .addKeyValue("integration.operation", "write-fence")
@@ -322,11 +334,10 @@ public class ProviderEventConsumer {
                     .addKeyValue("integration.event.id", claimed.id())
                     .addKeyValue("integration.scope.id", claimed.workspaceId())
                     .log("Provider event waits for its write fence");
-            meters.handled(event, IntegrationMessageMeters.Outcome.RETRIED, System.nanoTime() - start);
-            failures.retry(claimed, ProviderEventStore.RetryKind.BUSY);
             return;
         }
         if (IntegrationPoisonHandler.isLockContention(thrown)) {
+            if (!retryContention(claimed, thrown, start)) return;
             // Contention, not a handler fault, so it spends no poison budget. A lock cycle that PostgreSQL cannot see,
             // such as one thread that waits on its own other connection, recurs on every attempt: it warns once the
             // event has been claimed as often as a failing handler may fail.
@@ -338,8 +349,6 @@ public class ProviderEventConsumer {
                     .addKeyValue("integration.scope.id", claimed.workspaceId())
                     .addKeyValue("integration.delivery", claimed.attempt())
                     .log("Provider event waits for a lock");
-            meters.handled(event, IntegrationMessageMeters.Outcome.RETRIED, System.nanoTime() - start);
-            failures.retry(claimed, ProviderEventStore.RetryKind.BUSY);
             return;
         }
         // Exception messages can contain raw provider payloads. Log only the failure type.
@@ -363,6 +372,16 @@ public class ProviderEventConsumer {
         meters.handled(event, IntegrationMessageMeters.Outcome.FAILED, System.nanoTime() - start);
         lastFailedAt = clock.instant();
         failures.handleFailure(claimed, thrown);
+    }
+
+    private boolean retryContention(ProviderEventStore.Claimed claimed, Throwable failure, long start) {
+        boolean retried = failures.handleFailure(claimed, failure);
+        meters.handled(
+                claimed.event(),
+                retried ? IntegrationMessageMeters.Outcome.RETRIED : IntegrationMessageMeters.Outcome.FAILED,
+                System.nanoTime() - start);
+        if (!retried) lastFailedAt = clock.instant();
+        return retried;
     }
 
     private boolean dropIfFenced(ProviderEventStore.Claimed claimed, long start) {

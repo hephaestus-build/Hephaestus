@@ -89,8 +89,7 @@ public class GitHubWebhookSignatureVerifier implements WebhookSignatureVerifier 
                 verified |= MessageDigest.isEqual(header, expected);
             }
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
-            log.warn("GitHub webhook HMAC init failed: {}", e.toString());
-            return new VerificationResult.Invalid("hmac-init-failed");
+            throw new IllegalStateException("HmacSHA256 unavailable", e);
         }
 
         return verified ? new VerificationResult.Verified() : new VerificationResult.Invalid("signature-mismatch");

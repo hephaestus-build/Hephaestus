@@ -1,21 +1,19 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
-import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -40,23 +38,15 @@ public class ProviderEventStore {
     private final ObjectMapper mapper;
     private final ProviderEventNotifications notifications;
     private final PersonDataCopyFence copyFence;
-    private final IntegrationMessageDispatcher dispatcher;
-
-    private @Nullable EvaluationObservations evaluation;
-
-    @Autowired(required = false)
-    void observeEvaluation(EvaluationObservations observer) {
-        evaluation = observer;
-    }
+    private final ProviderEventSubjects subjects;
 
     public ProviderEventStore(
             ProviderEventRepository events,
             ObjectMapper mapper,
             ProviderEventNotifications notifications,
             PersonDataCopyFence copyFence,
-            // Handlers can themselves enqueue events through this store.
-            @Lazy IntegrationMessageDispatcher dispatcher) {
-        this.dispatcher = dispatcher;
+            ProviderEventSubjects subjects) {
+        this.subjects = subjects;
         this.events = events;
         this.mapper = mapper;
         this.notifications = notifications;
@@ -121,7 +111,8 @@ public class ProviderEventStore {
     public int store(List<Arrival> arrivals) {
         int stored = 0;
         for (Arrival arrival : arrivals) {
-            stored += events.store(ProviderEventIntake.row(arrival, mapper));
+            var key = subjects.parse(arrival.subject()).map(EventTypeKey::handlerKey);
+            stored += events.store(ProviderEventIntake.row(arrival, mapper, key.orElse(null)));
         }
         if (stored > 0) {
             notifications.queuedAfterCommit();
@@ -139,6 +130,32 @@ public class ProviderEventStore {
     public record Assignment(String provider, Claimed event, boolean newRound) {}
 
     /**
+     * A claim can encounter a backlog of old rows or subjects written by a newer parser. Limit the work in one
+     * transaction. Only the queue position survives a full batch, and only on this server. The scope check always
+     * considers every older event, including those before this position.
+     */
+    static final class Scan {
+        private static final int LIMIT = 16;
+        private final List<Long> skipped = new ArrayList<>();
+        private Instant afterTime = Instant.EPOCH;
+        private long afterId;
+
+        void nextClaim() {
+            if (skipped.size() < LIMIT) afterId = 0;
+            skipped.clear();
+        }
+
+        private void skip(ProviderEventRepository.ClaimedRow row) {
+            skipped.add(row.getId());
+            if (skipped.size() == LIMIT) {
+                afterTime = row.getAvailableAt();
+                afterId = row.getId();
+            }
+        }
+    }
+
+    /**
+     * The caller supplies the routes it can handle. Handlers can write to this store without loading the dispatcher.
      * The claim lock covers selection and the lease write. The handler keeps its slot after the lock is released.
      * Each scope waits for its oldest open event. Only removal notices can run in a suspended workspace.
      */
@@ -147,13 +164,20 @@ public class ProviderEventStore {
             "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. The reservation checks only whether another provider is connected.")
     public Optional<Assignment> claim(
             Duration lease,
+            List<EventTypeKey> handlers,
             int allowance,
             String fullProvider,
             Optional<String> previous,
-            Map<String, Set<String>> served) {
-        var providers = dispatcher.claimableProviders();
+            Map<String, Set<String>> served,
+            Scan scan) {
+        var providers = handlers.stream()
+                .map(EventTypeKey::kind)
+                .distinct()
+                .flatMap(kind -> ConsumerSubjectMath.streamNameFor(kind).stream())
+                .toList();
         if (providers.isEmpty()) return Optional.empty();
-        var selection = new Selection(events, mapper, lease.toSeconds(), allowance);
+        var keys = handlers.stream().map(EventTypeKey::handlerKey).toList();
+        var selection = new Selection(events, mapper, lease.toSeconds(), allowance, subjects, keys, scan);
         if (previous.isEmpty()) {
             var turns = served.values().stream().flatMap(Set::stream).toArray(String[]::new);
             return selection.pick(providers, fullProvider, turns);
@@ -172,17 +196,65 @@ public class ProviderEventStore {
         return Optional.empty();
     }
 
-    private record Selection(ProviderEventRepository events, ObjectMapper mapper, long leaseSeconds, int allowance) {
+    private record Selection(
+            ProviderEventRepository events,
+            ObjectMapper mapper,
+            long leaseSeconds,
+            int allowance,
+            ProviderEventSubjects subjects,
+            List<String> keys,
+            Scan scan) {
         private Optional<Assignment> pick(List<String> providers, String fullProvider, String[] served) {
             if (served.length > 0) {
-                var next = events.claim(leaseSeconds, providers, fullProvider, allowance, false, served);
+                var next = eligible(providers, fullProvider, false, served);
                 if (next.isPresent()) return next.map(event -> assignment(event, false));
             }
             // Start another round before lending spare slots to workspaces already at their share.
-            var row = events.claim(leaseSeconds, providers, fullProvider, allowance, false, new String[0]);
-            if (row.isEmpty())
-                row = events.claim(leaseSeconds, providers, fullProvider, allowance, true, new String[0]);
+            var row = eligible(providers, fullProvider, false, new String[0]);
+            if (row.isEmpty()) row = eligible(providers, fullProvider, true, new String[0]);
             return row.map(event -> assignment(event, true));
+        }
+
+        private Optional<ProviderEventRepository.ClaimedRow> eligible(
+                List<String> providers, String fullProvider, boolean relax, String[] served) {
+            while (scan.skipped.size() < Scan.LIMIT) {
+                var next = events.claim(
+                        leaseSeconds,
+                        providers,
+                        fullProvider,
+                        allowance,
+                        relax,
+                        served,
+                        keys,
+                        scan.skipped.toArray(Long[]::new),
+                        scan.afterTime,
+                        scan.afterId);
+                if (next.isEmpty()) return Optional.empty();
+                var row = next.orElseThrow();
+                if (!resolveHandler(row)) {
+                    // A local parser may understand only some subjects of a newer handler. Other scopes can run.
+                    scan.skip(row);
+                    continue;
+                }
+                return next;
+            }
+            return Optional.empty();
+        }
+
+        /** A server from before the migration can still write an unmarked row during the first upgrade. */
+        private boolean resolveHandler(ProviderEventRepository.ClaimedRow row) {
+            var parsed = subjects.parse(row.getSubject()).map(EventTypeKey::handlerKey);
+            String stored = row.getHandlerKey();
+            if (stored != null) {
+                if (parsed.filter(stored::equals).isPresent()) return true;
+                events.release(row.getId(), row.getLeaseEpoch());
+                return false;
+            }
+            // The consumer captures an unparseable old subject through the normal permanent-failure path.
+            if (parsed.isEmpty()) return true;
+            String route = parsed.orElseThrow();
+            boolean supported = keys.contains(route);
+            return events.resolveHandler(row.getId(), row.getLeaseEpoch(), route, supported) == 1 && supported;
         }
 
         private Assignment assignment(ProviderEventRepository.ClaimedRow row, boolean newRound) {
@@ -216,11 +288,7 @@ public class ProviderEventStore {
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     public boolean retry(long id, int leaseEpoch, Duration delay, RetryKind kind) {
         return events.retry(
-                        id,
-                        leaseEpoch,
-                        delay.toMillis() / 1000.0,
-                        kind == RetryKind.UNKNOWN,
-                        kind == RetryKind.TRANSIENT)
+                        id, leaseEpoch, delay.toMillis() / 1000.0, kind == RetryKind.UNKNOWN, kind == RetryKind.BUSY)
                 == 1;
     }
 
@@ -253,7 +321,7 @@ public class ProviderEventStore {
     }
 
     private boolean changed(int rows) {
-        if (rows != 0 && evaluation != null) TransactionCallbacks.afterCommit(evaluation::changed);
+        if (rows != 0) notifications.outcomeAfterCommit();
         return rows == 1;
     }
 

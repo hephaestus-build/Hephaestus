@@ -692,6 +692,28 @@ tests:
               summary: Integration events kept retrying for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a lock wait fires after 15 minutes and clears when the wait ends
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_oldest_lock_wait_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "0+60x16 0"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HephaestusProviderEventLockWait
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: HephaestusProviderEventLockWait
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: A database lock or a write fence has blocked a provider event for over 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 17m
+        alertname: HephaestusProviderEventLockWait
+        exp_alerts: []
+
   - name: a due event that keeps waiting fires, a short wait does not
     interval: 1m
     input_series:

@@ -10,6 +10,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.metrics.InboxMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
@@ -32,7 +34,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 class ProviderEventClaimersTest extends BaseUnitTest {
 
     private final ProviderEventConsumer consumer = mock(ProviderEventConsumer.class);
-    private final ProviderEventNotifications notifications = new ProviderEventNotifications();
+    private final ProviderEventNotifications notifications = new ProviderEventNotifications(null);
     private final ProviderEventClaimers claimers =
             new ProviderEventClaimers(consumer, notifications, ProviderEventConsumerPropertiesFixture.defaults());
 
@@ -40,12 +42,14 @@ class ProviderEventClaimersTest extends BaseUnitTest {
     void shouldCountOnlyFailedClaimsAndFreeTheSlotWhenRecordingTheOutcomeFails() {
         var store = mock(ProviderEventStore.class);
         var dispatcher = mock(IntegrationMessageDispatcher.class);
+        var keys = List.of(new EventTypeKey(IntegrationKind.GITHUB, "installation.installation"));
+        when(dispatcher.claimableKeys()).thenReturn(keys);
         String subject = "github.?.?.installation";
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(mock(IntegrationMessageHandler.class)));
         var event = new ProviderEventStore.Claimed(
                 12L, null, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), 1, 0, 3, null);
         var failure = new DataAccessResourceFailureException("database unavailable");
-        when(store.claim(any(), eq(1), eq(""), any(), anyMap()))
+        when(store.claim(any(), eq(keys), eq(1), eq(""), any(), anyMap(), any()))
                 .thenThrow(failure)
                 .thenReturn(Optional.of(new ProviderEventStore.Assignment("github", event, true)))
                 .thenReturn(Optional.empty());
@@ -73,7 +77,7 @@ class ProviderEventClaimersTest extends BaseUnitTest {
                     .isOne();
             verify(store).complete(12L, 3);
             // With two slots, a leaked GitHub reservation would exclude GitHub from the third call.
-            verify(store, times(3)).claim(any(), eq(1), eq(""), any(), anyMap());
+            verify(store, times(3)).claim(any(), eq(keys), eq(1), eq(""), any(), anyMap(), any());
         } finally {
             worker.close();
             registry.close();

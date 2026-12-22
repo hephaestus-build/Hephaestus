@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -198,13 +200,38 @@ class SlackSignatureVerifierTest extends BaseUnitTest {
                 Arguments.of("expired timestamp outside replay window", expiredTs, expiredSig, expiredBody),
                 Arguments.of("tampered body", validTs, validSig, tamperedBody),
                 Arguments.of("wrong signature", validTs, "v0=deadbeef", plainBody),
-                Arguments.of("non-numeric timestamp", nonNumericTs, nonNumericSig, plainBody));
+                Arguments.of("non-numeric timestamp", nonNumericTs, nonNumericSig, plainBody),
+                Arguments.of("empty timestamp", "", validSig, signedBody),
+                Arguments.of("blank timestamp", " ", validSig, signedBody),
+                Arguments.of("timestamp above the range of a long", "9223372036854775808", validSig, signedBody),
+                Arguments.of("lowest timestamp", Long.toString(Long.MIN_VALUE), validSig, signedBody),
+                Arguments.of(
+                        "timestamp whose drift overflows", Long.toString(NOW + Long.MIN_VALUE), validSig, signedBody),
+                Arguments.of("empty signature", validTs, "", signedBody),
+                Arguments.of("signature without a digest", validTs, "v0=", signedBody),
+                Arguments.of("signature that is no text", validTs, "v0=\u0000\ud800", signedBody));
     }
 
     @ParameterizedTest(name = "{0} is rejected")
     @MethodSource("rejectedSignatures")
     void invalidSignatureRejected(String description, String ts, String sig, byte[] body) {
         assertThat(newVerifier(SECRET).verify(ts, sig, body, NOW)).isFalse();
+    }
+
+    @Test
+    void shouldFailRatherThanRefuseTheSignatureWhenTheHmacIsUnavailable() {
+        byte[] body = body("{}");
+        String ts = Long.toString(NOW);
+        String sig = sign(SECRET, ts, body);
+        SlackSignatureVerifier verifier = newVerifier(SECRET);
+
+        try (var mac = mockStatic(Mac.class)) {
+            mac.when(() -> Mac.getInstance("HmacSHA256")).thenThrow(new NoSuchAlgorithmException("no provider"));
+
+            assertThatThrownBy(() -> verifier.check(ts, sig, body, NOW))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("HmacSHA256 unavailable");
+        }
     }
 
     @Test

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -16,6 +17,11 @@ public final class StoredEventHandling {
 
     private StoredEventHandling() {}
 
+    public static IntegrationMessageDispatcher dispatcher(
+            IntegrationMessageHandlerRegistry registry, List<SubjectParser> parsers) {
+        return new IntegrationMessageDispatcher(registry, new ProviderEventSubjects(parsers));
+    }
+
     static String claimSql() {
         var claim = Arrays.stream(ProviderEventRepository.class.getDeclaredMethods())
                 .filter(method -> method.getName().equals("claim"))
@@ -25,8 +31,11 @@ public final class StoredEventHandling {
     }
 
     /** Claims once on a fresh server. The caller controls the lifetime of the lease. */
-    public static Optional<ProviderEventStore.Claimed> claim(ProviderEventStore store, Duration lease) {
-        return new ProviderEventClaimers.Slots(1).claim(store, lease).map(ProviderEventStore.Assignment::event);
+    public static Optional<ProviderEventStore.Claimed> claim(
+            ProviderEventStore store, IntegrationMessageDispatcher dispatcher, Duration lease) {
+        return new ProviderEventClaimers.Slots(1, dispatcher)
+                .claim(store, lease)
+                .map(ProviderEventStore.Assignment::event);
     }
 
     /** Stores one event for a workspace, or an installation event, and returns its id. */

@@ -20,8 +20,7 @@ import org.springframework.stereotype.Component;
  * {@link GitHubSubjectKeyDeriver}). Subjects with fewer than four dot-delimited
  * components are malformed and throw {@link IllegalArgumentException}. That exception is
  * caught by {@code IntegrationMessageDispatcher#dispatch}, which logs it at DEBUG and
- * returns no handler — the consumer then ACKs and skips the message. A malformed subject is
- * therefore a silent ACK-drop, not a dead-letter (nothing is redelivered or parked).
+ * returns no handler. A receipt without a handler adds no row to the inbox.
  */
 @Component
 public class GitHubSubjectParser implements SubjectParser {

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -35,7 +36,7 @@ public class ProviderEventIntake {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Receipt> storeHandled(long workspaceId, Arrival arrival) {
         requireWorkspace(workspaceId, arrival);
-        return events.storeHandled(row(arrival, mapper)).map(ProviderEventIntake::receipt);
+        return events.storeHandled(row(arrival, mapper, null)).map(ProviderEventIntake::receipt);
     }
 
     /**
@@ -84,11 +85,12 @@ public class ProviderEventIntake {
         return new Receipt(row.getId(), row.getReceivedAt());
     }
 
-    static ProviderEventRepository.NewEvent row(Arrival arrival, ObjectMapper mapper) {
+    static ProviderEventRepository.NewEvent row(Arrival arrival, ObjectMapper mapper, @Nullable String handlerKey) {
         return new ProviderEventRepository.NewEvent(
                 arrival.workspaceId(),
                 arrival.provider(),
                 arrival.subject(),
+                handlerKey,
                 ProviderEventStore.scopeKey(arrival.workspaceId(), arrival.subject()),
                 arrival.deliveryKey(),
                 mapper.writeValueAsString(arrival.headers()),

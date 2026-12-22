@@ -45,7 +45,7 @@ public interface IntegrationMessageHandler {
     /**
      * Whether this handler is currently active. A handler may declare itself disabled —
      * e.g. when its feature flag is off — in which case the dispatcher treats it as if no
-     * handler were registered for the key (ACK and skip the message). Defaults to
+     * handler were registered for the key. An already accepted event waits in the inbox. Defaults to
      * {@code true}; override to consult a runtime toggle.
      *
      * @return {@code true} if the handler should process messages; {@code false} to be

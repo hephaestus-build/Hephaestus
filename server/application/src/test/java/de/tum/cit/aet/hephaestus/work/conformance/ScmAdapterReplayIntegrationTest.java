@@ -275,8 +275,8 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     workspace.getId());
             assertThat(pending).as(step).hasSize(queued ? 1 : 0);
             if (queued) {
-                var claimed =
-                        StoredEventHandling.claim(inbox, Duration.ofMinutes(1)).orElseThrow();
+                var claimed = StoredEventHandling.claim(inbox, dispatcher, Duration.ofMinutes(1))
+                        .orElseThrow();
                 assertThat(claimed.id()).isEqualTo(pending.getFirst());
                 var event = claimed.event();
                 assertThat(event.payload()).containsExactly(body);

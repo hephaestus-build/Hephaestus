@@ -83,7 +83,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 mock(ConnectionActivityRecorder.class),
-                new ProviderEventNotifications(),
+                new ProviderEventNotifications(null),
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC());
@@ -176,7 +176,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 mock(ConnectionActivityRecorder.class),
-                new ProviderEventNotifications(),
+                new ProviderEventNotifications(null),
                 properties,
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC());

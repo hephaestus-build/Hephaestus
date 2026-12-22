@@ -98,11 +98,14 @@ public class ProviderEventClaimers implements SmartLifecycle {
     /** One pool per server. PostgreSQL counts workspace leases across all pools. */
     static final class Slots {
         private final int count;
+        private final IntegrationMessageDispatcher dispatcher;
+        private ProviderEventStore.Scan scan = new ProviderEventStore.Scan();
         private final Map<String, Integer> running = new HashMap<>();
         private final Map<String, Set<String>> served = new HashMap<>();
         private Optional<String> previous = Optional.empty();
 
-        Slots(int count) {
+        Slots(int count, IntegrationMessageDispatcher dispatcher) {
+            this.dispatcher = dispatcher;
             this.count = count;
         }
 
@@ -113,7 +116,22 @@ public class ProviderEventClaimers implements SmartLifecycle {
                     .map(Map.Entry::getKey)
                     .findFirst()
                     .orElse("");
-            var assignment = store.claim(lease, Math.max(1, count / 4), fullProvider, previous, served);
+            Optional<ProviderEventStore.Assignment> assignment;
+            try {
+                assignment = store.claim(
+                        lease,
+                        dispatcher.claimableKeys(),
+                        Math.max(1, count / 4),
+                        fullProvider,
+                        previous,
+                        served,
+                        scan);
+                scan.nextClaim();
+            } catch (RuntimeException failure) {
+                // A failed commit also rolls back every key resolved in this batch.
+                scan = new ProviderEventStore.Scan();
+                throw failure;
+            }
             assignment.ifPresent(next -> {
                 running.merge(next.provider(), 1, Integer::sum);
                 if (count == 1) previous = Optional.of(next.provider());

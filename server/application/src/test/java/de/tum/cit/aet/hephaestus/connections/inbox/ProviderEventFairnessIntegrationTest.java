@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -38,6 +40,9 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ProviderEventStore store;
+
+    @Autowired
+    private IntegrationMessageDispatcher dispatcher;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -95,7 +100,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     void shouldGiveQuietWorkspacesATurnWhenTwoServersRace(int slots) throws Exception {
         enqueue("busy", 3000);
         var quiet = new HashSet<>(Set.of(enqueue("quiet-a", 1), enqueue("quiet-b", 1), enqueue("quiet-c", 1)));
-        var servers = List.of(new Slots(slots), new Slots(slots));
+        var servers = List.of(new Slots(slots, dispatcher), new Slots(slots, dispatcher));
         if (slots == 0) {
             assertThat(race(servers, slots, System.nanoTime()))
                     .allSatisfy(c -> assertThat(c.assignment()).isEmpty());
@@ -127,7 +132,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountTwoLeasesHeldByAnotherServerBeforeTheFirstLocalTurn() {
         long busy = enqueue("busy", 100);
-        var first = new Slots(8);
+        var first = new Slots(8, dispatcher);
         for (int i = 0; i < 2; i++) {
             assertThat(first.claim(store, LEASE).orElseThrow().event().workspaceId())
                     .isEqualTo(busy);
@@ -135,7 +140,11 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         long quiet = enqueue("quiet", 1);
 
         // A fresh server has no local turns. Only the two database leases can make the older events yield.
-        assertThat(new Slots(8).claim(store, LEASE).orElseThrow().event().workspaceId())
+        assertThat(new Slots(8, dispatcher)
+                        .claim(store, LEASE)
+                        .orElseThrow()
+                        .event()
+                        .workspaceId())
                 .isEqualTo(quiet);
     }
 
@@ -144,7 +153,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         var ids = new ArrayList<Long>();
         for (int i = 0; i < 8; i++) ids.add(enqueue("burst-" + i, i == 0 ? 3000 : 2));
         long start = System.nanoTime();
-        var claims = race(List.of(new Slots(8), new Slots(8)), 8, start);
+        var claims = race(List.of(new Slots(8, dispatcher), new Slots(8, dispatcher)), 8, start);
         LoggerFactory.getLogger(getClass())
                 .info("Sixteen concurrent leases in {} ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
         // No handler has returned. Both servers could commit new claims beside all the running handlers.
@@ -163,7 +172,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     @ValueSource(ints = {1, 8})
     void shouldServeLateArrivalsWhileOtherHandlersStillRun(int slots) throws Exception {
         enqueue("slow", 3000);
-        var servers = List.of(new Slots(slots), new Slots(slots));
+        var servers = List.of(new Slots(slots, dispatcher), new Slots(slots, dispatcher));
         var held = race(servers, slots, System.nanoTime());
         // Free one slot per server. The remaining handlers still hold their leases.
         var free = held.subList(0, 2);
@@ -208,7 +217,11 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT state FROM provider_event WHERE workspace_id = ? AND delivery_key = 'event-1'
                 """, String.class, first)).isEqualTo("LEASED");
-        assertThat(new Slots(8).claim(store, LEASE).orElseThrow().event().workspaceId())
+        assertThat(new Slots(8, dispatcher)
+                        .claim(store, LEASE)
+                        .orElseThrow()
+                        .event()
+                        .workspaceId())
                 .isEqualTo(first);
         explain(count, "at share", false);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event WHERE state = 'LEASED'", Integer.class))
@@ -225,6 +238,14 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
                                 List.of("github", "gitlab"),
                                 "leaseSeconds",
                                 LEASE.toSeconds(),
+                                "keys",
+                                List.of("GITHUB/repository.issues"),
+                                "skipped",
+                                "{}",
+                                "afterTime",
+                                Timestamp.from(Instant.EPOCH),
+                                "afterId",
+                                0L,
                                 "served",
                                 "{}",
                                 "allowance",
@@ -241,7 +262,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGiveANewWorkspaceATurnEvenWhenEachCompletionDropsAWorkspaceBelowItsShare() throws Exception {
         for (int i = 0; i < 8; i++) enqueue("sustained-" + i, 375);
-        var claims = race(List.of(new Slots(8), new Slots(8)), 8, System.nanoTime());
+        var claims = race(List.of(new Slots(8, dispatcher), new Slots(8, dispatcher)), 8, System.nanoTime());
         long late = enqueue("late", 1);
         var server = claims.getFirst().server();
         var current = claims.getFirst().assignment().orElseThrow();
@@ -262,7 +283,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         long quiet = enqueue("quiet", 1);
         WorkspaceTestFixtures.connectGitLab(
                 connections, workspaces.findById(busy).orElseThrow(), "https://gitlab.example.org");
-        var server = new Slots(2);
+        var server = new Slots(2, dispatcher);
         var first = server.claim(store, LEASE).orElseThrow();
         assertThat(first.event().workspaceId()).isEqualTo(busy);
         assertThat(server.claim(store, LEASE)).isEmpty();
@@ -278,7 +299,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     void shouldKeepGitHubTurnsWhenGitLabStartsAnotherRound(int slots) {
         int busy = slots / 2;
         for (int i = 0; i < busy; i++) enqueue("burst-" + i, 100);
-        var server = new Slots(slots);
+        var server = new Slots(slots, dispatcher);
         var github = new ArrayList<Assignment>();
         for (int i = 0; i < slots - 1; i++)
             github.add(server.claim(store, LEASE).orElseThrow());
@@ -357,7 +378,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReserveTheLastSlotOnlyWhileAnotherProviderIsConnected() {
         var busy = enqueue("github-burst", 10);
-        var server = new Slots(8);
+        var server = new Slots(8, dispatcher);
         var active = new ArrayList<Assignment>();
         for (int i = 0; i < 8; i++) active.add(server.claim(store, LEASE).orElseThrow());
         var first = active.getFirst();
@@ -389,7 +410,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
                     WHERE workspace_id = ? AND delivery_key = 'event-1'
                     """, id)).isOne();
         });
-        var server = new Slots(8);
+        var server = new Slots(8, dispatcher);
         var next = CompletableFuture.supplyAsync(() -> server.claim(store, LEASE));
         old.commitAfter(next, () -> assertThat(next).isDone());
         assertThat(next.get()).isEmpty();
@@ -404,7 +425,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE provider_event SET provider = 'gitlab', subject = 'gitlab.?connection.1.push' WHERE workspace_id = ?",
                 third);
-        var server = new Slots(1);
+        var server = new Slots(1, dispatcher);
         for (long expected : List.of(first, third, second, third, first)) {
             var assignment = server.claim(store, LEASE).orElseThrow();
             var event = assignment.event();
@@ -418,10 +439,10 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     @ValueSource(ints = {0, 1, 2})
     void shouldResumeOnlyUncommittedStepsOnAnotherServerAfterACrash(int completed) {
         enqueue("crash", 1);
-        var old = new Slots(8).claim(store, LEASE).orElseThrow().event();
+        var old = new Slots(8, dispatcher).claim(store, LEASE).orElseThrow().event();
         for (int i = 0; i < completed; i++)
             assertThat(store.claimStep(old.id(), old.leaseEpoch(), "step-" + i)).isTrue();
-        var survivor = new Slots(8);
+        var survivor = new Slots(8, dispatcher);
         assertThat(survivor.claim(store, LEASE)).isEmpty();
         jdbc.update("UPDATE provider_event SET leased_until = now() - interval '1 second' WHERE id = ?", old.id());
         store.reapExpired(10);

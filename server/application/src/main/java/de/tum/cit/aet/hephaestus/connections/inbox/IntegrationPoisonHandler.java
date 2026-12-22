@@ -71,8 +71,8 @@ public class IntegrationPoisonHandler {
         this.clock = ControlledClock.operationalClock(clock);
     }
 
-    /** Records the outcome of a failed attempt; a lease that was taken back meanwhile records nothing. */
-    public void handleFailure(ProviderEventStore.Claimed claimed, Throwable failure) {
+    /** True when a failed attempt scheduled a retry. A lost lease records nothing. */
+    public boolean handleFailure(ProviderEventStore.Claimed claimed, Throwable failure) {
         String subject = claimed.event().subject();
         FailureKind kind = classify(failure);
         var budget = properties.poison();
@@ -83,7 +83,7 @@ public class IntegrationPoisonHandler {
         String reason = switch (kind) {
             case PERMANENT -> "parse";
             case UNKNOWN -> budget.isLastCountedAttempt(claimed.failures()) ? "unknown-budget" : null;
-            case TRANSIENT -> {
+            case BUSY, TRANSIENT -> {
                 if (!now.isBefore(windowEnd)) yield "transient-window";
                 // No attempt can succeed inside the window, so none is made.
                 yield now.plus(providerWait).isBefore(windowEnd) ? null : "provider-limit";
@@ -102,13 +102,17 @@ public class IntegrationPoisonHandler {
                 captured.log("Failed event stored for replay");
                 poisonCounter(subject).increment();
             }
-            return;
+            return false;
         }
-        if (kind == FailureKind.UNKNOWN) {
-            retry(claimed, ProviderEventStore.RetryKind.UNKNOWN);
-        } else {
-            retry(claimed, ProviderEventStore.RetryKind.TRANSIENT, providerWait.plus(backoff(claimed)));
-        }
+        var retry = switch (kind) {
+            case UNKNOWN -> ProviderEventStore.RetryKind.UNKNOWN;
+            case BUSY -> ProviderEventStore.RetryKind.BUSY;
+            case TRANSIENT -> ProviderEventStore.RetryKind.TRANSIENT;
+            case PERMANENT -> throw new IllegalStateException("Cannot retry a permanent failure");
+        };
+        if (!store.retry(claimed.id(), claimed.leaseEpoch(), providerWait.plus(backoff(claimed)), retry)) return false;
+        retryCounter(subject).increment();
+        return true;
     }
 
     /** How long the provider still refuses this credential; zero when the failure is not a rate limit. */
@@ -145,20 +149,6 @@ public class IntegrationPoisonHandler {
                 .addKeyValue("integration.route", ConsumerSubjectMath.routeLabel(subject))
                 .addKeyValue("integration.scope.id", workspaceId)
                 .addKeyValue("integration.delivery", attempt);
-    }
-
-    /**
-     * Returns the event to its scope's head after a backoff that grows with its attempts. A transient failure starts
-     * its window, an unknown failure spends the budget and clears the window, and contention changes neither.
-     */
-    public void retry(ProviderEventStore.Claimed claimed, ProviderEventStore.RetryKind kind) {
-        retry(claimed, kind, backoff(claimed));
-    }
-
-    private void retry(ProviderEventStore.Claimed claimed, ProviderEventStore.RetryKind kind, Duration delay) {
-        if (store.retry(claimed.id(), claimed.leaseEpoch(), delay, kind)) {
-            retryCounter(claimed.event().subject()).increment();
-        }
     }
 
     private Duration backoff(ProviderEventStore.Claimed claimed) {
@@ -234,11 +224,14 @@ public class IntegrationPoisonHandler {
 
     private enum FailureKind {
         PERMANENT,
+        BUSY,
         TRANSIENT,
         UNKNOWN
     }
 
     private static FailureKind classify(Throwable failure) {
+        if (diagnosticCause(failure) instanceof ProviderEventBusyException || isLockContention(failure))
+            return FailureKind.BUSY;
         Set<Throwable> seen = new HashSet<>();
         for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
             if (cause instanceof PayloadParsingException) return FailureKind.PERMANENT;

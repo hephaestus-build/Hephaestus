@@ -18,10 +18,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The provider event inbox as gauges: the queued, leased and dead events of each provider, how long the oldest due
- * event of each provider has waited, and when its newest dead letter ended. A due event that waits long means that no server claims it, or that its scope is
- * held by an event whose handler does not end. One query each pass. A failed pass keeps the last values, so a database
- * blip does not read as an empty inbox.
+ * One query per pass counts open and dead events by provider and records the newest dead letter. The age of a due
+ * event starts at receipt. A lock wait starts with the first lock refusal and includes backoff and the next lease.
+ * A failed pass keeps the last values so a database outage does not read as an empty inbox.
  */
 @Component
 @ConditionalOnServerRole
@@ -34,6 +33,7 @@ public class ProviderEventBacklogSampler {
     private final ProviderEventRepository events;
     private final Map<String, Map<String, AtomicLong>> backlog = new HashMap<>();
     private final Map<String, AtomicLong> oldestDue = new HashMap<>();
+    private final Map<String, AtomicLong> oldestLockWait = new HashMap<>();
     private final Map<String, AtomicLong> newestDead = new HashMap<>();
     private final Counter failures;
 
@@ -56,7 +56,16 @@ public class ProviderEventBacklogSampler {
             AtomicLong age = new AtomicLong();
             oldestDue.put(provider, age);
             Gauge.builder(IntegrationCoreMetrics.INTEGRATION_CONSUMER_OLDEST_DUE_SECONDS, age, AtomicLong::get)
-                    .description("Seconds since the oldest due provider event became due; 0 when none is due")
+                    .description("Age in seconds of the oldest due event outside a lock wait, or zero")
+                    .tag("provider", provider)
+                    .register(meters);
+            AtomicLong lockWait = new AtomicLong();
+            oldestLockWait.put(provider, lockWait);
+            Gauge.builder(
+                            IntegrationCoreMetrics.INTEGRATION_CONSUMER_OLDEST_LOCK_WAIT_SECONDS,
+                            lockWait,
+                            AtomicLong::get)
+                    .description("Seconds since the first lock refusal in the oldest continuous wait, or zero")
                     .tag("provider", provider)
                     .register(meters);
             AtomicLong deadAt = new AtomicLong();
@@ -79,17 +88,20 @@ public class ProviderEventBacklogSampler {
         try {
             Map<String, Map<String, Long>> counts = new HashMap<>();
             Map<String, Long> ages = new HashMap<>();
+            Map<String, Long> lockWaits = new HashMap<>();
             Map<String, Long> deaths = new HashMap<>();
             for (var row : events.backlog()) {
                 counts.computeIfAbsent(row.getProvider(), ignored -> new HashMap<>())
                         .put(row.getState(), row.getEvents());
                 ages.merge(row.getProvider(), row.getOldestDueSeconds(), Math::max);
+                lockWaits.merge(row.getProvider(), row.getOldestLockWaitSeconds(), Math::max);
                 deaths.merge(row.getProvider(), row.getNewestDeadEpochSeconds(), Math::max);
             }
             // Published only after the whole pass read, so no scrape sees a half-written inbox.
             backlog.forEach((provider, states) -> states.forEach((state, count) ->
                     count.set(counts.getOrDefault(provider, Map.of()).getOrDefault(state, 0L))));
             oldestDue.forEach((provider, age) -> age.set(ages.getOrDefault(provider, 0L)));
+            oldestLockWait.forEach((provider, age) -> age.set(lockWaits.getOrDefault(provider, 0L)));
             newestDead.forEach((provider, deadAt) -> deadAt.set(deaths.getOrDefault(provider, 0L)));
         } catch (RuntimeException e) {
             failures.increment();

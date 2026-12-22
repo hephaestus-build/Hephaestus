@@ -102,6 +102,7 @@ public class IntegrationMessageMeters {
     /** How the handling of one delivery ended. */
     enum Outcome {
         COMPLETED("completed"),
+        SKIPPED("skipped"),
         FAILED("failed"),
         RETRIED("retried"),
         DROPPED("dropped"),

@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test;
 
 class IntegrationMessageDispatcherTest extends BaseUnitTest {
 
-    private static final List<SubjectParser> ALL_PARSERS =
-            List.of(new GitHubSubjectParser(), new GitLabSubjectParser(), new SlackSubjectParser());
+    private static final ProviderEventSubjects ALL_PARSERS = new ProviderEventSubjects(
+            List.of(new GitHubSubjectParser(), new GitLabSubjectParser(), new SlackSubjectParser()));
 
     @Test
     void githubSubjectWithoutHandlerReturnsEmpty() {
@@ -27,7 +27,7 @@ class IntegrationMessageDispatcherTest extends BaseUnitTest {
                 new IntegrationMessageDispatcher(new IntegrationMessageHandlerRegistry(List.of()), ALL_PARSERS);
 
         assertThat(dispatcher.dispatch("github.acme.foo.issues")).isEmpty();
-        assertThat(dispatcher.claimableProviders()).isEmpty();
+        assertThat(dispatcher.claimableKeys()).isEmpty();
     }
 
     @Test
@@ -79,21 +79,23 @@ class IntegrationMessageDispatcherTest extends BaseUnitTest {
 
         Optional<IntegrationMessageHandler> resolved = dispatcher.dispatch("github.acme.foo.issues");
         assertThat(resolved).contains(handler);
-        assertThat(dispatcher.claimableProviders()).containsExactly("github");
-        assertThat(new IntegrationMessageDispatcher(new IntegrationMessageHandlerRegistry(List.of(handler)), List.of())
-                        .claimableProviders())
+        assertThat(dispatcher.claimableKeys()).containsExactly(handler.key());
+        assertThat(new IntegrationMessageDispatcher(
+                                new IntegrationMessageHandlerRegistry(List.of(handler)),
+                                new ProviderEventSubjects(List.of()))
+                        .claimableKeys())
                 .isEmpty();
     }
 
     @Test
     void dispatchSkipsHandlerThatDeclaresItselfDisabled() {
         // A handler whose feature flag is off reports isEnabled()=false; the dispatcher must
-        // treat it as no handler so the consumer ACKs and skips.
+        // leave its accepted events queued for a server with the handler enabled.
         RecordingHandler disabled =
                 new RecordingHandler(new EventTypeKey(IntegrationKind.GITHUB, "repository.issues"), false);
         IntegrationMessageDispatcher dispatcher =
                 new IntegrationMessageDispatcher(new IntegrationMessageHandlerRegistry(List.of(disabled)), ALL_PARSERS);
-        assertThat(dispatcher.claimableProviders()).isEmpty();
+        assertThat(dispatcher.claimableKeys()).isEmpty();
 
         assertThat(dispatcher.dispatch("github.acme.foo.issues")).isEmpty();
     }
@@ -102,9 +104,8 @@ class IntegrationMessageDispatcherTest extends BaseUnitTest {
     void duplicateSubjectParserForSameKindFailsAtConstruction() {
         SubjectParser first = new GitHubSubjectParser();
         SubjectParser second = new GitHubSubjectParser();
-        IntegrationMessageHandlerRegistry emptyRegistry = new IntegrationMessageHandlerRegistry(List.of());
 
-        assertThatThrownBy(() -> new IntegrationMessageDispatcher(emptyRegistry, List.of(first, second)))
+        assertThatThrownBy(() -> new ProviderEventSubjects(List.of(first, second)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Duplicate SubjectParser")
                 .hasMessageContaining("GITHUB")

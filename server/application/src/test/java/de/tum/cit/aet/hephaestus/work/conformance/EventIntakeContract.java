@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import de.tum.cit.aet.hephaestus.work.itemevent.DeclaredItemEventCoverage;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
@@ -53,11 +53,11 @@ interface EventIntakeContract {
         var handler = FixtureIntegration.handler(key);
         var registry = new IntegrationMessageHandlerRegistry(List.of(handler));
         var parser = delivery.parser();
-        assertThat(new IntegrationMessageDispatcher(registry, List.of(parser)).dispatch(delivery.subject()))
+        assertThat(StoredEventHandling.dispatcher(registry, List.of(parser)).dispatch(delivery.subject()))
                 .contains(handler);
-        assertThat(new IntegrationMessageDispatcher(registry, List.of()).dispatch(delivery.subject()))
+        assertThat(StoredEventHandling.dispatcher(registry, List.of()).dispatch(delivery.subject()))
                 .isEmpty();
-        assertThatThrownBy(() -> new IntegrationMessageDispatcher(registry, List.of(parser, parser)))
+        assertThatThrownBy(() -> StoredEventHandling.dispatcher(registry, List.of(parser, parser)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Duplicate SubjectParser");
     }

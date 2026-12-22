@@ -7,6 +7,8 @@ page_type: explanation
 After it verifies a delivery, the receiver uses the same subject parser and handler registry as the consumer.
 If no handler reads the event, the receiver answers `202` without an inbox write.
 For an admitted delivery, it writes to `provider_event` and answers `202` after the commit.
+For a queued delivery, `handler_key` identifies the provider and the event type that the subject parser resolved.
+A receipt handled inside the receive transaction needs no handler key.
 The receiver requires UTF-8 JSON without raw NUL bytes, so person erasure can read every stored payload as PostgreSQL text.
 Each stored row keeps the connection's exact source URL in `Hephaestus-Source-Server-Url`.
 The receiver sets that header from the connection, and person erasure matches its registered source namespace.
@@ -65,8 +67,18 @@ A server from before this change can exceed the limit during a rolling update. T
 Within that order, `ProviderEventRepository.claim` leases the oldest due QUEUED row:
 
 - of an ACTIVE workspace, or of the installation, or a removal notice of a SUSPENDED workspace;
+- with a handler key that this server has enabled, or an older row with no key;
 - whose scope has no LEASED row;
 - whose scope has no older QUEUED row.
+
+For a row without a key, the claim transaction runs the same parser as the receiver.
+It stores the key under the lease epoch. If the server lacks the handler, the transaction returns the row to the queue with its original due time, attempt count and retry window.
+An older row without a key becomes a dead letter if its subject cannot be parsed.
+A row with a key came from a server that could parse its subject.
+If the local parser disagrees, the server leaves the row queued and continues with another scope.
+After 16 rejected rows, the server commits the keys it resolved. Its next claim continues after the last due time and ID.
+If a handler becomes disabled after selection, the server releases the lease without spending an attempt.
+A route admission that refuses the event ends the delivery with the `skipped` outcome and leaves the activity time unchanged.
 
 The row lock is `FOR UPDATE OF e SKIP LOCKED` inside the CTE, so concurrent claimers on every server pass over a locked row.
 The scope check reads the statement snapshot.
@@ -99,12 +111,12 @@ The first transient failure sets `transient_since` and starts a 6-hour window (`
 Time in the queue before that failure does not count.
 The first transient failure after the window expires makes the event DEAD and keeps its payload for replay.
 A counted failure, an expired lease or a replay clears the start time.
-A busy row or fence leaves it unchanged, and so does a server stop that gives the lease back.
+A lock or write fence that blocks a delivery starts the same window. A server stop that gives the lease back leaves the window unchanged.
 The window counts wall time, also while the event cannot run, for example while its workspace is suspended.
 After such a pause, one more transient failure ends the event. Its payload stays for replay.
 The inbox uses `SKIP LOCKED` for workspace and event-row fences and distinguishes a busy event row from a deleted row.
 A renewal or a workspace operation can briefly hold a required row. Person erasure can also hold the copy fence. The handler rolls back and the inbox retries it in the same order without using the failure budget.
-This expected contention has outcome `retried` and increments `integration_consumer_retry_total`.
+Inside the window, contention has outcome `retried` and increments `integration_consumer_retry_total`. After the window, another lock failure makes the event DEAD.
 The inbox logs it at DEBUG. A provider fallback must not catch it: see [The database inbox](#the-database-inbox).
 A missing row or a changed lease still drops the work through the erasure or epoch fence.
 Unknown exceptions retry up to `hephaestus.integration.consumer.poison.max-attempts` (default 10), then the row becomes DEAD.

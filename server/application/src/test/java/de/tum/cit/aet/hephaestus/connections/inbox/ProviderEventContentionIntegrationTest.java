@@ -61,6 +61,9 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore store;
 
     @Autowired
+    private IntegrationMessageDispatcher dispatcher;
+
+    @Autowired
     private ProviderEventDispatch inbox;
 
     @Autowired
@@ -133,7 +136,13 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         Workspace first = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-first-" + unique));
         Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-other-" + unique));
         String provider = kind.name().toLowerCase(Locale.ROOT);
-        String subject = provider + ".fixture." + unique + ".message";
+        String subject = switch (kind) {
+            case GITHUB -> "github.fixture." + unique + ".issues";
+            case GITLAB -> "gitlab.?connection." + unique + ".push";
+            case SLACK -> "slack.fixture." + unique + ".message";
+            case OUTLINE -> "outline." + unique + ".documents~update";
+            default -> throw new IllegalArgumentException("No inbox fixture for " + kind);
+        };
         String delivery = UUID.randomUUID().toString();
         byte[] payload = "{}".getBytes(StandardCharsets.UTF_8);
         String laterDelivery = delivery + "-later";
@@ -148,7 +157,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 laterDelivery);
         long laterId = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key=?", Long.class, laterDelivery));
-        var claimed = StoredEventHandling.claim(store, Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(store, dispatcher, Duration.ofMinutes(2))
+                .orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(first.getId());
         String copy = "fixture/" + unique;
         var handler = mock(IntegrationMessageHandler.class);
@@ -231,8 +241,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo("DONE");
                 assertThat(copies(first, copy)).isEqualTo(1);
                 assertThat(copies(other, copy)).isEqualTo(1);
-                var later =
-                        StoredEventHandling.claim(store, Duration.ofMinutes(2)).orElseThrow();
+                var later = StoredEventHandling.claim(store, dispatcher, Duration.ofMinutes(2))
+                        .orElseThrow();
                 assertThat(later.id()).isEqualTo(laterId);
                 assertThat(store.complete(later.id(), later.leaseEpoch())).isTrue();
                 assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
@@ -282,10 +292,11 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     void shouldRetryAnErasureFenceWithoutHandlerErrors(boolean namedStep) {
         String unique = UUID.randomUUID().toString();
         Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("copy-busy-" + unique));
-        String subject = "github.fixture." + unique + ".message";
+        String subject = "github.fixture." + unique + ".issues";
         long id = StoredEventHandling.stored(store, jdbc, target.getId(), subject);
         jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", id);
-        var claimed = StoredEventHandling.claim(store, Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(store, dispatcher, Duration.ofMinutes(2))
+                .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
         var handler = mock(IntegrationMessageHandler.class);
         when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
@@ -324,7 +335,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     void shouldRetryLockContentionWithoutAHandlerErrorAndWarnWhenItRecurs(boolean translated, boolean recurring) {
         String unique = UUID.randomUUID().toString();
         Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("lock-timeout-" + unique));
-        String subject = "github.fixture." + unique + ".message";
+        String subject = "github.fixture." + unique + ".issues";
         long id = StoredEventHandling.stored(store, jdbc, target.getId(), subject);
         // The claim counts one more attempt.
         int earlierAttempts = recurring ? properties.poison().maxAttempts() - 1 : 0;
@@ -332,7 +343,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 "UPDATE provider_event SET available_at='-infinity'::timestamptz, attempt=? WHERE id=?",
                 earlierAttempts,
                 id);
-        var claimed = StoredEventHandling.claim(store, Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(store, dispatcher, Duration.ofMinutes(2))
+                .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
         var handler = mock(IntegrationMessageHandler.class);
         when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
@@ -372,6 +384,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
             IntegrationMessageHandler handler, String subject, SimpleMeterRegistry registry) {
         var dispatcher = mock(IntegrationMessageDispatcher.class);
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
+        when(dispatcher.claimableKeys()).thenAnswer(call -> this.dispatcher.claimableKeys());
         return new ProviderEventConsumer(
                 store,
                 dispatcher,
@@ -381,7 +394,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 traceContext,
                 new IntegrationMessageMeters(registry, clock),
                 mock(ConnectionActivityRecorder.class),
-                new ProviderEventNotifications(),
+                new ProviderEventNotifications(null),
                 properties,
                 mock(ApplicationEventPublisher.class),
                 clock);

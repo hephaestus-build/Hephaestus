@@ -4,7 +4,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.V
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
+import java.security.InvalidKeyException;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -72,23 +74,20 @@ public class OutlineWebhookSignatureVerifier {
         }
 
         byte[] expected = computeHmac(secret, signature.timestamp(), request.body());
-        if (expected == null) {
-            return new VerificationResult.Invalid("hmac-init-failed");
-        }
         if (MessageDigest.isEqual(expected, provided)) {
             return new VerificationResult.Verified();
         }
         return new VerificationResult.Invalid("signature-mismatch");
     }
 
-    private static byte @Nullable [] computeHmac(byte[] secret, String timestamp, byte[] body) {
+    private static byte[] computeHmac(byte[] secret, String timestamp, byte[] body) {
         try {
             Mac mac = Mac.getInstance(HMAC_ALG);
             mac.init(new SecretKeySpec(secret, HMAC_ALG));
             mac.update((timestamp + ".").getBytes(StandardCharsets.UTF_8));
             return mac.doFinal(body);
-        } catch (Exception e) {
-            return null;
+        } catch (NoSuchAlgorithmException | InvalidKeyException e) {
+            throw new IllegalStateException("HmacSHA256 unavailable", e);
         }
     }
 

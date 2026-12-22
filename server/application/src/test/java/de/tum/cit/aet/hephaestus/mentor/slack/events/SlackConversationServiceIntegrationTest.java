@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationPoisonHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
@@ -153,6 +154,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ProviderEventStore providerEvents;
+
+    @Autowired
+    private IntegrationMessageDispatcher dispatcher;
 
     @Autowired
     private ProviderEventDispatch inbox;
@@ -388,12 +392,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         var arrival = new ProviderEventStore.Arrival(
                 workspace.getId(),
                 "slack",
-                "slack.T1.message_im",
+                "slack.T1.D9.message_im",
                 "slack-notice-" + UUID.randomUUID(),
                 Map.of(),
                 payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
-        return StoredEventHandling.claim(providerEvents, Duration.ofMinutes(2)).orElseThrow();
+        return StoredEventHandling.claim(providerEvents, dispatcher, Duration.ofMinutes(2))
+                .orElseThrow();
     }
 
     private void dispatchDm(ProviderEventStore.Claimed claimed) {
@@ -420,8 +425,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ProviderEventStore.Claimed claimRetry(long eventId) {
         assertThat(jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE id = ?", eventId))
                 .isOne();
-        var retry =
-                StoredEventHandling.claim(providerEvents, Duration.ofMinutes(2)).orElseThrow();
+        var retry = StoredEventHandling.claim(providerEvents, dispatcher, Duration.ofMinutes(2))
+                .orElseThrow();
         assertThat(retry.id()).isEqualTo(eventId);
         return retry;
     }
@@ -702,12 +707,12 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
         var arrival = new ProviderEventStore.Arrival(
-                workspace.getId(), "slack", "slack.T1.message_im", delivery, Map.of(), payload);
+                workspace.getId(), "slack", "slack.T1.D9.message_im", delivery, Map.of(), payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         assertThat(providerEvents.store(List.of(arrival))).isZero();
 
-        var claimed =
-                StoredEventHandling.claim(providerEvents, Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(providerEvents, dispatcher, Duration.ofMinutes(2))
+                .orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(workspace.getId());
         assertThat(claimed.event().payload()).isEqualTo(payload);
         assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id=?", String.class, claimed.id()))

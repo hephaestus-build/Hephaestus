@@ -53,6 +53,22 @@ class SqlStatementCounterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldIncludeOnlyTheVirtualThreadStartedInsideTheMeasurement() throws SQLException {
+        try (Connection jdbc = counted().getConnection();
+                var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var unrelated = CompletableFuture.runAsync(() -> prepare(jdbc), workers);
+            var measured = counter.measureIncludingChildren(() -> {
+                unrelated.join();
+                CompletableFuture.runAsync(() -> prepare(jdbc), workers).join();
+                return "read";
+            });
+            assertThat(measured.sql()).containsExactly("SELECT 1");
+            assertThat(counter.measureIncludingChildren(() -> "empty").statements())
+                    .isZero();
+        }
+    }
+
+    @Test
     void shouldCountEachSqlStringThatAPlainStatementRunsOrQueues() throws SQLException {
         Statement plain = mock(Statement.class);
         DataSource source = counted();

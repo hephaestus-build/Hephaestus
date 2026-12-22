@@ -91,6 +91,8 @@ erDiagram
         TIMESTAMPTZ replayed_at
         BIGINT replayed_by
         TIMESTAMPTZ transient_since
+        VARCHAR(550) handler_key
+        TIMESTAMPTZ lock_wait_started_at
     }
 
     ProviderEventStep {

@@ -4,9 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +25,7 @@ import org.springframework.stereotype.Component;
  * </ol>
  *
  * <p>Each step short-circuits to {@link Optional#empty()} on miss; the framework
- * decides what to do (ACK and ignore vs. dead-letter) at the consumer layer. The
+ * declines unsupported arrivals and keeps accepted events for a server that supports them. The
  * dispatcher itself performs NO I/O beyond the eventual handler invocation, so it
  * remains a fast, unit-testable function suitable for tight loops and benchmarks.
  *
@@ -41,38 +39,21 @@ public class IntegrationMessageDispatcher {
     private static final Logger log = LoggerFactory.getLogger(IntegrationMessageDispatcher.class);
 
     private final IntegrationMessageHandlerRegistry registry;
-    private final Map<IntegrationKind, SubjectParser> parsersByKind;
+    private final ProviderEventSubjects subjects;
 
-    public IntegrationMessageDispatcher(IntegrationMessageHandlerRegistry registry, List<SubjectParser> parsers) {
+    IntegrationMessageDispatcher(IntegrationMessageHandlerRegistry registry, ProviderEventSubjects subjects) {
         this.registry = registry;
-        Map<IntegrationKind, SubjectParser> map = new EnumMap<>(IntegrationKind.class);
-        for (SubjectParser parser : parsers) {
-            IntegrationKind kind = parser.kind();
-            if (kind == null) {
-                throw new IllegalStateException(parser.getClass().getName()
-                        + " returned null from kind() — every SubjectParser must declare a kind");
-            }
-            SubjectParser previous = map.putIfAbsent(kind, parser);
-            if (previous != null) {
-                throw new IllegalStateException("Duplicate SubjectParser for kind " + kind
-                        + ": "
-                        + previous.getClass().getName()
-                        + " conflicts with "
-                        + parser.getClass().getName());
-            }
-        }
-        this.parsersByKind = Map.copyOf(map);
+        this.subjects = subjects;
         log.info(
                 "IntegrationMessageDispatcher configured: {} subject parser(s), {} handler(s)",
-                parsersByKind.size(),
+                subjects.size(),
                 registry.handlerCount());
     }
 
-    /** Leave a newer provider's deliveries for a server that can dispatch them. */
-    List<String> claimableProviders() {
-        return parsersByKind.keySet().stream()
-                .filter(registry::hasEnabledHandler)
-                .flatMap(kind -> ConsumerSubjectMath.streamNameFor(kind).stream())
+    /** A handler also needs the parser for its provider. */
+    List<EventTypeKey> claimableKeys() {
+        return registry.enabledKeys().stream()
+                .filter(key -> subjects.supports(key.kind()))
                 .toList();
     }
 
@@ -81,40 +62,19 @@ public class IntegrationMessageDispatcher {
      * chain (prefix → kind → key → handler) is missing.
      */
     public Optional<IntegrationMessageHandler> dispatch(String fullSubject) {
-        Optional<IntegrationKind> kind = ConsumerSubjectMath.kindFromSubjectPrefix(fullSubject);
-        if (kind.isEmpty()) {
-            return Optional.empty();
-        }
-        SubjectParser parser = parsersByKind.get(kind.get());
-        if (parser == null) {
-            return Optional.empty();
-        }
-        EventTypeKey key;
-        try {
-            key = parser.parse(fullSubject);
-        } catch (RuntimeException e) {
-            // Malformed subject: the parser is the single source of truth for what
-            // "well-formed" means per kind. We surface this to the consumer layer at
-            // DEBUG since the consumer will already log/handle it via its own error
-            // path; double-logging here just creates noise.
-            log.debug(
-                    "SubjectParser rejected subject: route={}, error={}",
-                    ConsumerSubjectMath.routeLabel(fullSubject),
-                    e.getClass().getSimpleName());
-            return Optional.empty();
-        }
-        // A handler may declare itself disabled (e.g. its feature flag is off). Filtering
-        // it out here reproduces "disabled → no handler → ack+skip" semantics per-message.
-        return registry.resolve(key).filter(IntegrationMessageHandler::isEnabled);
+        return parse(fullSubject).flatMap(registry::resolve).filter(IntegrationMessageHandler::isEnabled);
+    }
+
+    Optional<EventTypeKey> parse(String subject) {
+        return subjects.parse(subject);
     }
 
     public String unhandledEventLabel(IntegrationKind kind, String subject) {
-        SubjectParser parser = parsersByKind.get(kind);
-        return parser == null ? "other" : parser.unhandledEventLabel(subject.substring(subject.lastIndexOf('.') + 1));
+        return subjects.unhandledEventLabel(kind, subject);
     }
 
     /** Number of {@link SubjectParser} bindings — one per registered kind. */
     public int parserCount() {
-        return parsersByKind.size();
+        return subjects.size();
     }
 }

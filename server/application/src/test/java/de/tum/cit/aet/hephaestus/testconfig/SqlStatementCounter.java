@@ -27,6 +27,10 @@ public class SqlStatementCounter implements BeanPostProcessor {
     /** The measurement on this thread, with the counter that owns it. */
     private static final ThreadLocal<Active> ACTIVE = new ThreadLocal<>();
 
+    /** Receivers submit storage to a fresh virtual thread and join it before returning. */
+    private static final InheritableThreadLocal<AtomicReference<@Nullable Active>> FAMILY =
+            new InheritableThreadLocal<>();
+
     /** A worker thread whose statements a test measures from its own thread. */
     private final AtomicReference<@Nullable Worker> worker = new AtomicReference<>();
 
@@ -37,6 +41,22 @@ public class SqlStatementCounter implements BeanPostProcessor {
     /** Counts only the statements of this thread during the block; child threads are not included. */
     public <T> Measurement<T> measure(Supplier<T> read) {
         return measure(read, false);
+    }
+
+    /** Includes new child threads. The caller must join the work it wants to measure before returning. */
+    public <T> Measurement<T> measureIncludingChildren(Supplier<T> read) {
+        if (ACTIVE.get() != null || FAMILY.get() != null)
+            throw new IllegalStateException("SQL measurements cannot be nested");
+        var counter = new Counter(false);
+        var family = new AtomicReference<@Nullable Active>(new Active(this, counter));
+        FAMILY.set(family);
+        try {
+            return new Measurement<>(read.get(), List.copyOf(counter.sent));
+        } finally {
+            // A longer-lived child must neither retain the Spring context nor record a later request.
+            family.set(null);
+            FAMILY.remove();
+        }
     }
 
     /** Like {@link #measure}, and reads for each statement the owner and read-only state of its transaction. */
@@ -130,6 +150,9 @@ public class SqlStatementCounter implements BeanPostProcessor {
     private @Nullable Counter current() {
         Active measuring = ACTIVE.get();
         if (measuring != null) return measuring.owner().equals(this) ? measuring.counter() : null;
+        var family = FAMILY.get();
+        var inherited = family == null ? null : family.get();
+        if (inherited != null && inherited.owner() == this) return inherited.counter();
         Worker measured = worker.get();
         return measured != null && measured.thread().equals(Thread.currentThread()) ? measured.counter() : null;
     }

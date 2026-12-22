@@ -12,6 +12,11 @@ import org.jspecify.annotations.NonNull;
  */
 public record EventTypeKey(
         @NonNull IntegrationKind kind, @NonNull String eventType) {
+    /** Stable inbox key. Two providers can both handle the same event name. */
+    public String handlerKey() {
+        return kind.name() + "/" + eventType;
+    }
+
     public EventTypeKey {
         if (kind == null) throw new IllegalArgumentException("kind must not be null");
         if (eventType == null || eventType.isBlank()) {

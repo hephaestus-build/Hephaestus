@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
         indexes = {
             @Index(name = "idx_provider_event_open_scope", columnList = "scope_key, id"),
             @Index(name = "idx_provider_event_queued", columnList = "available_at, id"),
+            @Index(name = "idx_provider_event_handler", columnList = "handler_key, available_at, id"),
             @Index(name = "idx_provider_event_leased_until", columnList = "leased_until"),
             @Index(name = "idx_provider_event_ended", columnList = "ended_at"),
             @Index(name = "idx_provider_event_dead", columnList = "workspace_id, id")
@@ -47,6 +48,10 @@ public class ProviderEventRow {
 
     @Column(name = "subject", nullable = false, length = 512)
     private String subject;
+
+    /** Null for deliveries stored before handler selection and receipts handled inside the receive transaction. */
+    @Column(name = "handler_key", length = 550)
+    private @Nullable String handlerKey;
 
     @Column(name = "scope_key", nullable = false, length = 600)
     private String scopeKey;
@@ -76,6 +81,10 @@ public class ProviderEventRow {
 
     @Column(name = "transient_since")
     private @Nullable Instant transientSince;
+
+    /** The first lock refusal in a series. A provider wait belongs to the retry window but not this wait. */
+    @Column(name = "lock_wait_started_at")
+    private @Nullable Instant lockWaitStartedAt;
 
     @Column(name = "lease_epoch", nullable = false)
     private int leaseEpoch;

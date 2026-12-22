@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.outline;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
 
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -15,6 +18,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The Outline verifier: a correct HMAC over {@code "<millis>." + body} keyed by the route's secret
@@ -102,5 +107,41 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
         VerificationResult result = VERIFIER.verify(request(header, body), SECRET);
         assertThat(result).isInstanceOf(VerificationResult.Invalid.class);
         assertThat(((VerificationResult.Invalid) result).reason()).isEqualTo("malformed-signature-hex");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "",
+                "=",
+                ",,,",
+                "t=,s=",
+                "t=1783252800000",
+                "s=00",
+                "t=9223372036854775808,s=00",
+                "t=-9223372036854775808,s=00",
+                "t=1783252800000,s=0",
+                "t=1783252800000,s=00",
+                "t=1783252800000,s=\u0000\ud800"
+            })
+    void shouldNotVerifyWhenTheHeaderIsMalformed(String header) {
+        byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+
+        assertThat(VERIFIER.verify(request(header, body), SECRET)).isNotInstanceOf(VerificationResult.Verified.class);
+    }
+
+    @Test
+    void shouldFailRatherThanRefuseTheSignatureWhenTheHmacIsUnavailable() {
+        byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+        long ts = NOW.toEpochMilli();
+        WebhookRequest request = request("t=" + ts + ",s=" + sign(ts, body, SECRET), body);
+
+        try (var mac = mockStatic(Mac.class)) {
+            mac.when(() -> Mac.getInstance("HmacSHA256")).thenThrow(new NoSuchAlgorithmException("no provider"));
+
+            assertThatThrownBy(() -> VERIFIER.verify(request, SECRET))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("HmacSHA256 unavailable");
+        }
     }
 }

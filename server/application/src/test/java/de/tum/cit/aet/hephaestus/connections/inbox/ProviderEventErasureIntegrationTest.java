@@ -563,7 +563,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 traceContext,
                 new IntegrationMessageMeters(registry, clock),
                 activity,
-                new ProviderEventNotifications(),
+                new ProviderEventNotifications(null),
                 properties,
                 mock(ApplicationEventPublisher.class),
                 clock);

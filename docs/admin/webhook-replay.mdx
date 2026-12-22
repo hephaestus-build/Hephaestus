@@ -9,7 +9,7 @@ An event becomes a dead letter in these cases:
 
 - Its parser fails.
 - An unknown failure repeats 10 times (`hephaestus.integration.consumer.poison.max-attempts`). An expired lease counts as one such failure.
-- A temporary failure, such as a provider that is down, happens again 6 hours or more after the first one (`hephaestus.integration.consumer.poison.transient-window`).
+- A temporary failure recurs after the 6-hour window (`hephaestus.integration.consumer.poison.transient-window`). The first temporary failure starts the window. Provider outages and database locks count.
 - A GitHub or GitLab rate limit ends after those 6 hours. The event becomes a dead letter at once.
 
 After a provider outage, replay its dead letters when the provider answers again.

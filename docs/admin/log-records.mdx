@@ -89,7 +89,7 @@ An omission marker counts the framework frames between the retained sections.
 The application section can start in shared tenancy advice.
 The operation values are `handle`, `write-fence` and `capture-for-replay`.
 
-Expected inbox write-fence contention uses `integration.message.retry` at `DEBUG`, with its reason and event ID. It returns the event to the inbox without spending its failure budget.
+Expected inbox write-fence contention uses `integration.message.retry` at `DEBUG`, with its reason and event ID. It starts the same 6-hour window as a provider outage. It does not spend the failure budget.
 
 A failed delivery is a retry, so `integration.message.failed` is a `WARN` with its delivery count.
 The verdict is the one `ERROR`: `integration.message.captured`, when the event becomes a dead letter.

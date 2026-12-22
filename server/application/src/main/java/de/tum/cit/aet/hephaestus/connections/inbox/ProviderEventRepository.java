@@ -31,6 +31,11 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
         @Nullable
         Long getWorkspaceId();
 
+        @Nullable
+        String getHandlerKey();
+
+        Instant getAvailableAt();
+
         String getSubject();
 
         String getHeaders();
@@ -84,15 +89,19 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
         long getOldestDueSeconds();
 
+        long getOldestLockWaitSeconds();
+
         long getNewestDeadEpochSeconds();
     }
 
     @WorkspaceAgnostic("The inbox backlog of the whole instance; its gauges name no workspace")
     @Query(value = """
             SELECT provider, state, count(*) AS events,
-                   COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(available_at)
-                       FILTER (WHERE state = 'QUEUED' AND available_at <= clock_timestamp())) AS bigint), 0)
-                       AS "oldestDueSeconds",
+                   COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(received_at)
+                       FILTER (WHERE state = 'QUEUED' AND available_at <= clock_timestamp()
+                                  AND lock_wait_started_at IS NULL)) AS bigint), 0) AS "oldestDueSeconds",
+                   COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(lock_wait_started_at)
+                       FILTER (WHERE state IN ('QUEUED', 'LEASED'))) AS bigint), 0) AS "oldestLockWaitSeconds",
                    COALESCE(CAST(EXTRACT(EPOCH FROM max(ended_at) FILTER (WHERE state = 'DEAD')) AS bigint), 0)
                        AS "newestDeadEpochSeconds"
             FROM provider_event WHERE state IN ('QUEUED', 'LEASED', 'DEAD')
@@ -106,6 +115,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             @Nullable Long workspaceId,
             String provider,
             String subject,
+            @Nullable String handlerKey,
             String scopeKey,
             String deliveryKey,
             String headers,
@@ -116,10 +126,10 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @Modifying
     @Query(value = """
             INSERT INTO provider_event
-              (workspace_id, provider, subject, scope_key, delivery_key, headers, payload, received_at, available_at,
+              (workspace_id, provider, subject, handler_key, scope_key, delivery_key, headers, payload, received_at, available_at,
                state, attempt, failures, lease_epoch)
             VALUES (CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
-                    :#{#event.scopeKey()}, :#{#event.deliveryKey()}, CAST(:#{#event.headers()} AS jsonb),
+                    :#{#event.handlerKey()}, :#{#event.scopeKey()}, :#{#event.deliveryKey()}, CAST(:#{#event.headers()} AS jsonb),
                     :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'QUEUED', 0, 0, 0)
             ON CONFLICT (workspace_id, provider, delivery_key) DO NOTHING
             """, nativeQuery = true)
@@ -179,7 +189,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     String boundStatements(@Param("timeout") String timeout);
 
     @WorkspaceAgnostic(
-            "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. The reservation checks only whether another provider is connected.")
+            "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. Only supported routes or rows without a key qualify. The reservation checks only whether another provider is connected.")
     @Query(value = """
             WITH workspace_status AS NOT MATERIALIZED (
               SELECT id, status FROM workspace
@@ -192,6 +202,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                        SELECT workspace_id FROM provider_event WHERE state = 'LEASED' AND workspace_id IS NOT NULL
                        GROUP BY workspace_id HAVING count(*) >= :allowance))))
                 AND e.provider IN (:providers)
+                AND (e.handler_key IS NULL OR e.handler_key IN (:keys))
+                AND e.id <> ALL(CAST(:skipped AS bigint[]))
+                AND (:afterId = 0 OR (e.available_at, e.id) > (:afterTime, :afterId))
                 AND (e.provider <> :fullProvider OR NOT EXISTS (
                      SELECT 1 FROM connection c JOIN workspace_status w ON w.id = c.workspace_id
                      WHERE c.state = 'ACTIVE' AND w.status = 'ACTIVE'
@@ -209,7 +222,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             UPDATE provider_event e SET state = 'LEASED', attempt = e.attempt + 1, lease_epoch = e.lease_epoch + 1,
                    leased_until = clock_timestamp() + make_interval(secs => :leaseSeconds)
               FROM picked WHERE e.id = picked.id
-            RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider, e.subject AS subject,
+            RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider, e.handler_key AS "handlerKey", e.subject AS subject,
+                      e.available_at AS "availableAt",
                       CAST(e.headers AS text) AS headers, e.payload AS payload, e.received_at AS "receivedAt",
                       e.transient_since AS "transientSince", e.attempt AS attempt, e.failures AS failures, e.lease_epoch AS "leaseEpoch"
             """, nativeQuery = true)
@@ -219,12 +233,31 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             @Param("fullProvider") String fullProvider,
             @Param("allowance") int allowance,
             @Param("relax") boolean relax,
-            @Param("served") String[] served);
+            @Param("served") String[] served,
+            @Param("keys") List<String> keys,
+            @Param("skipped") Long[] skipped,
+            @Param("afterTime") Instant afterTime,
+            @Param("afterId") long afterId);
+
+    @WorkspaceAgnostic("Only the event locked by this claim, at its lease epoch and without a handler key")
+    @Modifying
+    @Query(value = """
+            UPDATE provider_event SET handler_key = :handlerKey,
+                   state = CASE WHEN :supported THEN 'LEASED' ELSE 'QUEUED' END,
+                   leased_until = CASE WHEN :supported THEN leased_until ELSE NULL END,
+                   attempt = CASE WHEN :supported THEN attempt ELSE attempt - 1 END
+            WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch AND handler_key IS NULL
+            """, nativeQuery = true)
+    int resolveHandler(
+            @Param("id") long id,
+            @Param("epoch") int epoch,
+            @Param("handlerKey") String handlerKey,
+            @Param("supported") boolean supported);
 
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
-            UPDATE provider_event SET state = 'DONE', leased_until = NULL, ended_at = clock_timestamp()
+            UPDATE provider_event SET state = 'DONE', leased_until = NULL, lock_wait_started_at = NULL, ended_at = clock_timestamp()
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)
     int complete(@Param("id") long id, @Param("epoch") int epoch);
@@ -233,10 +266,10 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @Modifying
     @Query(value = """
             UPDATE provider_event SET state = 'QUEUED', leased_until = NULL,
+                   lock_wait_started_at = CASE WHEN :waitingForLock
+                       THEN COALESCE(lock_wait_started_at, clock_timestamp()) END,
                    failures = failures + CASE WHEN :counted THEN 1 ELSE 0 END,
-                   transient_since = CASE WHEN :counted THEN NULL
-                                          WHEN :operational THEN COALESCE(transient_since, clock_timestamp())
-                                          ELSE transient_since END,
+                   transient_since = CASE WHEN :counted THEN NULL ELSE COALESCE(transient_since, clock_timestamp()) END,
                    available_at = clock_timestamp() + make_interval(secs => :delaySeconds)
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)
@@ -245,12 +278,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             @Param("epoch") int epoch,
             @Param("delaySeconds") double delaySeconds,
             @Param("counted") boolean counted,
-            @Param("operational") boolean operational);
+            @Param("waitingForLock") boolean waitingForLock);
 
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
-            UPDATE provider_event SET state = 'DEAD', leased_until = NULL, ended_at = clock_timestamp(),
+            UPDATE provider_event SET state = 'DEAD', leased_until = NULL, lock_wait_started_at = NULL, ended_at = clock_timestamp(),
                    error_class = :errorClass, available_at = clock_timestamp() + make_interval(secs => :waitSeconds)
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)
@@ -274,8 +307,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
-            UPDATE provider_event SET state = 'QUEUED', leased_until = NULL, attempt = attempt - 1,
-                   available_at = clock_timestamp()
+            UPDATE provider_event SET state = 'QUEUED', leased_until = NULL, attempt = attempt - 1
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
             """, nativeQuery = true)
     int release(@Param("id") long id, @Param("epoch") int epoch);
@@ -298,7 +330,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             WITH expired AS (
               SELECT id FROM provider_event WHERE state = 'LEASED' AND leased_until < clock_timestamp()
               FOR UPDATE SKIP LOCKED)
-            UPDATE provider_event e SET leased_until = NULL, failures = failures + 1, transient_since = NULL,
+            UPDATE provider_event e SET leased_until = NULL, failures = failures + 1, transient_since = NULL, lock_wait_started_at = NULL,
                    state = CASE WHEN failures + 1 >= :maxAttempts THEN 'DEAD' ELSE 'QUEUED' END,
                    ended_at = CASE WHEN failures + 1 >= :maxAttempts THEN clock_timestamp() END,
                    error_class = CASE WHEN failures + 1 >= :maxAttempts THEN 'LeaseExpired' END,
@@ -434,7 +466,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
               SELECT id, error_class, ended_at FROM provider_event
               WHERE id = :id AND state = 'DEAD' AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint)
               FOR UPDATE)
-            UPDATE provider_event e SET state = 'QUEUED', attempt = 0, failures = 0, transient_since = NULL,
+            UPDATE provider_event e SET state = 'QUEUED', attempt = 0, failures = 0, transient_since = NULL, lock_wait_started_at = NULL,
                    available_at = GREATEST(e.available_at, clock_timestamp()), ended_at = NULL, error_class = NULL, replayed_at = clock_timestamp(), replayed_by = :actor
               FROM old WHERE e.id = old.id
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider,

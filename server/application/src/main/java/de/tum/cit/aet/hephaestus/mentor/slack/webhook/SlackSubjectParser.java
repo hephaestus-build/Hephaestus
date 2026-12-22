@@ -14,8 +14,7 @@ import org.springframework.stereotype.Component;
  * </ul>
  *
  * <p>Subjects with fewer than four dot-delimited components are malformed and throw
- * {@link IllegalArgumentException}; the consumer dispatcher turns that into a debug-logged
- * no-op ACK rather than a silent drop.
+ * {@link IllegalArgumentException}. A receipt without a handler adds no row to the inbox.
  */
 @Component
 public class SlackSubjectParser implements SubjectParser {
