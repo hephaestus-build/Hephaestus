@@ -514,7 +514,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
     }
 
     /** Every row that a sign-in or a link writes, with its content. */
-    private List<String> rows() {
+    private List<@Nullable String> rows() {
         return jdbc.queryForList("""
                 SELECT 'account ' || to_jsonb(a) FROM account a
                 UNION ALL SELECT 'identity ' || to_jsonb(i) FROM identity i

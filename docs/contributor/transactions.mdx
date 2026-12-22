@@ -188,6 +188,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The team feedback row and the discussion thread come last.
 - A provider sync (`ProviderSyncLocks`) first holds the native keys and then the ownership keys of the people that it lists.
   Then it locks the workspace row, and then their account rows in id order.
+  A sign-in or a connect also holds these two keys of its identity before it reads or locks a row of that identity.
   It does not lock the account row of a person being erased, because the erasure's steps hold that row.
   It reads that status under the people's keys, and an erasure admission takes those keys exclusive first.
   Each erasure step locks its workspaces before the account rows of the person and the administrator.

@@ -246,9 +246,7 @@ public class AccountProvisioningService {
         String teamId = verifiedIdentity.teamId();
         // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
         String bootstrapLogin = oidc ? null : loginOf(principal);
-        // GitHub and GitLab state the date in the user that every sign-in reads. Hephaestus reads none from the others.
-        boolean statesCreation = provider.getType() == LoginProvider.ProviderType.GITHUB
-                || provider.getType() == LoginProvider.ProviderType.GITLAB;
+        boolean statesCreation = provider.getType().datesAccountCreation();
         Instant accountCreatedAt = statesCreation ? accountCreatedAt(principal) : null;
         @Nullable Long linkingAccountId = null;
         if (mode == AuthIntentCookie.Intent.Mode.LINK) {

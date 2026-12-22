@@ -23,8 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       administrator's account rows, so a row held while waiting for a fence can close a cycle with it (#6190,
  *       #6803). A writer of one account, such as a team join, takes that account's write fence after the workspace
  *       row. That fence holds the account's native keys shared and no ownership key. The only holder of an
- *       exclusive native key is an erasure admission, which locks no workspace row. A claim holds ownership keys
- *       exclusive and then locks workspace rows, but a writer of one account never takes an ownership key.
+ *       exclusive native key is an erasure admission, which locks no workspace row. A sign-in
+ *       or connect holds the ownership key of its identity exclusive before any row, and a claim in it then locks
+ *       workspace rows. A writer that takes its fence after a workspace row never takes an ownership key.
  *   <li>Workspace rows come before account rows, each in id order. A provider sync, a team join, a submission, a
  *       withdrawal, a team mentor run, a personal mentor attempt's prepare, dispatch, renewal and commit,
  *       the claim of an unclaimed account and each erasure step
