@@ -30,7 +30,6 @@
             "workspaces::authorization",
             "workspaces::context",
             "workspaces::dto",
-            "workspaces::event",
             "workspaces::events",
             "workspaces::resource",
             "workspaces::spi",

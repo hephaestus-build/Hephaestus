@@ -5,6 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
@@ -14,6 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.PayloadApplicationEvent;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,6 +39,23 @@ class ConversationContextChangesTest extends BaseUnitTest {
                         new ConversationLedgerEvents.ContextChanged(2),
                         new ConversationLedgerEvents.ContextChanged(3),
                         new ConversationLedgerEvents.ContextChanged(4));
+    }
+
+    @Test
+    void shouldTellTheWorkersOfTheWorkspaceWhenTheConnectionOfAToolEnds() {
+        List<Object> published = new ArrayList<>();
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(ConversationRepository.class, () -> mock(ConversationRepository.class));
+            context.register(ConversationContextChanges.class);
+            context.addApplicationListener(event -> {
+                if (event instanceof PayloadApplicationEvent<?> payload) published.add(payload.getPayload());
+            });
+            context.refresh();
+
+            context.publishEvent(new ConnectionLifecycleEvent.Deactivated(9, 5, IntegrationKind.OUTLINE));
+        }
+
+        assertThat(published).contains(new ConversationLedgerEvents.ContextChanged(5));
     }
 
     @Test

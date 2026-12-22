@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 
 final class ConnectionLifecycleEffects {
@@ -22,7 +21,5 @@ final class ConnectionLifecycleEffects {
         long workspaceId = connection.getWorkspaceId();
         eventPublisher.publishEvent(
                 new ConnectionLifecycleEvent.Deactivated(connection.getId(), workspaceId, connection.getKind()));
-        // GitHub, GitLab, Slack or Outline: a running Hephaestus turn may hold what the connection made readable.
-        eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
     }
 }

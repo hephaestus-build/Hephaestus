@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
@@ -374,8 +373,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(journal.facts())
                 .containsExactly(new RecordingPrivacyJournal.Fact(
                         PrivacyJournalKind.CONNECTION_ERASED, Map.of("workspaceId", 7L, "connectionId", 55L)));
-        // Running Hephaestus turns may hold what the connection made readable.
-        verify(eventPublisher).publishEvent(new AgentContextChangedEvent(7L));
+        // Conversations drop what the connection made readable when they hear this.
+        verify(eventPublisher)
+                .publishEvent(new ConnectionLifecycleEvent.Deactivated(connection.getId(), 7L, IntegrationKind.GITHUB));
     }
 
     @Test
