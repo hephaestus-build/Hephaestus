@@ -263,7 +263,7 @@ export const FeedbackOff = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
-		await expect(canvas.getByText(/^Off\. Off keeps observations/u)).toBeVisible();
+		await expect(canvas.getByText(/^Off\. Off stops feedback/u)).toBeVisible();
 	},
 });
 

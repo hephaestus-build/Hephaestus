@@ -164,7 +164,7 @@ export const UnassignedAndOff = meta.story({
 		await expect(screen.getByText("Off")).toBeVisible();
 		await expect(
 			screen.getByText(
-				"Off keeps observations and stops feedback on the work, on practice pages, and in conversation.",
+				"Off stops feedback on the work, on practice pages, and in conversation. Reviews still run and record observations.",
 			),
 		).toBeVisible();
 	},

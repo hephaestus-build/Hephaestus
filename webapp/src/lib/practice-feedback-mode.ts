@@ -35,7 +35,7 @@ export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, string> = {
 };
 
 export const FEEDBACK_MODE_DESCRIPTIONS: Record<FeedbackMode, string> = {
-	OFF: "Off keeps observations and stops feedback on the work, on practice pages, and in conversation.",
+	OFF: "Off stops feedback on the work, on practice pages, and in conversation. Reviews still run and record observations.",
 	ON_REQUEST:
 		"Reviews continue, but no feedback appears on the work, on practice pages, or in messages that Hephaestus starts.",
 	APPROVE_FIRST:
