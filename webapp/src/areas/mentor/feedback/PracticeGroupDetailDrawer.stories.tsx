@@ -14,6 +14,12 @@ import { groupLevelExample, PracticeGroupsTableExample } from "@/stories/practic
 import { groups, groupStandings, packagingGroup } from "@/stories/practice-profile-story-mock-data";
 
 import {
+	ALL_PRACTICE_GROUPS_LEVEL,
+	openLevelId,
+	PRACTICE_PROFILE_LEVEL_KINDS,
+	practiceGroupLevel,
+} from "@/components/practice-vocabulary/practice-profile-address";
+import {
 	expectControlOnScreen,
 	expectDialogFitsViewport,
 	expectNoPageOverflow,
@@ -24,12 +30,6 @@ import {
 } from "@/stories/reflow";
 import { expectTouchTarget } from "@/test/controls";
 
-import {
-	ALL_PRACTICE_GROUPS_LEVEL,
-	openLevelId,
-	PRACTICE_PROFILE_LEVEL_KINDS,
-	practiceGroupLevel,
-} from "./practice-profile-search";
 import { PracticeGroupDetailDrawer } from "./PracticeGroupDetailDrawer";
 
 /**

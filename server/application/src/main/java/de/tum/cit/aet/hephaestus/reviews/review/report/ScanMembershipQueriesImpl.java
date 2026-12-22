@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.report;
 
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import jakarta.persistence.EntityManager;
@@ -10,14 +11,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
+    private final ReviewPracticeFilters practices;
+
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
@@ -28,8 +33,8 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
     @Override
     public List<ItemKey> items(Review review, @Nullable ScanReportCursor after, int size, ItemFilter filter) {
         var where = new StringBuilder(" WHERE m.workspace_id=:ws AND m.review_id=:scan ");
-        var params = params(review, size);
-        add(where, params, "p.slug=:practice", "practice", filter.practiceSlug());
+        var params = params(review);
+        practices.bySlug(review.getWorkspaceId(), filter.practiceSlug(), null, "m.practice_id", where, params);
         add(
                 where,
                 params,
@@ -58,12 +63,12 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
                                 + " problem child WHERE child.workspace_id=m.workspace_id AND child.result_id=m.result_id)"
                                 + " AS problem_count FROM review_item m JOIN review v ON v.id=m.review_id AND"
                                 + " v.workspace_id=m.workspace_id JOIN item i ON i.id=m.item_id AND"
-                                + " i.workspace_id=m.workspace_id JOIN practice p ON p.id=m.practice_id AND"
-                                + " p.workspace_id=m.workspace_id LEFT JOIN result r ON r.id=m.result_id AND"
+                                + " i.workspace_id=m.workspace_id LEFT JOIN result r ON r.id=m.result_id AND"
                                 + " r.workspace_id=m.workspace_id"
                                 + where + " ORDER BY COALESCE(i.path,''),m.practice_id,m.item_id LIMIT :limit",
                         Tuple.class)
                 .setProperties(params)
+                .setParameter("limit", size)
                 .getResultStream()
                 .map(row -> new ItemKey(
                         new ScanReportCursor(
@@ -98,11 +103,24 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
         WHERE m.workspace_id=:ws AND m.review_id=:scan AND c->>'state'='ABSENT'
         """;
 
+    private static final String PROBLEMS = " FROM (" + CURRENT_PROBLEMS + " UNION ALL " + ABSENT_PROBLEMS
+            + ") x JOIN problem p ON p.id=x.problem_id AND p.workspace_id=:ws JOIN result r ON"
+            + " r.id=x.result_id AND r.workspace_id=:ws";
+    private static final String PROOFS =
+            " FROM review_item m JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id";
+
+    private void open(long workspaceId, String from, StringBuilder where, Map<String, Object> params) {
+        where.append(" AND r.outcome='NOT_MET' AND r.ended_at IS NULL AND NOT EXISTS(SELECT 1 FROM result_mark mark"
+                + " WHERE mark.workspace_id=r.workspace_id AND mark.result_id=r.id AND mark.removed_at IS NULL)");
+        practices.bindCurrentPins(workspaceId, from, where, params);
+        where.append(" AND ").append(ReviewPracticeFilters.CURRENT_DIGEST);
+    }
+
     @Override
     public List<ProblemKey> problems(Review review, @Nullable ScanReportCursor after, int size, ProblemFilter filter) {
-        var params = params(review, size);
+        var params = params(review);
         var where = new StringBuilder(" WHERE true ");
-        add(where, params, "owner.slug=:practice", "practice", filter.practiceSlug());
+        practices.bySlug(review.getWorkspaceId(), filter.practiceSlug(), null, "x.practice_id", where, params);
         add(
                 where,
                 params,
@@ -116,12 +134,10 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
                 "x.baseline_state=:baseline",
                 "baseline",
                 filter.baselineState() == null ? null : filter.baselineState().name());
-        if (filter.openOnly())
-            where.append(
-                    " AND COALESCE(x.baseline_state,'')<>'ABSENT' AND r.outcome='NOT_MET' AND r.ended_at IS NULL AND"
-                            + " pinned.review_digest=current.review_digest AND NOT EXISTS(SELECT 1 FROM result_mark mark"
-                            + " WHERE mark.workspace_id=r.workspace_id AND mark.result_id=r.id AND mark.removed_at IS"
-                            + " NULL)");
+        if (filter.openOnly()) {
+            where.append(" AND COALESCE(x.baseline_state,'')<>'ABSENT'");
+            open(review.getWorkspaceId(), PROBLEMS, where, params);
+        }
         if (after != null) {
             where.append(
                     " AND (x.path,x.practice_id,x.item_id,x.position,x.problem_id::text)>(:lastPath,:lastPractice,:lastItem,:lastPosition,:lastProblem)");
@@ -133,17 +149,12 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
         }
         return session()
                 .createNativeQuery(
-                        "SELECT x.* FROM (" + CURRENT_PROBLEMS + " UNION ALL " + ABSENT_PROBLEMS
-                                + ") x JOIN problem p ON p.id=x.problem_id AND p.workspace_id=:ws JOIN result r ON"
-                                + " r.id=x.result_id AND r.workspace_id=:ws JOIN practice owner ON"
-                                + " owner.id=x.practice_id AND owner.workspace_id=:ws LEFT JOIN practice_version"
-                                + " pinned ON pinned.id=r.practice_version_id AND pinned.workspace_id=:ws JOIN"
-                                + " practice_version current ON current.id=owner.current_version_id AND"
-                                + " current.workspace_id=:ws"
+                        "SELECT x.*" + PROBLEMS
                                 + where
                                 + " ORDER BY x.path,x.practice_id,x.item_id,x.position,x.problem_id::text LIMIT :limit",
                         Tuple.class)
                 .setProperties(params)
+                .setParameter("limit", size)
                 .getResultStream()
                 .map(row -> {
                     var state = row.get("baseline_state", String.class);
@@ -171,33 +182,24 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
             @Nullable Long practiceId,
             boolean openOnly) {
         if (reviewIds.isEmpty()) return List.of();
-        var params = new LinkedHashMap<String, @Nullable Object>();
+        var params = new LinkedHashMap<String, Object>();
         params.put("ws", workspaceId);
         params.put("scans", reviewIds);
-        params.put("limit", limit);
         var where =
                 new StringBuilder(" WHERE m.workspace_id=:ws AND m.review_id IN (:scans) AND m.result_id IS NOT NULL ");
+        add(where, params, "m.practice_id=:practice", "practice", practiceId);
+        if (openOnly) open(workspaceId, PROOFS, where, params);
         if (after != null) {
             where.append(" AND r.id::text>:last");
             params.put("last", after.toString());
         }
-        add(where, params, "m.practice_id=:practice", "practice", practiceId);
-        if (openOnly)
-            where.append(
-                    " AND r.outcome='NOT_MET' AND r.ended_at IS NULL AND pinned.review_digest=current.review_digest"
-                            + " AND NOT EXISTS(SELECT 1 FROM result_mark mark WHERE mark.workspace_id=r.workspace_id AND"
-                            + " mark.result_id=r.id AND mark.removed_at IS NULL)");
         return session()
                 .createNativeQuery(
-                        "SELECT DISTINCT r.id,r.id::text AS ordering FROM review_item m JOIN result r ON"
-                                + " r.id=m.result_id AND r.workspace_id=m.workspace_id JOIN practice p ON"
-                                + " p.id=r.practice_id AND p.workspace_id=r.workspace_id LEFT JOIN practice_version pinned"
-                                + " ON pinned.id=r.practice_version_id AND pinned.workspace_id=r.workspace_id JOIN"
-                                + " practice_version current ON current.id=p.current_version_id AND"
-                                + " current.workspace_id=p.workspace_id"
-                                + where + " ORDER BY ordering LIMIT :limit",
+                        "SELECT DISTINCT r.id,r.id::text AS ordering" + PROOFS + where
+                                + " ORDER BY ordering LIMIT :limit",
                         Tuple.class)
                 .setProperties(params)
+                .setParameter("limit", limit)
                 .getResultStream()
                 .map(row -> row.get("id", UUID.class))
                 .toList();
@@ -206,7 +208,7 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
     @Override
     public List<ScanReportCursor> comparisonPairs(
             Review review, @Nullable UUID baseline, @Nullable ScanReportCursor after, int limit) {
-        var params = params(review, limit);
+        var params = params(review);
         // A problem is compared by the file that it names. A pair on the repository itself has no file, so the scan
         // compares only the pairs of its files (ADR 0167 decision 5).
         params.put("repository", review.getItemId());
@@ -229,6 +231,7 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
                                 + where + " ORDER BY m.practice_id,m.item_id LIMIT :limit",
                         Tuple.class)
                 .setProperties(params)
+                .setParameter("limit", limit)
                 .setParameter("baseline", baseline, UUID.class)
                 .getResultStream()
                 .map(row -> new ScanReportCursor(
@@ -241,20 +244,15 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
                 .toList();
     }
 
-    private static Map<String, @Nullable Object> params(Review review, int limit) {
-        var p = new LinkedHashMap<String, @Nullable Object>();
+    private static Map<String, Object> params(Review review) {
+        var p = new LinkedHashMap<String, Object>();
         p.put("ws", review.getWorkspaceId());
         p.put("scan", review.getId());
-        p.put("limit", limit);
         return p;
     }
 
     private static void add(
-            StringBuilder where,
-            Map<String, @Nullable Object> params,
-            String condition,
-            String key,
-            @Nullable Object value) {
+            StringBuilder where, Map<String, Object> params, String condition, String key, @Nullable Object value) {
         if (value != null) {
             where.append(" AND ").append(condition);
             params.put(key, value);

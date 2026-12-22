@@ -389,16 +389,18 @@ export const Withheld = meta.story({
 				allowedCommands: [],
 				copyState: "WITHHELD",
 				item: ITEM,
-				reason: "ITEM_MERGED",
+				reason: "DELIVERY_FAILED",
 			},
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/The work was merged first\./u)).toBeVisible();
+		await expect(
+			canvas.getByText(/Hephaestus checked, and it is not on the work\./u),
+		).toBeVisible();
 	},
 });
 
-/** A reason with no sentence of its own says only that the copy was not posted. */
+/** Any other reason says only that the copy was not posted. */
 export const WithheldOtherReason = meta.story({
 	args: {
 		state: {
@@ -408,13 +410,13 @@ export const WithheldOtherReason = meta.story({
 				allowedCommands: [],
 				copyState: "WITHHELD",
 				item: ITEM,
-				reason: "VOLUME_CAPPED",
+				reason: "COMPOSER_WITHHELD",
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The copy was not posted on the work.")).toBeVisible();
-		await expect(canvas.queryByText(/VOLUME_CAPPED/u)).toBeNull();
+		await expect(canvas.queryByText(/COMPOSER_WITHHELD/u)).toBeNull();
 	},
 });
 

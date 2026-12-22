@@ -264,8 +264,16 @@ Hephaestus never estimates tokens or charges.
 A call of a model without a price, or without a rate that the call uses, has no cost and no upper bound.
 The **AI usage** pages show it as **Unavailable cost**, and the spend that they show is a lower bound.
 Such a call pauses a capped budget, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
-Adding a missing rate later does not give a cost to a past call.
 Do not edit the database to clear a pause.
+
+Every 15 minutes, Hephaestus recalculates verified calls that have no cost:
+
+- A shared model had no price when the call started: the current price applies.
+- The price of a shared model lacked a rate that the call used: only that price can give the cost. A new price does not change the call.
+- A model on a workspace's own provider lacked a price or a rate: the current rates of the model apply.
+
+A later rate never changes a saved cost, and it cannot repair an unverified measurement.
+The budget permits work again when all costs are known or bounded and the next call fits.
 
 A call whose usage Hephaestus cannot measure counts at its upper bound, and the month stays verifiable.
 

@@ -67,6 +67,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsEntry(id, new AssignedPractice(own.getSlug(), own.getEditedIn()));
         assertThat(queries.versions(workspace, pins)).containsOnlyKeys(pin);
         assertThat(labels.scanScopes(workspace, pins)).containsOnlyKeys(pin);
+        assertThat(labels.versionsWithCurrentDigest(workspace, pins)).containsExactly(pin);
         assertThat(queries.reviewDigestsAt(
                         workspace, ids, own.getCurrentVersion().getCreatedAt()))
                 .containsOnlyKeys(id)
@@ -81,6 +82,9 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 null,
                 0,
                 null));
+        assertThat(labels.matchingPracticeIds(workspace, own.getSlug(), null)).containsExactly(id);
+        assertThat(labels.matchingPracticeIds(workspace, foreign.getSlug(), null))
+                .isEmpty();
         assertThat(queries.idsInUse(workspace, Set.of(own.getSlug(), foreign.getSlug(), "missing")))
                 .containsOnlyKeys(own.getSlug())
                 .containsEntry(own.getSlug(), id);
@@ -98,6 +102,16 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         hidden.setShownToPeople(false);
         groups.saveAndFlush(hidden);
         long foreignWorkspace = foreign.getWorkspace().getId();
+        foreign.setGroup(hidden);
+        practices.saveAndFlush(foreign);
+        assertThat(labels.matchingPracticeIds(foreignWorkspace, null, hidden.getSlug()))
+                .containsExactly(foreign.getId());
+        assertThat(labels.matchingPracticeIds(foreignWorkspace, foreign.getSlug(), hidden.getSlug()))
+                .containsExactly(foreign.getId());
+        assertThat(labels.matchingPracticeIds(foreignWorkspace, foreign.getSlug(), "missing"))
+                .isEmpty();
+        assertThat(labels.matchingPracticeIds(workspace, null, hidden.getSlug()))
+                .isEmpty();
         assertThat(groupChecks.groupExists(foreignWorkspace, hidden.getSlug())).isTrue();
         assertThat(groupChecks.groupExists(workspace, hidden.getSlug())).isFalse();
         assertThat(groupChecks.groupExists(foreignWorkspace, "missing")).isFalse();
@@ -122,6 +136,9 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         long pin = Objects.requireNonNull(draft.getCurrentVersion().getId());
         transactions.executeWithoutResult(status -> {
             var trial = queries.forTrial(workspace, id).orElseThrow();
+            assertThat(labels.matchingPracticeIds(workspace, draft.getSlug(), null))
+                    .containsExactly(id);
+            assertThat(labels.versionsWithCurrentDigest(workspace, Set.of(pin))).containsExactly(pin);
             assertThat(labels.assignedPractices(workspace, Set.of(id)))
                     .containsEntry(id, new AssignedPractice(draft.getSlug(), draft.getEditedIn()));
             assertThat(trial.current().id()).isEqualTo(pin);
@@ -178,6 +195,8 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 Objects.requireNonNull(foreign.getCurrentVersion().getId());
         var versionIds = List.of(firstVersionId, latestVersionId, foreignVersionId);
 
+        assertThat(labels.versionsWithCurrentDigest(workspaceId, Set.copyOf(versionIds)))
+                .containsExactly(latestVersionId);
         assertThat(versionRows.findByWorkspaceIdAndIdIn(workspaceId, versionIds))
                 .extracting(PracticeVersion::getId)
                 .containsExactlyInAnyOrder(firstVersionId, latestVersionId);
@@ -190,6 +209,17 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(versionRows.findAt(
                         workspaceId, practiceIds, first.getCreatedAt().minusMillis(1)))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldMatchAnOlderPinWhenTheReviewDigestIsUnchanged() {
+        var practice = create("same-digest");
+        long oldPin = Objects.requireNonNull(versions.append(practice, DefinitionTestFixtures.definition(), null)
+                .getId());
+        var next = versions.append(practice, DefinitionTestFixtures.definition(), null);
+        long newPin = Objects.requireNonNull(next.getId());
+        assertThat(labels.versionsWithCurrentDigest(practice.getWorkspace().getId(), Set.of(oldPin, newPin)))
+                .containsExactlyInAnyOrder(oldPin, newPin);
     }
 
     @Test

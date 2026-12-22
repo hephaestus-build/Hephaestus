@@ -93,6 +93,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("work.sync.api.SyncControllerIntegrationTest", "sync-controller-focused"),
             assignment("practices.repository.PracticeRepositorySyncIntegrationTest", "practice-repository-checkout"),
             assignment("delivery.framework.DeclaredWebhookRoutesIntegrationTest", "outline-enabled"),
+            assignment("work.conformance.InboundDeliveryContract", "outline-enabled"),
             assignment("work.outline.OutlineFrameworkRegistrationIntegrationTest", "outline-enabled"),
             assignment("work.outline.collection.OutlineCollectionAdminControllerIntegrationTest", "outline-enabled"),
             assignment(
@@ -467,6 +468,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "workspaces.project.mcp.McpTeamProjectToolIntegrationTest",
             "connections.consumer.ProviderEventContentionIntegrationTest",
             "connections.oauth.SlackOAuthCallbackConflictIntegrationTest",
+            "work.conformance.InboundDeliveryContract",
             "work.outline.OutlineFrameworkRegistrationIntegrationTest",
             "work.outline.collection.OutlineCollectionAdminControllerIntegrationTest",
             "connections.outline.connect.OutlineConnectionAdminControllerIntegrationTest",

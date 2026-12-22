@@ -156,6 +156,13 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
                 }),
                 HttpStatus.UNAUTHORIZED,
                 "invalid");
+        assertProblem(
+                postToConnectionResponse(7L, issued, ROUTED_BODY, headers -> {
+                    headers.set("X-Gitlab-Token", token);
+                    headers.set("X-Gitlab-Instance", ORIGIN + "/other");
+                }),
+                HttpStatus.UNAUTHORIZED,
+                "invalid");
         assertThat(postToConnection(7L, issued, ROUTED_BODY, headers -> headers.set("X-Gitlab-Token", secret)))
                 .as("the instance webhook secret on a connection endpoint")
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
