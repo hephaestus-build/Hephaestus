@@ -333,6 +333,21 @@ export const PermissionCheckFailed = meta.story({
 	},
 });
 
+/** The most buttons that the card ever has, at the width of a small phone. */
+export const PermissionCheckFailedNarrow = meta.story({
+	args: {
+		...connected,
+		scopeCheck: { status: "error", error: { status: 503 }, onRetry: onRetryScopes, pending: false },
+	},
+	globals: { viewport: { value: "reflow" } },
+	parameters: { layout: "padded", chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Check again" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Disconnect Slack…" })).toBeVisible();
+		await expectNoOverflowingElement();
+	},
+});
+
 export const PermissionCheckRetrying = meta.story({
 	args: {
 		...connected,

@@ -302,7 +302,7 @@ function SlackConnected({
 				</Item>
 			</CardContent>
 
-			<CardFooter className="justify-end gap-2">
+			<CardFooter className="flex-wrap justify-end gap-2">
 				{scopeCheck.status === "error" && status === "check-failed" && (
 					<Button pending={scopeCheck.pending} variant="outline" onClick={scopeCheck.onRetry}>
 						{scopeCheck.pending ? "Checking…" : "Check again"}
