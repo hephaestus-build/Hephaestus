@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdm
 
 import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -99,8 +101,18 @@ public class GitLabRouteWrites {
      * Locks the admitted connection for the rest of the caller's write transaction, the way every connection lifecycle
      * change does, and confirms everything the route was admitted for still holds, the hook's authority included. A handler calls this before its
      * first write, so a disconnect either finishes first and the handler writes nothing, or waits until it is done.
+     *
+     * @throws ConnectionEndedException when the token that read GitLab for this delivery was replaced
      */
     public boolean holdActive(AdmittedRoute route) {
+        return holdActive(route, GitLabRouteAdmission.currentRead());
+    }
+
+    /**
+     * As {@link #holdActive(AdmittedRoute)}, for what {@code read} authorized. A new token ends the read but not the
+     * route, so nothing else reports the event again: the delivery fails, and the inbox delivers it for a new read.
+     */
+    boolean holdActive(AdmittedRoute route, GitLabProjectAdmission.@Nullable ConnectionRead read) {
         // The mismatch check waits for the connection and holds it, so the authority is read from what is stored then.
         boolean active =
                 routeHold.mismatch(route.workspaceId(), route.connectionId(), route.groupId(), route.groupPath())
@@ -108,8 +120,12 @@ public class GitLabRouteWrites {
                         && hookAuthority.holds(route.workspaceId(), route.connectionId(), route.proof());
         if (!active) {
             log.info("Skipped GitLab delivery: reason=connectionInactive, connectionId={}", route.connectionId());
+            return false;
         }
-        return active;
+        if (read != null && !projectAdmission.held(read)) {
+            throw new ConnectionEndedException(route.workspaceId());
+        }
+        return true;
     }
 
     /**
@@ -182,7 +198,7 @@ public class GitLabRouteWrites {
         }
         // A stored project is trusted without asking GitLab only while this workspace monitors it: the shared row may
         // still hold a path its project was moved away from, and monitoring it again needs GitLab's word.
-        Boolean monitoredKnown = transaction.execute(status -> holdActive(route)
+        Boolean monitoredKnown = transaction.execute(status -> holdActive(route, read)
                 && projectId != null
                 && projectAdmission.followed(route.workspaceId(), route.connectionId(), projectId)
                 && monitors.monitorsPath(route.workspaceId(), path)
@@ -202,7 +218,7 @@ public class GitLabRouteWrites {
             log.info("Skipped GitLab delivery: reason=projectNotReported, connectionId={}", route.connectionId());
             return false;
         }
-        Boolean admitted = transaction.execute(status -> holdActive(route)
+        Boolean admitted = transaction.execute(status -> holdActive(route, read)
                 && projectAdmission
                         .discover(
                                 read,
@@ -243,7 +259,7 @@ public class GitLabRouteWrites {
         }
         boolean inside = route.contains(reported.fullPath());
         Boolean applied = transaction.execute(status -> {
-            if (!holdActive(route)) {
+            if (!holdActive(route, read)) {
                 return false;
             }
             if (!DeliveryInbox.current().claim("gitlab.route.project." + nativeId)) {
@@ -301,7 +317,8 @@ public class GitLabRouteWrites {
             missing = checkedAt != null && projectSyncService.isPublicProjectMissing(nativeId);
         } catch (RuntimeException e) {
             transaction.executeWithoutResult(status -> {
-                if (holdActive(route) && DeliveryInbox.current().claim("gitlab.route.public-check-retry." + nativeId)) {
+                if (holdActive(route, read)
+                        && DeliveryInbox.current().claim("gitlab.route.public-check-retry." + nativeId)) {
                     syncTargetProvider.recordRepositoryLoss(metadata);
                 }
             });
@@ -313,7 +330,7 @@ public class GitLabRouteWrites {
         }
         transaction.executeWithoutResult(status -> {
             String step = unavailable ? "gitlab.route.unavailable." : "gitlab.route.project.";
-            if (!holdActive(route) || !DeliveryInbox.current().claim(step + nativeId)) return;
+            if (!holdActive(route, read) || !DeliveryInbox.current().claim(step + nativeId)) return;
 
             // The removal below needs its lock before the restriction writes the repository row.
             Optional<Long> removable = unavailable ? Optional.empty() : lockForRemoval(route, nativeId);

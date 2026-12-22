@@ -228,7 +228,8 @@ public class GitLabProjectAdmission {
                 .isPresent();
     }
 
-    private boolean held(ConnectionRead read) {
+    /** Holds the connection for the caller's transaction, unless it or the token of the read ended. */
+    boolean held(ConnectionRead read) {
         return grants.share(read.workspaceId(), read.grant());
     }
 

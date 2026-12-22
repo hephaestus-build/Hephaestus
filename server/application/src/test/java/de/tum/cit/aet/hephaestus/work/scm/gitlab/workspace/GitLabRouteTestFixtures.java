@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
@@ -34,16 +35,31 @@ public final class GitLabRouteTestFixtures {
             Map<Long, GitLabUserLookup> users,
             GitLabProjectAdmission.@Nullable ProjectRead project,
             Runnable handling) {
-        GitLabRouteAdmission.handleAdmitted(route, users, null, null, project, handling);
+        var read = project == null ? unusedRead(route) : project.connection();
+        GitLabRouteAdmission.handleAdmitted(
+                new GitLabRouteAdmission.Delivery(route, read, users, null, null, project), handling);
+    }
+
+    /** For a handler call that stores nothing GitLab has to authorize. */
+    private static GitLabProjectAdmission.ConnectionRead unusedRead(GitLabRouteAdmission.AdmittedRoute route) {
+        return new GitLabProjectAdmission.ConnectionRead(
+                new ConnectionGrant(route.connectionId(), IntegrationKind.GITLAB, 0L, 0L),
+                route.workspaceId(),
+                route.providerId(),
+                "https://gitlab.example",
+                route.groupPath(),
+                Map.of());
     }
 
     /** Runs a member handler with the membership GitLab reported during admission. */
     public static void handleMembership(
             GitLabRouteAdmission.AdmittedRoute route,
+            GitLabProjectAdmission.ConnectionRead read,
             Map<Long, GitLabUserLookup> users,
             GitLabRouteAdmission.ReportedMembership membership,
             Runnable handling) {
-        GitLabRouteAdmission.handleAdmitted(route, users, membership, null, null, handling);
+        GitLabRouteAdmission.handleAdmitted(
+                new GitLabRouteAdmission.Delivery(route, read, users, membership, null, null), handling);
     }
 
     /**
@@ -126,16 +142,16 @@ public final class GitLabRouteTestFixtures {
         public <T> @Nullable T call(
                 Workspace workspace, Repository repository, Object event, Supplier<@Nullable T> handling) {
             GitLabRouteAdmission.AdmittedRoute route = route(workspace, repository);
-            GitLabProjectAdmission.ProjectRead project = transactions.execute(status -> admission
-                    .captureConnection(route.workspaceId(), route.providerId())
-                    .flatMap(read -> admission.capture(read, repository))
-                    .orElse(null));
+            var delivery = Objects.requireNonNull(transactions.execute(status -> {
+                var read = admission
+                        .captureConnection(route.workspaceId(), route.providerId())
+                        .orElseGet(() -> unusedRead(route));
+                var project = admission.capture(read, repository).orElse(null);
+                return new GitLabRouteAdmission.Delivery(
+                        route, read, reportedUsers(objectMapper.valueToTree(event), serverUrl), null, null, project);
+            }));
             AtomicReference<@Nullable T> result = new AtomicReference<>();
-            GitLabRouteTestFixtures.handle(
-                    route,
-                    reportedUsers(objectMapper.valueToTree(event), serverUrl),
-                    project,
-                    () -> result.set(handling.get()));
+            GitLabRouteAdmission.handleAdmitted(delivery, () -> result.set(handling.get()));
             return result.get();
         }
 

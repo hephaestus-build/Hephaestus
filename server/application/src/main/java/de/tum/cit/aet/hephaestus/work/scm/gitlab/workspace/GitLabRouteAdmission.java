@@ -94,8 +94,9 @@ public class GitLabRouteAdmission implements RouteAdmission {
     public record ReportedMembership(long groupId, List<GitLabGroupMemberResponse> members) {}
 
     /** What GitLab reported for the delivery being handled, read before its handler ran. */
-    private record Delivery(
+    record Delivery(
             AdmittedRoute route,
+            GitLabProjectAdmission.ConnectionRead read,
             Map<Long, GitLabUserLookup> users,
             @Nullable ReportedMembership membership,
             @Nullable GitLabDescendantGroupResponse group,
@@ -161,6 +162,12 @@ public class GitLabRouteAdmission implements RouteAdmission {
         return Optional.ofNullable(CURRENT.get()).map(Delivery::group);
     }
 
+    /** The connection that read GitLab for the delivery being handled on this thread. */
+    static GitLabProjectAdmission.@Nullable ConnectionRead currentRead() {
+        Delivery delivery = CURRENT.get();
+        return delivery == null ? null : delivery.read();
+    }
+
     /** The project admission stored for the delivery being handled on this thread, when it names one. */
     static GitLabProjectAdmission.@Nullable ProjectRead currentProject() {
         Delivery delivery = CURRENT.get();
@@ -206,11 +213,23 @@ public class GitLabRouteAdmission implements RouteAdmission {
         var read = projectAdmission
                 .captureConnection(route.workspaceId(), route.providerId())
                 .orElse(null);
-        if (read == null
-                || read.connectionId() != route.connectionId()
-                || !routeWrites.admitProject(route, payload, read)) {
+        if (read == null || read.connectionId() != route.connectionId()) {
             return false;
         }
+        Delivery delivery = report(route, payload, read);
+        if (delivery == null) {
+            // A replaced token also leaves nothing to handle, and the new one may report it.
+            transaction.executeWithoutResult(status -> routeWrites.holdActive(route, read));
+            return false;
+        }
+        handleAdmitted(delivery, handling);
+        return true;
+    }
+
+    /** What GitLab reports for the delivery, or {@code null} when that leaves nothing to handle. */
+    private @Nullable Delivery report(
+            AdmittedRoute route, JsonNode payload, GitLabProjectAdmission.ConnectionRead read) {
+        if (!routeWrites.admitProject(route, payload, read)) return null;
         Long projectId = number(payload.path("project"), "id");
         if (projectId == null) projectId = number(payload, "project_id");
         String projectPath = text(payload.path("project"), "path_with_namespace");
@@ -222,13 +241,13 @@ public class GitLabRouteAdmission implements RouteAdmission {
         var projectRead = repository
                 .flatMap(stored -> projectAdmission.capture(read, stored))
                 .orElse(null);
-        if ((projectId != null || projectPath != null) && projectRead == null) return false;
+        if ((projectId != null || projectPath != null) && projectRead == null) return null;
         String eventName = text(payload, "event_name");
         ReportedMembership membership = null;
         if (eventName != null && eventName.startsWith("user_") && eventName.endsWith("_group")) {
             membership = reportMembership(route, payload);
             if (membership == null) {
-                return false;
+                return null;
             }
         }
         GitLabDescendantGroupResponse group = null;
@@ -237,23 +256,16 @@ public class GitLabRouteAdmission implements RouteAdmission {
             group = teamSyncService.fetchGroup(route.workspaceId(), groupId).orElse(null);
         }
         Map<Long, GitLabUserLookup> users = userService.fetchCanonicalUsers(route.workspaceId(), userIds(payload));
-        handleAdmitted(route, users, membership, group, projectRead, handling);
-        return true;
+        return new Delivery(route, read, users, membership, group, projectRead);
     }
 
     /**
-     * Runs {@code handling} as the delivery admitted for {@code route}, with what GitLab reported for it. A handler
+     * Runs {@code handling} as the admitted {@code delivery}, with what GitLab reported for it. A handler
      * reads it through {@link #current()} and its siblings and writes nothing without it. {@link #admit} is the only
      * production caller; tests in this package call it to stand in for a delivery that admission confirmed.
      */
-    static void handleAdmitted(
-            AdmittedRoute route,
-            Map<Long, GitLabUserLookup> users,
-            @Nullable ReportedMembership membership,
-            @Nullable GitLabDescendantGroupResponse group,
-            GitLabProjectAdmission.@Nullable ProjectRead project,
-            Runnable handling) {
-        CURRENT.set(new Delivery(route, users, membership, group, project));
+    static void handleAdmitted(Delivery delivery, Runnable handling) {
+        CURRENT.set(delivery);
         try {
             handling.run();
         } finally {

@@ -1856,6 +1856,33 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStoreWorkWhoseDeliveryReadGitLabWithATokenThatIsReplacedMeanwhile() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        AtomicLong reads = new AtomicLong();
+        doAnswer(invocation -> {
+                    if (reads.incrementAndGet() == 1) {
+                        ConnectionFixtures.storeToken(
+                                tokenReplacement,
+                                connectionRepository,
+                                connected.getId(),
+                                IntegrationKind.GITLAB,
+                                "replaced");
+                    }
+                    return reportedUsers();
+                })
+                .when(gitLabUserService)
+                .fetchCanonicalUsers(eq(connected.getId()), anyCollection());
+
+        deliver(connected, fixture("gitlab/issue.open.json"), "token-replaced");
+
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(issueRepository.findAll())
+                        .anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId())));
+        assertThat(reads.get()).isGreaterThanOrEqualTo(2);
+    }
+
+    @Test
     void shouldRedeliverWorkOnAProjectUntilGitLabCanReportIt() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();

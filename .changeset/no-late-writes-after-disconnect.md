@@ -8,3 +8,4 @@ A GitHub synchronization then stops. The next synchronization uses the new token
 If a workspace leaves a repository that another workspace also uses, Hephaestus no longer indexes the repository again for the workspace that left.
 If a project moves and another workspace already uses the new path, a workspace that leaves the project no longer erases it for both.
 If a workspace leaves a repository while Hephaestus repairs its activity, Hephaestus no longer adds activity of that repository to the workspace.
+If the token of a GitLab connection is replaced while Hephaestus reads GitLab for an event, Hephaestus reads and handles the event again with the new token.

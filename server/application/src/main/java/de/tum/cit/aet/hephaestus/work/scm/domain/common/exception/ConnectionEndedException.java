@@ -8,7 +8,8 @@ import java.io.Serial;
  * or a workspace that is no longer active. The answer is discarded.
  *
  * <p>Not a failure of the provider and not retryable with the same read. The caller ends its sync, as it does for
- * {@link InstallationNotFoundException}. A later sync reads with the connection of that time.
+ * {@link InstallationNotFoundException}. A later sync reads with the connection of that time. A GitLab delivery fails with
+ * it, and the inbox delivers the event again for a new read.
  */
 public class ConnectionEndedException extends RuntimeException {
 

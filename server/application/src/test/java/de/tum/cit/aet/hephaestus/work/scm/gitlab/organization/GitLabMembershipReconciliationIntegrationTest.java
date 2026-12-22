@@ -1771,6 +1771,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                         new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40))));
                         GitLabRouteTestFixtures.handleMembership(
                                 route,
+                                projectAdmission
+                                        .captureConnection(workspaceId, route.providerId())
+                                        .orElseThrow(),
                                 Map.of(STUDENT, profile),
                                 reported,
                                 () -> transactionTemplate.executeWithoutResult(

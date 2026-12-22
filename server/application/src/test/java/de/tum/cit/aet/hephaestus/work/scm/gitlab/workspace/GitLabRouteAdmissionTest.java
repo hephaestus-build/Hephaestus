@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookRoute;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -140,6 +141,7 @@ class GitLabRouteAdmissionTest {
         lenient()
                 .when(projectAdmission.beginRepositoryReads(any()))
                 .thenReturn(new RepositoryReads(WORKSPACE_ID, PROVIDER_ID, Instant.EPOCH, Map.of()));
+        lenient().when(projectAdmission.held(any())).thenReturn(true);
         GitLabProperties properties = mock(GitLabProperties.class);
         when(properties.defaultServerUrl()).thenReturn(ORIGIN + "/");
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
@@ -267,6 +269,25 @@ class GitLabRouteAdmissionTest {
             assertNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"), WORKSPACE_ID, hookOfB);
 
             verify(projectAdmission, never()).captureConnection(anyLong(), anyLong());
+        }
+
+        @Test
+        void shouldFailTheDeliveryWhenTheTokenThatReadGitLabForItWasReplaced() {
+            when(projectAdmission.held(originalConnection)).thenReturn(false);
+
+            // The inbox delivers a failed event again; an acknowledged one is lost.
+            assertThatThrownBy(() -> admission.admit(
+                            WORKSPACE_ID, message(NEUTRAL_EVENT, h -> {}), () -> routeWrites.holdActive(route)))
+                    .isInstanceOf(ConnectionEndedException.class);
+            Runnable handling = mock(Runnable.class);
+            assertThatThrownBy(() -> admission.admit(
+                            WORKSPACE_ID, message(workEvent(PROJECT_A, GROUP + "/p"), h -> {}), handling))
+                    .isInstanceOf(ConnectionEndedException.class);
+            verify(handling, never()).run();
+
+            // A disconnect ends the route with the token, and the event with both.
+            noActiveConnection();
+            assertThat(routeWrites.holdActive(route, originalConnection)).isFalse();
         }
 
         @Test
