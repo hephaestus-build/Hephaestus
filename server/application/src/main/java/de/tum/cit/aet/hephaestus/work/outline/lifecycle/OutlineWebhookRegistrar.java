@@ -96,8 +96,8 @@ public class OutlineWebhookRegistrar {
     /**
      * Registers the subscription of every ACTIVE connection that has none on a current route: after an upgrade, a
      * routing key rotation, or a registration that failed. Runs at start and every 5 minutes until none is left, so no
-     * full sync is needed. It cannot register while the workspace is not active or has a second connection that is not
-     * disconnected. {@code outline.webhook.subscription.unrouted} counts what is left.
+     * full sync is needed. It cannot register while the workspace is not active.
+     * {@code outline.webhook.subscription.unrouted} counts what is left.
      */
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT30S")
     @SchedulerLock(name = "outline-webhook-heal", lockAtMostFor = "PT15M", lockAtLeastFor = "PT1M")

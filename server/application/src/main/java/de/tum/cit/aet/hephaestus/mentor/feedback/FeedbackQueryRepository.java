@@ -86,7 +86,9 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
               LEFT JOIN practice_group g ON g.id=p.group_id AND g.workspace_id=p.workspace_id
               WHERE b.feedback_id=f.id AND b.workspace_id=f.workspace_id
                 AND (q->>'practiceSlug' IS NULL OR p.slug=q->>'practiceSlug')
-                AND (q->>'groupSlug' IS NULL OR g.slug=q->>'groupSlug')))
+                AND (q->>'groupSlug' IS NULL OR g.slug=q->>'groupSlug')
+                AND\s""" + TeamAudience.STAFF_RESULT + """
+            ))
         )
         """;
 
@@ -148,15 +150,15 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             @Param("endedReviews") String endedReviews,
             Pageable pageable);
 
-    @Query(value = FILTERED + "SELECT count(*) FROM filtered", nativeQuery = true)
-    long countMatching(
-            @Param("workspaceId") long workspaceId,
-            @Param("filter") String filter,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+    /** How many rows {@link #page} selects. Each row has one location, so the counts by location add up to them all. */
+    default long countMatching(long workspaceId, String filter, String readableTeams, String endedReviews) {
+        return counts(workspaceId, filter, true, readableTeams, endedReviews).stream()
+                .mapToLong(CountRow::getCount)
+                .sum();
+    }
 
     @Query(value = FILTERED + """
-        SELECT CASE WHEN :byLocation THEN location ELSE shown_stop_reason END AS reason,count(*) AS count
+        SELECT count(*) AS count,CASE WHEN :byLocation THEN location ELSE shown_stop_reason END AS reason
         FROM filtered WHERE :byLocation OR shown_stop_reason IS NOT NULL
         GROUP BY reason
         ORDER BY reason

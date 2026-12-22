@@ -251,7 +251,7 @@ void test("Renovate creates bounded update PRs without a manual dispatch queue",
 	assert.ok(isRecord(config.lockFileMaintenance));
 	assert.deepEqual(config.lockFileMaintenance.schedule, config.schedule);
 	assert.equal(config.prHourlyLimit, 2);
-	assert.equal(config.prConcurrentLimit, 2);
+	assert.equal(config.prConcurrentLimit, 4);
 	assert.equal(config.branchConcurrentLimit, 4);
 	assert.ok(Array.isArray(config.packageRules));
 	const rules = config.packageRules.filter(isRecord);
@@ -291,7 +291,7 @@ void test("compatibility overrides receive same-major fixes without restricting 
 	const { overrides } = workspace;
 	assert.ok(Array.isArray(config.packageRules));
 	const rules = config.packageRules.filter(isRecord);
-	for (const name of ["js-yaml", "uuid"]) {
+	for (const name of ["cross-spawn", "glob", "js-yaml", "postcss-selector-parser", "uuid"]) {
 		const selectors = Object.keys(overrides).filter(
 			(selector) => selector === name || selector.startsWith(`${name}@`),
 		);
@@ -373,29 +373,45 @@ void test("routine update groups preserve repository boundaries", () => {
 	}
 });
 
-void test("one pull request moves @types/node in every package", () => {
-	assert.ok(Array.isArray(config.packageRules));
-	const rules = config.packageRules.filter(isRecord);
-	const index = rules.findIndex((rule) => rule.groupName === "Node.js types");
-	const rule = rules[index];
-	assert.ok(rule);
-	assert.deepEqual(rule.matchDepNames, ["@types/node"]);
-	assert.deepEqual(rule.matchUpdateTypes, ["minor", "patch"]);
-	assert.equal(rule.matchFileNames, undefined, "the group spans every package");
-	// Renovate applies the rules in order, so a later group of a whole manifest would take its package back.
-	const lastManifestGroup = rules.findLastIndex(
-		(candidate) =>
-			typeof candidate.groupName === "string" &&
-			candidate.matchDepNames === undefined &&
-			candidate.matchPackageNames === undefined &&
-			Array.isArray(candidate.matchFileNames) &&
-			candidate.matchFileNames.some((name) =>
-				/(?:package\.json|pnpm-workspace\.yaml)$/u.test(String(name)),
-			),
-	);
-	assert.notEqual(lastManifestGroup, -1);
-	assert.ok(index > lastManifestGroup);
-});
+for (const [groupName, packages] of [
+	["Node.js types", ["@types/node"]],
+	["Playwright", ["playwright", "@playwright/test"]],
+] as const) {
+	void test(`one pull request moves ${packages.join(" and ")} in every package`, () => {
+		assert.ok(Array.isArray(config.packageRules));
+		const rules = config.packageRules.filter(isRecord);
+		const index = rules.findIndex((rule) => rule.groupName === groupName);
+		const rule = rules[index];
+		assert.ok(rule);
+		assert.deepEqual(rule.matchDepNames, packages);
+		assert.deepEqual(rule.matchUpdateTypes, ["minor", "patch"]);
+		assert.equal(rule.matchFileNames, undefined, "the group spans every package");
+		// Renovate applies the rules in order, so a later rule can take a package back or hold it.
+		const files = [
+			"package.json",
+			"pnpm-workspace.yaml",
+			...["webapp", "extension", "docs", "figma-plugin"].map((dir) => `${dir}/package.json`),
+		];
+		const effects = [
+			"groupName",
+			"groupSlug",
+			"additionalBranchPrefix",
+			"enabled",
+			"allowedVersions",
+			"dependencyDashboardApproval",
+		];
+		const overriding = rules.slice(index + 1).filter((later) => {
+			const names = strings(later.matchDepNames) ?? strings(later.matchPackageNames);
+			const globs = strings(later.matchFileNames);
+			return (
+				(names === undefined || anyName(names, [...packages])) &&
+				(globs === undefined || anyName(globs, files)) &&
+				effects.some((key) => key in later)
+			);
+		});
+		assert.deepEqual(overriding, [], `a later rule overrides the ${groupName} rule`);
+	});
+}
 
 void test("what the chart and the release image set ship moves as its own group", () => {
 	assert.ok(Array.isArray(config.packageRules));
@@ -436,6 +452,10 @@ void test("the advisory snapshot moves alone, at once and only to new digests of
 	assert.equal(digest.groupName, "advisory snapshot");
 	assert.equal(rules.filter((rule) => rule.groupName === "advisory snapshot").length, 1);
 	assert.notEqual(digest.enabled, false);
+	// Red pull requests that fill the limits do not hold the snapshot.
+	for (const limit of ["prConcurrentLimit", "branchConcurrentLimit", "prHourlyLimit"]) {
+		assert.equal(digest[limit], 0, limit);
+	}
 	for (const updateType of ["major", "minor", "patch"]) {
 		assert.equal(effective(updateType).enabled, false, updateType);
 	}
@@ -485,6 +505,8 @@ void test("vulnerability remediation bypasses normal update latency", () => {
 		dependencyDashboardApproval: false,
 		automerge: false,
 		groupName: null,
+		// Renovate lifts the pull request limit by default, but not a branch limit that this file sets.
+		branchConcurrentLimit: 0,
 		labels: ["security", "dependencies"],
 	});
 });

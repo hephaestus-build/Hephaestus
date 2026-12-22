@@ -481,6 +481,18 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     long countUnpricedRuns(
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
+    String REPRICE_CANDIDATES =
+            "SELECT new de.tum.cit.aet.hephaestus.aimodels.usage.UnpricedLedgerRow(e.id, e.workspaceId, e.model,"
+                    + " e.fundingSource, e.inputTokens, e.outputTokens, e.cacheReadTokens, e.cacheWriteTokens, e.searchUnits,"
+                    + " e.appliedPriceId, e.appliedWorkspaceModelId, e.measurementVerification, e.initialPricingState,"
+                    + " e.appliedPer1mInputUsd, e.appliedPer1mOutputUsd, e.appliedPer1mCacheReadUsd, e.appliedPer1mCacheWriteUsd) FROM LlmUsageEvent e WHERE"
+                    + " e.pricingState ="
+                    + " de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
+                    + " de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification.VERIFIED AND e.unreportedCalls = 0 AND"
+                    + " (e.inputTokens > 0 OR e.outputTokens > 0 OR e.cacheReadTokens > 0 OR e.cacheWriteTokens > 0)";
+
+    String OLDEST_FIRST = " ORDER BY e.occurredAt, e.id";
+
     /**
      * Every ended UNPRICED row with a verified measurement, no unreported calls and at least one billable token, in
      * every month and across all workspaces — the repricing pass's work list. Incomplete usage is unknown spend that no
@@ -491,28 +503,21 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * can leave a month's worth of rows behind it.
      */
     @WorkspaceAgnostic("Repricing pass enumerates the instance's unpriced spend across all tenants")
-    @Query("SELECT new de.tum.cit.aet.hephaestus.aimodels.usage.UnpricedLedgerRow(e.id, e.workspaceId, e.model,"
-            + " e.fundingSource, e.inputTokens, e.outputTokens, e.cacheReadTokens, e.cacheWriteTokens, e.searchUnits,"
-            + " e.appliedPriceId, e.appliedWorkspaceModelId, e.measurementVerification, e.initialPricingState,"
-            + " e.appliedPer1mInputUsd, e.appliedPer1mOutputUsd, e.appliedPer1mCacheReadUsd, e.appliedPer1mCacheWriteUsd) FROM LlmUsageEvent e WHERE"
-            + " e.pricingState ="
-            + " de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
-            + " de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification.VERIFIED AND e.unreportedCalls = 0 AND"
-            + " (e.inputTokens > 0 OR e.outputTokens > 0 OR e.cacheReadTokens > 0 OR e.cacheWriteTokens > 0) ORDER BY"
-            + " e.occurredAt, e.id")
+    @Query(REPRICE_CANDIDATES + OLDEST_FIRST)
     List<UnpricedLedgerRow> findUnpriced(Pageable pageable);
+
+    /** The rows of {@link #findUnpriced} that this instance price was frozen on, so completing it can price them. */
+    @WorkspaceAgnostic("An instance price can cover verified calls from multiple workspaces")
+    @Query(REPRICE_CANDIDATES
+            + " AND e.fundingSource = de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource.INSTANCE"
+            + " AND e.initialPricingState = de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState.PRICED"
+            + " AND e.appliedPriceId = :priceId AND e.searchUnits = 0" + OLDEST_FIRST)
+    List<UnpricedLedgerRow> findUnpricedForPrice(@Param("priceId") long priceId, Pageable pageable);
 
     /** {@link #findUnpriced} after a row of an earlier pass, so rows that stay unpriced cannot hold every pass. */
     @WorkspaceAgnostic("Repricing pass enumerates the instance's unpriced spend across all tenants")
-    @Query("SELECT new de.tum.cit.aet.hephaestus.aimodels.usage.UnpricedLedgerRow(e.id, e.workspaceId, e.model,"
-            + " e.fundingSource, e.inputTokens, e.outputTokens, e.cacheReadTokens, e.cacheWriteTokens, e.searchUnits,"
-            + " e.appliedPriceId, e.appliedWorkspaceModelId, e.measurementVerification, e.initialPricingState,"
-            + " e.appliedPer1mInputUsd, e.appliedPer1mOutputUsd, e.appliedPer1mCacheReadUsd, e.appliedPer1mCacheWriteUsd) FROM LlmUsageEvent e WHERE"
-            + " e.pricingState ="
-            + " de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
-            + " de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification.VERIFIED AND e.unreportedCalls = 0 AND"
-            + " (e.inputTokens > 0 OR e.outputTokens > 0 OR e.cacheReadTokens > 0 OR e.cacheWriteTokens > 0) AND (e.occurredAt > :afterAt OR (e.occurredAt = :afterAt AND e.id > :afterId)) ORDER BY"
-            + " e.occurredAt, e.id")
+    @Query(REPRICE_CANDIDATES + " AND (e.occurredAt > :afterAt OR (e.occurredAt = :afterAt AND e.id > :afterId))"
+            + OLDEST_FIRST)
     List<UnpricedLedgerRow> findUnpricedAfter(
             @Param("afterAt") Instant afterAt, @Param("afterId") UUID afterId, Pageable pageable);
 

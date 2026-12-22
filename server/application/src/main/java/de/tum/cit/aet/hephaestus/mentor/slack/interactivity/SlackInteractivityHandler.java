@@ -6,13 +6,13 @@ import static com.slack.api.model.block.composition.BlockCompositions.markdownTe
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
@@ -63,7 +63,7 @@ public class SlackInteractivityHandler {
 
     private final ExecutorService followUpExecutor;
 
-    private final SlackWorkspaceResolver workspaceResolver;
+    private final SlackBindings workspaceResolver;
     private final SlackConversationIdentityResolver identityResolver;
     private final SlackAppHomeService appHomeService;
     private final SlackParticipantConsentService participantConsentService;
@@ -75,7 +75,7 @@ public class SlackInteractivityHandler {
 
     @Autowired
     public SlackInteractivityHandler(
-            SlackWorkspaceResolver workspaceResolver,
+            SlackBindings workspaceResolver,
             SlackConversationIdentityResolver identityResolver,
             SlackAppHomeService appHomeService,
             SlackParticipantConsentService participantConsentService,
@@ -98,7 +98,7 @@ public class SlackInteractivityHandler {
     }
 
     SlackInteractivityHandler(
-            SlackWorkspaceResolver workspaceResolver,
+            SlackBindings workspaceResolver,
             SlackConversationIdentityResolver identityResolver,
             SlackAppHomeService appHomeService,
             SlackParticipantConsentService participantConsentService,
