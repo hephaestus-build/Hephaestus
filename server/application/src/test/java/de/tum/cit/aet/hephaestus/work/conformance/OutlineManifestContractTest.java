@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -27,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProje
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
 import de.tum.cit.aet.hephaestus.work.outline.manifest.OutlineManifest;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.util.List;

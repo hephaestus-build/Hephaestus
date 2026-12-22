@@ -1,9 +1,8 @@
-package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
+package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;

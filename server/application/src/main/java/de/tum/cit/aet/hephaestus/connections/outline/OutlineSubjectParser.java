@@ -1,8 +1,7 @@
-package de.tum.cit.aet.hephaestus.work.outline.webhook;
+package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;

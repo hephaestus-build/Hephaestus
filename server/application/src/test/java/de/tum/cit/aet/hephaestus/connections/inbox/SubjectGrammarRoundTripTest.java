@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineSubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineSubjectParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

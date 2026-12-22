@@ -1,21 +1,15 @@
-package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
+package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
-import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.work.outline.metrics.OutlineWebhookMetrics;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineRouteCredential;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookEvents;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;

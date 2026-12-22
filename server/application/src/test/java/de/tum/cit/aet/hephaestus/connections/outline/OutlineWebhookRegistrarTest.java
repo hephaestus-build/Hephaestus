@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
+package de.tum.cit.aet.hephaestus.connections.outline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -19,21 +19,15 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Install;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
-import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
-import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions.Stored;
+import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineRouteCredential;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.lang.ref.Reference;
 import java.net.URI;

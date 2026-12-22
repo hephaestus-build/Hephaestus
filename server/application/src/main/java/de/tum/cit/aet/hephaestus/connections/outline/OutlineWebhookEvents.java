@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.outline.webhook;
+package de.tum.cit.aet.hephaestus.connections.outline;
 
 import java.util.List;
 import java.util.stream.Stream;

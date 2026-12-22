@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.outline.webhook;
+package de.tum.cit.aet.hephaestus.connections.outline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -5,6 +5,8 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectKeyDeriver;
@@ -14,8 +16,6 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectParser;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineSubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineSubjectParser;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;

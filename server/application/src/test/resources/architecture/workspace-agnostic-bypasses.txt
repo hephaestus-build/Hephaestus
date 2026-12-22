@@ -391,7 +391,7 @@ de.tum.cit.aet.hephaestus.work.sync.SyncJobZombieSweeper
 de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub.sendHeartbeats()
 de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker
 de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository.findPersonSourceIds(long, java.lang.String, java.lang.String)
-de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar.healRoutes()
+de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookRegistrar.healRoutes()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.catchUp()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.syncAll()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.syncAllNow()
