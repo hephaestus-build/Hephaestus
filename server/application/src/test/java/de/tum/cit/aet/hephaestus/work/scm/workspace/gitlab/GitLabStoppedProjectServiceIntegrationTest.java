@@ -14,11 +14,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -236,8 +237,8 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
             if (replaced) {
                 var replacement = new BearerToken(tokenOf(own) + "-replaced", null);
-                assertThat(tokenReplacement.replace(own.getId(), IntegrationKind.GITLAB, replacement, null))
-                        .isPresent();
+                ConnectionFixtures.storeToken(
+                        tokenReplacement, connections, own.getId(), IntegrationKind.GITLAB, replacement.token());
                 assertThat(connectionService.findActiveBearerToken(own.getId(), IntegrationKind.GITLAB))
                         .contains(replacement);
                 answered.complete(project(repository));
@@ -689,12 +690,12 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    private ConnectionConfig.GitLabConfig gitLabConfig(Workspace workspace) {
+    private GitLabConfig gitLabConfig(Workspace workspace) {
         var config = connections
                 .findActive(workspace.getId(), IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getConfig();
-        if (config instanceof ConnectionConfig.GitLabConfig gitLab) return gitLab;
+        if (config instanceof GitLabConfig gitLab) return gitLab;
         throw new IllegalStateException("Test workspace has no GitLab connection");
     }
 }

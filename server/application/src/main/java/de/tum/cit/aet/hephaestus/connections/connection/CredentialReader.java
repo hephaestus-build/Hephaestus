@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.platform.async.CredentialReadabilityExecutor;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Clock;
@@ -18,7 +17,6 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -36,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>The record is written by a conditional update bound to the exact ciphertext that failed, so a
  * credential replaced between the failed read and the write is never marked, and it is handed to
- * {@link CredentialReadabilityExecutor} rather than run on the caller's thread, so a burst of failing
+ * {@link CredentialReadabilityConfiguration#EXECUTOR} rather than run on the caller's thread, so a burst of failing
  * reads never holds two pooled connections each and a stalled database never delays the answer. It
  * skips a row another transaction holds locked rather than waiting, and a failure to write it is
  * logged; neither ever replaces the answer.
@@ -56,7 +54,7 @@ public class CredentialReader {
             ConnectionRepository connectionRepository,
             CredentialBundleConverter converter,
             PlatformTransactionManager transactionManager,
-            @Qualifier(CredentialReadabilityExecutor.BEAN_NAME) TaskExecutor recorder,
+            @Qualifier(CredentialReadabilityConfiguration.EXECUTOR) TaskExecutor recorder,
             Clock clock) {
         this.connectionRepository = connectionRepository;
         this.converter = converter;
@@ -78,7 +76,7 @@ public class CredentialReader {
     }
 
     /** A restore read must leave credential health unchanged, including on failure. */
-    Optional<CredentialBundle> readWithoutRecording(Connection connection) {
+    public Optional<CredentialBundle> readWithoutRecording(Connection connection) {
         return connection.getState() == IntegrationState.UNINSTALLED ? Optional.empty() : read(connection, false);
     }
 
@@ -93,39 +91,6 @@ public class CredentialReader {
                 .map(BearerToken.class::cast);
     }
 
-    public record BoundBot(String userId, BearerToken credential) {}
-
-    /** One credential snapshot from the pinned active installation, including its verified bot user. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Optional<BoundBot> findActiveSlackBot(long workspaceId, long connectionId, String teamId) {
-        return connectionRepository
-                .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .filter(connection -> connection.getKind() == IntegrationKind.SLACK)
-                .flatMap(connection -> slackBot(connection, teamId, true));
-    }
-
-    /** The verified bot for restore, without changing the credential's readability status. */
-    @Transactional(readOnly = true)
-    public Optional<BoundBot> findActiveSlackBot(long workspaceId, String teamId) {
-        return connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, IntegrationKind.SLACK, teamId)
-                .flatMap(connection -> slackBot(connection, teamId, false));
-    }
-
-    private Optional<BoundBot> slackBot(Connection connection, String teamId, boolean recordReadability) {
-        if (connection.getState() != IntegrationState.ACTIVE
-                || !teamId.equals(connection.getInstanceKey())
-                || !(connection.getConfig() instanceof ConnectionConfig.SlackConfig config)
-                || !teamId.equals(config.teamId())
-                || config.botUserId() == null) {
-            return Optional.empty();
-        }
-        String botUserId = config.botUserId();
-        var credentials = recordReadability ? credentialsOf(connection) : connection.credentials(converter);
-        return credentials.flatMap(bundle ->
-                bundle instanceof BearerToken token ? Optional.of(new BoundBot(botUserId, token)) : Optional.empty());
-    }
-
     /** The credential a disconnect retained, read only to remove what it controls at the provider. */
     public Optional<CredentialBundle> retainedForTeardown(Connection connection) {
         return read(connection, true);
@@ -137,7 +102,7 @@ public class CredentialReader {
             Optional<CredentialBundle> credentials = connection.credentials(converter);
             if (recordReadability && ciphertext != null && connection.getCredentialsRotationFailedAt() != null) {
                 Long id = connection.getId();
-                Long workspaceId = connection.getWorkspace().getId();
+                long workspaceId = connection.getWorkspaceId();
                 record(() -> connectionRepository.markCredentialsReadable(id, workspaceId, ciphertext));
             }
             return credentials;
@@ -146,7 +111,7 @@ public class CredentialReader {
         } catch (EncryptionException undecryptable) {
             Long id = connection.getId();
             if (recordReadability && id != null && ciphertext != null) {
-                Long workspaceId = connection.getWorkspace().getId();
+                long workspaceId = connection.getWorkspaceId();
                 Instant now = clock.instant();
                 record(() -> connectionRepository.markCredentialsUnreadable(id, workspaceId, ciphertext, now));
             }

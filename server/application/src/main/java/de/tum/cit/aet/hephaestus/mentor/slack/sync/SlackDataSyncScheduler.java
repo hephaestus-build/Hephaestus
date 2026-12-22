@@ -154,7 +154,7 @@ public class SlackDataSyncScheduler {
         syncJobService.run(
                 new SyncJobRequest(
                         workspaceId,
-                        Objects.requireNonNull(connection.get().connectionId()),
+                        connection.get().connectionId(),
                         IntegrationKind.SLACK,
                         SyncJobType.RECONCILIATION,
                         SyncJobTrigger.SCHEDULED,
@@ -255,11 +255,7 @@ public class SlackDataSyncScheduler {
         var refs = connections.findActiveRefs(workspaceId);
         if (refs.size() != 1) return Optional.empty();
         var ref = refs.getFirst();
-        return ref.connectionId() != null
-                        && ref.instanceKey() != null
-                        && !ref.instanceKey().isBlank()
-                ? Optional.of(ref)
-                : Optional.empty();
+        return ref.instanceKey() != null && !ref.instanceKey().isBlank() ? Optional.of(ref) : Optional.empty();
     }
 
     /** The job belongs to the admitted team and connection, even if a replacement is now active. */

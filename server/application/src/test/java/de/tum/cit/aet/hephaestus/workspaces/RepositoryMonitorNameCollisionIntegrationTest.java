@@ -5,16 +5,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -42,10 +42,10 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         workspaces.saveAndFlush(workspace);
         long installation = workspace.getId() + 10000;
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
-                new ConnectionConfig.GitHubAppConfig(installation, "old", null, Set.of()));
+                new GitHubAppConfig(installation, "old", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var original = monitor(workspace, "old/shared", 1);
@@ -74,10 +74,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspaces.saveAndFlush(workspace);
         var connection = new Connection(
-                workspace,
-                IntegrationKind.GITLAB,
-                "group",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
+                workspace.getId(), IntegrationKind.GITLAB, "group", new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var stale = monitor(workspace, "group/shared", 100);

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
-import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;

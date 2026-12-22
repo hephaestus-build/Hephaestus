@@ -740,31 +740,6 @@ describe("GitLab disconnect", () => {
 		refused.mockRestore();
 	});
 
-	it("offers no disconnect for a pending GitLab connection", async () => {
-		const { entry } = mockConnection("GITLAB");
-		server.use(
-			http.get("*/workspaces/acme/connections/catalog", () =>
-				HttpResponse.json([
-					{ ...entry, connectionState: "PENDING", credentialsUnreadableSince: undefined },
-				]),
-			),
-		);
-		const queryClient = testQueryClient();
-		renderRouteAt("/w/acme/admin/integrations/scm", queryClient);
-
-		await waitFor(
-			() =>
-				expect(
-					queryClient.getQueryData(
-						getIntegrationCatalogQueryKey({ path: { workspaceSlug: "acme" } }),
-					),
-				).toBeDefined(),
-			ROUTE_RENDER_WAIT,
-		);
-		await screen.findByText("Repository sync state", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("button", { name: /^Disconnect/u })).toBeNull();
-	});
-
 	it("offers no disconnect for a GitHub connection", async () => {
 		mockConnection("GITHUB");
 		renderRouteAt("/w/acme/admin/integrations/scm");
@@ -1135,36 +1110,30 @@ describe("stopped GitLab projects", () => {
 		expect(screen.queryByText("No stopped projects")).toBeNull();
 	});
 
-	it.each([
-		["a GitHub connection", "GITHUB", "ACTIVE"],
-		["a pending GitLab connection", "GITLAB", "PENDING"],
-	] as const)(
-		"does not read or offer stopped projects on %s",
-		async (_case, kind, connectionState) => {
-			const { entry } = mockConnection(kind);
-			server.use(
-				http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
-					HttpResponse.json([{ ...entry, connectionState, credentialsUnreadableSince: undefined }]),
-				),
-			);
-			const stoppedReads = serveScmRead("*/workspaces/:workspaceSlug/repositories/stopped", {
-				status: 200,
-				body: [
-					{
-						repositoryItemId: "9001",
-						nameWithOwner: "acme/platform/api",
-						stopReceipt: stopReceipt(1),
-					},
-				],
-			});
-			renderRouteAt("/w/acme/admin/integrations/scm");
+	it("does not read or offer stopped projects on a GitHub connection", async () => {
+		const { entry } = mockConnection("GITHUB");
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
+				HttpResponse.json([{ ...entry, credentialsUnreadableSince: undefined }]),
+			),
+		);
+		const stoppedReads = serveScmRead("*/workspaces/:workspaceSlug/repositories/stopped", {
+			status: 200,
+			body: [
+				{
+					repositoryItemId: "9001",
+					nameWithOwner: "acme/platform/api",
+					stopReceipt: stopReceipt(1),
+				},
+			],
+		});
+		renderRouteAt("/w/acme/admin/integrations/scm");
 
-			await screen.findByText("Repository sync state", undefined, ROUTE_RENDER_WAIT);
-			expect(screen.queryByText("Stopped projects")).toBeNull();
-			expect(screen.queryByRole("button", { name: /^Remove synced work/u })).toBeNull();
-			expect(stoppedReads.reads.count).toBe(0);
-		},
-	);
+		await screen.findByText("Repository sync state", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("Stopped projects")).toBeNull();
+		expect(screen.queryByRole("button", { name: /^Remove synced work/u })).toBeNull();
+		expect(stoppedReads.reads.count).toBe(0);
+	});
 });
 
 type ProjectChoice = GitLabRepositorySelection["repositorySelection"];
@@ -1401,24 +1370,6 @@ describe("GitLab project choice", () => {
 
 		await screen.findByLabelText("Add a repository", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("Projects to follow")).toBeNull();
-		expect(choice.reads.count).toBe(0);
-	});
-
-	it("does not ask for a project choice while the GitLab connection is pending", async () => {
-		const { entry } = mockConnection("GITLAB");
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
-				HttpResponse.json([
-					{ ...entry, connectionState: "PENDING", credentialsUnreadableSince: undefined },
-				]),
-			),
-		);
-		const choice = serveProjectChoice("ALL");
-		renderRouteAt("/w/acme/admin/integrations/scm");
-
-		await screen.findByText("Repository sync state", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByText("Projects to follow")).toBeNull();
-		expect(screen.queryByLabelText("Add a repository")).toBeNull();
 		expect(choice.reads.count).toBe(0);
 	});
 });

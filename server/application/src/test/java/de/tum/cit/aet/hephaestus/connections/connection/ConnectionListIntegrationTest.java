@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -16,7 +17,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -88,8 +88,8 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long connection(Workspace workspace, String team, IntegrationState state) {
-        var connection = new Connection(
-                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, team, null, Set.of()));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, team, null));
         connection.setCredentials(new BearerToken("synthetic", null), converter);
         ConnectionFixtures.reachState(connection, state);
         return connections.saveAndFlush(connection).getId();

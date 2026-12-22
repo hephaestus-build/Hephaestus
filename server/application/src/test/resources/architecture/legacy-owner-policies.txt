@@ -82,7 +82,6 @@ review_scope_repository
 review_setup
 review_setup_practice
 review_setup_team
-slack_binding_guard
 slack_channel_consent_event
 slack_message
 slack_monitored_channel

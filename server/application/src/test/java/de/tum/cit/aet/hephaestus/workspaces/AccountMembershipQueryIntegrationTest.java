@@ -21,23 +21,23 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +47,9 @@ import org.springframework.transaction.annotation.Transactional;
 class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountMembershipQuery query;
+
+    @Autowired
+    private WorkspaceAdmins admins;
 
     @Autowired
     private AccountMembershipWorkspaces membershipWorkspaces;
@@ -328,6 +331,53 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldHoldAWorkspaceAdminByTheRuleOfTheRoleCheck() {
+        var admin = accounts.saveAndFlush(new Account("Workspace admin"));
+        var member = membership(admin, "held-administrators");
+        var workspace = member.getWorkspace();
+        long workspaceId = workspace.getId();
+        member.setRole(Membership.WorkspaceRole.ADMIN);
+        memberships.saveAndFlush(member);
+        var ordinary = accounts.saveAndFlush(new Account("Ordinary member"));
+        addMember(workspace, ordinary, Membership.WorkspaceRole.MEMBER, null);
+        var former = accounts.saveAndFlush(new Account("Former owner"));
+        addMember(workspace, former, Membership.WorkspaceRole.OWNER, Instant.now());
+        var blocked = accounts.saveAndFlush(new Account("Blocked owner"));
+        addMember(workspace, blocked, Membership.WorkspaceRole.OWNER, null);
+        blocked.block();
+        accounts.saveAndFlush(blocked);
+        var instanceAdmin = new Account("Instance admin");
+        instanceAdmin.setAppRole(Account.AppRole.APP_ADMIN);
+        accounts.saveAndFlush(instanceAdmin);
+
+        assertThat(holds(workspaceId, admin)).isTrue();
+        assertThat(holds(workspaceId, ordinary)).isFalse();
+        assertThat(holds(workspaceId, former)).isFalse();
+        assertThat(holds(workspaceId, blocked)).isFalse();
+        assertThat(holds(workspaceId, instanceAdmin)).isTrue();
+        assertThat(holds(membership(ordinary, "held-elsewhere").getWorkspace().getId(), admin))
+                .isFalse();
+
+        // An instance admin enters no personal space of someone else.
+        long space = ((Number) entityManager
+                        .createNativeQuery("INSERT INTO workspace (slug, display_name, account_login, account_type,"
+                                + " status, kind, personal_account_id) VALUES ('me--heldpersonalspac', 'Personal space',"
+                                + " 'me--heldpersonalspac', 'USER', 'ACTIVE', 'PERSONAL', :owner) RETURNING id")
+                        .setParameter("owner", ordinary.getId())
+                        .getSingleResult())
+                .longValue();
+        assertThat(holds(space, instanceAdmin)).isFalse();
+
+        instanceAdmin.block();
+        accounts.saveAndFlush(instanceAdmin);
+        assertThat(holds(workspaceId, instanceAdmin)).isFalse();
+    }
+
+    private boolean holds(long workspaceId, Account account) {
+        return admins.hold(workspaceId, Objects.requireNonNull(account.getId()));
+    }
+
+    @Test
     void shouldSelectOnlyCurrentAccountsWithAnEnabledIdentityOnTheRequestedProvider() {
         var human = accounts.saveAndFlush(new Account("Eligible human"));
         var member = membership(human, "batch-review-eligibility");
@@ -400,20 +450,11 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         identity.setProviderUserKey("123");
         identities.saveAndFlush(identity);
         var connection = connections.saveAndFlush(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "eligibility",
-                new ConnectionConfig.GitHubAppConfig(
-                        workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl(), Set.of())));
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        "eligibility",
-                        UUID.randomUUID().toString(),
-                        "Source connected"));
+                new GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl())));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
         List<Long> ids = List.of(Objects.requireNonNull(linked.getId()), Objects.requireNonNull(unlinked.getId()));
         assertThat(selections.eligibleAccountIds(workspace.getId(), ids)).containsExactly(linked.getId());
         assertThat(coverage.eligibleAccountIds(workspace.getId())).containsExactly(linked.getId());

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -92,7 +93,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 mock(SyncTargetProvider.class),
                 projectAdmission);
         when(git.isEnabled()).thenReturn(true);
-        when(tokens.resolveServerUrl(100L)).thenReturn("https://gitlab.example.com");
+        when(tokens.access(100L)).thenReturn(new ServerAccess("https://gitlab.example.com", "local-test-token"));
         when(commits.findGitDetailsCapturedShas(1L, List.of("unchanged-head", "feature-commit")))
                 .thenReturn(Set.of("unchanged-head"));
         doAnswer(invocation -> {
@@ -125,7 +126,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 mock(SyncTargetProvider.class),
                 projectAdmission);
         when(git.isEnabled()).thenReturn(true);
-        when(tokens.resolveServerUrl(100L)).thenReturn("https://gitlab.example.com");
+        when(tokens.access(100L)).thenReturn(new ServerAccess("https://gitlab.example.com", "local-test-token"));
         doAnswer(invocation -> {
                     throw new IllegalStateException("Persistence unavailable");
                 })
@@ -234,9 +235,9 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
     private GitLabCommitBackfillService localBackfill(GitRepositoryManager git, CommitDetailsPersister persister) {
         var tokens = mock(GitLabTokenService.class);
         String origin = temporary.resolve("remote").toUri().toString();
-        when(tokens.resolveServerUrl(100L))
-                .thenReturn(origin.endsWith("/") ? origin.substring(0, origin.length() - 1) : origin);
-        when(tokens.getAccessToken(100L)).thenReturn("local-test-token");
+        when(tokens.access(100L))
+                .thenReturn(new ServerAccess(
+                        origin.endsWith("/") ? origin.substring(0, origin.length() - 1) : origin, "local-test-token"));
         return new GitLabCommitBackfillService(
                 git,
                 tokens,

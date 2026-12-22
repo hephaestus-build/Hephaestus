@@ -13,11 +13,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -80,7 +79,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRows;
 
     @Autowired
-    private ConnectionQueries.ActiveSources connections;
+    private SourceConnections connections;
 
     @Autowired
     private PullRequestReviewCommentRepository comments;
@@ -140,6 +139,10 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         assertThat(pullRequests.recordMergeRequestDiscussion(
                         workspaceId, pullRequest.getId(), true, UnstoredNotes.NONE, null))
                 .isOne();
+        long connectionId = connections
+                .findActive(workspaceId, IntegrationKind.GITLAB)
+                .orElseThrow()
+                .connectionId();
         context = ScmCaptureFixtures.context(
                 JsonMapper.builder()
                         .build()
@@ -150,20 +153,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                         .put("body", "Retained description")
                         .put("commit_sha", HEAD)
                         .put("base_ref_oid", "b".repeat(40)),
-                workspaceId,
-                false);
-        var previous = context.pinned();
-        context = new ScmCaptureContext(
-                ItemFixtures.snapshot(previous.item(), previous.state())
-                        .version(previous.version())
-                        .integration(new IntegrationRef(IntegrationKind.GITLAB, workspaceId, null))
-                        .roles(previous.roles())
-                        .label(previous.label())
-                        .build(),
-                context.request(),
-                context.work(),
-                context.preparation(),
-                context.capturedAt());
+                false,
+                new IntegrationRef(IntegrationKind.GITLAB, workspaceId, null, connectionId));
         tokens = mock(ScmTokenSource.class);
         when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
         when(tokens.serverUrl(workspaceId)).thenReturn(Optional.of(serverUrl));

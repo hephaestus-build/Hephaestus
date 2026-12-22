@@ -8,9 +8,11 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -33,10 +35,6 @@ import org.junit.jupiter.api.Test;
 class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     private static final String A_PERSON_ENTERS_THE_TOKEN = "ConnectionTokenReplacement";
 
-    /**
-     * Incoming events are left out: a class cannot prove them, only a mapped path can. {@code
-     * DeclaredWebhookRoutesIntegrationTest} compares that declaration with the running application.
-     */
     @Test
     void shouldDeclareExactlyTheCapabilitiesThatTheCodeImplements() {
         var implementations = shipped(CapabilityImplementation.class);
@@ -53,7 +51,6 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         entry -> entry.getValue().capabilities().declared().stream()
-                                .filter(capability -> capability != Capability.WEBHOOK_INGEST)
                                 .sorted()
                                 .toList()));
 
@@ -67,6 +64,7 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     @Test
     void shouldReportTheCapabilityOfEachInterfaceThatAClassImplements() {
         assertThat(reported(ConnectionStrategy.class)).containsOnly(Capability.CONNECT);
+        assertThat(reported(WebhookSignatureVerifier.class)).containsOnly(Capability.WEBHOOK_INGEST);
         assertThat(reported(SummaryWriter.class)).containsOnly(Capability.FEEDBACK_DELIVERY);
         assertThat(reported(LineNoteWriter.class)).containsOnly(Capability.INLINE_FEEDBACK);
     }
@@ -93,6 +91,20 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                     .as(type.getName())
                     .isEqualTo(Capability.TOKEN_REFRESH);
         });
+    }
+
+    /** The history, the warning and the open removals of a connection follow from a new credential only there. */
+    @Test
+    void shouldStoreACredentialInOnePlace() {
+        var callers = classes.stream()
+                .filter(type -> Stream.concat(
+                                type.getMethodCallsFromSelf().stream(), type.getMethodReferencesFromSelf().stream())
+                        .anyMatch(access -> access.getTargetOwner().isEquivalentTo(Connection.class)
+                                && access.getName().equals("setCredentials")))
+                .map(JavaClass::getSimpleName);
+
+        // A connection that ends clears its own credential.
+        assertThat(callers).containsExactlyInAnyOrder("StoreCredential", "Connection");
     }
 
     @Test

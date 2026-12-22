@@ -322,6 +322,18 @@ public class FeedbackCardService {
             return copiesById.getOrDefault(row.getId(), List.of());
         }
 
+        /**
+         * The copies that the card shows on the work. After a withdrawal, a retracted copy whose restore the provider
+         * did not confirm is one of them, because its words can be back.
+         */
+        List<FeedbackCopy> onWork(Feedback row) {
+            boolean withdrawnNow = withdrawn.contains(row.getId());
+            return copies(row).stream()
+                    .filter(copy ->
+                            copy.getState() == FeedbackCopyState.POSTED || (withdrawnNow && copy.restoreUnconfirmed()))
+                    .toList();
+        }
+
         /** Newest first. */
         List<FeedbackDecision> decisions(Feedback row) {
             return decisionsById.getOrDefault(row.getId(), List.of());
@@ -368,7 +380,7 @@ public class FeedbackCardService {
             return copies(row).stream()
                     .anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED
                             && !incorrectCopies.contains(copy.getId())
-                            && (copy.getLastError() == null || copy.getReadback() == FeedbackCopyReadback.TRANSIENT));
+                            && (copy.getLastError() == null || copy.correctionRetryable()));
         }
     }
 
@@ -448,10 +460,7 @@ public class FeedbackCardService {
             // After a withdrawal, only a retraction that may still succeed is offered again, main's retry rule (G22).
             case POSTED ->
                 !facts.withdrawn().contains(row.getId())
-                                || facts.copies(row).stream()
-                                        .anyMatch(copy -> copy.getState() == FeedbackCopyState.POSTED
-                                                && copy.getExternalRef() != null
-                                                && copy.getReadback() == FeedbackCopyReadback.TRANSIENT)
+                                || facts.copies(row).stream().anyMatch(FeedbackCopy::removalRetryable)
                         ? List.of(CardCommandKind.WITHDRAW)
                         : List.of();
             // A newer review's copy of the same work and person takes the copy lane's next generation, so posting the
@@ -508,7 +517,7 @@ public class FeedbackCardService {
      */
     private Status status(Feedback row, long developerId, Facts facts) {
         var own = facts.copies(row);
-        boolean posted = own.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.POSTED);
+        boolean posted = !facts.onWork(row).isEmpty();
         // A copy still on the work reads as posted until it is retracted (G2).
         if (facts.withdrawn().contains(row.getId()) && !posted) {
             // The person's own withdrawal stays as the person saw it until the person decides again, also after an
@@ -602,7 +611,7 @@ public class FeedbackCardService {
                         status.state().name(),
                         item,
                         Objects.requireNonNull(status.at(), () -> "Unconfirmed " + row.getId() + " has no write."));
-            case POSTED -> posted(row, item, own, copyOnly);
+            case POSTED -> posted(row, item, facts.onWork(row), copyOnly);
             case WITHDRAWN ->
                 new FeedbackCardDTO.Withdrawn(
                         item,
@@ -617,17 +626,17 @@ public class FeedbackCardService {
         };
     }
 
-    private FeedbackCardDTO.Posted posted(Feedback row, ItemRefDTO item, List<FeedbackCopy> own, boolean copyOnly) {
-        var refs = own.stream()
-                .filter(copy -> copy.getState() == FeedbackCopyState.POSTED && copy.getPostedAt() != null)
+    private FeedbackCardDTO.Posted posted(Feedback row, ItemRefDTO item, List<FeedbackCopy> onWork, boolean copyOnly) {
+        var refs = onWork.stream()
+                .filter(copy -> copy.getPostedAt() != null)
                 .map(copy -> new OwnFeedbackCopyRefDTO(
                         copy.getId(),
                         copy.getKind(),
                         copy.getExternalUrl(),
                         Objects.requireNonNull(copy.getPostedAt())))
                 .toList();
-        // A partial post has no delivery time of its own; its earliest copy went on the work first. The caller passes a
-        // row with a posted copy.
+        // A partial post has no delivery time of its own; its earliest copy went on the work first. The caller passes
+        // one copy or more.
         Instant postedAt = Stream.concat(
                         Stream.ofNullable(row.getDeliveredAt()),
                         refs.stream().map(OwnFeedbackCopyRefDTO::postedAt).sorted())

@@ -1,21 +1,20 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.withGrant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
@@ -26,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityP
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Pause;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Question;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.ProviderCredentialPauseRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
@@ -35,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -60,13 +59,14 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     @Mock
     private GitLabGraphQlClientProvider clients;
 
-    private final ActiveScm credential = new ActiveScm(
-            new ConnectionGrant(10L, IntegrationKind.GITLAB, 1L, 2L),
-            new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://gitlab.example.test"),
+    private final SourceAccess credential = new SourceAccess(
+            withGrant(
+                    gitLab(10L, 41L, "https://gitlab.example.test"),
+                    new ConnectionGrant(10L, IntegrationKind.GITLAB, 1L, 2L)),
             null);
 
     @Mock
-    private ActiveScmCredentials connections;
+    private SourceCredentials connections;
 
     @Mock
     private ProviderCredentialPauseRepository pauses;
@@ -95,6 +95,10 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     }
 
     private Batch ask(HttpStatus status, HttpHeaders headers, String body) {
+        return ask(status, headers, body, Set.of(QUESTION));
+    }
+
+    private Batch ask(HttpStatus status, HttpHeaders headers, String body, Set<Question> questions) {
         var web = WebClient.builder()
                 .baseUrl("https://gitlab.example.test/api/graphql")
                 .filter((request, next) -> {
@@ -114,7 +118,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
                                 List.of(".graphql"),
                                 List.of(new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql"))))
                         .build());
-        return provider.answer("org/project", 7L, 9L, credential, Set.of(QUESTION));
+        return provider.answer("org/project", 7L, 9L, credential, questions);
     }
 
     private static String commit(String fields) {
@@ -170,13 +174,6 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldDeferWithoutARequestWhenTheCircuitIsOpen() {
-        doThrow(CircuitBreakerOpenException.class).when(clients).acquirePermission();
-        assertThat(ask(HttpStatus.OK, new HttpHeaders(), actor()).stop()).isInstanceOf(Pause.class);
-        assertThat(calls).hasValue(0);
-    }
-
-    @Test
     void shouldReportALostCredentialWhenItBecomesUnreadable() {
         when(connections.withToken(9L)).thenThrow(new MissingCredentialKeyException("no key"));
 
@@ -185,6 +182,24 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
         assertThat(batch.stop()).isEqualTo(new CredentialLost());
         assertThat(batch.answers()).isEmpty();
         assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    void shouldKeepUnansweredQuestionsForTheCredentialAfterAnOutage() {
+        var before = Instant.now();
+        var questions = new LinkedHashSet<>(List.of(
+                QUESTION,
+                new Question("b".repeat(40), "second@example.com"),
+                new Question("c".repeat(40), "third@example.com")));
+        var batch = ask(HttpStatus.BAD_GATEWAY, new HttpHeaders(), "{}", questions);
+        assertThat(calls).hasValue(2);
+        assertThat(batch.answers()).isEmpty();
+        assertThat(batch.stop()).isInstanceOfSatisfying(Pause.class, pause -> {
+            assertThat(pause.credential()).isEqualTo(new CredentialGeneration(10L, 2L));
+            assertThat(pause.until()).isAfter(before);
+            assertThat(pause.cause()).isEqualTo(Pause.Cause.OUTAGE);
+        });
+        verifyNoInteractions(users);
     }
 
     @Test

@@ -22,24 +22,23 @@ public interface ConnectionProviderRepairRepository extends JpaRepository<Connec
             UUID repairId,
             long connectionId,
             long workspaceId,
-            String workspaceSlug,
             @Nullable String instanceKey,
             ConnectionConfig config,
             IntegrationState state) {}
 
     @WorkspaceAgnostic("Instance-admin read batches only the ownership links of the current repair page")
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository$OwnerRow(ref.repair.id, c.id, ref.workspaceId, c.workspace.workspaceSlug, c.instanceKey, c.config, c.state) FROM ConnectionProviderRepair ref JOIN ref.connection c WHERE ref.repair.id IN :repairIds")
+            "SELECT new de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository$OwnerRow(ref.repair.id, c.id, ref.workspaceId, c.instanceKey, c.config, c.state) FROM ConnectionProviderRepair ref JOIN ref.connection c WHERE ref.repair.id IN :repairIds")
     List<OwnerRow> readOwners(Collection<UUID> repairIds);
 
     @WorkspaceAgnostic(
             "Instance-admin read batches active replacement connections only in the current page's owning workspaces")
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository$OwnerRow(ref.repair.id, c.id, ref.workspaceId, c.workspace.workspaceSlug, c.instanceKey, c.config, c.state) FROM ConnectionProviderRepair ref JOIN Connection c ON c.workspace.id = ref.workspaceId AND c.kind = ref.repair.kind WHERE ref.repair.id IN :repairIds AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE")
+            "SELECT new de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository$OwnerRow(ref.repair.id, c.id, ref.workspaceId, c.instanceKey, c.config, c.state) FROM ConnectionProviderRepair ref JOIN Connection c ON c.workspaceId = ref.workspaceId AND c.kind = ref.repair.kind WHERE ref.repair.id IN :repairIds AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE")
     List<OwnerRow> readReplacementCandidates(Collection<UUID> repairIds);
 
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository$OwnerRow(ref.repair.id, c.id, ref.workspaceId, c.workspace.workspaceSlug, c.instanceKey, c.config, c.state) FROM ConnectionProviderRepair ref JOIN Connection c ON c.workspace.id = ref.workspaceId AND c.kind = ref.repair.kind WHERE ref.workspaceId = :workspaceId AND c.workspace.id = :workspaceId AND ref.connection.id = :connectionId AND ref.repair.id IN :repairIds AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE")
+            "SELECT new de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository$OwnerRow(ref.repair.id, c.id, ref.workspaceId, c.instanceKey, c.config, c.state) FROM ConnectionProviderRepair ref JOIN Connection c ON c.workspaceId = ref.workspaceId AND c.kind = ref.repair.kind WHERE ref.workspaceId = :workspaceId AND c.workspaceId = :workspaceId AND ref.connection.id = :connectionId AND ref.repair.id IN :repairIds AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE")
     List<OwnerRow> readConnectionReplacementCandidates(long workspaceId, long connectionId, Collection<UUID> repairIds);
 
     List<ConnectionProviderRepair> findByWorkspaceIdAndConnection_Id(long workspaceId, long connectionId);

@@ -2266,6 +2266,7 @@ export const ConnectOutlineRequestSchema = {
 		serverUrl: {
 			type: "string",
 			description: "The address of Outline. The instance operator approves each address.",
+			maxLength: 512,
 			minLength: 1,
 		},
 		token: {
@@ -2356,7 +2357,7 @@ export const ConnectionDetailSchema = {
 
 export const ConnectionHealthSchema = {
 	type: "string",
-	enum: ["PENDING", "HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
+	enum: ["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
 } as const;
 
 export const ConnectionNextActionSchema = {
@@ -2540,6 +2541,12 @@ export const ConsumerDeadLetterSchema = {
 	description:
 		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
 	properties: {
+		earliestRetryAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.",
+		},
 		errorClass: {
 			type: "string",
 		},
@@ -2552,7 +2559,7 @@ export const ConsumerDeadLetterSchema = {
 			format: "int64",
 		},
 		provider: {
-			type: "string",
+			$ref: "#/components/schemas/IntegrationKind",
 		},
 		receivedAt: {
 			type: "string",
@@ -3941,7 +3948,8 @@ export const CreateWorkspaceRequestSchema = {
 		},
 		accountType: {
 			$ref: "#/components/schemas/AccountType",
-			description: "Type of account (USER or ORG)",
+			description:
+				"Type of account (USER or ORG). The workspace stores the type that the provider reports.",
 		},
 		displayName: {
 			type: "string",
@@ -3982,7 +3990,7 @@ export const CreateWorkspaceRequestSchema = {
 		serverUrl: {
 			type: "string",
 			description:
-				"For GitLab, the default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.",
+				"The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.",
 			example: "https://gitlab.example.com",
 		},
 		workspaceSlug: {
@@ -5689,6 +5697,7 @@ export const FeedbackStopReasonSchema = {
 		"DEADLINE_PASSED",
 		"RESTORE_HELD",
 		"LINEAGE_CLOSED",
+		"WRITTEN_BY_ANOTHER_ACCOUNT",
 	],
 } as const;
 
@@ -7195,6 +7204,7 @@ export const IntegrationAttentionChangedEventProblemSchema = {
 		"CREDENTIAL_REVOKED",
 		"PROVIDER_SUSPENDED",
 		"WEBHOOK_UNAVAILABLE",
+		"WEBHOOK_AT_OTHER_ADDRESS",
 	],
 } as const;
 
@@ -7281,7 +7291,7 @@ export const IntegrationKindSchema = {
 export const IntegrationStateSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["PENDING", "ACTIVE", "UNINSTALLED"],
+	examples: ["ACTIVE", "UNINSTALLED"],
 } as const;
 
 export const IntroducedBasisSchema = {

@@ -30,40 +30,22 @@ public class OutlineDocumentErasure {
         return erase(workspaceId, documents.lockIdsOfCollection(workspaceId, connectionId, collectionId));
     }
 
-    /**
-     * Locks the workspace's documents and publishes their erasure, for a caller that erases more before it deletes them
-     * ({@link #delete}). It returns the ids.
-     */
+    /** Locks the workspace's documents, for a caller that takes the context fence before it erases them. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Long> lockAndAnnounceWorkspace(long workspaceId) {
-        List<Long> locked = documents.lockIdsOfWorkspace(workspaceId);
-        announce(workspaceId, locked);
-        return locked;
+    public void lockWorkspace(long workspaceId) {
+        documents.lockIdsOfWorkspace(workspaceId);
     }
 
-    /** Locks the workspace's documents and returns their ids, for a workspace purge, which publishes nothing. */
+    /** Erases the workspace's documents and returns how many it deleted. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Long> lockWorkspace(long workspaceId) {
-        return documents.lockIdsOfWorkspace(workspaceId);
-    }
-
-    /** Deletes these documents, which the caller locked, and returns how many it deleted. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public long delete(long workspaceId, List<Long> lockedIds) {
-        return deleteLocked(workspaceId, lockedIds);
+    public long eraseWorkspace(long workspaceId) {
+        return erase(workspaceId, documents.lockIdsOfWorkspace(workspaceId));
     }
 
     private long erase(long workspaceId, List<Long> lockedIds) {
-        announce(workspaceId, lockedIds);
-        return deleteLocked(workspaceId, lockedIds);
-    }
-
-    private long deleteLocked(long workspaceId, List<Long> lockedIds) {
-        return lockedIds.isEmpty() ? 0 : documents.deleteByIds(workspaceId, lockedIds.toArray(Long[]::new));
-    }
-
-    // Published after the rows are held: the listeners take the context fence and the conversation rows after them.
-    private void announce(long workspaceId, List<Long> lockedIds) {
-        if (!lockedIds.isEmpty()) events.publishEvent(new OutlineDocumentsErasedEvent(workspaceId, lockedIds));
+        if (lockedIds.isEmpty()) return 0;
+        // Published after the rows are held: the listeners take the context fence and the conversation rows after them.
+        events.publishEvent(new OutlineDocumentsErasedEvent(workspaceId, lockedIds));
+        return documents.deleteByIds(workspaceId, lockedIds.toArray(Long[]::new));
     }
 }

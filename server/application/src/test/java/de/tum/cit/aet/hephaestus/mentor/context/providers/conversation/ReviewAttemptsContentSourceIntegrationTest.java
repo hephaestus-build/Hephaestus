@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
@@ -60,7 +60,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntConsumer;
 import java.util.stream.Stream;
@@ -154,10 +153,10 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         var workspace = scenario.workspace();
         long nativeId = Objects.requireNonNull(scenario.item().getSourceId());
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(workspace.getId()),
-                new ConnectionConfig.GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), null, Set.of()));
+                new GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var provider = providers

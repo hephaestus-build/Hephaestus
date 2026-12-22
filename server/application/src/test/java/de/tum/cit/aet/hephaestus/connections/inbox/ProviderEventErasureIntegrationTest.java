@@ -21,10 +21,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCoreConnectionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelDeletedMessageHandler;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -66,7 +67,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore store;
 
     @Autowired
-    private DeliveryInbox inbox;
+    private ProviderEventDispatch inbox;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -153,7 +154,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                     preparationStarted.countDown();
                     await(finishPreparation);
                     transactions.executeWithoutResult(status -> {
-                        if (namedStep && !DeliveryInbox.claim("persist")) return;
+                        if (namedStep && !DeliveryInbox.current().claim("persist")) return;
                         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, derivedCopy, 42));
                     });
                     return null;
@@ -205,13 +206,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                                 origin,
                                 "%private-" + unique + "%"))
                         .isZero();
-                assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_MESSAGE_DROPPED)
+                assertThat(registry.get(ConnectionMetrics.INTEGRATION_MESSAGE_DROPPED)
                                 .tag("kind", prefix)
                                 .tag("reason", "erased-during-processing")
                                 .counter()
                                 .count())
                         .isEqualTo(1);
-                assertThat(registry.find(IntegrationCoreMetrics.INTEGRATION_CONSUMER_RETRY)
+                assertThat(registry.find(ConnectionMetrics.INTEGRATION_CONSUMER_RETRY)
                                 .counter())
                         .isNull();
                 assertThat(exists(held.id())).isFalse();
@@ -232,7 +233,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         1,
                         Instant.now(),
                         () -> transactions.executeWithoutResult(status -> {
-                            DeliveryInbox.claim("persist");
+                            DeliveryInbox.current().claim("persist");
                             monitors.saveAndFlush(
                                     WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42));
                         })))
@@ -256,7 +257,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 1,
                 Instant.now(),
                 () -> transactions.executeWithoutResult(status -> {
-                    assertThat(DeliveryInbox.claim("outer")).isTrue();
+                    assertThat(DeliveryInbox.current().claim("outer")).isTrue();
                     requiresNew.executeWithoutResult(inner -> monitors.saveAndFlush(
                             WorkspaceTestFixtures.repositoryMonitor(workspace, "survives/nested", 42)));
                 }));
@@ -281,7 +282,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                             1,
                             Instant.now(),
                             () -> transactions.executeWithoutResult(status -> {
-                                if (namedStep) DeliveryInbox.claim("persist");
+                                if (namedStep) DeliveryInbox.current().claim("persist");
                                 monitors.saveAndFlush(
                                         WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42));
                             })))
@@ -349,9 +350,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("admission-" + UUID.randomUUID()));
         String delivery = UUID.randomUUID().toString();
         try (var erasure = copyFence.erase()) {
-            assertThat(store.store(List.of(new ProviderEventStore.Arrival(
+            assertThat(store.store(List.of(new EventIntake.Arrival(
                             workspace.getId(),
-                            "slack",
+                            IntegrationKind.SLACK,
                             "slack.T1.C1.message",
                             delivery,
                             Map.of(),
@@ -394,8 +395,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 1,
                 Instant.now(),
                 () -> transactions.executeWithoutResult(status -> {
-                    assertThat(DeliveryInbox.claim("erase-channel")).isTrue();
-                    assertThat(store.deleteResource(workspace.getId(), "slack", "C1"))
+                    assertThat(DeliveryInbox.current().claim("erase-channel")).isTrue();
+                    assertThat(store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1"))
                             .isEqualTo(1);
                 }));
         assertThat(erased).isTrue();
@@ -413,8 +414,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var lifecycle = mock(SlackChannelLifecycleService.class);
         doAnswer(call -> {
                     transactions.executeWithoutResult(status -> {
-                        if (DeliveryInbox.claim("slack.channel.erase"))
-                            store.deleteResource(workspace.getId(), "slack", "C1");
+                        if (DeliveryInbox.current().claim("slack.channel.erase"))
+                            store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
                     });
                     return null;
                 })
@@ -428,13 +429,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
             consumer.handle(event);
             assertThat(exists(event.id())).isFalse();
             assertThat(store.hasStep(event.id(), "slack.channel.erase")).isFalse();
-            assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
+            assertThat(registry.get(ConnectionMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
                             .tag("kind", "slack")
                             .tag("outcome", "completed")
                             .timer()
                             .count())
                     .isEqualTo(1);
-            assertThat(registry.find(IntegrationCoreMetrics.INTEGRATION_MESSAGE_DROPPED)
+            assertThat(registry.find(ConnectionMetrics.INTEGRATION_MESSAGE_DROPPED)
                             .counter())
                     .isNull();
             verify(activity).recordEventProcessed(workspace.getId(), IntegrationKind.SLACK, "channel_deleted");
@@ -453,8 +454,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         1,
                         Instant.now(),
                         () -> transactions.executeWithoutResult(status -> {
-                            DeliveryInbox.claim("slack.channel.erase");
-                            store.deleteResource(workspace.getId(), "slack", "C1");
+                            DeliveryInbox.current().claim("slack.channel.erase");
+                            store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
                             throw new IllegalStateException("Rollback erasure");
                         })))
                 .isInstanceOf(IllegalStateException.class);
@@ -476,7 +477,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                     1,
                     Instant.now(),
                     () -> transactions.executeWithoutResult(status -> {
-                        DeliveryInbox.claim("persist");
+                        DeliveryInbox.current().claim("persist");
                         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "must/not-exist", 42));
                         writing.countDown();
                         try {
@@ -516,7 +517,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         1,
                         Instant.now(),
                         () -> transactions.executeWithoutResult(
-                                status -> store.deleteResource(workspace.getId(), "slack", "C1"))))
+                                status -> store.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1"))))
                 .isTrue();
         assertThat(exists(event.id())).isFalse();
     }
@@ -562,7 +563,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 traceContext,
                 new IntegrationMessageMeters(registry, clock),
                 activity,
-                new ProviderEventNotifications(),
+                new ProviderEventNotifications(null),
                 properties,
                 mock(ApplicationEventPublisher.class),
                 clock);
@@ -572,8 +573,14 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
             Workspace workspace, String subject, Map<String, String> headers, String body) {
         String delivery = UUID.randomUUID().toString();
         byte[] payload = body.getBytes(StandardCharsets.UTF_8);
-        store.store(List.of(new ProviderEventStore.Arrival(
-                workspace.getId(), subject.substring(0, subject.indexOf('.')), subject, delivery, headers, payload)));
+        store.store(List.of(new EventIntake.Arrival(
+                workspace.getId(),
+                IntegrationKind.valueOf(
+                        subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT)),
+                subject,
+                delivery,
+                headers,
+                payload)));
         long id = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key=?", Long.class, delivery));
         jdbc.update(

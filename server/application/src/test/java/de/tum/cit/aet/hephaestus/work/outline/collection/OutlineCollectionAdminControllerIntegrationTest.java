@@ -12,12 +12,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookTestFixtures;
@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -493,11 +492,9 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private long seedActiveOutlineConnection(Workspace ws) {
-        Connection connection = new Connection(
-                ws,
-                IntegrationKind.OUTLINE,
-                "team-1",
-                new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
+        Connection connection =
+                new Connection(ws.getId(), IntegrationKind.OUTLINE, "team-1", new OutlineConfig(SERVER_URL));
+
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connectionRepository.save(connection).getId();

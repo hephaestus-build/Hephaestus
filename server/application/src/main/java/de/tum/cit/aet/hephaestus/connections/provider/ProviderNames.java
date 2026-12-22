@@ -8,8 +8,14 @@ import java.util.Set;
 public interface ProviderNames {
     String displayName(IntegrationKind kind);
 
-    /** Kinds this deployment advertises, including those without a setup action. */
     interface Registered extends ProviderNames {
-        Set<IntegrationKind> registeredKinds();
+        /**
+         * The kinds that a workspace can connect in this build. A kind that is only turned off on this instance is one of
+         * them. Of the others, a connection can still be stored, and it needs no adapter to end.
+         */
+        Set<IntegrationKind> connectableKinds();
+
+        /** The kinds that this instance turns on. */
+        Set<IntegrationKind> enabledKinds();
     }
 }

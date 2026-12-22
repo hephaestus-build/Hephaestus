@@ -9,10 +9,10 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairAdminService;
@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispat
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairRepository;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.connections.repair.ReleaseProviderResourceRepairRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.InstallationConnector;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -49,7 +51,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -72,6 +73,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private ProviderNames.Registered providerNames;
 
     @Autowired
     private ProviderResourceRepairAdminService repairAdmin;
@@ -100,10 +104,13 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
 
     @Autowired
-    private ConnectWorkspace connect;
+    private InstallationConnector connect;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ConnectionErasures erasures;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -112,7 +119,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private ObjectProvider<ProviderTeardown> teardowns;
 
     @Autowired
-    private List<ConnectionStrategy> strategies;
+    private ConnectionStrategies strategies;
 
     @Autowired
     private ProviderResourceRepairs resourceRepairs;
@@ -280,7 +287,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldRefuseTheSameInstallationWhileRemovalIsUnresolved() {
         disconnect();
-        ConnectionConfig.GitHubAppConfig old = (ConnectionConfig.GitHubAppConfig) connection.getConfig();
+        GitHubAppConfig old = (GitHubAppConfig) connection.getConfig();
         assertThatThrownBy(() -> connect.toInstallation(
                         workspace.getId(),
                         1L,
@@ -319,8 +326,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                         workspace.getId(), IntegrationKind.GITHUB, Long.toString(freshInstallation))
                 .orElseThrow();
         assertThat(fresh.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(((ConnectionConfig.GitHubAppConfig) fresh.getConfig()).installationId())
-                .isEqualTo(freshInstallation);
+        assertThat(((GitHubAppConfig) fresh.getConfig()).installationId()).isEqualTo(freshInstallation);
         assertThat(repairRows.findByIdentityHash(old.identity()).orElseThrow().resource())
                 .isEqualTo(old);
     }
@@ -388,7 +394,13 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldEraseLocallyAndRetainTheFenceWhenTheProviderCannotConfirmRemoval() {
         var purge = new ConnectionPurgeContributor(
-                connectionRepository, connectionAuditRepository, connectionLifecycle, teardowns, strategies);
+                connectionRepository,
+                connectionAuditRepository,
+                connectionLifecycle,
+                erasures,
+                teardowns,
+                strategies,
+                providerNames);
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
         Connection erased = connectionRepository.findById(connection.getId()).orElseThrow();
@@ -403,7 +415,6 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldNotRecreateAReleasedFenceOnAnOldWakeOrCredentialExpiry() {
         disconnect();
         var current = connectionRepository.findById(connection.getId()).orElseThrow();
-        long generation = current.getCredentialsGeneration();
         var ref = repairReferences
                 .findByWorkspaceIdAndConnection_Id(workspace.getId(), current.getId())
                 .getFirst();
@@ -417,7 +428,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 repair.getId(),
                 new ReleaseProviderResourceRepairRequestDTO(true, repair.getIdentityHash()));
         ProviderTeardown expiry = Objects.requireNonNull(teardowns.getIfAvailable());
-        expiry.on(new ProviderTeardownRequested(current.getId(), workspace.getId(), generation));
+        expiry.on(new ProviderTeardownRequested(current.getId(), workspace.getId()));
         assertThat(ownedRepairCount()).isZero();
         jdbcTemplate.update(
                 "UPDATE connection SET provider_teardown_requested_at = ? WHERE workspace_id = ? AND id = ?",
@@ -426,7 +437,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 current.getId());
         ScheduledLocks.free(jdbcTemplate, ProviderTeardown.class, "expire");
         expiry.expire();
-        expiry.on(new ProviderTeardownRequested(current.getId(), workspace.getId(), generation));
+        expiry.on(new ProviderTeardownRequested(current.getId(), workspace.getId()));
         assertThat(ownedRepairCount()).isZero();
         assertThat(connectionRepository.findById(current.getId()).orElseThrow().getCredentialsEncrypted())
                 .isNull();
@@ -569,23 +580,18 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         var actor = persistAccount("disconnect administrator " + UUID.randomUUID());
         connectionLifecycle.disconnect(
                 target,
-                TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
-                        "DISCONNECT",
-                        "ADMIN",
-                        actor.getId(),
-                        UUID.randomUUID().toString(),
-                        null),
+                Cause.byAccount(
+                        "DISCONNECT", "ADMIN", actor.getId(), UUID.randomUUID().toString(), null),
                 strategy(IntegrationKind.GITHUB));
     }
 
     private Connection activeGitHubConnection(Workspace owner) {
         long installationId = System.nanoTime();
         Connection github = new Connection(
-                owner,
+                owner.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, owner.getAccountLogin(), null, Set.of()));
+                new GitHubAppConfig(installationId, owner.getAccountLogin(), null));
         github.setCredentials(new InstallationCredential(installationId, "app"), credentialConverter);
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         return connectionRepository.save(github);
@@ -595,15 +601,12 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         jdbcTemplate.update(
                 "UPDATE connection SET provider_teardown_requested_at = ? WHERE workspace_id = ? AND id = ?",
                 Timestamp.from(Instant.now().minus(age)),
-                target.getWorkspace().getId(),
+                target.getWorkspaceId(),
                 target.getId());
     }
 
     private ConnectionStrategy strategy(IntegrationKind kind) {
-        return strategies.stream()
-                .filter(candidate -> candidate.kind() == kind)
-                .findFirst()
-                .orElseThrow();
+        return strategies.require(kind);
     }
 
     private List<ILoggingEvent> captureProviderWarnings(Runnable disconnect) {

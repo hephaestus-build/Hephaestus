@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.figma;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PinnedOAuthApp;
-import de.tum.cit.aet.hephaestus.connections.api.FigmaNodes;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

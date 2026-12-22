@@ -86,6 +86,16 @@ class CreateConnectionRequestTest extends BaseUnitTest {
                 .hasSize(1);
     }
 
+    @Test
+    void shouldRefuseAnOutlineAddressThatIsTooLong() {
+        String longest = "https://" + "a".repeat(504);
+
+        assertThat(VALIDATOR.validate(new ConnectOutlineRequestDTO("OUTLINE", longest, "example-token")))
+                .isEmpty();
+        assertThat(VALIDATOR.validate(new ConnectOutlineRequestDTO("OUTLINE", longest + "a", "example-token")))
+                .hasSize(1);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{\"kind\":\"FIGMA\"}", "{\"kind\":\"UNKNOWN\"}"})
     void shouldRefuseABodyWithoutAKindThatAWorkspaceCanConnect(String json) {

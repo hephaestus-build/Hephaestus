@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import java.time.Instant;
@@ -38,7 +38,7 @@ record SlackMentorEvent(
      * Empty for every other delivery of the binding, and for a DM event whose routing fields are missing, malformed or
      * contradict each other.
      */
-    static Optional<SlackMentorEvent> from(JsonNode envelope, ConnectionConfig.SlackConfig binding) {
+    static Optional<SlackMentorEvent> from(JsonNode envelope, SlackConfig binding) {
         JsonNode event = envelope.path("event");
         if (!"event_callback".equals(text(envelope, "type")) || !"message".equals(text(event, "type"))) {
             return Optional.empty();

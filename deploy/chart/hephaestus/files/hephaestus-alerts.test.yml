@@ -43,6 +43,35 @@ tests:
               summary: "Practice profile route /api/workspaces/{workspaceSlug}/practice-profile/reviews takes more than 2 seconds at p95"
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a refused credential fires after an hour and clears when it is replaced, an expiring one does not
+    interval: 1m
+    input_series:
+      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_revoked",instance="server-a:9090"}'
+        values: "0x4 2x70 0x20"
+      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_revoked",instance="server-b:9090"}'
+        values: "0x4 2x70 0x20"
+      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_expiring",instance="server-a:9090"}'
+        values: "1x95"
+      - series: 'integration_connection_attention{job="hephaestus",namespace="hephaestus",kind="github",problem="credential_revoked",instance="server-a:9090"}'
+        values: "1x40 0x55"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: HephaestusConnectionCredentialRefused
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: HephaestusConnectionCredentialRefused
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+              kind: gitlab
+            exp_annotations:
+              summary: The gitlab credential of at least one workspace is refused
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 90m
+        alertname: HephaestusConnectionCredentialRefused
+        exp_alerts: []
+
   - name: unresolved removal stays overdue through a retry and clears after resolution
     interval: 1m
     input_series:
@@ -75,6 +104,32 @@ tests:
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 75m
         alertname: HephaestusProviderRemovalNeedsConfirmation
+        exp_alerts: []
+
+  - name: a removal that keeps failing in Hephaestus fires, one failure and an unconfirmed removal stay quiet
+    interval: 30m
+    input_series:
+      - series: 'integration_provider_repair_attempts_total{job="hephaestus",kind="gitlab",outcome="internal_error"}'
+        values: "0 0 1 1 2 2 3 3 3 3 3 3 3 3"
+      - series: 'integration_provider_repair_attempts_total{job="hephaestus",kind="slack",outcome="internal_error"}'
+        values: "0 0 1 1 1 1 1 1 1 1 1 1 1 1"
+      - series: 'integration_provider_repair_attempts_total{job="hephaestus",kind="outline",outcome="awaiting_confirmation"}'
+        values: "0+1x13"
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: HephaestusProviderRemovalFailing
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: HephaestusProviderRemovalFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: gitlab
+            exp_annotations:
+              summary: Hephaestus failed more than once in 3 hours to process a provider removal
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 390m
+        alertname: HephaestusProviderRemovalFailing
         exp_alerts: []
 
   - name: an untested review model fires per scope after an hour, a model that rejects the tool stays silent
@@ -691,6 +746,28 @@ tests:
             exp_annotations:
               summary: Integration events kept retrying for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a lock wait fires after 15 minutes and clears when the wait ends
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_oldest_lock_wait_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "0+60x16 0"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HephaestusProviderEventLockWait
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: HephaestusProviderEventLockWait
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: A database lock or a write fence has blocked a provider event for over 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 17m
+        alertname: HephaestusProviderEventLockWait
+        exp_alerts: []
 
   - name: a due event that keeps waiting fires, a short wait does not
     interval: 1m

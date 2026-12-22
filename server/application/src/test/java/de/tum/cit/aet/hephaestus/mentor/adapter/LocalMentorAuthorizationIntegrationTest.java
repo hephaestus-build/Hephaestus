@@ -199,9 +199,9 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         assertThat(current(granted, APP)).isFalse();
     }
 
-    /** A Slack binding without a guard row captures nothing, and no stamp on it is current. */
+    /** A Slack binding without a connection captures nothing, and no stamp on it is current. */
     @Test
-    void shouldAdmitNoSlackScopeWithoutItsBindingGuard() {
+    void shouldAdmitNoSlackScopeWithoutItsConnection() {
         var slack = new Audience(Transport.SLACK, 7L, "D1", null);
         var stamp = new ScopeStamp(
                 account,

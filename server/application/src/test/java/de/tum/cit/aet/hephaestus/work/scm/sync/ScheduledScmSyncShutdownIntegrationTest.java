@@ -9,13 +9,14 @@ import static org.mockito.Mockito.when;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -116,7 +117,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private SourceConnections sources;
 
     enum Provider {
         GITHUB,
@@ -458,7 +459,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 targets,
                 properties(),
                 executor,
-                connectionQueries,
+                sources,
                 jobs,
                 new GitHubScopeSync(
                         targets,
@@ -508,7 +509,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 targets,
                 properties(),
                 executor,
-                connectionQueries,
+                sources,
                 jobs,
                 new GitLabScopeSync(
                         targets,
@@ -607,15 +608,15 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
     private static Connection activeConnection(Workspace workspace, Provider provider) {
         Connection connection = provider == Provider.GITHUB
                 ? new Connection(
-                        workspace,
+                        workspace.getId(),
                         IntegrationKind.GITHUB,
                         workspace.getAccountLogin(),
-                        new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of()))
+                        new GitHubPatConfig(workspace.getAccountLogin(), null))
                 : new Connection(
-                        workspace,
+                        workspace.getId(),
                         IntegrationKind.GITLAB,
                         workspace.getAccountLogin(),
-                        new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
+                        new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connection;
     }

@@ -25,7 +25,7 @@ export type GitHubInstallationSetupState =
 	| { status: "declined"; canApprove: boolean }
 	/** The installation has a workspace that the reader is not a member of. */
 	| { status: "ready-elsewhere" }
-	/** The installation creates its own workspace, and that has not happened yet. */
+	/** The installation gets its workspace without an admin, at the latest after an open connect attempt ends. */
 	| { status: "setting-up" }
 	| { status: "signed-out"; requiresApproval: boolean; onSignIn: () => void }
 	| { status: "invalid" };
@@ -69,7 +69,7 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 			return {
 				title: "Setting up your workspace",
 				description:
-					"Hephaestus creates the workspace for this installation. It appears in your sidebar shortly.",
+					"Hephaestus creates the workspace for this installation. You do not need to do anything. It usually appears in your sidebar shortly. While someone connects GitHub to a workspace, it can take about 20 minutes.",
 			};
 		}
 		case "signed-out": {

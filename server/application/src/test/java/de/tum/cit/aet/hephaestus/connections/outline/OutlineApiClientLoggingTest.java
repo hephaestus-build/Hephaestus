@@ -8,7 +8,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 import java.util.Set;
@@ -29,7 +28,6 @@ class OutlineApiClientLoggingTest {
     @ValueSource(ints = {0, 400, 503})
     void shouldKeepProviderFailuresStructuredWithoutPrivatePayloads(int status) {
         var client = new OutlineApiClient(
-                CircuitBreaker.ofDefaults("logging-contract"),
                 Retry.of("logging-contract", RetryConfig.custom().maxAttempts(1).build()),
                 WebClient.builder()
                         .exchangeFunction(request -> status == 0

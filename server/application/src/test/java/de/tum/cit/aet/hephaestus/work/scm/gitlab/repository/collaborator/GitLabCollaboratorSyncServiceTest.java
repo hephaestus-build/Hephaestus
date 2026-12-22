@@ -17,12 +17,10 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
@@ -33,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
@@ -458,8 +457,9 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
     /** The production client of the project's users, answered by {@link #projectUsersAnswers} page by page. */
     private GitLabProjectUsersClient projectUsers() {
         var tokens = mock(GitLabTokenService.class);
-        lenient().when(tokens.resolveServerUrl(2L)).thenReturn("https://gitlab.example.test");
-        lenient().when(tokens.getAccessToken(2L)).thenReturn("workspace-token");
+        lenient()
+                .when(tokens.access(2L))
+                .thenReturn(new ServerAccess("https://gitlab.example.test", "workspace-token"));
         return new GitLabProjectUsersClient(
                 tokens,
                 graphQlClientProvider,
@@ -568,10 +568,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 new StaticListableBeanFactory().getBeanProvider(IntegrationAttention.class));
         var webClient =
                 config.gitLabGraphQlWebClient(omittingNulls, WebClient.builder().filter(health.filter()));
-        return config.gitLabGraphQlClient(
-                        webClient,
-                        new SilentModeGraphQlClientFactory(
-                                new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class))))
+        return config.gitLabGraphQlClient(webClient, new ProviderGraphQlClientFactory())
                 .mutate()
                 .url("https://gitlab.example.test/api/graphql")
                 .interceptor(new GraphQlClientInterceptor() {

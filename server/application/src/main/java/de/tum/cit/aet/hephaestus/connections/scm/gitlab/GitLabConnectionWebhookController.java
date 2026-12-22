@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -28,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @ConditionalOnServerRole
-public class GitLabConnectionWebhookController {
+public class GitLabConnectionWebhookController implements CapabilityImplementation {
 
     public static final String PATH_PREFIX = "/webhooks/gitlab/connections/";
 
@@ -45,6 +47,16 @@ public class GitLabConnectionWebhookController {
         this.deriver = deriver;
     }
 
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public Capability capability() {
+        return Capability.WEBHOOK_INGEST;
+    }
+
     @PostMapping(PATH_PREFIX + "{connectionId}/{keyId}/{routeId}")
     @PreAuthorize("permitAll()")
     public ResponseEntity<?> ingest(
@@ -55,7 +67,7 @@ public class GitLabConnectionWebhookController {
             throws IOException {
         byte[] body = req.getInputStream().readAllBytes();
         Map<String, String> headers = WebhookIngestPipeline.readHeaders(req);
-        Optional<GitLabRouteCredential.Route> route =
+        Optional<GitLabHookRoute> route =
                 credential.verify(header(headers, "x-gitlab-token"), connectionId, keyId, routeId);
         if (route.isEmpty()) {
             log.warn("Rejected GitLab connection webhook: reason=invalidCredential, connectionId={}", connectionId);
@@ -71,7 +83,12 @@ public class GitLabConnectionWebhookController {
                 IntegrationKind.GITLAB,
                 body,
                 headers,
-                payload -> deriver.deriveConnectionSubject(connectionId, payload),
+                payload -> {
+                    if (!route.get().covers(payload)) {
+                        throw new IllegalArgumentException("A project hook sends only its own project");
+                    }
+                    return deriver.deriveConnectionSubject(connectionId, payload);
+                },
                 deriver.deriveConnectionDedupKey(connectionId, body, headers),
                 route.get().headers());
     }

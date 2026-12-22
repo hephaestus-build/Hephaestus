@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ConnectionTest extends BaseUnitTest {
@@ -47,17 +47,9 @@ class ConnectionTest extends BaseUnitTest {
     @Test
     void shouldReportTheMarkOnlyForAConnectionThatRunsOnItsStoredCredential() {
         Instant failedAt = Instant.parse("2026-09-05T08:00:00Z");
-        Connection pat = new Connection(
-                new Workspace(),
-                IntegrationKind.GITHUB,
-                "acme",
-                new ConnectionConfig.GitHubPatConfig("x", "x", Set.of()));
+        Connection pat = new Connection(1L, IntegrationKind.GITHUB, "acme", new GitHubPatConfig("x", null));
         pat.markCredentialRotationFailed(failedAt);
-        Connection app = new Connection(
-                new Workspace(),
-                IntegrationKind.GITHUB,
-                "acme",
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+        Connection app = new Connection(1L, IntegrationKind.GITHUB, "acme", new GitHubAppConfig(100L, null, null));
         app.markCredentialRotationFailed(failedAt);
 
         assertThat(pat.credentialsUnreadableSince()).isEqualTo(failedAt);
@@ -67,12 +59,6 @@ class ConnectionTest extends BaseUnitTest {
     }
 
     private static Connection connection() {
-        Workspace workspace = new Workspace();
-        workspace.setId(7L);
-        return new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+        return new Connection(7L, IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
     }
 }

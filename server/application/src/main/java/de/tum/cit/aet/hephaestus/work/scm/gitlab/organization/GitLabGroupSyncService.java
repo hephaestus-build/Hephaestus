@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
@@ -133,7 +132,6 @@ public class GitLabGroupSyncService {
             if (read == null) {
                 return GitLabSyncResult.aborted(GitLabSyncResult.Status.ABORTED_ERROR, List.of(), 0, 0);
             }
-            graphQlClientProvider.acquirePermission();
 
             do {
                 // Rate limit values are automatically updated by the WebClient exchange filter
@@ -169,12 +167,9 @@ public class GitLabGroupSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     hadApiFailure = true;
                     break;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 // On the first page, extract and persist the top-level group from inlined fields
                 if (pageCount == 0) {
@@ -381,7 +376,6 @@ public class GitLabGroupSyncService {
                     pageCount,
                     projectsSkipped);
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error(
                     "Failed to sync group projects: scopeId={}, groupPath={}, syncedSoFar={}",
                     scopeId,
@@ -421,10 +415,8 @@ public class GitLabGroupSyncService {
             int reconPageCount = 0;
 
             do {
-                // Canonical rate limit pattern: acquirePermission + waitIfRateLimitLow per page.
                 // This waits up to 70s for rate limit reset (GitLab resets every 60s) instead
                 // of skipping reconciliation — consistent with all other GitLab sync services.
-                graphQlClientProvider.acquirePermission();
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
                 } catch (InterruptedException e) {
@@ -450,11 +442,8 @@ public class GitLabGroupSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     break;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 List<GitLabProjectResponse> projects = Objects.requireNonNull(response)
                         .field("group.projects.nodes")
@@ -535,7 +524,6 @@ public class GitLabGroupSyncService {
             Thread.currentThread().interrupt();
             log.warn("Interrupted during reconciliation: groupPath={}", safeGroupPath);
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.warn("Reconciliation failed (primary sync results preserved): groupPath={}", safeGroupPath, e);
         }
 

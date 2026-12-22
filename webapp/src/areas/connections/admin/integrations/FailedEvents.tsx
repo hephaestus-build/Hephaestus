@@ -7,11 +7,11 @@ import { InfiniteListEnd, LOADING_MORE_ROWS } from "@/components/common/Infinite
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
-import { definitionFor, type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
+import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { Button } from "@/components/ui/button";
 import {
 	Table,
@@ -21,15 +21,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
-
-/** The inbox names a provider in lower case, unlike the integration catalog. */
-const PROVIDERS = {
-	github: { label: "GitHub", icon: GitHubIcon },
-	gitlab: { label: "GitLab", icon: GitLabIcon },
-	slack: { label: "Slack", icon: SlackIcon },
-	outline: { label: "Outline", icon: OutlineIcon },
-} satisfies Record<string, { label: string; icon: typeof GitHubIcon }>;
 
 const STATUS_DEFS = {
 	failed: {
@@ -166,18 +159,17 @@ function FailedEventRow({
 }) {
 	const statusId = useId();
 	const replayRef = useFocusOnLeave(statusId);
-	const provider = definitionFor(PROVIDERS, event.provider, {
-		label: event.provider,
-		icon: UNKNOWN_STATUS_DEF.icon,
-	});
+	const ProviderIcon = getProviderIcon(event.provider);
 	const status = statusOf(event);
 	return (
 		<TableRow>
 			<TableCell>
 				<span className="flex items-center gap-2 whitespace-nowrap">
-					<provider.icon className="size-4 shrink-0" aria-hidden />
+					<ProviderIcon className="size-4 shrink-0" aria-hidden />
 					<span>
-						<span className="font-medium">{provider.label}</span>{" "}
+						<span className="font-medium">
+							{getProviderLabel(event.provider, "Another provider")}
+						</span>{" "}
 						<span className="text-muted-foreground tabular-nums">event {event.id}</span>
 					</span>
 				</span>

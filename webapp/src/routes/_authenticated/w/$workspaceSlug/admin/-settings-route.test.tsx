@@ -444,7 +444,7 @@ describe("the setup summary", () => {
 				connectionId: 3,
 				kind: "GITHUB",
 				connectionState: "ACTIVE",
-				health: "PENDING",
+				health: "HEALTHY",
 				backfillSupported: true,
 				resourceCounts: { total: 4, pending: 4, errored: 0, stale: 0 },
 			};

@@ -4,8 +4,8 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -172,7 +172,7 @@ public class GitLabMergeRequestMessageHandler extends AbstractIntegrationMessage
             return;
         }
         transactionTemplate.executeWithoutResult(status -> {
-            if (!DeliveryInbox.claim("gitlab.merge_request.readiness")) return;
+            if (!DeliveryInbox.current().claim("gitlab.merge_request.readiness")) return;
             if (!contextResolver.mayStillWrite(stored.context(), stored.read())) {
                 return;
             }
@@ -243,7 +243,7 @@ public class GitLabMergeRequestMessageHandler extends AbstractIntegrationMessage
             return null;
         }
         ProcessingContext context = resolved.withObservedAt(arrivedAt);
-        if (!DeliveryInbox.claim("gitlab.merge_request.event")) return context;
+        if (!DeliveryInbox.current().claim("gitlab.merge_request.event")) return context;
 
         switch (action) {
             case OPEN, UPDATE -> mergeRequestProcessor.process(event, context);

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +17,7 @@ class GitLabProjectExclusionsTest extends BaseUnitTest {
 
     @Test
     void shouldReadAStopRecordedBeforeReceiptsAsExcludedWithoutAReceipt() {
-        var legacy = new ConnectionConfig.GitLabProjectExclusions(Set.of(7001L), Map.of());
+        var legacy = new GitLabProjectExclusions(Set.of(7001L), Map.of());
 
         assertThat(legacy.excludes(7001L)).isTrue();
         assertThat(legacy.stopReceipt(7001L)).isEmpty();
@@ -24,7 +25,7 @@ class GitLabProjectExclusionsTest extends BaseUnitTest {
 
     @Test
     void shouldReplaceTheReceiptWhenTheProjectIsStoppedAgainAndClearItOnInclude() {
-        var other = ConnectionConfig.GitLabProjectExclusions.empty().stop(7002L, SECOND);
+        var other = GitLabProjectExclusions.empty().stop(7002L, SECOND);
 
         var first = other.stop(7001L, FIRST);
         var included = first.include(7001L);
@@ -42,20 +43,19 @@ class GitLabProjectExclusionsTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheProjectExcludedWhenItsReceiptIsSpent() {
-        var stopped = ConnectionConfig.GitLabProjectExclusions.empty().stop(7001L, FIRST);
+        var stopped = GitLabProjectExclusions.empty().stop(7001L, FIRST);
 
         var spent = stopped.stopWithoutReceipt(7001L);
 
         assertThat(spent.excludes(7001L)).isTrue();
         assertThat(spent.stopReceipt(7001L)).isEmpty();
         // A recovery can have no stop to spend.
-        assertThat(ConnectionConfig.GitLabProjectExclusions.empty().stopWithoutReceipt(7001L))
-                .isEqualTo(spent);
+        assertThat(GitLabProjectExclusions.empty().stopWithoutReceipt(7001L)).isEqualTo(spent);
     }
 
     @Test
     void shouldRejectAReceiptForAProjectThatIsNotExcluded() {
-        assertThatThrownBy(() -> new ConnectionConfig.GitLabProjectExclusions(Set.of(), Map.of(7001L, FIRST)))
+        assertThatThrownBy(() -> new GitLabProjectExclusions(Set.of(), Map.of(7001L, FIRST)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

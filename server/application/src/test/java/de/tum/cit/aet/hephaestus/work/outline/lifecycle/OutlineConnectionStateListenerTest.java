@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -37,7 +38,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
     private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 5L, null, 42L);
 
     @Mock
-    private OutlineWebhookRegistrar webhookRegistrar;
+    private OutlineSubscriptions subscriptions;
 
     @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
@@ -68,7 +69,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
 
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.OUTLINE));
 
-        verify(webhookRegistrar).ensureSubscription(5L);
+        verify(subscriptions).ensureSubscription(5L);
         ArgumentCaptor<SyncJobRequest> requestCaptor = ArgumentCaptor.forClass(SyncJobRequest.class);
         verify(syncJobService).run(requestCaptor.capture(), any());
         SyncJobRequest request = requestCaptor.getValue();
@@ -98,7 +99,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
     void nonOutlineActivation_isIgnored() {
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.GITHUB));
 
-        verifyNoInteractions(webhookRegistrar, syncScheduler, syncJobService);
+        verifyNoInteractions(subscriptions, syncScheduler, syncJobService);
     }
 
     @Test
@@ -118,7 +119,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
     @Test
     void connectTimeFailure_neverPropagatesOffTheAsyncThread() {
         doThrow(new IllegalStateException("outline is down"))
-                .when(webhookRegistrar)
+                .when(subscriptions)
                 .ensureSubscription(5L);
 
         assertThatCode(() ->

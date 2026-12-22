@@ -46,7 +46,7 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
 
     @Test
     void reconcile_reportsCancelledWhenTheHandleIsStillCancelledOnReturn() {
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 71L);
         when(handle.isCancellationRequested()).thenReturn(true);
 
         runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
@@ -59,7 +59,7 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
     void reconcile_forwardsTheJobTypeRatherThanDroppingIt() {
         // The type gates tombstone-by-absence for Outline: an INITIAL run must not reach the sync path as a
         // RECONCILIATION sweep, or it would tombstone documents merely absent from a half-built mirror.
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 71L);
 
         runner.reconcile(ref, handle, SyncJobType.INITIAL);
 
@@ -75,12 +75,14 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
                 })
                 .when(syncScheduler)
                 .syncWorkspaceNow(
-                        eq(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1")),
+                        eq(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 71L)),
                         any(SyncExecutionHandle.class),
                         eq(SyncJobType.RECONCILIATION));
 
         runner.reconcile(
-                new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1"), handle, SyncJobType.RECONCILIATION);
+                new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 71L),
+                handle,
+                SyncJobType.RECONCILIATION);
 
         verify(handle).reportWarnings();
     }

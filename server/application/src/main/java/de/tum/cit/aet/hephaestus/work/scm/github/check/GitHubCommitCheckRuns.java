@@ -2,10 +2,14 @@ package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
@@ -20,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusCheckRoll
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusCheckRollupContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusState;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -32,6 +37,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClientException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -47,7 +53,7 @@ public class GitHubCommitCheckRuns {
 
     private final GitHubGraphQlClientProvider clients;
     private final GitHubSyncProperties syncProperties;
-    private final GitHubProperties gitHubProperties;
+    private final InstallationTokenProvider tokenProvider;
 
     public Optional<HeadCheckRuns> read(long scopeId, String nameWithOwner, String sha) {
         var name = GitHubRepositoryNameParser.parse(nameWithOwner).orElse(null);
@@ -70,15 +76,21 @@ public class GitHubCommitCheckRuns {
                     response.field("repository.object.statusCheckRollup").toEntity(GHStatusCheckRollup.class);
             GHCheckSuiteConnection suites =
                     response.field("repository.object.checkSuites").toEntity(GHCheckSuiteConnection.class);
-            var runs = toRuns(sha, rollup, suites, gitHubProperties.app().id(), observedAt);
+            var runs = toRuns(sha, rollup, suites, tokenProvider.appId(), observedAt);
             if (runs.isEmpty())
                 log.info(
                         "Check runs not stored: repoName={}, sha={}, reason=noRollup",
                         sanitizeForLog(nameWithOwner),
                         sha);
             return runs;
-        } catch (RuntimeException e) {
-            DeliveryInbox.rethrowRejectedWrite();
+        } catch (GraphQlClientException
+                | ProviderReply.ThrottleException
+                | InstallationNotFoundException
+                | InstallationSuspendedException
+                | CredentialUnreadableException
+                | EncryptionException
+                | UncheckedIOException
+                | IllegalStateException e) {
             log.warn(
                     "Check run read failed: repoName={}, sha={}, error={}",
                     sanitizeForLog(nameWithOwner),

@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Clock;
 import java.util.Objects;
-import java.util.Set;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -91,10 +90,10 @@ final class ConversationTurnFixtures {
     /** Connects Slack to the workspace and links the developer's Slack account, as a verified direct message needs. */
     static void connectSlack(ApplicationContext beans, Workspace workspace, long account, String team) {
         var slack = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 team,
-                new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null, Set.of()));
+                new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         beans.getBean(ConnectionRepository.class).saveAndFlush(slack);
         var providers = beans.getBean(IdentityProviderRepository.class);

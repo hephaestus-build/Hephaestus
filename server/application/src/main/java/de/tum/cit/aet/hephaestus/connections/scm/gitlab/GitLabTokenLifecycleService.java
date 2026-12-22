@@ -7,15 +7,16 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabTokenMetadata;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.TokenMetadata;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.Credentials;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.RotatedToken;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.TokenInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -27,6 +28,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -50,7 +52,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private final WebhookProperties properties;
     private final Clock clock;
     private final ClusterLock locks;
-    private final OutboundEgressGuard egress;
+    private final SilentModeQuery silentMode;
     private final TransactionTemplate reads;
     private final TransactionTemplate writes;
 
@@ -66,7 +68,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             WebhookProperties properties,
             Clock clock,
             ClusterLock locks,
-            OutboundEgressGuard egress,
+            SilentModeQuery silentMode,
             PlatformTransactionManager transactions) {
         this.connections = connections;
         this.replaceToken = replaceToken;
@@ -76,7 +78,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         this.properties = properties;
         this.clock = clock;
         this.locks = locks;
-        this.egress = egress;
+        this.silentMode = silentMode;
         this.reads = new TransactionTemplate(transactions);
         this.reads.setReadOnly(true);
         this.reads.setTimeout(30);
@@ -121,6 +123,20 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
                 config);
     }
 
+    /** Silent mode that cannot be read holds the rotation too. The restore barrier does not: a token can expire under it. */
+    private boolean rotationHeld(long workspaceId) {
+        try {
+            if (!silentMode.isSilentModeEngaged()) return false;
+            log.info("GitLab token rotation held back by silent mode: workspaceId={}", workspaceId);
+        } catch (RuntimeException failure) {
+            log.error(
+                    "GitLab token rotation held back, silent mode could not be read: workspaceId={}",
+                    workspaceId,
+                    failure);
+        }
+        return true;
+    }
+
     private void inspect(Check check) {
         long workspaceId = check.credentials().workspaceId();
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
@@ -137,7 +153,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             RotatedToken rotated = null;
             // A restore clone runs in silent mode with copies of the live tokens. Its rotation would revoke the
             // live installation's token, so silent mode holds rotation back and the token shows as expiring.
-            if (expiring && threshold > 0 && egress.maintenanceAllowed("gitlab.rotate-token")) {
+            if (expiring && threshold > 0 && !rotationHeld(workspaceId)) {
                 // No retry: a lost response may have revoked the old token. Re-rotation revokes its whole family.
                 if (!Boolean.TRUE.equals(
                         reads.execute(status -> current(check, false).isPresent()))) return;
@@ -145,10 +161,6 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
                 rotated = rotationClient.rotateToken(
                         check.credentials(),
                         today.plusDays(properties.tokenRotation().validityDays()));
-            } else if (expiring && threshold > 0) {
-                log.info(
-                        "GitLab token rotation held back, outbound writes are not allowed: workspaceId={}",
-                        workspaceId);
             }
             completed = rotated;
             var result = rotated;
@@ -189,7 +201,13 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
                             new BearerToken(
                                     rotated.token(),
                                     rotated.expiresAt().atStartOfDay().toInstant(ZoneOffset.UTC)),
-                            check.fence())
+                            check.fence(),
+                            new Cause(
+                                    "PAT_ROTATED",
+                                    "SYSTEM",
+                                    null,
+                                    UUID.randomUUID().toString(),
+                                    "Rotated the token. The new token expires on " + rotated.expiresAt() + "."))
                     .map(replacement -> replacement.connection());
         } else admitted = current(check, true);
         if (admitted.isEmpty()) {
@@ -202,15 +220,8 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         var connection = admitted.get();
         var config = (GitLabConfig) connection.getConfig();
         connection.setConfig(config.withTokenMetadata(
-                new GitLabTokenMetadata(rotated == null ? info.expiresAt() : rotated.expiresAt(), clock.instant())));
-        if (rotated == null) {
-            health.observe(workspaceId, check.credentials().token(), false);
-        } else {
-            commands.recordSystemEvent(
-                    connection,
-                    "PAT_ROTATED",
-                    "Rotated the token. The new token expires on " + rotated.expiresAt() + ".");
-        }
+                new TokenMetadata(rotated == null ? info.expiresAt() : rotated.expiresAt(), clock.instant())));
+        if (rotated == null) health.observe(workspaceId, check.credentials().token(), false);
         health.expiring(workspaceId, rotated == null && expiring);
     }
 
@@ -235,8 +246,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             if (info != null
                     && connection.getLifecycleGeneration() == check.fence().lifecycleGeneration()
                     && connection.getConfig() instanceof GitLabConfig config)
-                connection.setConfig(
-                        config.withTokenMetadata(new GitLabTokenMetadata(info.expiresAt(), clock.instant())));
+                connection.setConfig(config.withTokenMetadata(new TokenMetadata(info.expiresAt(), clock.instant())));
             switch (signal) {
                 case REFUSED -> health.observe(workspaceId, check.credentials().token(), true);
                 case EXPIRING -> health.expiring(workspaceId, true);

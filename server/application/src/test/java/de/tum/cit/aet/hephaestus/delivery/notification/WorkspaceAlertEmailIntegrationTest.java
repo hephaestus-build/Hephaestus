@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
@@ -30,7 +32,6 @@ import jakarta.mail.internet.MimeMessage;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,11 +80,10 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         var user = persistUser("alerts-" + suffix);
         workspace = createWorkspace("alerts-" + suffix, "Alerts", "alerts-org", AccountType.ORG, user);
         owner = verified(accountId(user));
-        connection = connections.save(new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                "T" + suffix,
-                new ConnectionConfig.SlackConfig("T" + suffix, "Alerts", null, Set.of())));
+        connection = new Connection(
+                workspace.getId(), IntegrationKind.SLACK, "T" + suffix, new SlackConfig("T" + suffix, "Alerts", null));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connection = connections.save(connection);
     }
 
     @Test

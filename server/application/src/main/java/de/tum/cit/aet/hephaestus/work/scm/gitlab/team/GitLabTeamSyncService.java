@@ -306,7 +306,6 @@ public class GitLabTeamSyncService {
             Map<Long, String> teamFullPathsByNativeId,
             Set<Long> syncedNativeIds) {
         try {
-            graphQlClientProvider.acquirePermission();
             graphQlClientProvider.waitIfRateLimitLow(scopeId);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -331,7 +330,6 @@ public class GitLabTeamSyncService {
         if (handleResult.action() != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE) {
             return null;
         }
-        graphQlClientProvider.recordSuccess();
         if (!Objects.requireNonNull(response).getErrors().isEmpty()) {
             log.warn("Skipped root group: reason=fieldErrors, groupPath={}", groupFullPath);
             return null;
@@ -378,7 +376,6 @@ public class GitLabTeamSyncService {
             }
 
             try {
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -400,11 +397,8 @@ public class GitLabTeamSyncService {
                 continue;
             }
             if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                graphQlClientProvider.recordFailure(
-                        new GitLabSyncException("Invalid GraphQL response for descendant groups"));
                 return false;
             }
-            graphQlClientProvider.recordSuccess();
 
             // A subgroup whose parent field errored would read as a top-level group and lose its
             // parent link.
@@ -657,7 +651,6 @@ public class GitLabTeamSyncService {
             }
 
             try {
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -691,11 +684,8 @@ public class GitLabTeamSyncService {
                 continue;
             }
             if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                graphQlClientProvider.recordFailure(
-                        new GitLabSyncException("Invalid GraphQL response for group members"));
                 return Listing.INCOMPLETE;
             }
-            graphQlClientProvider.recordSuccess();
             // A page with field errors, such as a member whose access level is missing, does not
             // say who holds which role; none of it is applied.
             if (!Objects.requireNonNull(response).getErrors().isEmpty()) {
@@ -969,7 +959,6 @@ public class GitLabTeamSyncService {
     }
 
     private ClientGraphQlResponse query(Long scopeId, String document, Map<String, Object> variables, String context) {
-        graphQlClientProvider.acquirePermission();
         var request = graphQlClientProvider.forScope(scopeId).documentName(document);
         variables.forEach(request::variable);
         ClientGraphQlResponse response = ScmGraphQlRead.execute(request, gitLabProperties.graphqlTimeout());
@@ -979,10 +968,8 @@ public class GitLabTeamSyncService {
                 || !Objects.requireNonNull(response).getErrors().isEmpty()) {
             GitLabSyncException failure =
                     GitLabSyncException.unanswered("GitLab did not answer for " + context, response);
-            graphQlClientProvider.recordFailure(failure);
             throw failure;
         }
-        graphQlClientProvider.recordSuccess();
         return Objects.requireNonNull(response);
     }
 }

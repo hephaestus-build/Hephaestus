@@ -12,7 +12,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
@@ -24,7 +25,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -110,7 +110,7 @@ class CredentialRotationServiceTest extends BaseUnitTest {
         assertThat(orphaned.getCredentialsRotationFailedAt()).isEqualTo(NOW);
         assertThat(stale.getCredentialsKeyVersion()).isEqualTo(2);
         assertThat(meterRegistry
-                        .counter(IntegrationCoreMetrics.CREDENTIAL_ROTATION_FAILURES)
+                        .counter(ConnectionMetrics.CREDENTIAL_ROTATION_FAILURES)
                         .count())
                 .isEqualTo(1);
     }
@@ -130,7 +130,7 @@ class CredentialRotationServiceTest extends BaseUnitTest {
 
         assertThat(orphaned.getCredentialsRotationFailedAt()).isEqualTo(NOW);
         assertThat(meterRegistry
-                        .counter(IntegrationCoreMetrics.CREDENTIAL_ROTATION_FAILURES)
+                        .counter(ConnectionMetrics.CREDENTIAL_ROTATION_FAILURES)
                         .count())
                 .isEqualTo(1);
     }
@@ -150,7 +150,7 @@ class CredentialRotationServiceTest extends BaseUnitTest {
         assertThat(orphaned.getCredentialsEncrypted()).isEqualTo(blob);
         assertThat(orphaned.getCredentialsKeyVersion()).isEqualTo(99);
         assertThat(meterRegistry
-                        .counter(IntegrationCoreMetrics.CREDENTIAL_ROTATION_FAILURES)
+                        .counter(ConnectionMetrics.CREDENTIAL_ROTATION_FAILURES)
                         .count())
                 .isZero();
     }
@@ -172,17 +172,14 @@ class CredentialRotationServiceTest extends BaseUnitTest {
         assertThatThrownBy(service::rotateBatch).isInstanceOf(EncryptionException.class);
         assertThat(stale.getCredentialsRotationFailedAt()).isNull();
         assertThat(meterRegistry
-                        .counter(IntegrationCoreMetrics.CREDENTIAL_ROTATION_FAILURES)
+                        .counter(ConnectionMetrics.CREDENTIAL_ROTATION_FAILURES)
                         .count())
                 .isZero();
     }
 
     private Connection connection(long id) {
-        Connection connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
         ReflectionTestUtils.setField(connection, "id", id);
         return connection;
     }

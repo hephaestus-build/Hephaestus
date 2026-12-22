@@ -46,31 +46,8 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
      * the row even if the issuing transaction is separate.
      */
     @Transactional
-    public void issue(@Nullable String nonce, long workspaceId, IntegrationKind kind, Instant issuedAt) {
-        issueRows(nonce, workspaceId, kind, issuedAt, null);
-    }
-
-    @Transactional
     public void issue(
-            @Nullable String nonce,
-            long workspaceId,
-            IntegrationKind kind,
-            Instant issuedAt,
-            @Nullable Long actorAccountId) {
-        issueRows(nonce, workspaceId, kind, issuedAt, actorAccountId);
-    }
-
-    @Override
-    public void deleteWorkspaceData(Long workspaceId) {
-        repository.deleteAllByWorkspaceId(workspaceId);
-    }
-
-    private void issueRows(
-            @Nullable String nonce,
-            long workspaceId,
-            IntegrationKind kind,
-            Instant issuedAt,
-            @Nullable Long actorAccountId) {
+            @Nullable String nonce, long workspaceId, IntegrationKind kind, Instant issuedAt, long actorAccountId) {
         if (nonce == null || nonce.isEmpty()) {
             throw new IllegalArgumentException("nonce must be non-empty");
         }
@@ -100,6 +77,11 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
                                 .mapToLong(Connection::getLifecycleGeneration)
                                 .sum()
                         : active.getLifecycleGeneration()));
+    }
+
+    @Override
+    public void deleteWorkspaceData(Long workspaceId) {
+        repository.deleteAllByWorkspaceId(workspaceId);
     }
 
     @Transactional(readOnly = true)

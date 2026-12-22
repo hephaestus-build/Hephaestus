@@ -139,7 +139,7 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 null),
                         Map.of())
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, "Test", null))
+                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, "Test", 1L))
                 .label(ItemFixtures.label()
                         .itemId(scenario.item().getId())
                         .title("Item")

@@ -135,8 +135,7 @@ public class OutlineDocumentSyncScheduler {
      */
     private void runReconcileJob(
             long workspaceId, SyncJobTrigger trigger, BiConsumer<Grant, SyncExecutionHandle> body) {
-        var install = access.find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null))
-                .orElse(null);
+        var install = access.findActive(workspaceId).orElse(null);
         if (install == null) return;
         try {
             syncJobService.run(

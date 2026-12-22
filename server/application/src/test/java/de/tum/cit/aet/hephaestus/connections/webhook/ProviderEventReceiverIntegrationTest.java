@@ -6,12 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
@@ -22,15 +24,16 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -74,6 +77,65 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheSameReceiptCostWhenOtherWorkspacesMonitorOtherRepositories(
+            @Autowired SqlStatementCounter statements) {
+        var recipient = workspace("receipt", 20001L);
+        var small = measureReceipts(statements, 1);
+        jdbc.update("""
+                WITH added AS (
+                    INSERT INTO workspace (slug, display_name, account_login, account_type, status)
+                    SELECT 'other-' || n, 'Other ' || n, 'other-' || n, 'ORG', 'ACTIVE'
+                    FROM generate_series(2, 1000) n RETURNING id
+                ), connected AS (
+                    INSERT INTO connection (workspace_id, kind, instance_key, state, server_url, origin,
+                                            github_installation_id, config)
+                    SELECT id, 'GITHUB', CAST(30000 + id AS text), 'ACTIVE', 'https://github.com', 'https://github.com',
+                           30000 + id, '{"mode":"GITHUB_APP"}'
+                    FROM added RETURNING workspace_id
+                )
+                INSERT INTO repository_to_monitor (workspace_id, native_id, name_with_owner, generated_paths)
+                SELECT workspace_id, 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb FROM connected
+                """);
+        jdbc.execute("ANALYZE workspace, connection, repository_to_monitor");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM workspace", Long.class))
+                .isEqualTo(1000L);
+        assertThat(measureReceipts(statements, 1000)).isEqualTo(small);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM provider_event WHERE workspace_id = ?", Long.class, recipient.getId()))
+                .isEqualTo(202L);
+    }
+
+    private long measureReceipts(SqlStatementCounter statements, int workspaces) {
+        var headers = Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20001");
+        String prefix = "receipt-" + workspaces + "-";
+        assertThat(receiver.receive(IntegrationKind.GITHUB, SUBJECT, prefix + "warmup", headers, BODY))
+                .isOne();
+        long[] times = new long[100];
+        long count = 0;
+        for (int i = 0; i < times.length; i++) {
+            String delivery = prefix + i;
+            long start = System.nanoTime();
+            var receipt = statements.measureIncludingChildren(
+                    () -> receiver.receive(IntegrationKind.GITHUB, SUBJECT, delivery, headers, BODY));
+            times[i] = System.nanoTime() - start;
+            assertThat(receipt.value()).isOne();
+            if (i == 0) count = receipt.statements();
+            assertThat(receipt.statements()).isPositive().isEqualTo(count);
+        }
+        Arrays.sort(times);
+        var p99 = Duration.ofNanos(times[98]);
+        LoggerFactory.getLogger(getClass())
+                .info(
+                        "Webhook receipt workspaces={} samples={} statements={} p99={}",
+                        workspaces,
+                        times.length,
+                        count,
+                        p99);
+        assertThat(p99).isLessThan(ProviderEventReceiver.DEADLINE);
+        return count;
+    }
+
+    @Test
     void shouldStoreTheEventForEachWorkspaceAndDedupeARedeliveryInEachWhenTwoWorkspacesMonitorTheRepository() {
         Workspace first = workspace("fanout-a", 20001L);
         Workspace second = patWorkspace("fanout-b", 20002L, "https://github.com");
@@ -85,7 +147,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 ProviderEvent.SOURCE_SERVER_URL,
                                 "https://untrusted.example.test",
-                                ProviderEvent.GITHUB_INSTALLATION_ID,
+                                GitHubDeliveryRoute.INSTALLATION_ID,
                                 "20001"),
                         BODY))
                 .isEqualTo(2);
@@ -93,7 +155,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         IntegrationKind.GITHUB,
                         SUBJECT,
                         "github-d-1",
-                        Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20001"),
+                        Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20001"),
                         BODY))
                 .as("GitHub keeps X-GitHub-Delivery on a redelivery")
                 .isZero();
@@ -162,7 +224,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITHUB,
                 SUBJECT,
                 "disconnect-race",
-                Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20003"),
+                Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20003"),
                 BODY));
         disconnecting.commitAfter(receiving);
 
@@ -200,7 +262,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         IntegrationKind.GITHUB,
                         SUBJECT,
                         "inactive-app-fanout",
-                        Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20004"),
+                        Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20004"),
                         BODY))
                 .isZero();
         assertThat(jdbc.queryForObject(
@@ -220,7 +282,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         IntegrationKind.GITHUB,
                         SUBJECT,
                         "github-origin-fence",
-                        Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20006"),
+                        Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20006"),
                         BODY))
                 .isEqualTo(1);
         assertThat(jdbc.queryForObject(
@@ -232,7 +294,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     void shouldRejectWorkWithoutAnInstallationBeforePatFanout() {
         Workspace recipient = patWorkspace("missing-installation", 20008L, "https://github.com");
         var refused = meters.counter(
-                IntegrationCoreMetrics.WEBHOOK_REJECTED, "provider", "github", "reason", "work-event-without-source");
+                ConnectionMetrics.WEBHOOK_REJECTED, "provider", "github", "reason", "work-event-without-source");
         double before = refused.count();
 
         assertThat(receiver.receive(IntegrationKind.GITHUB, SUBJECT, "missing-installation", Map.of(), BODY))
@@ -259,7 +321,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITHUB,
                 SUBJECT,
                 "deleted-recipient",
-                Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20009"),
+                Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20009"),
                 BODY));
         deleting.commitAfter(receiving);
 
@@ -290,7 +352,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITHUB,
                 SUBJECT,
                 "deleted-app-source",
-                Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20011"),
+                Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "20011"),
                 BODY));
         deleting.commitAfter(receiving);
 
@@ -305,9 +367,9 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
 
     private Workspace patWorkspace(String slug, long nativeId, String serverUrl) {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
-        var config = new ConnectionConfig.GitHubPatConfig(LOGIN, serverUrl, Set.of());
+        var config = new GitHubPatConfig(LOGIN, serverUrl);
         var connection = new de.tum.cit.aet.hephaestus.connections.connection.Connection(
-                workspace, IntegrationKind.GITHUB, "pat", config);
+                workspace.getId(), IntegrationKind.GITHUB, "pat", config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, LOGIN + "/app", nativeId));

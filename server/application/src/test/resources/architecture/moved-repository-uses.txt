@@ -54,9 +54,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x3
 
-# Work has no port for the rows behind work.outline.domain.OutlineCollectionRepository yet.
-de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository x4
-
 # Work has no port for the rows behind work.outline.domain.OutlineDocumentRepository yet.
 de.tum.cit.aet.hephaestus.mentor.outline.adapter.OutlineDocumentStatesAdapter -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository x3
 

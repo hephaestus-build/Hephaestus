@@ -8,11 +8,15 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,6 +46,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true", matchIfMissing = false)
 @Validated
 @Tag(name = "Slack channel activation", description = "Per-workspace Slack channel consent + activation")
+@ApiResponse(
+        responseCode = "403",
+        description = "The account is not an admin of this workspace",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class SlackChannelAdminController {
 
     private final SlackChannelConsentService consentService;
@@ -57,6 +65,11 @@ public class SlackChannelAdminController {
     @Operation(
             operationId = "listSlackChannels",
             summary = "List the workspace's allow-listed Slack channels with their consent state")
+    @ApiResponse(responseCode = "200", description = "Each channel that the workspace allows, with its consent state")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace does not exist, or the account cannot open it",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<SlackMonitoredChannelDTO>> listSlackChannels(WorkspaceContext workspace) {
         return ResponseEntity.ok(consentService.listChannels(workspace.id()));
     }
@@ -65,6 +78,14 @@ public class SlackChannelAdminController {
     @Operation(
             operationId = "listSlackChannelCandidates",
             summary = "List Slack channels available to add to monitoring")
+    @ApiResponse(
+            responseCode = "200",
+            description =
+                    "Each channel that Slack returned. The list is empty if Slack is not connected or gives no answer.")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace does not exist, or the account cannot open it",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<SlackChannelCandidateDTO>> listSlackChannelCandidates(WorkspaceContext workspace) {
         return ResponseEntity.ok(directoryService.listCandidates(workspace.id()));
     }
@@ -73,6 +94,20 @@ public class SlackChannelAdminController {
     @Operation(
             operationId = "registerSlackChannel",
             summary = "Allow-list a Slack channel (lands in PENDING; idempotent on the natural key)")
+    @ApiResponse(responseCode = "201", description = "The channel is new on the list and waits for consent")
+    @ApiResponse(responseCode = "200", description = "The channel was already on the list")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The channel ID is absent or not valid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "Slack is not connected for this workspace",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "412",
+            description = "Slack is not connected, or its token no longer works",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @AuditExempt(reason = "Channel consent transitions are recorded in the dedicated Slack consent audit")
     public ResponseEntity<SlackMonitoredChannelDTO> registerSlackChannel(
             WorkspaceContext workspace, @Valid @RequestBody RegisterSlackChannelRequestDTO request) {
@@ -86,6 +121,19 @@ public class SlackChannelAdminController {
     @Operation(
             operationId = "updateSlackChannelConsent",
             summary = "Transition a Slack channel to a target consent state (activate / pause / resume / revoke)")
+    @ApiResponse(responseCode = "200", description = "The channel after the change")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The consent state is absent or not one that an admin can choose",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no channel with this ID, or Slack is not connected",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The channel cannot change from its current state to this one",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @AuditExempt(reason = "Channel consent transitions are recorded in the dedicated Slack consent audit")
     public ResponseEntity<SlackMonitoredChannelDTO> updateSlackChannelConsent(
             WorkspaceContext workspace,
@@ -99,6 +147,11 @@ public class SlackChannelAdminController {
     @Operation(
             operationId = "listSlackChannelConsentEvents",
             summary = "The immutable consent-transition audit trail of one Slack channel")
+    @ApiResponse(responseCode = "200", description = "Each change of consent, oldest first")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no channel with this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<SlackChannelConsentEventDTO>> listSlackChannelConsentEvents(
             WorkspaceContext workspace, @PathVariable String slackChannelId) {
         return ResponseEntity.ok(consentService.listConsentEvents(workspace.id(), slackChannelId));

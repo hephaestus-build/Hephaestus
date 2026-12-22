@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SigningSecrets;
 import java.nio.charset.StandardCharsets;
+import java.security.InvalidKeyException;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.HexFormat;
 import javax.crypto.Mac;
@@ -72,8 +74,8 @@ public class SlackSignatureVerifier {
                 valid |= MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), header);
             }
             return valid ? Verification.valid() : Verification.invalid();
-        } catch (Exception e) {
-            return Verification.invalid();
+        } catch (NoSuchAlgorithmException | InvalidKeyException e) {
+            throw new IllegalStateException("HmacSHA256 unavailable", e);
         }
     }
 

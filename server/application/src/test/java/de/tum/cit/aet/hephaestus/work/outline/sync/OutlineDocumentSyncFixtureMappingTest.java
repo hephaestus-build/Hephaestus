@@ -16,19 +16,23 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineEnvelope;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineNavigationNode;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -39,7 +43,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
-import de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.IOException;
 import java.io.InputStream;
@@ -109,7 +113,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     private OutlineCollectionRepository collectionRepository;
 
     @Mock
-    private OutlineWebhookRegistrar webhookRegistrar;
+    private OutlineSubscriptions subscriptions;
 
     @Mock
     private Connection connection;
@@ -124,7 +128,15 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
-        var access = new OutlineConnectionResolver(connections, grants, credentials, workspaces);
+        var access = new OutlineConnectionResolver(
+                connections,
+                mock(ConnectionHooks.class),
+                grants,
+                credentials,
+                workspaces,
+                new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                WorkspaceSummaryFixtures.active(WORKSPACE),
+                mock(IntegrationAttention.class));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
@@ -132,7 +144,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 outlineApiClient,
                 documentRepository,
                 collectionRepository,
-                webhookRegistrar,
+                subscriptions,
                 properties,
                 mirrorWriter,
                 new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties),
@@ -150,9 +162,8 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient()
                 .when(grants.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new HeldConnection(REF.connection(), 1L)));
-        lenient()
-                .when(connection.getConfig())
-                .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, "sub-1", "secret", Set.of()));
+        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL));
+
         lenient()
                 .when(connections.findConnected(WORKSPACE, IntegrationKind.OUTLINE))
                 .thenReturn(List.of(connection));

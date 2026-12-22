@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup.HookWork;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.WebhookSetupResult;
@@ -70,7 +70,7 @@ public class GitLabWorkspaceInitializationService {
     private final ObjectProvider<GitLabSyncSetup> setupProvider;
     private final ObjectProvider<GitLabWorkspaceDataSyncTrigger> dataSyncTriggerProvider;
 
-    private final ConnectionSources sources;
+    private final SourceConnections sources;
     private final SourceCredentials credentials;
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final GitLabWorkspaceLinkService workspaceLinkService;
@@ -83,7 +83,7 @@ public class GitLabWorkspaceInitializationService {
             @Nullable GitLabGroupSyncService groupSyncService,
             ObjectProvider<GitLabSyncSetup> setupProvider,
             ObjectProvider<GitLabWorkspaceDataSyncTrigger> dataSyncTriggerProvider,
-            ConnectionSources sources,
+            SourceConnections sources,
             SourceCredentials credentials,
             GitLabWorkspaceLinkService workspaceLinkService,
             GitLabRepositoryMonitors repositoryMonitors,
@@ -151,7 +151,7 @@ public class GitLabWorkspaceInitializationService {
     }
 
     public SyncResult initialize(Workspace workspace, @Nullable SyncExecutionHandle handle) {
-        if (sources.findActiveGitLab(workspace.getId()).isEmpty()) {
+        if (sources.findActive(workspace.getId(), IntegrationKind.GITLAB).isEmpty()) {
             return SyncResult.completed(0);
         }
 
@@ -188,9 +188,9 @@ public class GitLabWorkspaceInitializationService {
             // Phase 1: Discover group projects via GraphQL. A credential that GitLab already refused is a known
             // state that the admin sees as an attention problem, so discovery does not ask GitLab again. The
             // token inspection above still runs: it is the call that sees the credential accepted again.
-            boolean credentialRefused = sources.findActiveGitLab(workspace.getId())
-                    .map(GitLabSource::credentialRevoked)
-                    .orElse(false);
+            boolean credentialRefused = sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
+                    .filter(source -> source.health().credentialRefused())
+                    .isPresent();
             if (credentialRefused) {
                 log.atWarn()
                         .addKeyValue("event.name", "integration.credential.refused")
@@ -336,8 +336,8 @@ public class GitLabWorkspaceInitializationService {
             // Pass the connection's server URL so per-instance repos get stamped with the matching
             // git_provider row instead of falling back to the global default (which silently fuses
             // cross-instance identities under gitlab.com).
-            String serverUrl = sources.findActiveGitLab(workspace.getId())
-                    .map(GitLabSource::serverUrl)
+            String serverUrl = sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
+                    .map(SourceConnection::serverUrl)
                     .orElse(null);
             GitLabSyncResult result =
                     groupSyncService.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), serverUrl);

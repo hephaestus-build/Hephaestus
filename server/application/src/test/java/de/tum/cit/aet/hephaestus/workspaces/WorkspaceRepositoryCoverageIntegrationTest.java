@@ -4,8 +4,6 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -15,33 +13,33 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryManagementNotAllowedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -75,7 +73,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.env.Environment;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
@@ -103,9 +100,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private Environment environment;
 
     private static final long INSTALLATION_ID = 9912345L;
 
@@ -138,9 +132,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
-
-    @Autowired
-    private ScmWorkspaceContentEraser scmWorkspaceContentEraser;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -206,25 +197,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                         new ClassPathResource(
                                                 GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE))))
                         .build());
-    }
-
-    @Test
-    void shouldReadOnlyTheActiveInstallationFenceWithAnIndexedGenericPlan() {
-        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
-        Connection connection = connectionRepository
-                .findActive(workspace.getId(), IntegrationKind.GITHUB)
-                .orElseThrow();
-        var captured = connectionRepository
-                .findActiveInstallationSnapshot(Long.toString(INSTALLATION_ID))
-                .orElseThrow();
-        assertThat(captured.connectionId()).isEqualTo(connection.getId());
-        assertThat(captured.workspaceId()).isEqualTo(workspace.getId());
-        assertThat(captured.lifecycleGeneration()).isEqualTo(connection.getLifecycleGeneration());
-        assertThat(captured.version()).isEqualTo(connection.getVersion());
-        assertThat(new QueryPlans(environment)
-                        .fullScans(List.of(
-                                ConnectionRepository.ACTIVE_INSTALLATION_SNAPSHOT_SQL.replace(":instanceKey", "?"))))
-                .isEmpty();
     }
 
     @Test
@@ -450,9 +422,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> answerInstallationRepositoryPages(String firstPage, @Nullable String secondPage) {
-        var tokens = mock(GitHubAppTokenService.class);
-        when(tokens.isConfigured()).thenReturn(true);
-        when(tokens.getOrRefreshToken(INSTALLATION_ID)).thenReturn("synthetic-installation-token");
+        var tokens = mock(InstallationTokenProvider.class);
+        when(tokens.isAppConfigured()).thenReturn(true);
+        when(tokens.installationToken(INSTALLATION_ID)).thenReturn("synthetic-installation-token");
         var requests = new ArrayList<String>();
         var webClients = WebClient.builder().exchangeFunction(request -> {
             String url = request.url().toString();
@@ -473,8 +445,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             }
             throw new AssertionError("Unexpected installation repository request " + url);
         });
-        var enumerator = new GitHubInstallationRepositoryEnumerator(
-                new GitHubInstallationRepositoryEnumerationService(tokens, webClients));
+        var enumerator = new GitHubInstallationRepositoryEnumerationService(tokens, webClients);
         repositoryEnumerator.answers(enumerator::enumerate);
         return requests;
     }
@@ -548,26 +519,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                     connection.getId()))
                             .isEqualTo(connection.getId());
                 });
-                connectionLifecycle.transition(
-                        connection,
-                        new ConnectionLifecycle.TransitionRequest(
-                                IntegrationState.UNINSTALLED,
-                                "DISCONNECT",
-                                "SYSTEM",
-                                "test",
-                                UUID.randomUUID().toString(),
-                                "Disconnected"));
+                ConnectionFixtures.end(connectionLifecycle, connection);
                 Connection disconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
-                connectionLifecycle.transition(
-                        disconnected,
-                        new ConnectionLifecycle.TransitionRequest(
-                                IntegrationState.ACTIVE,
-                                "INITIATE",
-                                "SYSTEM",
-                                "test",
-                                UUID.randomUUID().toString(),
-                                "Connected again"));
+                ConnectionFixtures.connect(connectionLifecycle, disconnected);
                 gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
                 Connection reconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
@@ -964,8 +919,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                             var current = connectionRepository
                                     .findById(connection.getId())
                                     .orElseThrow();
-                            current.setConfig(new ConnectionConfig.GitHubAppConfig(
-                                    INSTALLATION_ID, workspace.getAccountLogin(), null, Set.of()));
+                            current.setConfig(new GitHubAppConfig(INSTALLATION_ID, workspace.getAccountLogin(), null));
                             connectionRepository.saveAndFlush(current);
                         },
                         List.of(() -> {
@@ -1004,24 +958,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private void disconnect(Connection connection) {
-        ConnectionStrategy strategy = mock(ConnectionStrategy.class);
-        doAnswer(invocation -> {
-                    scmWorkspaceContentEraser.eraseWorkspaceScmMirror(
-                            connection.getWorkspace().getId());
-                    return null;
-                })
-                .when(strategy)
-                .eraseLocalData(any());
         connectionLifecycle.disconnect(
                 connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "DISCONNECT",
-                        "SYSTEM",
-                        "test",
-                        UUID.randomUUID().toString(),
-                        null),
-                strategy);
+                new ConnectionLifecycle.Cause(
+                        "DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
+                mock(ConnectionStrategy.class));
     }
 
     /**
@@ -1088,10 +1029,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private Workspace persistGitHubTokenWorkspace() {
         Workspace saved = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("ws-github-token"));
         Connection connection = new Connection(
-                saved,
-                IntegrationKind.GITHUB,
-                null,
-                new ConnectionConfig.GitHubPatConfig(saved.getAccountLogin(), null, Set.of()));
+                saved.getId(), IntegrationKind.GITHUB, null, new GitHubPatConfig(saved.getAccountLogin(), null));
         connection.setCredentials(new BearerToken(PAT, null), credentialConverter);
         connection.setDisplayName(saved.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);

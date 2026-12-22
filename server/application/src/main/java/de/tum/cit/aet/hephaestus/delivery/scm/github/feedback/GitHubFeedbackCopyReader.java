@@ -44,7 +44,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
         long workspace = target.item().workspaceId();
         try {
             if (provider.isRateLimitCritical(workspace)) return unavailable(copies);
-            String subject = subject(target);
+            String subject = subjects.resolveSubject(workspace, targets.subject(target, kind()));
             var ids = copies.stream()
                     .map(GitHubFeedbackCopyReader::nodeId)
                     .distinct()
@@ -73,17 +73,6 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
         } catch (RuntimeException unavailable) {
             return unavailable(copies);
         }
-    }
-
-    private String subject(FeedbackTarget target) {
-        String subject = targets.subject(target, kind());
-        long workspace = target.item().workspaceId();
-        if (GitHubSummaryWriter.isIssueSubject(subject)) {
-            var issue = GitHubSummaryWriter.parseIssueSubjectExternalId(subject);
-            return subjects.resolveIssue(workspace, issue.owner(), issue.name(), issue.number());
-        }
-        var pull = GitHubSummaryWriter.parseSubjectExternalId(subject);
-        return subjects.resolve(workspace, pull.owner(), pull.name(), pull.number());
     }
 
     private static String nodeId(CopyReadRequest copy) {
@@ -133,7 +122,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
         if (!content.path("viewerDidAuthor").isBoolean())
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE);
         if (!content.path("viewerDidAuthor").asBoolean())
-            return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
+            return CopyReadback.refused(copy.copyId(), CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT);
         var editor = content.path("editor");
         if (editor.isMissingNode() || (!editor.isNull() && text(editor, "login") == null))
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE);

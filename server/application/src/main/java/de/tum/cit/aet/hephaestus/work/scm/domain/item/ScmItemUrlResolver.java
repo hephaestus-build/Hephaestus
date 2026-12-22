@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
@@ -16,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmItemUrlResolver implements ItemUrlResolver {
-    private final ConnectionQueries.ActiveSources connections;
+    private final SourceConnections connections;
     private final List<ScmTokenSource> sources;
     private final ScmItemQueryRepository items;
 
@@ -24,7 +25,7 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
     @Transactional(readOnly = true)
     public Optional<ItemRef> resolve(long workspaceId, String url) {
         var page = ReviewedWorkUrls.page(url);
-        var provider = connections.findActiveProviderKind(workspaceId);
+        var provider = connections.findActive(workspaceId).map(SourceConnection::kind);
         if (page.isEmpty() || provider.isEmpty()) return Optional.empty();
         var server = sources.stream()
                 .filter(source -> source.kind() == provider.get())

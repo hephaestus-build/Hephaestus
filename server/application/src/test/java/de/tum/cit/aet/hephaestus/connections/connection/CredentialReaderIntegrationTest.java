@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -17,7 +19,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -191,20 +192,18 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Connection writtenUnderAnotherKey(Workspace workspace, String instanceKey) {
         Connection connection = connectionRepository.save(new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                instanceKey,
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of())));
+                workspace.getId(), IntegrationKind.GITHUB, instanceKey, new GitHubAppConfig(100L, null, null)));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(TOKEN, new CredentialBundleConverter(OTHER_KEY));
         return connectionRepository.saveAndFlush(connection);
     }
 
     private void activeGitLabConnection(Workspace workspace, BearerToken token, CredentialBundleConverter converter) {
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "gitlab-" + System.nanoTime(),
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 42L, null, Set.of(), null));
+                new GitLabConfig("https://gitlab.example.com", 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(token, converter);
         connectionRepository.saveAndFlush(connection);

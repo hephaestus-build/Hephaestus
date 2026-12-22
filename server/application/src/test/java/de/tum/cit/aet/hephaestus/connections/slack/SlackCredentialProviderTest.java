@@ -11,16 +11,14 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Credentia
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -38,22 +36,18 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         converter = new CredentialBundleConverter("0123456789abcdef0123456789abcdef");
-        provider = new SlackCredentialProvider(connectionService, CredentialReaders.forTests(converter));
+        provider = new SlackCredentialProvider(
+                connectionService, CredentialReaders.forTests(converter), mock(SlackBots.class));
     }
 
     @Test
     void activeConnection_decryptsBotToken() {
         long workspaceId = 17L;
-        Workspace ws = new Workspace();
-        ws.setId(workspaceId);
-        Connection connection = new Connection(
-                ws,
-                IntegrationKind.SLACK,
-                "T12345",
-                new ConnectionConfig.SlackConfig("T12345", "Acme", null, Set.of()));
+        Connection connection =
+                new Connection(workspaceId, IntegrationKind.SLACK, "T12345", new SlackConfig("T12345", "Acme", null));
         connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId, "T12345");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId, "T12345", 1L);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
 
         Optional<CredentialBundle> resolved = provider.resolve(ref);
@@ -62,10 +56,25 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadTheTokenOfTheConnectionThatIsActiveNow() {
+        long workspaceId = 17L;
+        Connection connection =
+                new Connection(workspaceId, IntegrationKind.SLACK, "T12345", new SlackConfig("T12345", "Acme", null));
+        connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        when(connectionService.findActive(workspaceId, IntegrationKind.SLACK))
+                .thenReturn(Optional.of(connection))
+                .thenReturn(Optional.empty());
+
+        assertThat(provider.resolveActive(workspaceId)).contains(new BearerToken("xoxb-secret-bot-token", null));
+        assertThat(provider.resolveActive(workspaceId)).isEmpty();
+    }
+
+    @Test
     void shouldReadOnlyTheOriginalTeamsCredentialForAnEligibleReply() {
         long workspaceId = 17L;
         var reader = mock(CredentialReader.class);
-        var deferredProvider = new SlackCredentialProvider(connectionService, reader);
+        var deferredProvider = new SlackCredentialProvider(connectionService, reader, mock(SlackBots.class));
         var originalToken = new BearerToken("old-installation-token", null);
         assertThat(deferredProvider.resolveActiveTeam(workspaceId, "TOLD", () -> false))
                 .isEmpty();

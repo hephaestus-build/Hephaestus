@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -10,12 +11,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
@@ -272,12 +270,10 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
     private CommitIdentityResolutionJob job() {
         var scopes = mock(RepositoryScopeProvider.class);
         when(scopes.getActiveScopesForRepository(anyLong(), anyLong())).thenReturn(List.of(1L));
-        var activeScm = mock(ActiveScmCredentials.class);
-        when(activeScm.withToken(1L))
-                .thenReturn(Optional.of(new ActiveScm(
-                        new ConnectionGrant(1L, IntegrationKind.GITHUB, 0L, 0L),
-                        new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, serverUrl),
-                        new BearerToken("synthetic-correction-test-token", null))));
+        var credentials = mock(SourceCredentials.class);
+        when(credentials.withToken(1L))
+                .thenReturn(Optional.of(new SourceAccess(
+                        gitHubToken(1L, serverUrl), new BearerToken("synthetic-correction-test-token", null))));
         CommitIdentityProvider provider = new CommitIdentityProvider() {
             @Override
             public IntegrationKind kind() {
@@ -285,7 +281,8 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
             }
 
             @Override
-            public Batch answer(String name, long provider, long scope, ActiveScm credential, Set<Question> questions) {
+            public Batch answer(
+                    String name, long provider, long scope, SourceAccess credential, Set<Question> questions) {
                 Map<Question, Answer> answers = new HashMap<>();
                 questions.forEach(question -> answers.put(question, new Answer.Account(correct, 2)));
                 return new Batch(answers, null);
@@ -298,7 +295,7 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
                 new CommitIdentityResolutionProperties(true, 1),
                 List.of(provider),
                 scopes,
-                activeScm,
+                credentials,
                 new SimpleMeterRegistry());
     }
 

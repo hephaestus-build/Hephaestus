@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -68,7 +67,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * phantom is visible and self-correcting and a wrong deletion is not. So deletion is authorized by
  * <em>provable completeness</em> and nothing else: {@link UpstreamListing#complete()} is true only
  * when pagination ran to {@code hasNextPage == false} with no rate-limit abort, no GraphQL error, no
- * circuit-breaker rejection, no thrown exception, no unparseable IID, no page-cap truncation, no
+ * thrown exception, no unparseable IID, no page-cap truncation, no
  * cancellation, a {@code count} that was actually observed, and an IID count that agrees exactly with
  * that {@code count}. Any doubt — including a doubt this code did not anticipate, since the flag
  * starts {@code false} and is set only on the one clean exit — skips the entity class entirely and
@@ -581,13 +580,6 @@ public class GitLabDeletionSweepService {
             }
 
             try {
-                graphQlClientProvider.acquirePermission();
-            } catch (RuntimeException e) {
-                // Circuit breaker open — the API is presumed unhealthy; a short set now is untrustworthy.
-                log.warn("GitLab deletion sweep listing rejected: reason=circuitOpen, context={}", context);
-                return UpstreamListing.incomplete("circuitOpen");
-            }
-            try {
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -609,7 +601,6 @@ public class GitLabDeletionSweepService {
             } catch (RuntimeException e) {
                 // Includes the block() timeout and any transport failure. Whatever the cause, the set is
                 // short — refuse it.
-                graphQlClientProvider.recordFailure(e);
                 log.warn(
                         "GitLab deletion sweep listing failed: context={}, page={}, message={}",
                         context,
@@ -629,11 +620,8 @@ public class GitLabDeletionSweepService {
                 continue;
             }
             if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                graphQlClientProvider.recordFailure(
-                        new GitLabSyncException("Invalid GraphQL response during deletion sweep"));
                 return UpstreamListing.incomplete("graphQlError");
             }
-            graphQlClientProvider.recordSuccess();
 
             // Interrogate the feature flag before believing a single node. A project with Issues (or
             // Merge Requests) switched off is scoped out by GitLab's finder, so the connection comes back

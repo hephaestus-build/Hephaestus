@@ -18,8 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery.MonitoredRepository;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -68,7 +66,6 @@ class GitHubReplacementTokenCheckTest extends BaseUnitTest {
     private void answers(List<MonitoredRepository> monitored, HttpStatus status, String... bodies) {
         Deque<String> script = new ArrayDeque<>(Arrays.asList(bodies));
         lenient().when(monitors.available(WORKSPACE_ID)).thenReturn(monitored);
-        lenient().when(clients.isCircuitClosed()).thenReturn(true);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
         lenient()
                 .when(clients.withToken(TOKEN))
@@ -187,39 +184,6 @@ class GitHubReplacementTokenCheckTest extends BaseUnitTest {
         when(repositorySync.resolveRepositoryNameById(TOKEN, 42L)).thenThrow(new IllegalStateException("incomplete"));
 
         assertRefused(HttpStatus.BAD_GATEWAY, "GitHub did not confirm this token");
-    }
-
-    /** The breaker admits three calls after an outage. A check that takes one and reports nothing blocks sync. */
-    @Test
-    void shouldLeaveThePermitsAfterAnOutageToSync() {
-        var breaker = CircuitBreaker.of(
-                "github",
-                CircuitBreakerConfig.custom()
-                        .permittedNumberOfCallsInHalfOpenState(1)
-                        .build());
-        breaker.transitionToOpenState();
-        breaker.transitionToHalfOpenState();
-        answers(List.of(project(9101L)), HttpStatus.OK, UNREADABLE);
-        lenient()
-                .doAnswer(call -> {
-                    breaker.acquirePermission();
-                    return null;
-                })
-                .when(clients)
-                .acquirePermission();
-
-        assertRefused(HttpStatus.UNPROCESSABLE_CONTENT, "reads none of the repositories");
-
-        assertThat(breaker.tryAcquirePermission()).isTrue();
-    }
-
-    @Test
-    void shouldSendNoTokenWhileGitHubIsKnownToBeDown() {
-        answers(List.of(project(9101L)), HttpStatus.OK);
-        when(clients.isCircuitClosed()).thenReturn(false);
-
-        assertRefused(HttpStatus.BAD_GATEWAY, "GitHub did not confirm this token");
-        assertThat(requests).hasValue(0);
     }
 
     @Test

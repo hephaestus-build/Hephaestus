@@ -2,14 +2,14 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
-import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.api.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Map;
@@ -25,9 +25,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The REST calls on a merge request's notes and discussions that both the line note writer and the thread resolution
- * writer make: one authorized exchange that records the rate limit and holds every write to Silent Mode, and the
- * token's own account.
+ * The REST calls on notes and discussions that the summary, line note and thread resolution writers make: one
+ * authorized exchange that records the rate limit and holds every write to Silent Mode, and the token's own account.
  */
 @Component
 @ConditionalOnServerRole
@@ -39,17 +38,11 @@ class GitLabNotesApi {
 
     private final GitLabGraphQlClientProvider gitLabProvider;
     private final WebClient rest;
-    private final GitLabTokenService tokenService;
     private final OutboundEgressGuard egressGuard;
 
-    GitLabNotesApi(
-            GitLabGraphQlClientProvider gitLabProvider,
-            GitLabWebClients rest,
-            GitLabTokenService tokenService,
-            OutboundEgressGuard egressGuard) {
+    GitLabNotesApi(GitLabGraphQlClientProvider gitLabProvider, GitLabWebClients rest, OutboundEgressGuard egressGuard) {
         this.gitLabProvider = gitLabProvider;
         this.rest = rest.builder().build();
-        this.tokenService = tokenService;
         this.egressGuard = egressGuard;
     }
 
@@ -73,8 +66,7 @@ class GitLabNotesApi {
 
     // A status is an answer; only transport failures and timeouts leave the outcome unknown to the caller.
     Answer exchange(long scopeId, HttpMethod method, Request target, @Nullable Map<String, Object> body) {
-        // Every REST write consults Silent Mode here too, as every GraphQL mutation does in
-        // SilentModeGraphQlInterceptor.
+        // Every REST write asks here too, as every attempt of a GraphQL mutation asks its ProviderWriteGuard.
         if (!HttpMethod.GET.equals(method))
             egressGuard.requireDeliveryAllowed(
                     "scm.rest.gitlab." + method.name().toLowerCase(Locale.ROOT));
@@ -102,19 +94,41 @@ class GitLabNotesApi {
 
     record Request(URI uri, String authorization) {}
 
-    // The address and credential are local facts; resolving them is never part of a provider request.
-    Request request(long scopeId, MrCoordinates mr, @Nullable String discussion) {
-        return authorized(scopeId, discussions(scopeId, mr, discussion));
+    /** For the merge request itself when {@code path} is empty, else for what {@code path} names below it. */
+    static Request mergeRequest(ServerAccess access, MrCoordinates mr, String path) {
+        return authorized(access, GitLabDiffVersionReader.mergeRequestApi(access.serverUrl(), mr) + path);
     }
 
-    Request authorized(long scopeId, URI uri) {
-        return new Request(uri, "Bearer " + tokenService.getAccessToken(scopeId));
+    /** The project's page. Each segment is encoded on its own, so the slashes of the namespace stay. */
+    static String projectUrl(ServerAccess access, MrCoordinates mr) {
+        return access.serverUrl() + "/" + GitLabDiscussionNotes.encodedPath(mr.projectPath());
     }
 
-    private URI discussions(long scopeId, MrCoordinates mr, @Nullable String discussion) {
-        return URI.create(GitLabDiffVersionReader.mergeRequestApi(tokenService.resolveServerUrl(scopeId), mr)
-                + "/discussions"
-                + (discussion == null ? "" : "/" + discussion));
+    static Request discussion(ServerAccess access, MrCoordinates mr, String discussion) {
+        return mergeRequest(access, mr, "/discussions/" + discussion);
+    }
+
+    static Request account(ServerAccess access) {
+        return authorized(access, access.serverUrl().replaceAll("/+$", "") + "/api/v4/user");
+    }
+
+    static Request authorized(ServerAccess access, String url) {
+        return new Request(URI.create(url), "Bearer " + access.token());
+    }
+
+    /** Whether GitLab found nothing at the address. It proves absence only while the item is {@link #readable}. */
+    static boolean notFound(Answer read) {
+        return read.status() == 404
+                && GitLabDiscussionNotes.NOTE_ABSENT.matcher(read.text()).matches();
+    }
+
+    /** Whether the account can read the merge request or issue at {@code item}. */
+    boolean readable(long scopeId, Request item, int iid) {
+        Answer answer = exchange(scopeId, HttpMethod.GET, item, null);
+        JsonNode json = answer.status() == 200 ? answer.json() : null;
+        return json != null
+                && json.path("iid").isIntegralNumber()
+                && json.path("iid").longValue() == iid;
     }
 
     // The token's own account is the only author whose copy a correction may edit.

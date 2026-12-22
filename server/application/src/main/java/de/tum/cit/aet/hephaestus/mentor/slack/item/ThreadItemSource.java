@@ -217,9 +217,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
         var matches = connections.findActiveRefs(workspaceId).stream()
                 .filter(connection -> teamId.equals(connection.instanceKey()))
                 .toList();
-        return matches.size() == 1 && matches.getFirst().connectionId() != null
-                ? Optional.of(matches.getFirst())
-                : Optional.empty();
+        return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }
 
     @Override

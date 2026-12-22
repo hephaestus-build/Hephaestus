@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -58,6 +60,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -804,16 +807,93 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             String head = commit(git, "Third");
             prepare();
             List<String> received = new ArrayList<>();
+            var failure = new IllegalStateException("Persistence failed");
             assertThatThrownBy(() -> manager.forEachCommitInRange(KEY, null, head, shas -> Set.of(), details -> {
                         received.add(details.sha());
-                        throw new IllegalStateException("Persistence failed");
+                        throw failure;
                     }))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Persistence failed");
+                    .isSameAs(failure);
             assertThat(received).hasSize(1);
+            assertThatThrownBy(() -> manager.forEachCommitInRange(
+                            KEY,
+                            null,
+                            head,
+                            shas -> {
+                                throw failure;
+                            },
+                            details -> {}))
+                    .isSameAs(failure);
             received.clear();
             manager.forEachCommitInRange(KEY, null, head, shas -> Set.of(), details -> received.add(details.sha()));
             assertThat(received).hasSize(3).contains(head);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource(RejectedInboxWrite.REFUSALS)
+    void shouldHandAWriteTheInboxRefusedBackToTheInboxFromTheWalk(RuntimeException refused) throws Exception {
+        try (Git git = repository()) {
+            String head = commit(git, "Second");
+            prepare();
+            List<String> received = new ArrayList<>();
+
+            assertThatThrownBy(() -> RejectedInboxWrite.during(
+                            refused,
+                            () -> manager.forEachCommitInRange(KEY, null, head, shas -> Set.of(), details -> {
+                                received.add(details.sha());
+                                DeliveryInbox.current().claim("capture");
+                            })))
+                    .isSameAs(refused);
+
+            assertThat(received).hasSize(1);
+        }
+    }
+
+    /** No author line, and an author line with a time that is out of range. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "author Test <test@example.com> 99999999999999999 +0000\n"})
+    void shouldReportACommitWithNoReadableAuthorAsAFailedRead(String author) throws Exception {
+        try (Git git = repository()) {
+            var upstream = git.getRepository();
+            String corrupt;
+            try (var inserter = upstream.newObjectInserter()) {
+                String tree =
+                        Objects.requireNonNull(upstream.resolve("HEAD^{tree}")).name();
+                corrupt = inserter.insert(
+                                Constants.OBJ_COMMIT,
+                                ("tree " + tree + "\n" + author
+                                                + "committer Test <test@example.com> 1700000000 +0000\n\nCorrupt\n")
+                                        .getBytes(UTF_8))
+                        .name();
+                inserter.flush();
+            }
+            var update = upstream.updateRef("refs/heads/corrupt");
+            update.setNewObjectId(ObjectId.fromString(corrupt));
+            update.update();
+            prepare();
+            List<CommitDetails> received = new ArrayList<>();
+
+            assertThatThrownBy(() -> manager.forEachCommitInRange(KEY, null, corrupt, shas -> Set.of(), received::add))
+                    .isInstanceOf(GitRepositoryManager.GitOperationException.class);
+
+            assertThat(received).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldReportAMirrorThatJGitCannotCreateAsAFailedGitOperation() throws Exception {
+        try (Git git = repository()) {
+            var unavailable = mockStatic(Git.class, invocation -> {
+                if (invocation.getMethod().getName().equals("init"))
+                    throw new JGitInternalException("Mirror initialization failed");
+                return invocation.callRealMethod();
+            });
+            try (unavailable) {
+                assertThatThrownBy(this::prepare)
+                        .isInstanceOf(GitRepositoryManager.GitOperationException.class)
+                        .hasCauseInstanceOf(JGitInternalException.class);
+            }
+            assertThat(git.getRepository().resolve(Constants.HEAD)).isNotNull();
         }
     }
 

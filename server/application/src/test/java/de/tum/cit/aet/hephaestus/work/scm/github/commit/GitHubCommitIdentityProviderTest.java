@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -7,7 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.CredentialGeneration;
@@ -35,8 +36,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     @Mock
     private CommitAuthorEnrichmentService commits;
 
-    @Mock
-    private ActiveScm credential;
+    private final SourceAccess credential = new SourceAccess(gitHubApp(1L, 1L), null);
 
     @Mock
     private GitHubUserProcessor users;
@@ -132,7 +132,17 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
 
         var batch = provider.answer("o/r", 1L, 9L, credential, Set.of(QUESTION));
         assertThat(batch.answers()).isEmpty();
-        assertThat(batch.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(0L, 0L)));
+        assertThat(batch.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L)));
+    }
+
+    @Test
+    void shouldSayThatAnOutageStoppedTheRead() {
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(1));
+        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
+                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), deadline, true));
+
+        assertThat(provider.answer("o/r", 1L, 9L, credential, Set.of(QUESTION)).stop())
+                .isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L), Pause.Cause.OUTAGE));
     }
 
     @Test
@@ -156,7 +166,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
         var answered = provider.answer("o/r", 7L, 9L, credential, Set.of(QUESTION));
         assertThat(mixed.answers()).containsExactlyEntriesOf(Map.of(QUESTION, new Answer.Account(3L, 2L)));
         assertThat(answered.answers()).isEqualTo(mixed.answers());
-        assertThat(mixed.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(0L, 0L)));
+        assertThat(mixed.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L)));
         assertThat(answered.stop()).isEqualTo(mixed.stop());
     }
 }

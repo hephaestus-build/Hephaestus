@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitedException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
-import de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -97,7 +97,7 @@ public class OutlineDocumentSyncService {
     private final OutlineContentClient outlineApiClient;
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
-    private final OutlineWebhookRegistrar webhookRegistrar;
+    private final OutlineSubscriptions subscriptions;
     private final OutlineProperties properties;
     private final OutlineMirrorWriter mirrorWriter;
     private final OutlineMirrorRetentionService retention;
@@ -112,7 +112,7 @@ public class OutlineDocumentSyncService {
             OutlineContentClient outlineApiClient,
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
-            OutlineWebhookRegistrar webhookRegistrar,
+            OutlineSubscriptions subscriptions,
             OutlineProperties properties,
             OutlineMirrorWriter mirrorWriter,
             OutlineMirrorRetentionService retention,
@@ -121,7 +121,7 @@ public class OutlineDocumentSyncService {
         this.outlineApiClient = outlineApiClient;
         this.documentRepository = documentRepository;
         this.collectionRepository = collectionRepository;
-        this.webhookRegistrar = webhookRegistrar;
+        this.subscriptions = subscriptions;
         this.properties = properties;
         this.mirrorWriter = mirrorWriter;
         this.retention = retention;
@@ -217,7 +217,7 @@ public class OutlineDocumentSyncService {
             // auto-disables a subscription after repeated delivery failures). Best-effort: a failed heal must not
             // replace the sync's own outcome, and the registrar's heal tries again within 5 minutes.
             try {
-                webhookRegistrar.ensureSubscription(workspaceId);
+                subscriptions.ensureSubscription(workspaceId);
             } catch (RuntimeException healFailure) {
                 log.warn(
                         "outline.webhook: subscription check failed for workspaceId={}: {}",
@@ -381,7 +381,7 @@ public class OutlineDocumentSyncService {
                 eventName,
                 documentId,
                 prefetchedMeta,
-                UPDATE_EVENT.equals(eventName) && DeliveryInbox.isDispatching());
+                UPDATE_EVENT.equals(eventName) && DeliveryInbox.current().isDispatching());
     }
 
     private void refreshDocument(
@@ -428,13 +428,14 @@ public class OutlineDocumentSyncService {
             return;
         }
         // A mirror write can commit before its event transaction. Finish that event on redelivery.
-        if (DeliveryInbox.completed("outline.document.upsert." + ctx.connectionId() + "." + documentId)
-                || DeliveryInbox.completed("outline.document.update." + ctx.connectionId() + "." + documentId)) {
+        if (DeliveryInbox.current().completed("outline.document.upsert." + ctx.connectionId() + "." + documentId)
+                || DeliveryInbox.current()
+                        .completed("outline.document.update." + ctx.connectionId() + "." + documentId)) {
             mirrored.ifPresent(document -> {
                 Instant archivedAt = document.archivedAt();
                 Instant occurredAt = ARCHIVE_EVENT.equals(eventName) && archivedAt != null
                         ? archivedAt
-                        : DeliveryInbox.receivedAtOr(Instant.now());
+                        : DeliveryInbox.current().receivedAtOr(Instant.now());
                 eventRecorder.record(ctx.grant(), document, eventName, occurredAt, FoundBy.WEBHOOK);
             });
             return;
@@ -457,7 +458,11 @@ public class OutlineDocumentSyncService {
                             .filter(OutlineCollection::isEnabled)
                             .isPresent()) {
                 eventRecorder.record(
-                        ctx.grant(), document, eventName, DeliveryInbox.receivedAtOr(Instant.now()), FoundBy.WEBHOOK);
+                        ctx.grant(),
+                        document,
+                        eventName,
+                        DeliveryInbox.current().receivedAtOr(Instant.now()),
+                        FoundBy.WEBHOOK);
                 return;
             }
             log.debug("Skipped stale Outline delivery: workspaceId={}, event={}", workspaceId, eventName);

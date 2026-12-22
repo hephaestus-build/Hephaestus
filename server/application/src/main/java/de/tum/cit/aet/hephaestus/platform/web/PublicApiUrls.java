@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.platform.web;
 
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.net.URI;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -25,6 +27,12 @@ public class PublicApiUrls {
     /** Receiver routes use the origin without the API proxy prefix. */
     public URI originUri(String pathTemplate, Object... variables) {
         return build(originUrl, pathTemplate, variables);
+    }
+
+    /** Whether {@code url} has this server's public scheme, host and port. A URL that cannot be read has not. */
+    public boolean hasOwnOrigin(@Nullable String url) {
+        var own = ScmOrigin.of(originUrl);
+        return own.isPresent() && own.equals(ScmOrigin.of(url));
     }
 
     private static URI build(String base, String pathTemplate, Object... variables) {

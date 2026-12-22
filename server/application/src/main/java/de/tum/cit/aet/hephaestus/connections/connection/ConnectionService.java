@@ -18,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConnectionService {
     private final ConnectionRepository connectionRepository;
     private final CredentialReader credentialReader;
-    private final ActiveScmConnections activeScm;
 
     @Transactional(readOnly = true)
     public Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
@@ -44,40 +43,9 @@ public class ConnectionService {
         return ids;
     }
 
-    /**
-     * Kind of the workspace's SCM Connection. The invariant is "one workspace, one
-     * SCM provider" — if both ACTIVE rows exist that's corrupt data and we fail loud.
-     */
     @Transactional(readOnly = true)
-    public Optional<IntegrationKind> findActiveProviderKind(long workspaceId) {
-        return activeScm.kind(workspaceId);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.GitHubAppConfig> findActiveGitHubAppConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.GITHUB)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.GitHubAppConfig)
-                .map(c -> (ConnectionConfig.GitHubAppConfig) c);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.GitHubPatConfig> findActiveGitHubPatConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.GITHUB)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.GitHubPatConfig)
-                .map(c -> (ConnectionConfig.GitHubPatConfig) c);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.GitLabConfig> findActiveGitLabConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.GITLAB)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.GitLabConfig)
-                .map(c -> (ConnectionConfig.GitLabConfig) c);
+    public Optional<ConnectionConfig> findActiveConfig(long workspaceId, IntegrationKind kind) {
+        return connectionRepository.findActive(workspaceId, kind).map(Connection::getConfig);
     }
 
     /**
@@ -104,19 +72,18 @@ public class ConnectionService {
         return connectionRepository.findByIdAndWorkspaceId(connectionId, workspaceId);
     }
 
-    /** Resolves by connection id, then instance key, then active connection. */
+    /** The connection that the reference names, whatever its state. */
     @Transactional(readOnly = true)
     public Optional<Connection> findReferenced(IntegrationRef ref) {
-        if (ref.connectionId() != null) {
-            return connectionRepository
-                    .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
-                    .filter(c -> c.getKind() == ref.kind());
-        }
-        if (ref.instanceKey() != null) {
-            return connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(
-                    ref.workspaceId(), ref.kind(), ref.instanceKey());
-        }
-        return connectionRepository.findActive(ref.workspaceId(), ref.kind());
+        return connectionRepository
+                .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
+                .filter(c -> c.getKind() == ref.kind());
+    }
+
+    /** The workspace's connection to this account at the provider, whatever its state. */
+    @Transactional(readOnly = true)
+    public Optional<Connection> findByInstanceKey(long workspaceId, IntegrationKind kind, String instanceKey) {
+        return connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey);
     }
 
     /**

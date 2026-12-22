@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
@@ -64,7 +64,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     private GitRepositoryManager gitRepositoryManager;
 
     @Mock
-    private GitHubAppTokenService tokenService;
+    private InstallationTokenProvider tokenProvider;
 
     @Mock
     private CommitRepository commitRepository;
@@ -120,7 +120,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
                 .when(localTransport)
                 .ensureRepository(eq(KEY), eq("https://github.com/owner/repo.git"), any());
         var localService = new GitHubCommitBackfillService(
-                syncTargetProvider, localTransport, tokenService, commitRepository, persister, authorResolver);
+                syncTargetProvider, localTransport, tokenProvider, commitRepository, persister, authorResolver);
 
         assertThat(localService.backfillCommits(
                         createSyncTarget(AuthMode.PERSONAL_ACCESS_TOKEN),
@@ -341,8 +341,8 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldUseInstallationTokenForGitHubApp() {
             stubWalkableRepository();
-            when(tokenService.isConfigured()).thenReturn(true);
-            when(tokenService.getInstallationToken(42L)).thenReturn("ghs_install_token");
+            when(tokenProvider.isAppConfigured()).thenReturn(true);
+            when(tokenProvider.installationToken(42L)).thenReturn("ghs_install_token");
             stubCommits(List.of());
 
             Repository repo = createMockRepository(1L, "owner/repo", "main");
@@ -403,8 +403,8 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldFailWhenTokenServiceFails() {
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            when(tokenService.isConfigured()).thenReturn(true);
-            when(tokenService.getInstallationToken(42L)).thenThrow(new RuntimeException("Token error"));
+            when(tokenProvider.isAppConfigured()).thenReturn(true);
+            when(tokenProvider.installationToken(42L)).thenThrow(new RuntimeException("Token error"));
 
             Repository repo = createMockRepository(1L, "owner/repo", "main");
             SyncTarget target = createSyncTarget(AuthMode.INSTALLATION_APP);

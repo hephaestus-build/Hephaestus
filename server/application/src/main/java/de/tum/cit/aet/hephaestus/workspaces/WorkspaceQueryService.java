@@ -69,7 +69,9 @@ public class WorkspaceQueryService {
 
     public WorkspaceDTO toWorkspaceDTO(Workspace workspace) {
         return WorkspaceDTO.from(
-                workspace, connectionSummaries.of(workspace.getId()), workspaceAddress(workspace.getWorkspaceSlug()));
+                workspace,
+                sourceConnection.activeInstance(workspace.getId()).orElse(null),
+                workspaceAddress(workspace.getWorkspaceSlug()));
     }
 
     private String workspaceAddress(String slug) {

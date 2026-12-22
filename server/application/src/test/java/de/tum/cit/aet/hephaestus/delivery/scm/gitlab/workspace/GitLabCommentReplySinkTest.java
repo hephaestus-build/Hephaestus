@@ -11,8 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
@@ -103,7 +103,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         var spec = mock(GraphQlClient.RequestSpec.class);
         var response = mock(ClientGraphQlResponse.class);
         var field = mock(ClientResponseField.class);
-        when(provider.forScope(1L)).thenReturn(client);
+        when(provider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.documentName("CreateMergeRequestDiscussionReply")).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
         when(spec.execute()).thenReturn(Mono.just(response));

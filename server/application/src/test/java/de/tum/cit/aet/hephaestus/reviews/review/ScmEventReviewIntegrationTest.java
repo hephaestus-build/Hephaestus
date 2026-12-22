@@ -44,7 +44,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -4869,12 +4869,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private Prepared prepareForGitLabReadiness() {
         var fixture = fixture(IdentityProviderType.GITLAB, ScriptedGitLabNotes.SERVER);
-        assertThat(tokenReplacement.replace(
-                        fixture.workspace().getId(),
-                        IntegrationKind.GITLAB,
-                        new BearerToken("test-gitlab-readiness", null),
-                        null))
-                .isPresent();
+        ConnectionFixtures.storeToken(
+                tokenReplacement,
+                connections,
+                fixture.workspace().getId(),
+                IntegrationKind.GITLAB,
+                "test-gitlab-readiness");
         var prepared = prepare(fixture, false, Map.of(), false, List.of(), null);
         Instant nativeVersion = clock.instant().truncatedTo(ChronoUnit.SECONDS).plusMillis(450);
         jdbc.update(

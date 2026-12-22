@@ -69,4 +69,3 @@ reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository reads ReviewSe
 
 # Workspaces owns Workspace and has no read port for this use yet.
 work de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository reads Workspace of workspaces x1
-work de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequestRepository reads Workspace of workspaces x2

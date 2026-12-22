@@ -9,12 +9,12 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
@@ -131,7 +131,7 @@ public class GitLabGraphQlConfig {
     @Bean
     @Qualifier("gitLabGraphQlClient")
     public HttpGraphQlClient gitLabGraphQlClient(
-            @Qualifier("gitLabGraphQlWebClient") WebClient webClient, SilentModeGraphQlClientFactory clientFactory) {
+            @Qualifier("gitLabGraphQlWebClient") WebClient webClient, ProviderGraphQlClientFactory clientFactory) {
         // Operations are loaded from graphql/gitlab/operations/ by name.
         // Shared fragments from graphql/gitlab/fragments/GitLabUserFields.graphql are
         // selectively appended by FragmentMergingDocumentSource: only fragments that are

@@ -254,7 +254,7 @@ class MentorEffects {
      * action has not started; one that runs is refused by the wire proof against the settled request.
      *
      * <p>The terminal effect is written only while the asker's authority holds, under the guards that its recheck
-     * takes. The Slack disconnect takes the binding guard before it erases the outbox, so no action is written after
+     * takes. The Slack disconnect locks the connection before it erases the outbox, so no action is written after
      * that erasure. An asker who lost their authority gets no post, as the wire proof would refuse it. A busy guard
      * fails the caller's transaction for a retry.
      *

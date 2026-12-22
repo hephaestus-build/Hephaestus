@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -414,9 +416,10 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var provider = providers.findById(repository.getProviderId()).orElseThrow();
         var kind = IntegrationKind.valueOf(provider.getType().name());
         ConnectionConfig config = provider.getType() == IdentityProviderType.GITHUB
-                ? new ConnectionConfig.GitHubPatConfig("example", provider.getServerUrl(), Set.of())
-                : new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 1L, null, Set.of(), null);
-        var connection = new Connection(pending.scenario().workspace(), kind, "pat", config);
+                ? new GitHubPatConfig("example", provider.getServerUrl())
+                : new GitLabConfig(provider.getServerUrl(), 1L, null);
+        var connection = new Connection(pending.scenario().workspace().getId(), kind, "pat", config);
+
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
@@ -473,7 +476,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                                 .getType()
                                 .name()),
                         assignment.item().workspaceId(),
-                        null))
+                        null,
+                        1L))
                 .version(assignment.version())
                 .build();
         when(source.supports(assignment.item())).thenReturn(true);

@@ -1,17 +1,21 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.token;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.withInstanceKey;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
@@ -27,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.IntSupplier;
 import org.junit.jupiter.api.Test;
+import org.mockito.quality.Strictness;
 
 /** Reuse the native provider scripts. Only the current connection may publish the reviewed package. */
 public interface InlineFeedbackContract {
@@ -87,7 +92,9 @@ public interface InlineFeedbackContract {
 
     @Test
     default void shouldConfirmTheLineNoteAndRefuseTheSameTargetAfterReinstallation() {
-        var connections = mock(ConnectionQueries.ActiveSources.class);
+        var connections = mock(
+                SourceConnections.class,
+                withSettings().defaultAnswer(CALLS_REAL_METHODS).strictness(Strictness.LENIENT));
         var repositories = mock(RepositoryRepository.class);
         var pulls = mock(PullRequestRepository.class);
         var providers = mock(IdentityProviderLookup.class);
@@ -117,8 +124,8 @@ public interface InlineFeedbackContract {
         pull.setNativeId(42L);
         when(pulls.findByIdWithAuthorAndRepository(source)).thenReturn(Optional.of(pull));
         when(repositories.isMonitored(workspace, 23L)).thenReturn(true);
-        var original = new ConnectionQueries.ActiveSource(11L, "T1", Optional.of(scenario.origin()));
-        when(connections.findActiveSource(workspace, kind())).thenReturn(Optional.of(original));
+        when(connections.findActive(workspace))
+                .thenReturn(Optional.of(withInstanceKey(token(kind(), 11L, scenario.origin()), "T1")));
 
         var publication = scenario.publication();
         assertThat(publication.notes()).anyMatch(note -> note.anchor().endLine() != null);
@@ -130,8 +137,8 @@ public interface InlineFeedbackContract {
         int published = scenario.publishedNotes().getAsInt();
         assertThat(published).isPositive();
 
-        var replacement = new ConnectionQueries.ActiveSource(12L, "T1", Optional.of(scenario.origin()));
-        when(connections.findActiveSource(workspace, kind())).thenReturn(Optional.of(replacement));
+        when(connections.findActive(workspace))
+                .thenReturn(Optional.of(withInstanceKey(token(kind(), 12L, scenario.origin()), "T1")));
         var refused = scenario.writer().postPackage(target, publication, (ids, done) -> {
             throw new AssertionError("A replacement connection reached the write fence");
         });

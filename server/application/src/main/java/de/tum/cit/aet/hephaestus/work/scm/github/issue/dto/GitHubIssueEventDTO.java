@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issue.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWebhookEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
@@ -23,7 +23,6 @@ public record GitHubIssueEventDTO(
         @JsonProperty("type") GitHubIssueTypeDTO issueType,
         @JsonProperty("changes") Map<String, Object> changes)
         implements GitHubWebhookEvent {
-    @Override
     public GitHubEventAction.Issue actionType() {
         return GitHubEventAction.Issue.fromString(action);
     }

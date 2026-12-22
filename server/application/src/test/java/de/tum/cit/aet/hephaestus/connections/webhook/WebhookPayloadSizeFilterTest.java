@@ -9,7 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -93,7 +93,7 @@ class WebhookPayloadSizeFilterTest extends BaseUnitTest {
 
         assertThat(refused.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         assertThat(refused.getHeader("Retry-After")).isEqualTo("30");
-        assertThat(meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
                         .tag("reason", "busy")
                         .counter()
                         .count())
@@ -179,7 +179,7 @@ class WebhookPayloadSizeFilterTest extends BaseUnitTest {
             expired.doFilter(delivery(bytes), refused, (request, ignored) -> readBody(request));
             assertThat(refused.getStatus()).as(bytes + " bytes").isEqualTo(HttpServletResponse.SC_REQUEST_TIMEOUT);
         }
-        assertThat(meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
                         .tag("reason", "too-slow")
                         .counter()
                         .count())

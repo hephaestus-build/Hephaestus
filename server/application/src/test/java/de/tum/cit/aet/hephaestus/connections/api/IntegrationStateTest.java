@@ -10,27 +10,17 @@ import org.junit.jupiter.api.Test;
 class IntegrationStateTest extends BaseUnitTest {
 
     @Test
-    void pendingCanTransitionToActiveOrUninstalled() {
-        assertThat(IntegrationState.PENDING.canTransitionTo(IntegrationState.ACTIVE))
-                .isTrue();
-        assertThat(IntegrationState.PENDING.canTransitionTo(IntegrationState.UNINSTALLED))
-                .isTrue();
-    }
-
-    @Test
-    void activeCanOnlyTransitionToUninstalled() {
+    void activeCanTransitionToUninstalled() {
         assertThat(IntegrationState.ACTIVE.canTransitionTo(IntegrationState.UNINSTALLED))
                 .isTrue();
-        assertThat(IntegrationState.ACTIVE.canTransitionTo(IntegrationState.PENDING))
+        assertThat(IntegrationState.ACTIVE.canTransitionTo(IntegrationState.ACTIVE))
                 .isFalse();
     }
 
     @Test
-    void shouldNameTheReconnectEdgeAndKeepOtherDisconnectedMovesIllegal() {
-        assertThat(IntegrationState.UNINSTALLED.transitionTo(IntegrationState.ACTIVE))
-                .contains(IntegrationState.Transition.RECONNECT);
-        assertThat(IntegrationState.UNINSTALLED.canTransitionTo(IntegrationState.PENDING))
-                .isFalse();
+    void uninstalledCanTransitionToActive() {
+        assertThat(IntegrationState.UNINSTALLED.canTransitionTo(IntegrationState.ACTIVE))
+                .isTrue();
         assertThat(IntegrationState.UNINSTALLED.canTransitionTo(IntegrationState.UNINSTALLED))
                 .isFalse();
     }

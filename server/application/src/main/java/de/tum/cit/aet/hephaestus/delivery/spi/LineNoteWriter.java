@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.List;

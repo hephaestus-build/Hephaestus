@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Duration;
@@ -94,8 +95,7 @@ public class GitLabIssueDependencySyncService {
                 .toList();
         if (issuesToProcess.isEmpty()) return SyncResult.completed(0);
 
-        String serverUrl = tokenService.resolveServerUrl(scopeId);
-        String token = tokenService.getAccessToken(scopeId);
+        var access = tokenService.access(scopeId);
         long nativeId = repository.getNativeId();
 
         int totalDeps = 0;
@@ -112,7 +112,7 @@ public class GitLabIssueDependencySyncService {
             }
 
             try {
-                int deps = processIssueDependencies(scopeId, serverUrl, token, nativeId, issue, repository, read);
+                int deps = processIssueDependencies(scopeId, access, nativeId, issue, repository, read);
                 totalDeps += deps;
             } catch (Exception e) {
                 unread++;
@@ -145,16 +145,18 @@ public class GitLabIssueDependencySyncService {
     @SuppressWarnings("unchecked")
     private int processIssueDependencies(
             long scopeId,
-            String serverUrl,
-            String token,
+            ServerAccess access,
             long projectId,
             Issue issue,
             Repository repository,
             GitLabProjectAdmission.ProjectRead read) {
         List<Map<String, Object>> links = webClient
                 .get()
-                .uri(serverUrl + "/api/v4/projects/{projectId}/issues/{iid}/links", projectId, issue.getNumber())
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .uri(
+                        access.serverUrl() + "/api/v4/projects/{projectId}/issues/{iid}/links",
+                        projectId,
+                        issue.getNumber())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.token())
                 .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                 .retrieve()
                 .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})

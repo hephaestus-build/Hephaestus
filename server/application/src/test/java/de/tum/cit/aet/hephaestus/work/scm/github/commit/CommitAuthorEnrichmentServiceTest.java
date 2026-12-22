@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -13,7 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -102,7 +103,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
     @Nested
     class CommitActors {
 
-        private final ActiveScm credential = mock(ActiveScm.class);
+        private final SourceAccess credential = new SourceAccess(gitHubApp(1L, 1L), null);
 
         private static final String SHA = "a".repeat(40);
 
@@ -223,7 +224,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             var account = Objects.requireNonNull(actors.bySha().get(other)).getFirst();
             assertThat(account.answered()).isTrue();
             assertThat(Objects.requireNonNull(account.user()).getDatabaseId()).isEqualTo(2L);
-            assertThat(actors.throttled()).isFalse();
+            assertThat(actors.paused()).isFalse();
         }
 
         @Test
@@ -234,7 +235,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     """, List.of(SHA));
 
             assertThat(actors.bySha()).isEmpty();
-            assertThat(actors.throttled())
+            assertThat(actors.paused())
                     .as("a throttle with HTTP 200 is a wait, not a miss that spends an attempt")
                     .isTrue();
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
@@ -254,7 +255,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                                {"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}
                     """, List.of(SHA, named, nobody));
 
-            assertThat(actors.throttled())
+            assertThat(actors.paused())
                     .as("the NOT_FOUND of the first alias does not hide the throttle after it")
                     .isTrue();
             assertThat(actors.bySha()).containsOnlyKeys(named, nobody);
@@ -280,7 +281,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                      "errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded","path":["repository","commit0"]}]}
                     """, List.of(SHA, nobody));
 
-            assertThat(actors.throttled()).isTrue();
+            assertThat(actors.paused()).isTrue();
             assertThat(Objects.requireNonNull(actors.bySha().get(nobody))
                             .getFirst()
                             .answered())
@@ -295,7 +296,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                      "errors":[{"type":"FORBIDDEN","message":"You have triggered an abuse detection mechanism."}]}
                     """, List.of(SHA));
 
-            assertThat(actors.throttled())
+            assertThat(actors.paused())
                     .as("abuse detection is a secondary limit: a wait, not a miss that spends the last attempt")
                     .isTrue();
             assertThat(actors.bySha()).isEmpty();
@@ -309,7 +310,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                                {"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}
                     """, List.of(SHA));
 
-            assertThat(actors.throttled())
+            assertThat(actors.paused())
                     .as("the NOT_FOUND before it does not hide the throttle of an invalid response")
                     .isTrue();
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
@@ -322,10 +323,10 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             headers.add("X-RateLimit-Remaining", "4000");
             var actors = refuse(WebClientResponseException.create(403, "Forbidden", headers, new byte[0], null));
 
-            assertThat(actors.throttled())
+            assertThat(actors.paused())
                     .as("a secondary limit with an empty body is a wait, not an authorization miss")
                     .isTrue();
-            assertThat(actors.throttledUntil()).isAfter(Instant.now().plusSeconds(100));
+            assertThat(actors.pausedUntil()).isAfter(Instant.now().plusSeconds(100));
         }
 
         private CommitAuthorEnrichmentService.CommitActors refuse(WebClientResponseException refusal) {
@@ -346,6 +347,16 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldKeepTheBatchForTheCredentialAfterAnOutage() {
+            var before = Instant.now();
+            var actors =
+                    refuse(WebClientResponseException.create(503, "Unavailable", new HttpHeaders(), new byte[0], null));
+            assertThat(actors.bySha()).isEmpty();
+            assertThat(actors.pausedUntil()).isAfter(before);
+            assertThat(actors.outage()).isTrue();
+        }
+
+        @Test
         void shouldEndTheReadAtA429WithoutWaitingForItsReset() {
             var actors = refuse(refusal(
                     429,
@@ -353,7 +364,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     Long.toString(Instant.now().plusSeconds(3600).getEpochSecond()),
                     "{\"message\":\"API rate limit exceeded\"}"));
 
-            assertThat(actors.throttled()).isTrue();
+            assertThat(actors.paused()).isTrue();
             assertThat(actors.bySha()).isEmpty();
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
         }
@@ -372,8 +383,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
 
             var actors = service.fetchCommitActors("owner/repo", 1L, credential, List.of(SHA));
 
-            assertThat(actors.throttled()).isTrue();
-            assertThat(actors.throttledUntil()).isAfter(Instant.now().plusSeconds(500));
+            assertThat(actors.paused()).isTrue();
+            assertThat(actors.outage()).isFalse();
+            assertThat(actors.pausedUntil()).isAfter(Instant.now().plusSeconds(500));
         }
 
         @Test
@@ -384,7 +396,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     "4000",
                     "{\"message\":\"You have exceeded a secondary rate limit.\"}"));
 
-            assertThat(actors.throttled()).isTrue();
+            assertThat(actors.paused()).isTrue();
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
         }
 

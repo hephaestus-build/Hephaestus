@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -107,12 +106,11 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStopForALongDeadlineWithoutChargingTheCircuitBreaker() {
+    void shouldStopForALongRateLimitDeadline() {
         var deadline = Instant.now().plusSeconds(600);
         when(requestSpec.execute()).thenReturn(Mono.error(new ProviderReply.ThrottleException(deadline)));
 
         assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.abortedRateLimit(0));
-        verify(graphQlClientProvider, never()).recordFailure(any());
     }
 
     @Test
@@ -127,7 +125,6 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
 
         assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.completed(1));
-        verify(graphQlClientProvider, never()).recordFailure(any());
     }
 
     @Test
@@ -220,7 +217,6 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncIssues(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .noneMatch(
                         event -> event.getFormattedMessage().equals("Mirror write conflicts with another transaction"));
@@ -251,7 +247,6 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     }
 
     private void assertConcurrentWriteStayedLocal() {
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .filteredOn(
                         event -> event.getFormattedMessage().equals("Mirror write conflicts with another transaction"))

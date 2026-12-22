@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -93,7 +93,8 @@ public class GitHubStatusMessageHandler extends AbstractIntegrationMessageHandle
         if (context == null || context.repository() == null) {
             return null;
         }
-        if (DeliveryInbox.claim("github.status.event")) headCheckProcessor.observe(event.sha(), state, context);
+        if (DeliveryInbox.current().claim("github.status.event"))
+            headCheckProcessor.observe(event.sha(), state, context);
         return context;
     }
 

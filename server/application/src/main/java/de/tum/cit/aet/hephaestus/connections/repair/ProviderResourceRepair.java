@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import jakarta.persistence.Column;
@@ -12,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -32,6 +32,14 @@ public class ProviderResourceRepair {
         NEEDS_AUTHORIZATION,
         CONFIRMATION_REQUIRED
     }
+
+    /**
+     * How long a creation can take before discovery looks for its result. A registration can be one of a set of
+     * project hooks, which is adopted only after the last one exists, and discovery removes a hook that is not adopted.
+     */
+    static final Duration REGISTRATION_OPEN = Duration.ofMinutes(30);
+
+    static final Duration OAUTH_EXCHANGE_OPEN = Duration.ofMinutes(10);
 
     @Id
     private UUID id;
@@ -101,15 +109,15 @@ public class ProviderResourceRepair {
         this.parentId = resource.parentId();
         this.resourceId = resource.resourceId();
         this.ownershipHash = resource.ownershipHash();
-        this.state = (resource.type() == ResourceType.REGISTRATION || resource.type() == ResourceType.OAUTH_EXCHANGE)
-                ? State.REGISTERING
-                : State.PENDING;
+        Duration open = switch (resource.type()) {
+            case REGISTRATION -> REGISTRATION_OPEN;
+            case OAUTH_EXCHANGE -> OAUTH_EXCHANGE_OPEN;
+            default -> Duration.ZERO;
+        };
+        this.state = open.isZero() ? State.PENDING : State.REGISTERING;
         this.createdAt = now;
         this.updatedAt = now;
-        this.nextAttemptAt =
-                (resource.type() == ResourceType.REGISTRATION || resource.type() == ResourceType.OAUTH_EXCHANGE)
-                        ? now.plusSeconds(600)
-                        : now;
+        this.nextAttemptAt = now.plus(open);
     }
 
     /**
@@ -143,6 +151,8 @@ public class ProviderResourceRepair {
                                 || next == State.CONFIRMATION_REQUIRED;
                     case CHECKING ->
                         next == State.DISPATCHING
+                                // Nothing was asked, so the removal waits for its next turn.
+                                || next == State.PENDING
                                 || next == State.AWAITING_CONFIRMATION
                                 || next == State.NEEDS_AUTHORIZATION
                                 || next == State.CONFIRMATION_REQUIRED;
@@ -154,7 +164,7 @@ public class ProviderResourceRepair {
         updatedAt = now;
         long delay = switch (next) {
             case CHECKING, DISPATCHING -> 600;
-            case AWAITING_CONFIRMATION, NEEDS_AUTHORIZATION ->
+            case PENDING, AWAITING_CONFIRMATION, NEEDS_AUTHORIZATION ->
                 Math.min(3600L, 60L << Math.min(6L, Math.max(0L, attemptEpoch - 1)));
             default -> 60;
         };
@@ -171,13 +181,13 @@ public class ProviderResourceRepair {
         updatedAt = now;
     }
 
-    public boolean matchesOAuthIdentity(ConnectionConfig.SlackConfig config) {
+    public boolean matchesOAuthIdentity(HeldResources.AuthorizedBot bot) {
         return resourceType == ResourceType.OAUTH_EXCHANGE
                 && observedTeamId != null
-                && observedTeamId.equals(config.teamId())
+                && observedTeamId.equals(bot.teamId())
                 && observedTokenFingerprint != null
-                && observedTokenFingerprint.equals(config.botTokenFingerprint())
-                && (observedBotUserId == null || observedBotUserId.equals(config.botUserId()));
+                && observedTokenFingerprint.equals(bot.tokenFingerprint())
+                && (observedBotUserId == null || observedBotUserId.equals(bot.botUserId()));
     }
 
     public UUID getId() {

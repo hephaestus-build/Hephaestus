@@ -162,6 +162,7 @@ public enum WorkReason {
     NOT_COMPOSED(Conclusion.FAILED),
     NOT_SENT_AGAIN(Conclusion.WITHHELD),
     LINEAGE_CLOSED(Conclusion.WITHHELD),
+    WRITTEN_BY_ANOTHER_ACCOUNT(Conclusion.WITHHELD),
     HUMAN_CONTROLLED(Conclusion.WITHHELD),
     GONE(Conclusion.CANCELLED),
     UNSUPPORTED(Conclusion.WITHHELD),

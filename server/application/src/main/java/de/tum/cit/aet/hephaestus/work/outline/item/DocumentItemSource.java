@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -51,7 +51,7 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
     private final OutlineDocumentProjector projection;
     private final DocumentContentSource content;
     private final ObjectMapper mapper;
-    private final ConnectionSources connections;
+    private final OutlineSources connections;
     private final OutlineDocumentPermission permission;
 
     public DocumentItemSource(
@@ -59,7 +59,7 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
             OutlineDocumentProjector projection,
             DocumentContentSource content,
             ObjectMapper mapper,
-            ConnectionSources connections,
+            OutlineSources connections,
             OutlineDocumentPermission permission) {
         this.documents = documents;
         this.projection = projection;
@@ -155,7 +155,7 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
         if (hash == null)
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document content is unavailable");
         var connection = connections
-                .findOutline(item.workspaceId(), doc.getConnectionId())
+                .find(item.workspaceId(), doc.getConnectionId())
                 .filter(OutlineSource::active)
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.ITEM_NOT_VISIBLE, "Outline is not connected for this document"));

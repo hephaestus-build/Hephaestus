@@ -1,20 +1,19 @@
 package de.tum.cit.aet.hephaestus.connections.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import jakarta.persistence.EntityManager;
@@ -25,7 +24,6 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -35,6 +33,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +71,7 @@ public class ProviderEventReceiver {
 
     private final EventTraceContext traceContext;
     private final TransactionTemplate transactions;
+    private final Map<IntegrationKind, DeliveryRoute> routes;
     private final Map<IntegrationKind, VerifiedWebhookHandoff> handoffs = new EnumMap<>(IntegrationKind.class);
     private final ExecutorService stores = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -81,13 +82,15 @@ public class ProviderEventReceiver {
             MeterRegistry meters,
             EventTraceContext traceContext,
             TransactionTemplate transactions,
-            List<VerifiedWebhookHandoff> handoffs) {
+            List<VerifiedWebhookHandoff> handoffs,
+            List<DeliveryRoute> routes) {
         this.store = store;
         this.subscriptions = subscriptions;
         this.connections = connections;
         this.meters = meters;
         this.traceContext = traceContext;
         this.transactions = transactions;
+        this.routes = routes.stream().collect(Collectors.toUnmodifiableMap(DeliveryRoute::kind, Function.identity()));
         for (var handoff : handoffs) {
             if (this.handoffs.putIfAbsent(handoff.kind(), handoff) != null) {
                 throw new IllegalArgumentException("Duplicate verified webhook handoff for " + handoff.kind());
@@ -133,40 +136,31 @@ public class ProviderEventReceiver {
 
     private int store(
             IntegrationKind kind, String subject, String deliveryKey, Map<String, String> stored, byte[] body) {
-        String provider = kind.name().toLowerCase(Locale.ROOT);
+        String provider = kind.path();
         Integer count = transactions.execute(status -> {
             store.boundStatements(STATEMENT_TIMEOUT);
-            List<ProviderEventStore.Arrival> arrivals = new ArrayList<>();
-            boolean installation =
-                    kind == IntegrationKind.GITHUB && ConsumerSubjectMath.isInstallationControlSubject(subject);
-            String installationId =
-                    kind == IntegrationKind.GITHUB ? stored.get(ProviderEvent.GITHUB_INSTALLATION_ID) : null;
-            if (kind == IntegrationKind.GITHUB && !installation && installationId == null) {
-                rejected(provider, "work-event-without-source");
+            DeliveryRoute route = routes.get(kind);
+            if (route == null) {
+                rejected(provider, "no-subscription");
                 return 0;
             }
-            if (installation) {
-                var installationHeaders = new LinkedHashMap<>(stored);
-                installationHeaders.put(ProviderEvent.SOURCE_SERVER_URL, PersonSourceNamespace.GITHUB_DEFAULT_URL);
-                arrivals.add(new ProviderEventStore.Arrival(
-                        null, provider, subject, deliveryKey, installationHeaders, body));
-            } else if (kind == IntegrationKind.GITHUB
-                    && ConsumerSubjectMath.matchesFilter(
-                            ConsumerSubjectMath.installationAwareSubjectFilter(kind), subject)) {
-                rejected(provider, "work-event-without-source");
+            DeliveryRoute.Origin origin = route.origin(subject, stored);
+            if (origin instanceof DeliveryRoute.Origin.Refused refused) {
+                rejected(provider, refused.reason());
                 return 0;
             }
-            var candidates = installation
-                    ? List.<ProviderEventSubscriptions.Subscription>of()
-                    : subscriptions.subscribers(subject);
-            if (candidates.isEmpty() && arrivals.isEmpty()) {
+            if (origin instanceof DeliveryRoute.Origin.Installation installation) {
+                return store.store(List.of(new EventIntake.Arrival(
+                        null, kind, subject, deliveryKey, from(installation.serverUrl(), stored), body)));
+            }
+            List<EventIntake.Arrival> arrivals = new ArrayList<>();
+            var candidates = subscriptions.subscribers(subject, stored);
+            if (candidates.isEmpty()) {
                 rejected(provider, "no-subscription");
             }
-            // An App delivery can fan out to PAT workspaces that monitor the same repository. Its source
-            // installation must still be active, even when its own workspace does not monitor this repository.
-            var sources = !installation && installationId != null
+            var sources = origin instanceof DeliveryRoute.Origin.SentBy sent
                     ? connections.findAllByKindAndInstanceKeyAndStateIn(
-                            kind, installationId, Arrays.asList(IntegrationState.values()))
+                            kind, sent.instanceKey(), Arrays.asList(IntegrationState.values()))
                     : List.<Connection>of();
             var locked = new TreeMap<Long, Connection>();
             var configurations = new LinkedHashMap<Long, ConnectionConfig>();
@@ -186,8 +180,7 @@ public class ProviderEventReceiver {
                 var entry = remaining.next();
                 Connection connection = entry.getValue();
                 if (connections
-                        .findAndLockLifecycleConnection(
-                                entry.getKey(), connection.getWorkspace().getId())
+                        .findAndLockLifecycleConnection(entry.getKey(), connection.getWorkspaceId())
                         .isEmpty()) {
                     remaining.remove();
                     continue;
@@ -195,15 +188,11 @@ public class ProviderEventReceiver {
                 // Selection may have loaded this entity before a concurrent disconnect committed.
                 Objects.requireNonNull(entityManager).refresh(connection);
             }
-            if (!installation
-                    && installationId != null
+            if (origin instanceof DeliveryRoute.Origin.SentBy sent
                     && sources.stream()
                             .filter(source -> locked.containsKey(Objects.requireNonNull(source.getId())))
                             .noneMatch(source -> source.getState() == IntegrationState.ACTIVE
-                                    && source.getConfig() instanceof ConnectionConfig.GitHubAppConfig config
-                                    && config.installationId() != null
-                                    && installationId.equals(
-                                            config.installationId().toString()))) {
+                                    && sent.sender().test(source.getConfig()))) {
                 rejected(provider, "connection-not-active");
                 return 0;
             }
@@ -225,21 +214,17 @@ public class ProviderEventReceiver {
                     // Retry selection on the current route instead of attributing an old event to a new config.
                     throw new TransientDataAccessResourceException("Connection changed during webhook admission");
                 }
-                if (!matchesVerifiedRoute(kind, connection, workspaceId, stored)) {
+                if (!route.matches(connection.getConfig(), connection.toRef(), stored)) {
                     rejected(provider, "connection-route-mismatch");
                     continue;
                 }
-                String source = kind == IntegrationKind.GITHUB
-                        ? PersonSourceNamespace.GITHUB_DEFAULT_URL
-                        : configured
-                                .sourceNamespace(kind)
-                                .orElseThrow(() ->
-                                        new IllegalStateException("An active connection requires its source namespace"))
-                                .serverUrl();
-                var workspaceHeaders = new LinkedHashMap<>(stored);
-                workspaceHeaders.put(ProviderEvent.SOURCE_SERVER_URL, source);
-                var arrival = new ProviderEventStore.Arrival(
-                        workspaceId, provider, subject, deliveryKey, workspaceHeaders, body);
+                var headers = from(route.serverUrl(configured), stored);
+                if (stored.containsKey(ProviderEvent.ROUTE_REGISTRATION)) {
+                    // The hook can be replaced before this event is handled. The lifecycle proves that the connection
+                    // was not disconnected in between.
+                    headers.put(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(connection.getLifecycleGeneration()));
+                }
+                var arrival = new EventIntake.Arrival(workspaceId, kind, subject, deliveryKey, headers, body);
                 if (handoff == null) arrivals.add(arrival);
                 else {
                     long id = candidate.connectionId();
@@ -253,45 +238,17 @@ public class ProviderEventReceiver {
         return count == null ? 0 : count;
     }
 
-    private void rejected(String provider, String reason) {
-        log.info("Webhook admission refused: provider={}, reason={}", provider, reason);
-        meters.counter(IntegrationCoreMetrics.WEBHOOK_REJECTED, "provider", provider, "reason", reason)
-                .increment();
+    /** The stored headers with the server that sent the delivery. */
+    private static Map<String, String> from(String serverUrl, Map<String, String> stored) {
+        var headers = new LinkedHashMap<>(stored);
+        headers.put(ProviderEvent.SOURCE_SERVER_URL, serverUrl);
+        return headers;
     }
 
-    /** Route metadata comes from signature verification, never from a request's passthrough headers. */
-    private static boolean matchesVerifiedRoute(
-            IntegrationKind kind, Connection connection, long workspaceId, Map<String, String> headers) {
-        return switch (kind) {
-            case GITHUB ->
-                connection
-                                .getConfig()
-                                .sourceOrigin(kind)
-                                .filter(PersonSourceNamespace.GITHUB_DEFAULT_URL::equals)
-                                .isPresent()
-                        && switch (connection.getConfig()) {
-                            case ConnectionConfig.GitHubAppConfig config ->
-                                config.installationId() != null
-                                        && config.installationId()
-                                                .toString()
-                                                .equals(headers.get(ProviderEvent.GITHUB_INSTALLATION_ID));
-                            case ConnectionConfig.GitHubPatConfig ignored -> true;
-                            default -> false;
-                        };
-            case SLACK -> true;
-            case FIGMA -> false;
-            case GITLAB ->
-                connection.getConfig() instanceof ConnectionConfig.GitLabConfig config
-                        && Long.toString(workspaceId).equals(headers.get(ProviderEvent.ROUTE_WORKSPACE))
-                        && ScmOrigin.of(config.serverUrl())
-                                .map(origin -> origin.equals(headers.get(ProviderEvent.ROUTE_ORIGIN)))
-                                .orElse(false)
-                        && config.gitlabGroupId().toString().equals(headers.get(ProviderEvent.ROUTE_GROUP_ID));
-            case OUTLINE ->
-                connection.getConfig() instanceof ConnectionConfig.OutlineConfig config
-                        && config.webhookRoute() != null
-                        && config.webhookRoute().equals(headers.get(ProviderEvent.OUTLINE_ROUTE));
-        };
+    private void rejected(String provider, String reason) {
+        log.info("Webhook admission refused: provider={}, reason={}", provider, reason);
+        meters.counter(ConnectionMetrics.WEBHOOK_REJECTED, "provider", provider, "reason", reason)
+                .increment();
     }
 
     @PreDestroy

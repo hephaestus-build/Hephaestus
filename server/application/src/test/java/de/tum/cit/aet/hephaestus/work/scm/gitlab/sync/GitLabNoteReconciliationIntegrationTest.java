@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
@@ -591,8 +592,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
     private GitLabNoteReconciliationService service(String serverUrl, GitLabWebClients clients) {
         var tokens = mock(GitLabTokenService.class);
-        when(tokens.getAccessToken(workspaceId)).thenReturn("stored-token");
-        when(tokens.resolveServerUrl(workspaceId)).thenReturn(serverUrl);
+        when(tokens.access(workspaceId)).thenReturn(new ServerAccess(serverUrl, "stored-token"));
         var links = mock(GitLabWorkspaceLinkService.class);
         when(links.mayWriteRepository(workspaceId, repository)).thenReturn(true);
         var properties =

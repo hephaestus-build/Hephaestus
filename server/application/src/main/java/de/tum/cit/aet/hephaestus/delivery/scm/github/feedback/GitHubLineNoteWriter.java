@@ -3,12 +3,10 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.api.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter.Footer;
@@ -16,16 +14,19 @@ import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubSummaryWriter.PrCoordinates;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -266,9 +267,10 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private ClientGraphQlResponse execute(long workspace, String document, Map<String, Object> variables) {
-        var request = gitHubProvider.forScope(workspace).documentName(document);
+        var write = new GraphQlWrite(egressGuard);
+        var request = gitHubProvider.forWrites(workspace, write).documentName(document);
         variables.forEach(request::variable);
-        var response = request.execute().block(GRAPHQL_TIMEOUT);
+        var response = write.send(request, GRAPHQL_TIMEOUT);
         if (response == null || !response.getErrors().isEmpty())
             throw new FeedbackDeliveryException("GitHub did not confirm the review operation");
         gitHubProvider.trackRateLimit(workspace, response);
@@ -625,7 +627,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     }
 
     private List<CopyUpdateReceipt> rewrite(FeedbackTarget target, List<CopyReceipt> copies, Rewrite rewrite) {
-        targets.subject(target, kind());
+        String subject = targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
         List<CopyUpdateReceipt> outcomes = new ArrayList<>();
         for (CopyReceipt copy : copies) {
@@ -643,13 +645,15 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                         .variable("id", externalRef)
                         .execute()
                         .block(GRAPHQL_TIMEOUT);
-                if (read == null || !read.getErrors().isEmpty()) {
-                    outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Existing copy could not be read"));
+                if (read != null && prNodeIdResolver.commentGone(workspaceId, subject, read)) {
+                    outcomes.add(CopyUpdateReceipt.gone(copy.copyId(), "The provider copy no longer exists"));
                     continue;
                 }
-                Object node = read.field("node").getValue();
+                Object node = read == null || !read.getErrors().isEmpty()
+                        ? null
+                        : read.field("node").getValue();
                 if (node == null) {
-                    outcomes.add(CopyUpdateReceipt.gone(copy.copyId(), "The provider copy no longer exists"));
+                    outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Existing copy could not be read"));
                     continue;
                 }
                 if (!(node instanceof Map<?, ?> note)
@@ -657,13 +661,17 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                         || !("IssueComment".equals(note.get("__typename"))
                                 || "PullRequestReviewComment".equals(note.get("__typename")))
                         || !(note.get("body") instanceof String original)
-                        || !Boolean.TRUE.equals(note.get("viewerDidAuthor"))) {
+                        || !(note.get("viewerDidAuthor") instanceof Boolean own)) {
                     outcomes.add(new CopyUpdateReceipt(
                             copy.copyId(),
                             CopyUpdateKind.UNSUPPORTED,
                             externalRef,
                             copy.externalUrl(),
                             "Existing copy authority could not be verified"));
+                    continue;
+                }
+                if (!own) {
+                    outcomes.add(CopyUpdateReceipt.writtenByAnotherAccount(copy.copyId()));
                     continue;
                 }
                 String rewritten = rewrite.body(copy, original);
@@ -681,16 +689,16 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                 String resultPath = fileCopy
                         ? "updateIssueComment.issueComment"
                         : "updatePullRequestReviewComment.pullRequestReviewComment";
-                ClientGraphQlResponse response = gitHubProvider
-                        .forScope(workspaceId)
+                var write = new GraphQlWrite(egressGuard);
+                var request = gitHubProvider
+                        .forWrites(workspaceId, write)
                         .document(
                                 fileCopy
                                         ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
                                         : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
                         .variable("id", externalRef)
-                        .variable("body", rewritten)
-                        .execute()
-                        .block(GRAPHQL_TIMEOUT);
+                        .variable("body", rewritten);
+                var response = write.send(request, GRAPHQL_TIMEOUT);
                 if (response == null || !response.getErrors().isEmpty()) {
                     outcomes.add(CopyUpdateReceipt.transientFailure(
                             copy.copyId(), "Provider did not confirm the correction"));

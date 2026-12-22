@@ -4,12 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
 import java.time.Instant;
@@ -34,7 +35,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
 
     @Autowired
-    private ConnectionService connectionService;
+    private SourceConnections sources;
 
     @Autowired
     private OrganizationService organizationService;
@@ -197,20 +198,15 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         workspaceService.renameSlug(workspace.getId(), "install-alpha-renamed");
 
-        Workspace created = installationProvisioning.createOrUpdateFromInstallation(
-                999L,
-                installationAccount.getNativeId(),
-                "install-alpha",
-                GitHubInstallationAccountKind.USER,
-                null,
-                RepositorySelection.ALL);
+        Workspace created = installationReported(
+                999L, installationAccount.getNativeId(), "install-alpha", ProvisioningListener.AccountType.USER, null);
 
         assertThat(created).as("workspace should be created with fallback slug").isNotNull();
         assertThat(created.getWorkspaceSlug()).isNotEqualTo("install-alpha");
         assertThat(created.getWorkspaceSlug()).startsWith("install-alpha".substring(0, 3));
         // provider mode lives on the Connection registry now, not on Workspace.
-        assertThat(connectionService.findActiveGitHubAppConfig(created.getId()))
-                .as("GitHub App Connection should be active after createOrUpdateFromInstallation")
+        assertThat(sources.findActive(created.getId()).map(SourceConnection::installationId))
+                .as("GitHub App Connection should be active after the installation")
                 .isPresent();
     }
 
@@ -228,8 +224,8 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .getId());
         workspaceRepository.saveAndFlush(existing);
 
-        Workspace linked = installationProvisioning.createOrUpdateFromInstallation(
-                1111L, 1112L, "collision", GitHubInstallationAccountKind.ORGANIZATION, null, RepositorySelection.ALL);
+        Workspace linked =
+                installationReported(1111L, 1112L, "collision", ProvisioningListener.AccountType.ORGANIZATION, null);
 
         assertThat(linked).isNotNull();
         assertThat(linked.getId()).isEqualTo(existing.getId());

@@ -324,28 +324,6 @@ export const DisconnectByKeyboard = meta.story({
 	},
 });
 
-/**
- * Setup hasn't finished — the identity line states PENDING plainly, since it resolves on its own. It
- * reads the wire enum through `CONNECTION_STATE_LABEL` and drops the green check (spent only on ACTIVE).
- */
-export const ConnectedButPending = meta.story({
-	args: {
-		connected: true,
-		disconnectTarget: target,
-		connectionState: "PENDING",
-		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
-	},
-	play: async ({ canvas }) => {
-		canvas.getByText(/outline finishing setup · acme wiki/iu);
-		// The token panel still reports the stored key.
-		canvas.getByText(/outline accepts this key/iu);
-		// The server stores a key only on an active connection, so the card says what comes first.
-		canvas.getByText("You can replace the API key only while the Outline connection is active.");
-		await expect(canvas.queryByLabelText("Replace API key")).toBeNull();
-	},
-});
-
 /** A newer server can name a state that this build does not know: the card says so and claims nothing else. */
 export const ConnectedWithUnknownState = meta.story({
 	args: {

@@ -17,6 +17,15 @@ public record CopyUpdateReceipt(
         return new CopyUpdateReceipt(copyId, CopyUpdateKind.GONE, null, null, reason);
     }
 
+    public static CopyUpdateReceipt writtenByAnotherAccount(UUID copyId) {
+        return new CopyUpdateReceipt(
+                copyId,
+                CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT,
+                null,
+                null,
+                "Another account than the current one wrote the existing copy");
+    }
+
     public static CopyUpdateReceipt transientFailure(UUID copyId, String reason) {
         return new CopyUpdateReceipt(copyId, CopyUpdateKind.TRANSIENT, null, null, reason);
     }

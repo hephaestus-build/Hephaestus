@@ -25,11 +25,11 @@ class RepositoryObservationStoreDatabaseTest {
                 INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
                 VALUES (979601, 'observation-a', 'Observation A', 'test', 'ORG', 'ACTIVE'),
                        (979602, 'observation-b', 'Observation B', 'test', 'ORG', 'ACTIVE');
-                INSERT INTO connection(id, workspace_id, kind, instance_key, state, config)
+                INSERT INTO connection(id, workspace_id, kind, instance_key, state, server_url, origin, gitlab_group_id, config)
                 VALUES (979601, 979601, 'GITLAB', '979601', 'ACTIVE',
-                        '{"type":"GITLAB","serverUrl":"https://gitlab.com","gitlabGroupId":979601}'),
+                        'https://gitlab.com', 'https://gitlab.com', 979601, '{"mode":"GITLAB"}'),
                        (979602, 979602, 'GITLAB', '979602', 'ACTIVE',
-                        '{"type":"GITLAB","serverUrl":"https://gitlab.com","gitlabGroupId":979602}');
+                        'https://gitlab.com', 'https://gitlab.com', 979602, '{"mode":"GITLAB"}');
                 """);
     }
 

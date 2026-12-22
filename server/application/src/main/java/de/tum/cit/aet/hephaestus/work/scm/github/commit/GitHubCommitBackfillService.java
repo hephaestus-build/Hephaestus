@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryAvailabilityProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import java.util.EnumMap;
@@ -30,7 +30,7 @@ public class GitHubCommitBackfillService {
 
     private final RepositoryAvailabilityProvider repositoryAvailabilityProvider;
     private final GitRepositoryManager gitRepositoryManager;
-    private final GitHubAppTokenService tokenService;
+    private final InstallationTokenProvider tokenProvider;
     private final CommitRepository commitRepository;
     private final CommitDetailsPersister persister;
     private final CommitAuthorResolver authorResolver;
@@ -86,8 +86,8 @@ public class GitHubCommitBackfillService {
         if (syncTarget.authMode() == AuthMode.PERSONAL_ACCESS_TOKEN) {
             return syncTarget.personalAccessToken();
         }
-        if (syncTarget.installationId() != null && tokenService.isConfigured()) {
-            return tokenService.getInstallationToken(syncTarget.installationId());
+        if (syncTarget.installationId() != null && tokenProvider.isAppConfigured()) {
+            return tokenProvider.installationToken(syncTarget.installationId());
         }
         return null;
     }

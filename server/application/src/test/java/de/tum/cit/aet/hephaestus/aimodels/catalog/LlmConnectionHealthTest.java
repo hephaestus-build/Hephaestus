@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,21 @@ class LlmConnectionHealthTest extends BaseUnitTest {
 
     private final LlmConnectionHealth health =
             new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults(), Duration.ofMillis(200));
+
+    @Test
+    void shouldPublishTheStateOfAModelBreakerCreatedAfterStartup() {
+        var meters = new SimpleMeterRegistry();
+        var registry = new LlmCircuitBreakerConfiguration().circuitBreakerRegistry(meters);
+        assertThat(registry.getAllCircuitBreakers()).isEmpty();
+        var models = new LlmConnectionHealth(registry);
+        Objects.requireNonNull(models.acquire(UsageFundingSource.INSTANCE, CONNECTION))
+                .succeeded();
+        assertThat(meters.get("resilience4j.circuitbreaker.state")
+                        .tags("name", "llm-connection-INSTANCE-7", "state", "closed")
+                        .gauge()
+                        .value())
+                .isOne();
+    }
 
     private void fail(long connection) {
         Objects.requireNonNull(health.acquire(UsageFundingSource.INSTANCE, connection))

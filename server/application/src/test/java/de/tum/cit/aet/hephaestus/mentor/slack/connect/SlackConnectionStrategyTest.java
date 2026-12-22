@@ -6,22 +6,21 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
@@ -50,9 +49,6 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     private SlackOAuthClient oauthClient;
 
     @Mock
-    private SlackWorkspaceContentEraser workspaceContentEraser;
-
-    @Mock
     private SlackMessageService messageService;
 
     private SlackConnectionStrategy strategy;
@@ -63,21 +59,20 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 oauthStateService,
                 oauthClient,
                 mock(OAuthExchangeRepair.class),
-                workspaceContentEraser,
                 messageService,
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.test"))));
     }
 
-    private static IntegrationRef ref() {
-        return new IntegrationRef(IntegrationKind.SLACK, 42L, null);
+    private static ConnectionTarget target() {
+        return new ConnectionTarget(IntegrationKind.SLACK, 42L, null, null);
     }
 
     @Test
     void finalize_oauthClientThrows_returnsFailedWithItsOwnSentence() {
         when(oauthClient.exchangeCode(eq("c1"), any())).thenThrow(new SlackOAuthException("invalid_code"));
 
-        ConnectFinalization r = strategy.finalizeConnect(ref(), Map.of("code", "c1"));
+        ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c1"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Failed.class);
         assertThat(((ConnectFinalization.Failed) r).reason())
@@ -96,7 +91,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                         /* expiresIn */ 43200,
                         /* refreshToken */ "xoxe-refresh"));
 
-        ConnectFinalization r = strategy.finalizeConnect(ref(), Map.of("code", "c"));
+        ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Failed.class);
         assertThat(((ConnectFinalization.Failed) r).reason()).contains("token rotation");
@@ -107,7 +102,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         when(oauthClient.exchangeCode(eq("c"), any()))
                 .thenReturn(new OAuthV2Access(true, null, "xoxb", null, null, null));
 
-        ConnectFinalization r = strategy.finalizeConnect(ref(), Map.of("code", "c"));
+        ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Failed.class);
         assertThat(((ConnectFinalization.Failed) r).reason()).contains("has no team");
@@ -121,7 +116,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 .thenReturn(new OAuthV2Access(
                         true, null, "xoxb-abc", new OAuthV2Access.Team("T9", "Hephaestus Test"), null, null));
 
-        ConnectFinalization r = strategy.finalizeConnect(ref(), Map.of("code", "c"));
+        ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Completed.class);
         ConnectFinalization.Completed c = (ConnectFinalization.Completed) r;
@@ -129,11 +124,32 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         assertThat(c.displayName()).isEqualTo("Hephaestus Test");
         assertThat(c.credentials()).isInstanceOf(BearerToken.class);
         assertThat(((BearerToken) c.credentials()).token()).isEqualTo("xoxb-abc");
-        assertThat(c.config()).isInstanceOf(ConnectionConfig.SlackConfig.class);
-        ConnectionConfig.SlackConfig cfg = (ConnectionConfig.SlackConfig) c.config();
+        assertThat(c.config()).isInstanceOf(SlackConfig.class);
+        SlackConfig cfg = (SlackConfig) c.config();
         assertThat(cfg.teamId()).isEqualTo("T9");
         assertThat(cfg.teamName()).isEqualTo("Hephaestus Test");
         verify(messageService).evictBot(42L);
+    }
+
+    @Test
+    void shouldNameTheTeamThatACallbackClaims() {
+        assertThat(strategy.instanceNoun()).isEqualTo("Slack workspace");
+        assertThat(strategy.returnsToWorkspace()).isTrue();
+        assertThat(strategy.claimedInstance(Map.of("team_id", "T1", "team", "T2")))
+                .contains("T1");
+        assertThat(strategy.claimedInstance(Map.of("team", "T2"))).contains("T2");
+        assertThat(strategy.claimedInstance(Map.of("installation_id", "7"))).isEmpty();
+    }
+
+    @Test
+    void shouldKeepRetentionWhenTheSameTeamIsAuthorizedAgain() {
+        var current = new SlackConfig("T1", "U-OLD", "old", "Acme", 30);
+        var verified = new SlackConfig("T1", "U-NEW", "new", "Renamed", null);
+        assertThat(strategy.reauthorized(current, verified))
+                .isEqualTo(new SlackConfig("T1", "U-NEW", "new", "Renamed", 30));
+
+        var otherTeam = new SlackConfig("T2", "U-NEW", "new", "Other", null);
+        assertThat(strategy.reauthorized(current, otherTeam)).isEqualTo(otherTeam);
     }
 
     @Test
@@ -161,27 +177,18 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     }
 
     @Test
-    void eraseLocalData_erasesWorkspaceContentWithoutCallingSlack() {
-        strategy.eraseLocalData(ref());
-
-        verify(workspaceContentEraser).eraseWorkspace(42L);
-        verifyNoInteractions(oauthClient);
-    }
-
-    @Test
     void initiate_withoutClientId_failsFast() {
         SlackConnectionStrategy misconfigured = new SlackConnectionStrategy(
                 oauthStateService,
                 oauthClient,
                 mock(OAuthExchangeRepair.class),
-                workspaceContentEraser,
                 messageService,
                 "",
                 new PublicApiUrls(AuthPropertiesFixture.defaults()));
 
         assertThatThrownBy(
                         () -> misconfigured.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L)))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("Slack is not set up on this instance");
     }
 
@@ -198,7 +205,6 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 oauthStateService,
                 oauthClient,
                 mock(OAuthExchangeRepair.class),
-                workspaceContentEraser,
                 messageService,
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(issuer))));
@@ -212,7 +218,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 .getQueryParams()
                 .getFirst("redirect_uri"));
         assertThat(URLDecoder.decode(encoded, StandardCharsets.UTF_8)).isEqualTo(expected);
-        assertThat(callbackStrategy.finalizeConnect(ref(), Map.of("code", "code")))
+        assertThat(callbackStrategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(ConnectFinalization.Failed.class);
         verify(oauthClient).exchangeCode("code", expected);
     }

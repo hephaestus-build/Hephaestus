@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -333,7 +333,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                 .findActive(scope, IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getId();
-        tokenReplacement.replace(scope, IntegrationKind.GITLAB, new BearerToken("refused", null), null);
+        ConnectionFixtures.storeToken(tokenReplacement, connections, scope, IntegrationKind.GITLAB, "refused");
         var before =
                 provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, Objects.requireNonNull(source.getId()));
         attention.report(connection, scope, Problem.CREDENTIAL_EXPIRING, false);
@@ -354,7 +354,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
         assertFailedOutsideWaitingGauge(monitor, ProofReason.CREDENTIAL_REVOKED);
 
-        tokenReplacement.replace(scope, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
+        ConnectionFixtures.storeToken(tokenReplacement, connections, scope, IntegrationKind.GITLAB, "replacement");
         assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isPresent();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         var fresh = provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.providerId());

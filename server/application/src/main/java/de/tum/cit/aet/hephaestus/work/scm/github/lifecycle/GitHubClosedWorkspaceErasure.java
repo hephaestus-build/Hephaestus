@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
 import java.time.Instant;
@@ -33,17 +33,20 @@ public class GitHubClosedWorkspaceErasure {
 
     private final ClosedWorkspaceErasure erasure;
     private final ConnectionQueries connections;
-    private final GitHubAppTokenService tokens;
+    private final InstallationTokenProvider tokens;
+    private final AppInstallations installations;
     private final OrganizationService organizations;
 
     public GitHubClosedWorkspaceErasure(
             ClosedWorkspaceErasure erasure,
             ConnectionQueries connections,
-            GitHubAppTokenService tokens,
+            InstallationTokenProvider tokens,
+            AppInstallations installations,
             OrganizationService organizations) {
         this.erasure = erasure;
         this.connections = connections;
         this.tokens = tokens;
+        this.installations = installations;
         this.organizations = organizations;
     }
 
@@ -79,34 +82,25 @@ public class GitHubClosedWorkspaceErasure {
     }
 
     private Optional<String> reasonToKeep(DueErasure due) {
-        if (!tokens.isConfigured()) return Optional.of("appNotConfigured");
+        if (!tokens.isAppConfigured()) return Optional.of("appNotConfigured");
         long workspaceId = due.workspaceId();
         // A malformed installation ID must stop erasure just as an unavailable provider does.
-        List<Long> installations = connections.findAppInstallationKeys(workspaceId, IntegrationKind.GITHUB).stream()
+        List<Long> used = connections.findAppInstallationKeys(workspaceId, IntegrationKind.GITHUB).stream()
                 .map(Long::valueOf)
                 .toList();
-        if (installations.isEmpty()) return Optional.of("noInstallationRecorded");
-        for (long installationId : installations) {
-            if (!deleted(installationId)) return Optional.of("installationPresent");
+        if (used.isEmpty()) return Optional.of("noInstallationRecorded");
+        for (long installationId : used) {
+            if (installations.exists(installationId)) return Optional.of("installationPresent");
         }
         // A login can change; the GitHub id that a new installation reopens the workspace by does not.
         Long organizationId = due.organizationId();
         if (organizationId != null
                 && organizations
                         .findNativeId(organizationId)
-                        .filter(tokens::installedOnAccount)
+                        .filter(installations::existsOnAccount)
                         .isPresent()) {
             return Optional.of("organizationInstalled");
         }
         return Optional.empty();
-    }
-
-    private boolean deleted(long installationId) {
-        try {
-            tokens.installation(installationId);
-            return false;
-        } catch (InstallationNotFoundException e) {
-            return true;
-        }
     }
 }

@@ -37,7 +37,7 @@ vi.mock(import("@/lib/toast"), async (importOriginal) => {
 
 const event: Wire<ConsumerDeadLetter> = {
 	id: 4821,
-	provider: "github",
+	provider: "GITHUB",
 	errorClass: "java.lang.IllegalStateException",
 	receivedAt: "2026-11-01T08:00:00Z",
 	failedAt: "2026-11-01T09:00:00Z",

@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.Reposit
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
@@ -297,7 +296,6 @@ public class GitLabCollaboratorSyncService {
 
         try {
             while (page < MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
@@ -317,13 +315,10 @@ public class GitLabCollaboratorSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(
-                            new GitLabSyncException("Invalid response for project members"));
                     return response != null && refused(response)
                             ? new MemberListing.Refused()
                             : new MemberListing.Incomplete();
                 }
-                graphQlClientProvider.recordSuccess();
                 if (refused(Objects.requireNonNull(response))) {
                     log.warn("Stopped collaborator sync: reason=refused, projectPath={}", safeProjectPath);
                     return new MemberListing.Refused();

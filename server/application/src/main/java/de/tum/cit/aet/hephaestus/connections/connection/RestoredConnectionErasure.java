@@ -1,14 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Map;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -24,15 +20,18 @@ import org.springframework.stereotype.Component;
 class RestoredConnectionErasure implements RestoredDisconnects {
     private final ConnectionRepository connections;
     private final ConnectionLifecycle connectionLifecycle;
-    private final Map<IntegrationKind, ConnectionStrategy> strategies = new EnumMap<>(IntegrationKind.class);
+    private final ConnectionErasures erasures;
+    private final ProviderNames.Registered tools;
 
     RestoredConnectionErasure(
             ConnectionRepository connections,
             ConnectionLifecycle connectionLifecycle,
-            List<ConnectionStrategy> strategies) {
+            ConnectionErasures erasures,
+            ProviderNames.Registered tools) {
         this.connections = connections;
         this.connectionLifecycle = connectionLifecycle;
-        for (ConnectionStrategy strategy : strategies) this.strategies.put(strategy.kind(), strategy);
+        this.erasures = erasures;
+        this.tools = tools;
     }
 
     @Override
@@ -40,31 +39,24 @@ class RestoredConnectionErasure implements RestoredDisconnects {
         var connection =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
         if (connection == null || connection.getState() == IntegrationState.UNINSTALLED) return false;
-        ConnectionStrategy strategy = strategies.get(connection.getKind());
-        if (strategy == null && connection.getKind().readerOnly()) {
+        var cause = new Cause(
+                "ERASURE_RECOVERY",
+                "SYSTEM",
+                "erasure-recovery",
+                "erasure-recovery-" + connectionId + "-" + UUID.randomUUID(),
+                "Disconnected again after a database restore");
+        if (!tools.connectableKinds().contains(connection.getKind())) {
             log.warn(
-                    "Skipped restored disconnect: reason=readerOnly, kind={}, connectionId={}",
+                    "Restored connection of a tool that this version cannot connect ends without an erasure: kind={}, connectionId={}",
                     connection.getKind(),
                     connectionId);
-            return false;
+            connectionLifecycle.disconnectForErasure(connection, cause);
+            return true;
         }
-        // Without its strategy nothing can erase the connection's data, so recovery stops rather than skip it.
-        if (strategy == null) throw new IllegalStateException("No strategy can erase this connection's data");
-        var disconnected = connectionLifecycle.disconnectForErasure(
-                connection,
-                new TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "ERASURE_RECOVERY",
-                        "SYSTEM",
-                        "erasure-recovery",
-                        // A connection can be reconnected on the same row and restored again later; an earlier
-                        // recovery's audit row must not make this transition look recorded already.
-                        "erasure-recovery-" + connectionId + "-" + UUID.randomUUID(),
-                        "Disconnected again after a database restore"),
-                () -> strategy.eraseLocalData(new IntegrationRef(
-                        connection.getKind(), workspaceId, connection.getInstanceKey(), connectionId)));
-        if (disconnected.getState() != IntegrationState.UNINSTALLED)
-            throw new IllegalStateException("The connection is still connected after its erasure");
+        // Without the owners of its rows nothing can erase the connection's data, so recovery stops rather than skip
+        // it.
+        var ref = new IntegrationRef(connection.getKind(), workspaceId, connection.getInstanceKey(), connectionId);
+        connectionLifecycle.disconnectForErasure(connection, cause, () -> erasures.erase(ref));
         return true;
     }
 }

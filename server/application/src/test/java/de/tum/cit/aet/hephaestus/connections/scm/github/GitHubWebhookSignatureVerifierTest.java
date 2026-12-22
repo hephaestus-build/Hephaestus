@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.scm.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
@@ -9,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
@@ -107,6 +110,27 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
 
         assertThat(result).isInstanceOf(VerificationResult.Invalid.class);
         assertThat(((VerificationResult.Invalid) result).reason()).isEqualTo("unsupported-signature-algo");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sha256", "sha256=", "sha256=zz", "sha256=\u0000", "sha256=\ud800", "=", "sha256=sha256="})
+    void shouldRefuseTheSignatureWhenItIsMalformed(String malformed) {
+        assertThat(newVerifier(SECRET).verify(req(body("{}"), header("X-Hub-Signature-256", malformed))))
+                .isInstanceOf(VerificationResult.Invalid.class);
+    }
+
+    @Test
+    void shouldFailRatherThanRefuseTheSignatureWhenTheHmacIsUnavailable() {
+        WebhookRequest request = signed(SECRET, body("{}"));
+        GitHubWebhookSignatureVerifier verifier = newVerifier(SECRET);
+
+        try (var mac = mockStatic(Mac.class)) {
+            mac.when(() -> Mac.getInstance("HmacSHA256")).thenThrow(new NoSuchAlgorithmException("no provider"));
+
+            assertThatThrownBy(() -> verifier.verify(request))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("HmacSHA256 unavailable");
+        }
     }
 
     @Test

@@ -16,15 +16,18 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineTokenDescription;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.IOException;
 import java.time.Duration;
@@ -71,12 +74,20 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
         lenient().when(connection.grant()).thenReturn(CHECKED);
-        lenient()
-                .when(connection.getConfig())
-                .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
+        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL));
+
         lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
         return new OutlineConnectionAdminService(
-                new OutlineConnectionResolver(connections, grants, credentials, workspaces), apiClient);
+                new OutlineConnectionResolver(
+                        connections,
+                        mock(ConnectionHooks.class),
+                        grants,
+                        credentials,
+                        workspaces,
+                        new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                        WorkspaceSummaryFixtures.active(WS),
+                        mock(IntegrationAttention.class)),
+                apiClient);
     }
 
     private void storedToken(String token) {

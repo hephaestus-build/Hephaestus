@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,34 +14,33 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.outline.ConnectOutlineRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.ConnectGitHubRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.ConnectSlackRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -93,35 +91,11 @@ class ConnectionControllerTest extends BaseUnitTest {
         githubStrategy = new FakeStrategy(IntegrationKind.GITHUB);
         gitlabStrategy = new FakeStrategy(IntegrationKind.GITLAB);
         controller = new ConnectionController(
-                admin,
-                connectionLifecycle,
-                new ConnectionStrategies(List.of(githubStrategy, gitlabStrategy), List.of()),
-                BROWSER_BINDING,
-                PUBLIC_URLS);
+                admin, connectionLifecycle, strategies(githubStrategy, gitlabStrategy), BROWSER_BINDING, PUBLIC_URLS);
     }
 
-    @Test
-    void registeredStrategiesAloneCannotOfferAReconnectForDisabledSources() {
-        controller.getIntegrationCatalog(ctx(42L));
-        verify(admin).catalog(42L, Set.of());
-    }
-
-    @Test
-    void theCatalogOffersOnlyConfiguredSourcesAndEnabledNonSourceStrategies() {
-        var provider = mock(WorkspaceProviderAvailability.class);
-        when(provider.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(provider.hintUrl()).thenReturn(Optional.of("https://gitlab.example.org"));
-        var configured = new ConnectionController(
-                admin,
-                connectionLifecycle,
-                new ConnectionStrategies(
-                        List.of(githubStrategy, gitlabStrategy, new FakeStrategy(IntegrationKind.SLACK)),
-                        List.of(provider)),
-                BROWSER_BINDING,
-                PUBLIC_URLS);
-
-        configured.getIntegrationCatalog(ctx(42L));
-        verify(admin).catalog(42L, Set.of(IntegrationKind.GITLAB, IntegrationKind.SLACK));
+    private static ConnectionStrategies strategies(ConnectionStrategy... strategies) {
+        return new ConnectionStrategies(List.of(strategies));
     }
 
     @Test
@@ -190,19 +164,13 @@ class ConnectionControllerTest extends BaseUnitTest {
     void shouldAnswerCreatedWithTheAddressOfANewConnection() {
         var outline = new FakeStrategy(IntegrationKind.OUTLINE);
         var install = new ConnectInitiation.Install(
-                new BearerToken("ol-fake", null),
-                "team-1",
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
+                new BearerToken("ol-fake", null), "team-1", new OutlineConfig("https://wiki.example.com"));
         outline.nextInitiation = install;
         Connection saved = newConnection(99L, 17L, IntegrationKind.OUTLINE, "team-1", IntegrationState.ACTIVE);
         when(admin.createInlineConnection(17L, IntegrationKind.OUTLINE, install, 42L))
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, true));
-        var withOutline = new ConnectionController(
-                admin,
-                connectionLifecycle,
-                new ConnectionStrategies(List.of(outline), List.of()),
-                BROWSER_BINDING,
-                PUBLIC_URLS);
+        var withOutline =
+                new ConnectionController(admin, connectionLifecycle, strategies(outline), BROWSER_BINDING, PUBLIC_URLS);
         var workspace = ctx(17L);
 
         var response = withOutline.createConnection(
@@ -237,9 +205,8 @@ class ConnectionControllerTest extends BaseUnitTest {
                 ctx(42L), 7L, ConnectionSummaryDTO.from(c).etag());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-        ArgumentCaptor<TransitionRequest> req = ArgumentCaptor.forClass(TransitionRequest.class);
+        ArgumentCaptor<Cause> req = ArgumentCaptor.forClass(Cause.class);
         verify(connectionLifecycle).disconnect(same(c), req.capture(), same(githubStrategy), any());
-        assertThat(req.getValue().next()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(req.getValue().eventType()).isEqualTo("DISCONNECT");
         assertThat(req.getValue().actorKind()).isEqualTo("ADMIN");
     }
@@ -283,16 +250,14 @@ class ConnectionControllerTest extends BaseUnitTest {
 
     private Connection newConnection(
             long id, long workspaceId, IntegrationKind kind, String instanceKey, IntegrationState state) {
-        Workspace ws = new Workspace();
-        ws.setId(workspaceId);
         ConnectionConfig cfg = switch (kind) {
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of());
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 200L, null, Set.of(), null);
-            case SLACK -> new ConnectionConfig.SlackConfig(null, null, null, Set.of());
-            case FIGMA -> new ConnectionConfig.FigmaConfig();
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of());
+            case GITHUB -> new GitHubAppConfig(100L, "acme", null);
+            case GITLAB -> new GitLabConfig("https://gitlab.com", 200L, null);
+            case SLACK -> new SlackConfig(null, null, null);
+            case FIGMA -> new FigmaConfig();
+            case OUTLINE -> new OutlineConfig("https://app.getoutline.com");
         };
-        Connection c = new Connection(ws, kind, instanceKey, cfg);
+        Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
         ConnectionFixtures.reachState(c, state);
         setIdAndTimestamps(c, id);
         return c;
@@ -335,14 +300,5 @@ class ConnectionControllerTest extends BaseUnitTest {
             }
             return nextInitiation;
         }
-
-        @Override
-        public ConnectFinalization finalizeConnect(@Nullable IntegrationRef ref, Map<String, String> callbackParams) {
-            return new ConnectFinalization.Completed(
-                    "unused-instance-key", new InstallationCredential(0L, "unused"), null);
-        }
-
-        @Override
-        public void eraseLocalData(IntegrationRef ref) {}
     }
 }

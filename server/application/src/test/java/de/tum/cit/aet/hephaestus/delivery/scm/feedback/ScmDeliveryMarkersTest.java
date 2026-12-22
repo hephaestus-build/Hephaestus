@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,11 +13,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -42,7 +41,7 @@ class ScmDeliveryMarkersTest {
     void readsOnlyWorkItems() {
         var reader = new ScmDeliveryMarkers(
                 mock(RepositoryRepository.class),
-                mock(ActiveScmCredentials.class),
+                mock(SourceCredentials.class),
                 mock(IdentityProviderLookup.class),
                 List.of());
         assertThat(reader.reads(DeliveryMarkers.WorkItem.class)).isTrue();
@@ -108,13 +107,11 @@ class ScmDeliveryMarkersTest {
             names = {"GITHUB", "GITLAB"})
     void requiresVerifiedAuthorshipForMarkersOnTheBoundProvider(IntegrationKind kind) {
         String origin = kind == IntegrationKind.GITHUB ? "https://github.com" : "https://gitlab.example.com";
-        var settings = kind == IntegrationKind.GITHUB
-                ? new ScmConnection(AuthMode.INSTALLATION_APP, 1L, origin)
-                : new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, origin);
-        var credential = new ActiveScm(new ConnectionGrant(1L, kind, 0L, 0L), settings, null);
-        var connections = mock(ActiveScmCredentials.class);
+        var credential =
+                new SourceAccess(kind == IntegrationKind.GITHUB ? gitHubApp(1L, 1L) : gitLab(1L, 41L, origin), null);
+        var connections = mock(SourceCredentials.class);
         when(connections.withReadOnlyToken(42L)).thenReturn(Optional.of(credential));
-        when(connections.isCurrent(42L, credential)).thenReturn(true);
+        when(connections.isCurrent(42L, credential.source().grant())).thenReturn(true);
         var providers = mock(IdentityProviderLookup.class);
         when(providers.findId(IdentityProviderType.from(kind), origin)).thenReturn(Optional.of(17L));
         var repositories = mock(RepositoryRepository.class);

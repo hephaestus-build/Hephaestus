@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import io.micrometer.core.instrument.Counter;
@@ -10,10 +13,10 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -30,8 +33,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Decides what a failed event does next. A proven operational failure retries with backoff within a time limit; a
- * payload that does not parse, or an unknown failure that used its attempts, becomes a dead letter that keeps its
- * payload for a replay. The event stays at the head of its scope while it waits, so its scope keeps its order.
+ * payload that does not parse, a delivery without a proof of its registration, or an unknown failure that used its
+ * attempts, becomes a dead letter that keeps its payload for a replay. The event stays at the head of its scope while it waits, so its scope keeps its order.
  */
 @Component
 @ConditionalOnServerRole
@@ -42,6 +45,9 @@ public class IntegrationPoisonHandler {
 
     /** Prevent shift and multiplication overflow during a long outage. */
     private static final int MAX_EXPONENT = 30;
+
+    /** A replayed event holds its scope while it waits, so a wrong header must not hold it for longer. */
+    private static final Duration LONGEST_PROVIDER_WAIT = Duration.ofDays(1);
 
     private static final int MAX_DIAGNOSTIC_FRAMES = 32;
     private static final int ORIGIN_FRAMES = 15;
@@ -66,24 +72,29 @@ public class IntegrationPoisonHandler {
         this.clock = ControlledClock.operationalClock(clock);
     }
 
-    /** Records the outcome of a failed attempt; a lease that was taken back meanwhile records nothing. */
-    public void handleFailure(ProviderEventStore.Claimed claimed, Throwable failure) {
+    /** True when a failed attempt scheduled a retry. A lost lease records nothing. */
+    public boolean handleFailure(ProviderEventStore.Claimed claimed, Throwable failure) {
         String subject = claimed.event().subject();
         FailureKind kind = classify(failure);
-        var since = claimed.transientSince();
         var budget = properties.poison();
+        Instant now = clock.instant();
+        Instant windowEnd =
+                Objects.requireNonNullElse(claimed.transientSince(), now).plus(budget.transientWindow());
+        Duration providerWait = kind == FailureKind.TRANSIENT ? providerWait(failure, now) : Duration.ZERO;
         String reason = switch (kind) {
             case PERMANENT -> "parse";
+            case UNPROVEN -> "registration-unproven";
             case UNKNOWN -> budget.isLastCountedAttempt(claimed.failures()) ? "unknown-budget" : null;
-            case TRANSIENT ->
-                since != null && !clock.instant().isBefore(since.plus(budget.transientWindow()))
-                        ? "transient-window"
-                        : null;
+            case BUSY, TRANSIENT -> {
+                if (!now.isBefore(windowEnd)) yield "transient-window";
+                // No attempt can succeed inside the window, so none is made.
+                yield now.plus(providerWait).isBefore(windowEnd) ? null : "provider-limit";
+            }
         };
         if (reason != null) {
             Throwable diagnostic = diagnosticCause(failure);
             if (store.dead(
-                    claimed.id(), claimed.leaseEpoch(), diagnostic.getClass().getName())) {
+                    claimed.id(), claimed.leaseEpoch(), diagnostic.getClass().getName(), providerWait)) {
                 var captured = captured(reason, claimed.id(), claimed.workspaceId(), subject, claimed.attempt())
                         .addKeyValue("error.type", failure.getClass().getName())
                         .addKeyValue("error.root_type", diagnostic.getClass().getName())
@@ -93,13 +104,34 @@ public class IntegrationPoisonHandler {
                 captured.log("Failed event stored for replay");
                 poisonCounter(subject).increment();
             }
-            return;
+            return false;
         }
-        retry(
-                claimed,
-                kind == FailureKind.UNKNOWN
-                        ? ProviderEventStore.RetryKind.UNKNOWN
-                        : ProviderEventStore.RetryKind.TRANSIENT);
+        var retry = switch (kind) {
+            case UNKNOWN -> ProviderEventStore.RetryKind.UNKNOWN;
+            case BUSY -> ProviderEventStore.RetryKind.BUSY;
+            case TRANSIENT -> ProviderEventStore.RetryKind.TRANSIENT;
+            case PERMANENT, UNPROVEN -> throw new IllegalStateException("Cannot retry a permanent failure");
+        };
+        if (!store.retry(claimed.id(), claimed.leaseEpoch(), providerWait.plus(backoff(claimed)), retry)) return false;
+        retryCounter(subject).increment();
+        return true;
+    }
+
+    /** How long the provider still refuses this credential; zero when the failure is not a rate limit. */
+    private static Duration providerWait(Throwable failure, Instant now) {
+        Instant until = null;
+        var throttle = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
+        var refusal = ProviderReply.refusalOf(failure);
+        if (throttle != null) {
+            until = throttle.until();
+        } else if (refusal != null
+                && ProviderReply.classify(ProviderReply.signalOf(refusal), now)
+                        instanceof ProviderReply.Throttled throttled) {
+            until = throttled.until();
+        }
+        if (until == null || !until.isAfter(now)) return Duration.ZERO;
+        Duration wait = Duration.between(now, until);
+        return wait.compareTo(LONGEST_PROVIDER_WAIT) < 0 ? wait : LONGEST_PROVIDER_WAIT;
     }
 
     /** Reports an event that the reaper ended: its lease expired, so no handler outcome reports it. */
@@ -116,24 +148,17 @@ public class IntegrationPoisonHandler {
                 .addKeyValue("integration.dead_reason", reason)
                 .addKeyValue("integration.operation", "capture-for-replay")
                 .addKeyValue("integration.event.id", eventId)
-                .addKeyValue("integration.route", ConsumerSubjectMath.routeLabel(subject))
+                .addKeyValue("integration.route", EventSubject.routeLabel(subject))
                 .addKeyValue("integration.scope.id", workspaceId)
                 .addKeyValue("integration.delivery", attempt);
     }
 
-    /**
-     * Returns the event to its scope's head after a backoff that grows with its attempts. A transient failure starts
-     * its window, an unknown failure spends the budget and clears the window, and contention changes neither.
-     */
-    public void retry(ProviderEventStore.Claimed claimed, ProviderEventStore.RetryKind kind) {
+    private Duration backoff(ProviderEventStore.Claimed claimed) {
         // The attempt is 1-based, so the first retry waits the base delay.
-        long delayMs = exponentialBackoffMillis(
+        return Duration.ofMillis(exponentialBackoffMillis(
                 claimed.attempt() - 1,
                 properties.poison().baseDelay().toMillis(),
-                properties.poison().maxDelay().toMillis());
-        if (store.retry(claimed.id(), claimed.leaseEpoch(), Duration.ofMillis(delayMs), kind)) {
-            retryCounter(claimed.event().subject()).increment();
-        }
+                properties.poison().maxDelay().toMillis()));
     }
 
     /**
@@ -201,14 +226,19 @@ public class IntegrationPoisonHandler {
 
     private enum FailureKind {
         PERMANENT,
+        BUSY,
+        UNPROVEN,
         TRANSIENT,
         UNKNOWN
     }
 
     private static FailureKind classify(Throwable failure) {
+        if (diagnosticCause(failure) instanceof ProviderEventBusyException || isLockContention(failure))
+            return FailureKind.BUSY;
         Set<Throwable> seen = new HashSet<>();
         for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
             if (cause instanceof PayloadParsingException) return FailureKind.PERMANENT;
+            if (cause instanceof UnprovenDeliveryException) return FailureKind.UNPROVEN;
         }
         return TransientFailures.isTransient(failure) ? FailureKind.TRANSIENT : FailureKind.UNKNOWN;
     }
@@ -217,7 +247,7 @@ public class IntegrationPoisonHandler {
         String kindTag = kindTag(subject);
         return retryCounters.computeIfAbsent(
                 kindTag,
-                k -> Counter.builder(IntegrationCoreMetrics.INTEGRATION_CONSUMER_RETRY)
+                k -> Counter.builder(ConnectionMetrics.INTEGRATION_CONSUMER_RETRY)
                         .tag("kind", k)
                         .register(meterRegistry));
     }
@@ -226,7 +256,7 @@ public class IntegrationPoisonHandler {
         String kindTag = kindTag(subject);
         return poisonCounters.computeIfAbsent(
                 kindTag,
-                k -> Counter.builder(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
+                k -> Counter.builder(ConnectionMetrics.INTEGRATION_CONSUMER_POISON)
                         .tag("kind", k)
                         .register(meterRegistry));
     }
@@ -239,8 +269,8 @@ public class IntegrationPoisonHandler {
     }
 
     static String kindTag(@Nullable String subject) {
-        return ConsumerSubjectMath.kindFromSubjectPrefix(subject)
-                .map(k -> k.name().toLowerCase(Locale.ROOT))
+        return EventSubject.kindFromSubjectPrefix(subject)
+                .map(IntegrationKind::path)
                 .orElse(UNKNOWN_KIND_TAG);
     }
 }

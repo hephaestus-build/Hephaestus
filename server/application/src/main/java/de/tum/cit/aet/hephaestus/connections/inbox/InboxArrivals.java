@@ -1,0 +1,74 @@
+package de.tum.cit.aet.hephaestus.connections.inbox;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class InboxArrivals implements EventIntake {
+    private final ProviderEventRepository events;
+    private final ProviderEventStore queue;
+    private final ObjectMapper mapper;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int store(Arrival arrival) {
+        return queue.store(List.of(arrival));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Receipt> storeHandled(long workspaceId, Arrival arrival) {
+        requireWorkspace(workspaceId, arrival);
+        return events.storeHandled(queue.row(arrival, null)).map(InboxArrivals::receipt);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void keepPayload(long workspaceId, Receipt receipt, byte[] payload) {
+        if (events.storeHandledPayload(workspaceId, receipt.id(), payload) != 1) {
+            throw new IllegalStateException("Handled provider event " + receipt.id() + " is gone");
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<String> handledHeader(
+            long workspaceId, IntegrationKind provider, Map<String, String> match, String name) {
+        return events.handledHeader(workspaceId, provider.path(), mapper.writeValueAsString(match), name);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Receipt> enqueue(long workspaceId, Arrival arrival) {
+        requireWorkspace(workspaceId, arrival);
+        if (queue.store(List.of(arrival)) == 0) return Optional.empty();
+        return events.findByWorkspaceIdAndProviderAndDeliveryKey(workspaceId, arrival.provider(), arrival.deliveryKey())
+                .map(InboxArrivals::receipt);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void boundLocks(Duration timeout) {
+        events.boundLocks(timeout.toMillis() + "ms");
+    }
+
+    private static void requireWorkspace(long workspaceId, Arrival arrival) {
+        if (!Long.valueOf(workspaceId).equals(arrival.workspaceId()))
+            throw new IllegalArgumentException("Arrival must match the verified workspace");
+    }
+
+    private static Receipt receipt(ProviderEventRepository.ReceiptRow row) {
+        return new Receipt(row.getId(), row.getReceivedAt());
+    }
+}

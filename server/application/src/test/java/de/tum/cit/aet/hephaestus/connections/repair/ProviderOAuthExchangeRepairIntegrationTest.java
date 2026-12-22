@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -24,11 +24,19 @@ import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBindin
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.VerifiedInstallation;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.Serial;
@@ -39,7 +47,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -111,12 +118,12 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     void ownAttempt() {
         String suffix = UUID.randomUUID().toString();
         actorAccountId = Objects.requireNonNull(
-                persistAccount("exchange-actor-" + suffix).getId());
+                persistInstanceAdmin("exchange-actor-" + suffix).getId());
         team = "T" + suffix.replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
         token = "test-bot-token-" + suffix;
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("exchange-" + suffix));
-        owner = connections.saveAndFlush(new Connection(
-                workspace, IntegrationKind.SLACK, null, new ConnectionConfig.SlackConfig(null, null, null, Set.of())));
+        owner = connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.SLACK, null, new SlackConfig(null, null, null)));
         when(client.exchangeCode(anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
@@ -136,8 +143,8 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         });
     }
 
-    private IntegrationRef ref() {
-        return new IntegrationRef(IntegrationKind.SLACK, workspace.getId(), owner.getInstanceKey(), owner.getId());
+    private ConnectionTarget target() {
+        return ConnectionTarget.of(owner.toRef());
     }
 
     private UUID attemptId() {
@@ -159,7 +166,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                     .isEqualTo(1);
             throw new SimulatedCrash();
         });
-        assertThatThrownBy(() -> strategy.finalizeConnect(ref(), Map.of("code", "code")))
+        assertThatThrownBy(() -> strategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(SimulatedCrash.class);
         assertThat(rows.findById(attemptId()).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.REGISTERING);
@@ -169,7 +176,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @ValueSource(strings = {"transport_failure", "internal_error", "fatal_error"})
     void shouldKeepExchangeIntentForErrorsThatCanFollowAPartialSuccess(String reason) {
         when(client.exchangeCode(anyString(), anyString())).thenThrow(new SlackOAuthException(reason));
-        assertThatThrownBy(() -> strategy.finalizeConnect(ref(), Map.of("code", "code")))
+        assertThatThrownBy(() -> strategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(SlackOAuthException.class);
         assertThat(rows.findById(attemptId()).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
@@ -179,7 +186,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @ValueSource(strings = {"invalid_code", "access_denied", "bad_client_secret"})
     void shouldRetireAnExchangeThatSlackDefinitivelyRefused(String reason) {
         when(client.exchangeCode(anyString(), anyString())).thenThrow(new SlackOAuthException(reason));
-        assertThat(strategy.finalizeConnect(ref(), Map.of("code", "code")))
+        assertThat(strategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(ConnectFinalization.Failed.class);
         assertThat(references.findByWorkspaceIdAndConnection_Id(workspace.getId(), owner.getId()))
                 .isEmpty();
@@ -187,7 +194,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldPersistTheReturnedIdentityBeforeAuthTestCanFailAndFenceTheUncertainOutcome() {
-        String fingerprint = ProviderResourceAdapter.slackTokenFingerprint(token);
+        String fingerprint = SlackTokenCheck.fingerprint(token);
         when(client.botIdentity(token)).thenAnswer(call -> {
             assertThat(jdbc.queryForObject(
                             "SELECT observed_token_fingerprint FROM provider_resource_repair WHERE id = ?",
@@ -196,7 +203,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                     .isEqualTo(fingerprint);
             throw new SlackOAuthException("transport_failure");
         });
-        assertThatThrownBy(() -> strategy.finalizeConnect(ref(), Map.of("code", "code")))
+        assertThatThrownBy(() -> strategy.finalizeConnect(target(), Map.of("code", "code")))
                 .isInstanceOf(SlackOAuthException.class);
         assertThat(rows.findById(attemptId()).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
@@ -204,8 +211,8 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 .isTrue();
         assertThatThrownBy(() -> new TransactionTemplate(manager)
                         .executeWithoutResult(status -> coordination.requireAdoptable(
-                                new IntegrationRef(IntegrationKind.SLACK, workspace.getId() + 1, team),
-                                new ConnectionConfig.SlackConfig(team, "U-BOT", fingerprint, "Team", null, Set.of()),
+                                new ConnectionTarget(IntegrationKind.SLACK, workspace.getId() + 1, team, null),
+                                new SlackConfig(team, "U-BOT", fingerprint, "Team", null),
                                 new BearerToken(token, null))))
                 .isInstanceOf(ResponseStatusException.class);
     }
@@ -213,11 +220,10 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldDiscardAnExchangeAfterADeterministicDifferentTeamRefusalWithoutFencingThatTeam() {
         owner.bindInstanceKey("T-EXISTING-" + workspace.getId());
-        owner.setConfig(new ConnectionConfig.SlackConfig(
-                owner.getInstanceKey(), "U-EXISTING", null, "Existing", null, Set.of()));
+        owner.setConfig(new SlackConfig(owner.getInstanceKey(), "U-EXISTING", null, "Existing", null));
         ConnectionFixtures.reachState(owner, IntegrationState.ACTIVE);
         owner = connections.saveAndFlush(owner);
-        var completed = strategy.finalizeConnect(ref(), Map.of("code", "code"));
+        var completed = strategy.finalizeConnect(target(), Map.of("code", "code"));
         assertThat(completed).isInstanceOf(ConnectFinalization.Completed.class);
         assertThatThrownBy(() ->
                         callbacks.completeConnection(owner, (ConnectFinalization.Completed) completed, actorAccountId))
@@ -225,11 +231,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(references.findByWorkspaceIdAndConnection_Id(workspace.getId(), owner.getId()))
                 .isEmpty();
         assertThat(rows.hasUnresolvedSlackExchange(
-                        ResourceType.OAUTH_EXCHANGE,
-                        team,
-                        "U-BOT",
-                        ProviderResourceAdapter.slackTokenFingerprint(token),
-                        null))
+                        ResourceType.OAUTH_EXCHANGE, team, "U-BOT", SlackTokenCheck.fingerprint(token), null))
                 .isFalse();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_resource_repair WHERE kind = 'SLACK' AND resource_type = 'BOT_USER' AND parent_id = ?",
@@ -242,19 +244,18 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @CsvSource({"true,true", "true,false", "false,true", "false,false"})
     void shouldLetTheLiveTeamHolderReauthorizeAfterAnExchangeWasSuperseded(
             boolean otherWorkspace, boolean legacyMetadata) {
-        var heldConfig = new ConnectionConfig.SlackConfig(
+        var heldConfig = new SlackConfig(
                 team,
                 legacyMetadata ? null : "U-BOT",
-                legacyMetadata ? null : ProviderResourceAdapter.slackTokenFingerprint(token),
+                legacyMetadata ? null : SlackTokenCheck.fingerprint(token),
                 "Team",
-                null,
-                Set.of());
+                null);
         Workspace heldWorkspace = otherWorkspace
                 ? workspaces.save(WorkspaceTestFixtures.activeWorkspace("held-" + UUID.randomUUID()))
                 : workspace;
         Connection holder;
         if (otherWorkspace) {
-            holder = new Connection(heldWorkspace, IntegrationKind.SLACK, team, heldConfig);
+            holder = new Connection(heldWorkspace.getId(), IntegrationKind.SLACK, team, heldConfig);
         } else {
             owner.bindInstanceKey(team);
             holder = owner;
@@ -264,7 +265,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         holder.setCredentials(new BearerToken(token, null), converter);
         holder = connections.saveAndFlush(holder);
         if (!otherWorkspace) owner = holder;
-        var first = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "old"));
+        var first = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "old"));
         UUID firstId = Objects.requireNonNull(first.exchangeAttemptId());
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             var edited = connections.findById(owner.getId()).orElseThrow();
@@ -288,12 +289,12 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                         "U-BOT"));
         when(client.botIdentity(replacement)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
         Connection freshHolder = connections.findById(holder.getId()).orElseThrow();
-        var holderRef = new IntegrationRef(IntegrationKind.SLACK, heldWorkspace.getId(), team, freshHolder.getId());
-        var next = (ConnectFinalization.Completed) strategy.finalizeConnect(holderRef, Map.of("code", "new"));
+        var next = (ConnectFinalization.Completed)
+                strategy.finalizeConnect(ConnectionTarget.of(freshHolder.toRef()), Map.of("code", "new"));
         Connection active = callbacks.completeConnection(freshHolder, next, actorAccountId);
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(((ConnectionConfig.SlackConfig) active.getConfig()).botTokenFingerprint())
-                .isEqualTo(ProviderResourceAdapter.slackTokenFingerprint(replacement));
+        assertThat(((SlackConfig) active.getConfig()).botTokenFingerprint())
+                .isEqualTo(SlackTokenCheck.fingerprint(replacement));
         assertThat(rows.existsById(firstId)).isTrue();
         assertThat(rows.existsById(Objects.requireNonNull(next.exchangeAttemptId())))
                 .isFalse();
@@ -302,7 +303,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldMarkAnUnrelatedDatabaseRefusalAsAnUncertainSlackExchange() {
-        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "code"));
+        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "code"));
         UUID attempt = Objects.requireNonNull(completed.exchangeAttemptId());
         var invalid = new ConnectFinalization.Completed(
                 completed.instanceKey(), completed.credentials(), "x".repeat(300), completed.config(), attempt);
@@ -310,17 +311,23 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 .hasStackTraceContaining("value too long for type character varying(256)");
         assertThat(rows.findById(attempt).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
-        assertThat(connections.findById(owner.getId()).orElseThrow().getState()).isEqualTo(IntegrationState.PENDING);
+        assertThat(connections.findById(owner.getId()).orElseThrow().getState())
+                .isEqualTo(IntegrationState.UNINSTALLED);
     }
 
     @Test
     void shouldRetryTheSameGitHubInstallationAfterALocalAdoptionRollback() {
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
-        var config = new ConnectionConfig.GitHubAppConfig(installation, 77L, "org", "https://github.com", Set.of());
-        Connection github = connections.saveAndFlush(new Connection(workspace, IntegrationKind.GITHUB, null, config));
+        var config = new GitHubAppConfig(installation, 77L, "org", "https://github.com");
+        var verified = verified(installation);
+        ensureGitHubProvider();
+        Connection github =
+                connections.saveAndFlush(new Connection(workspace.getId(), IntegrationKind.GITHUB, null, config));
         String key = Long.toString(installation);
         assertThatThrownBy(() -> callbacks.completeConnection(
-                        github, new ConnectFinalization.Completed(key, null, "x".repeat(300), config), actorAccountId))
+                        github,
+                        new ConnectFinalization.Completed(key, null, "x".repeat(300), config, null, verified),
+                        actorAccountId))
                 .hasStackTraceContaining("value too long for type character varying(256)");
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_resource_repair WHERE kind = 'GITHUB' AND resource_id = ?",
@@ -329,7 +336,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 .isZero();
         Connection active = callbacks.completeConnection(
                 connections.findById(github.getId()).orElseThrow(),
-                new ConnectFinalization.Completed(key, null, "GitHub", config),
+                new ConnectFinalization.Completed(key, null, "GitHub", config, null, verified),
                 actorAccountId);
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(active.getInstanceKey()).isEqualTo(key);
@@ -337,7 +344,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldRemoveExchangeEvidenceAtomicallyWithSuccessfulLocalAdoption() {
-        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "code"));
+        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "code"));
         UUID attempt = Objects.requireNonNull(completed.exchangeAttemptId());
         Connection active = callbacks.completeConnection(owner, completed, actorAccountId);
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -366,24 +373,12 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     @Test
-    void shouldFinishAFirstConnectionOnTheRowThatAnEarlierVersionLeft() {
-        Connection active = callbacks.completeFirstConnection(firstAttempt(workspace), firstExchange(workspace, team));
-
-        assertThat(active.getId()).isEqualTo(owner.getId());
-        assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(active.getInstanceKey()).isEqualTo(team);
-    }
-
-    @Test
     void shouldKeepTheEvidenceOfAFirstExchangeWhenAnotherConnectionEndedMeanwhile() {
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("ended-" + UUID.randomUUID()));
         var attempt = firstAttempt(fresh);
         var completed = firstExchange(fresh, team);
         var other = new Connection(
-                fresh,
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "U-BOT", null, "Team", null, Set.of()));
+                fresh.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "U-BOT", null, "Team", null));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(other, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(other);
@@ -437,20 +432,26 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldRefuseAFirstGitHubConnectionWhenGitLabWasConnectedMeanwhile() {
+        ensureGitHubProvider();
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-" + UUID.randomUUID()));
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
         var gitLab = new Connection(
-                fresh,
+                fresh.getId(),
                 IntegrationKind.GITLAB,
                 "https://gitlab.com",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
+                new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(gitLab, IntegrationState.ACTIVE);
         connections.saveAndFlush(gitLab);
 
         assertThatThrownBy(() -> callbacks.completeFirstConnection(
                         new StateBinding(fresh.getId(), IntegrationKind.GITHUB, clock.instant(), actorAccountId),
                         new ConnectFinalization.Completed(
-                                Long.toString(installation), null, "GitHub", installationConfig(installation))))
+                                Long.toString(installation),
+                                null,
+                                "GitHub",
+                                installationConfig(installation),
+                                null,
+                                verified(installation))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The workspace was connected in the meantime.");
 
@@ -462,7 +463,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldNotFinishAFirstConnectionWithTheExchangeOfAnotherConnection() {
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("foreign-" + UUID.randomUUID()));
-        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "code"));
+        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "code"));
 
         assertThatThrownBy(() -> callbacks.completeFirstConnection(firstAttempt(fresh), completed))
                 .isInstanceOf(IllegalStateException.class)
@@ -488,6 +489,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldConnectTheOlderOfTwoDisconnectedInstallationsAgain() {
+        ensureGitHubProvider();
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("older-" + UUID.randomUUID()));
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 2) + 1;
         Connection older = disconnectedInstallation(fresh, installation);
@@ -503,7 +505,12 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         Connection active = callbacks.completeFirstConnection(
                 attempt,
                 new ConnectFinalization.Completed(
-                        Long.toString(installation), null, "GitHub", installationConfig(installation)));
+                        Long.toString(installation),
+                        null,
+                        "GitHub",
+                        installationConfig(installation),
+                        null,
+                        verified(installation)));
 
         assertThat(active.getId()).isEqualTo(older.getId());
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -513,14 +520,20 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     private Connection disconnectedInstallation(Workspace target, long installation) {
         var connection = new Connection(
-                target, IntegrationKind.GITHUB, Long.toString(installation), installationConfig(installation));
+                target.getId(), IntegrationKind.GITHUB, Long.toString(installation), installationConfig(installation));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         return connections.saveAndFlush(connection);
     }
 
+    private static VerifiedInstallation verified(long installation) {
+        return new VerifiedInstallation(
+                new InstallationData(installation, installation, "org", AccountType.ORGANIZATION, null, List.of()),
+                RepositorySelection.ALL);
+    }
+
     private static ConnectionConfig installationConfig(long installation) {
-        return new ConnectionConfig.GitHubAppConfig(installation, 77L, "org", "https://github.com", Set.of());
+        return new GitHubAppConfig(installation, 77L, "org", "https://github.com");
     }
 
     /** What the state of an attempt holds when the workspace has never changed a Slack connection. */
@@ -541,7 +554,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                         "U-BOT"));
         when(client.botIdentity(issued)).thenReturn(new SlackOAuthClient.BotIdentity(true, chosenTeam, "U-BOT", null));
         var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(
-                new IntegrationRef(IntegrationKind.SLACK, target.getId(), null), Map.of("code", "code"));
+                new ConnectionTarget(IntegrationKind.SLACK, target.getId(), null, null), Map.of("code", "code"));
         unowned.add(Objects.requireNonNull(completed.exchangeAttemptId()));
         return completed;
     }
@@ -555,7 +568,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldKeepAnObservedExchangeWhenItsConnectionIsUninstalledBeforeLocalCompletion() {
-        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "code"));
+        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "code"));
         UUID attempt = Objects.requireNonNull(completed.exchangeAttemptId());
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             Connection current = connections.findById(owner.getId()).orElseThrow();
@@ -567,11 +580,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(rows.findById(attempt).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
         assertThat(rows.hasUnresolvedSlackExchange(
-                        ResourceType.OAUTH_EXCHANGE,
-                        team,
-                        "U-BOT",
-                        ProviderResourceAdapter.slackTokenFingerprint(token),
-                        null))
+                        ResourceType.OAUTH_EXCHANGE, team, "U-BOT", SlackTokenCheck.fingerprint(token), null))
                 .isTrue();
         verify(client, never()).revokeStrict(anyString());
         assertThat(connections.findById(owner.getId()).orElseThrow().getState())
@@ -580,8 +589,8 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldKeepThePersistedFingerprintAcrossRestartAndCredentialKeyRotation() {
-        String fingerprint = ProviderResourceAdapter.slackTokenFingerprint(token);
-        UUID attempt = exchanges.begin(ref());
+        String fingerprint = SlackTokenCheck.fingerprint(token);
+        UUID attempt = exchanges.begin(target());
         exchanges.observed(attempt, team, "U-BOT", fingerprint);
         var firstProcess = new CredentialBundleConverter("a".repeat(32));
         owner.setCredentials(new BearerToken(token, null), firstProcess);
@@ -597,7 +606,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(decrypted)
                 .isInstanceOfSatisfying(
                         BearerToken.class,
-                        bearer -> assertThat(ProviderResourceAdapter.slackTokenFingerprint(bearer.token()))
+                        bearer -> assertThat(SlackTokenCheck.fingerprint(bearer.token()))
                                 .isEqualTo(fingerprint));
         persisted.setCredentials(decrypted, restarted);
         connections.saveAndFlush(persisted);
@@ -607,7 +616,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(afterRotation)
                 .isInstanceOfSatisfying(
                         BearerToken.class,
-                        bearer -> assertThat(ProviderResourceAdapter.slackTokenFingerprint(bearer.token()))
+                        bearer -> assertThat(SlackTokenCheck.fingerprint(bearer.token()))
                                 .isEqualTo(fingerprint));
         assertThat(jdbc.queryForObject(
                         "SELECT observed_token_fingerprint FROM provider_resource_repair WHERE id = ?",
@@ -619,15 +628,15 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldUseTheMatchingTokenWhenTheFirstSurvivingOwnerHasAlreadyRotatedItsCredential() {
-        String fingerprint = ProviderResourceAdapter.slackTokenFingerprint(token);
+        String fingerprint = SlackTokenCheck.fingerprint(token);
         UUID repairId = Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
             owner.bindInstanceKey(team);
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
-            owner.setConfig(new ConnectionConfig.SlackConfig(team, "U-BOT", fingerprint, "Team", null, Set.of()));
+            owner.setConfig(new SlackConfig(team, "U-BOT", fingerprint, "Team", null));
             owner = connections.saveAndFlush(owner);
             Workspace otherWorkspace =
                     workspaces.save(WorkspaceTestFixtures.activeWorkspace("second-owner-" + UUID.randomUUID()));
-            Connection other = new Connection(otherWorkspace, IntegrationKind.SLACK, team, owner.getConfig());
+            Connection other = new Connection(otherWorkspace.getId(), IntegrationKind.SLACK, team, owner.getConfig());
             ConnectionFixtures.reachState(other, IntegrationState.UNINSTALLED);
             other = connections.saveAndFlush(other);
             var target = new ProviderResourceAdapter.Resource(
@@ -645,8 +654,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
             for (int index = 0; index < ordered.size(); index++) {
                 Connection connection = ordered.get(index).getConnection();
                 String value = index == 0 ? token + "-rotated" : token;
-                connection.setConfig(new ConnectionConfig.SlackConfig(
-                        team, "U-BOT", ProviderResourceAdapter.slackTokenFingerprint(value), "Team", null, Set.of()));
+                connection.setConfig(new SlackConfig(team, "U-BOT", SlackTokenCheck.fingerprint(value), "Team", null));
                 connection.setCredentials(new BearerToken(value, null), converter);
             }
             return row.getId();

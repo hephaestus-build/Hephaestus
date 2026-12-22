@@ -33,7 +33,7 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private static final long WS = 11L;
     private static final long CONNECTION_ID = 3L;
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.SLACK, WS, "T123");
+    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.SLACK, WS, "T123", CONNECTION_ID);
     private static final Clock NOON = Clock.fixed(Instant.parse("2026-07-01T12:00:00Z"), ZoneOffset.UTC);
 
     /** {@code localTime} in the zone the server schedules in. */

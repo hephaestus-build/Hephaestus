@@ -12,8 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Ages out who changed a connection and why: a connection audit row keeps its admin and free text no longer than the
- * configuration audit keeps its rows. The row itself stays until workspace purge, because the replay guard
- * {@link ConnectionAuditRepository#containsEvent} reads it.
+ * configuration audit keeps its rows. The row itself stays until workspace purge.
  */
 @ConditionalOnServerRole
 @Component

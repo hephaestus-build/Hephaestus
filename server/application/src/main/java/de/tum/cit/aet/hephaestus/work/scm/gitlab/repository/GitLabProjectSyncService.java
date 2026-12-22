@@ -138,7 +138,6 @@ public class GitLabProjectSyncService {
         } catch (GitLabSyncException e) {
             return Optional.empty();
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error(
                     "Failed to sync project: scopeId={}, projectPath={}", scopeId, sanitizeForLog(projectFullPath), e);
             return Optional.empty();
@@ -289,7 +288,6 @@ public class GitLabProjectSyncService {
             Object value,
             String context,
             boolean complete) {
-        graphQlClientProvider.acquirePermission();
         ClientGraphQlResponse response;
         try {
             response = ScmGraphQlRead.execute(
@@ -332,11 +330,8 @@ public class GitLabProjectSyncService {
         }
         if (handled.action() != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE
                 || (complete && !Objects.requireNonNull(response).getErrors().isEmpty())) {
-            GitLabSyncException failure = new GitLabSyncException("Invalid GraphQL response");
-            graphQlClientProvider.recordFailure(failure);
-            throw failure;
+            throw new GitLabSyncException("Invalid GraphQL response");
         }
-        graphQlClientProvider.recordSuccess();
         return Objects.requireNonNull(response);
     }
 }

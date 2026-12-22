@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
@@ -82,7 +82,7 @@ public class OutlineMirrorTransactions {
         if (access.current(grant).isEmpty()) return null;
         long workspaceId = grant.workspaceId();
         long connectionId = grant.connectionId();
-        boolean claimed = DeliveryInbox.claim("outline.document.upsert." + connectionId + "." + documentId);
+        boolean claimed = DeliveryInbox.current().claim("outline.document.upsert." + connectionId + "." + documentId);
         var existing =
                 documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(workspaceId, connectionId, documentId);
         if (!claimed) return existing.map(OutlineDocumentSnapshot::of).orElse(null);
@@ -142,7 +142,7 @@ public class OutlineMirrorTransactions {
                 .filter(doc -> sourceUpdatedAt == null
                         || !ProviderStateVersion.cannotReplace(sourceUpdatedAt, doc.getOutlineUpdatedAt()))
                 .map(doc -> {
-                    if (!DeliveryInbox.claim("outline.document.update." + connectionId + "." + documentId)) {
+                    if (!DeliveryInbox.current().claim("outline.document.update." + connectionId + "." + documentId)) {
                         return OutlineDocumentSnapshot.of(doc);
                     }
                     boolean live = !doc.isDeleted();
@@ -167,7 +167,8 @@ public class OutlineMirrorTransactions {
         if (!access.hold(grant)) return;
         long workspaceId = grant.workspaceId();
         long connectionId = grant.connectionId();
-        if (!DeliveryInbox.claim("outline.collection." + purpose + "." + connectionId + "." + collectionId)) return;
+        if (!DeliveryInbox.current().claim("outline.collection." + purpose + "." + connectionId + "." + collectionId))
+            return;
         collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId)
                 .ifPresentOrElse(
@@ -200,7 +201,7 @@ public class OutlineMirrorTransactions {
     public long dropStaleTombstones(Grant grant, Instant cutoff) {
         if (!access.hold(grant)) return 0;
         long workspaceId = grant.workspaceId();
-        if (!DeliveryInbox.claim("outline.tombstones.prune." + workspaceId)) return 0;
+        if (!DeliveryInbox.current().claim("outline.tombstones.prune." + workspaceId)) return 0;
         return documentRepository.deleteByWorkspaceIdAndDeletedAtBefore(workspaceId, cutoff);
     }
 }

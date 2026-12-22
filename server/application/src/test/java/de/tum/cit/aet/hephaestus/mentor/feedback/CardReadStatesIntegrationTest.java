@@ -276,6 +276,37 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(allowed(card)).containsExactly("WITHDRAW");
     }
 
+    /** The removal can succeed once the workspace uses the account that wrote the copy again. */
+    @Test
+    void shouldOfferTheWithdrawalAgainForACopyOfAnotherAccount() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+        removal(summary, null, "Another account than the current one wrote the posted copy.");
+        jdbc.update("UPDATE feedback_copy SET stop_reason='WRITTEN_BY_ANOTHER_ACCOUNT' WHERE id=?", summary.getId());
+
+        var card = read(page);
+
+        assertPosted(card, AT, summary);
+        assertThat(allowed(card)).containsExactly("WITHDRAW");
+    }
+
+    /** A restore without an answer can have put the words back before the person withdrew them again. */
+    @Test
+    void shouldReadPostedWhileTheRestoreOfAWithdrawnCopyIsUnconfirmed() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
+        withdraw(onWork, AT.plusSeconds(60), developerId);
+        removal(summary, "TRANSIENT", " Provider correction is not confirmed.");
+
+        var card = read(page);
+
+        assertPosted(card, AT, summary);
+        assertThat(allowed(card)).containsExactly("WITHDRAW");
+    }
+
     /** A removal that no retry can make, such as one that the provider cannot make, is not offered again (G22). */
     @Test
     void shouldOfferNoWithdrawalAgainWhenTheRemovalCannotSucceed() {
@@ -573,6 +604,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
         var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
         withdraw(onWork, AT.plusSeconds(60), developerId);
+        decide(onWork, FeedbackDecisionAction.RESTORE, AT.plusSeconds(120), developerId);
         removal(summary, "TRANSIENT", "Provider correction is not confirmed.");
 
         assertThat(allowed(read(page))).containsExactly("POST_EXACT");

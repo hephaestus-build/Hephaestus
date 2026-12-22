@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.InboxMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -27,10 +28,18 @@ class IntegrationMessageMetersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCountTheFirstFailedClaimAfterStartup() {
+        var failures = registry.get(InboxMetrics.CLAIM_FAILURES).counter();
+        assertThat(failures.count()).isZero();
+        meters.claimFailed();
+        assertThat(failures.count()).isOne();
+    }
+
+    @Test
     void shouldRecordHowLongAFirstAttemptWaitedInTheInbox() {
         meters.received(stored(Duration.ofMinutes(7)), 1);
 
-        var lag = registry.get(IntegrationCoreMetrics.INTEGRATION_MESSAGE_LAG)
+        var lag = registry.get(ConnectionMetrics.INTEGRATION_MESSAGE_LAG)
                 .tags("kind", "github")
                 .timer();
         assertThat(lag.count()).isEqualTo(1);
@@ -41,7 +50,7 @@ class IntegrationMessageMetersTest extends BaseUnitTest {
     void shouldLeaveARetryOutOfTheWait() {
         meters.received(stored(Duration.ofMinutes(7)), 2);
 
-        assertThat(registry.find(IntegrationCoreMetrics.INTEGRATION_MESSAGE_LAG).timer())
+        assertThat(registry.find(ConnectionMetrics.INTEGRATION_MESSAGE_LAG).timer())
                 .isNull();
     }
 
@@ -52,7 +61,7 @@ class IntegrationMessageMetersTest extends BaseUnitTest {
                 IntegrationMessageMeters.Outcome.COMPLETED,
                 1);
 
-        assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
+        assertThat(registry.get(ConnectionMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
                         .tags("kind", "unknown", "outcome", "completed")
                         .timer()
                         .count())

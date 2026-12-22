@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.test.context.TestComponent;
@@ -52,11 +51,10 @@ public class MonitoredPullRequestData {
     public ReviewIntegrationData.Scenario of(ReviewIntegrationData.Scenario seed) {
         long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         var connection = new Connection(
-                seed.workspace(),
+                seed.workspace().getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
-                new ConnectionConfig.GitHubAppConfig(
-                        installation, seed.workspace().getAccountLogin(), null, Set.of()));
+                new GitHubAppConfig(installation, seed.workspace().getAccountLogin(), null));
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var provider = providers

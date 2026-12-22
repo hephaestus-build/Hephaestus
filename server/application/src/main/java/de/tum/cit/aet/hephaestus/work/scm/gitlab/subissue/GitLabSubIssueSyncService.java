@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -129,8 +128,6 @@ public class GitLabSubIssueSyncService {
                     break;
                 }
 
-                graphQlClientProvider.acquirePermission();
-
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
                         client.documentName(DOCUMENT_NAME)
                                 .variable("fullPath", projectPath)
@@ -143,7 +140,6 @@ public class GitLabSubIssueSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     break;
                 }
                 if (!Objects.requireNonNull(response).getErrors().isEmpty()

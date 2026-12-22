@@ -5,10 +5,11 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.jackson.GitHubRepositoryOwnerMi
 import de.tum.cit.aet.hephaestus.work.scm.github.jackson.GitHubRequestedReviewerMixin;
 import de.tum.cit.aet.hephaestus.work.scm.github.jackson.GitHubStatusCheckRollupContextMixin;
 import de.tum.cit.aet.hephaestus.work.scm.github.metrics.GitHubMetrics;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.resolver.DefaultAddressResolverGroup;
@@ -176,7 +176,7 @@ public class GitHubGraphQlConfig {
                 .baseUrl(GITHUB_GRAPHQL_URL)
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
-                .defaultHeaders(ScmApiVersion::applyToGitHub)
+                .defaultHeaders(GitHubRestApi::setVersion)
                 .exchangeStrategies(strategies)
                 // Outermost, so it sees the answer after every retry.
                 .filter(credentialRefusalFilter)
@@ -190,7 +190,7 @@ public class GitHubGraphQlConfig {
 
     @Bean
     public HttpGraphQlClient gitHubGraphQlClient(
-            WebClient gitHubGraphQlWebClient, SilentModeGraphQlClientFactory clientFactory) {
+            WebClient gitHubGraphQlWebClient, ProviderGraphQlClientFactory clientFactory) {
         // Operations are loaded from graphql/github/operations/ by name.
         // Shared fragments are appended selectively: only those actually referenced (transitively via
         // ...FragmentName spreads) are included, which is what satisfies GraphQL spec §5.5.1.4

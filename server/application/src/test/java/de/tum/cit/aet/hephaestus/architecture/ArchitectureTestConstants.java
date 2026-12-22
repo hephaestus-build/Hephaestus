@@ -89,8 +89,8 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + ".workspaces.spi.."
     };
 
-    /** The ports of every module. Connections names its folders by their use, so none of them is called {@code spi}. */
-    static final String[] PORTS = {
+    /** The folders whose interfaces another module implements in an adapter. */
+    static final String[] SPI_FOLDERS = {
         BASE_PACKAGE + "..spi..", BASE_PACKAGE + ".connections.api..", BASE_PACKAGE + ".connections.provider.."
     };
 

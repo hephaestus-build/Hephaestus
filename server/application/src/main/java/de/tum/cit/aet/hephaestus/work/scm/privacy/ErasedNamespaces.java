@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ErasedNamespaceRemedyAudit;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLoginErasure;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabGroups;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
@@ -41,6 +42,7 @@ class ErasedNamespaces {
     private final NamespaceErasureConnectionRepository pending;
     private final WorkspaceNamespaceErasure workspaces;
     private final ConnectionLoginErasure connections;
+    private final GitLabGroups groups;
     private final WorkspaceSlugService slugs;
     private final ErasedNamespaceRemedyAudit audit;
 
@@ -101,7 +103,7 @@ class ErasedNamespaces {
         if (!workspace.purged() || !workspace.personal())
             throw refused("Only a purged personal workspace's namespace can be erased.");
         if (workspace.erased()) throw refused("This workspace's namespace is erased already.");
-        if (connections.belongsToGitLabGroup(workspaceId))
+        if (groups.belongsToGroup(workspaceId))
             throw refused("The workspace belongs to a GitLab group, so its namespace is not a person's.");
         if (!connections.allScm(workspaceId, confirmed))
             throw refused("Every connection must be a GitHub or GitLab connection of this workspace.");

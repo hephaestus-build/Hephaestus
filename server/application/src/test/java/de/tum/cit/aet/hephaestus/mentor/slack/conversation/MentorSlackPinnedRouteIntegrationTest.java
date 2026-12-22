@@ -17,26 +17,27 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBots;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntakeTestSupport;
@@ -90,7 +91,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import mockwebserver3.Dispatcher;
@@ -134,6 +134,9 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CredentialReader credentialReader;
+
+    @Autowired
+    private SlackBots bots;
 
     @Autowired
     private CredentialBundleConverter converter;
@@ -224,9 +227,10 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         var posts = new CopyOnWriteArrayList<String>();
         try (MockWebServer slackApi = slackApi(team, posts);
                 var slack = new SlackMessageService(
-                        new SlackCredentialProvider(connectionService, credentialReader),
+                        new SlackCredentialProvider(connectionService, credentialReader, bots),
+                        (_, _, _) -> {},
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        new OutboundEgressGuard(() -> false, () -> false),
+                        EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),
                         new SlackProperties(slackApi.url("/").toString()))) {
             assertThat(executor(slack, runtime).runNow(action)).isPresent();
@@ -318,9 +322,10 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         var writes = new CopyOnWriteArrayList<String>();
         try (MockWebServer slackApi = slackApi(team, writes);
                 var slack = new SlackMessageService(
-                        new SlackCredentialProvider(connectionService, credentialReader),
+                        new SlackCredentialProvider(connectionService, credentialReader, bots),
+                        (_, _, _) -> {},
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        new OutboundEgressGuard(() -> false, () -> false),
+                        EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),
                         new SlackProperties(slackApi.url("/").toString()))) {
             assertThat(executor(slack, runtime).runNow(action)).isPresent();
@@ -364,12 +369,9 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
         long connection = Objects.requireNonNull(connections
                 .saveAndFlush(new Connection(
-                        workspace,
-                        IntegrationKind.SLACK,
-                        null,
-                        new ConnectionConfig.SlackConfig(null, null, null, Set.of())))
+                        workspace.getId(), IntegrationKind.SLACK, null, new SlackConfig(null, null, null)))
                 .getId());
-        install(connection, team, account, "first-token-" + suffix);
+        install(connection, team, "first-token-" + suffix);
         var binding = new Binding(workspaceId, connection, team);
         // The first question in the direct message opens the person's notice, which stands for its receipt.
         ask(binding, asker, account, dm, "100.000001");
@@ -381,17 +383,12 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         long generation = guardGeneration(connection);
 
         switch (change) {
-            case "reinstalled" -> install(connection, team, account, "second-token-" + suffix);
+            case "reinstalled" -> install(connection, team, "second-token-" + suffix);
             case "disconnected" -> {
                 connectionLifecycle.disconnect(
                         connections.findById(connection).orElseThrow(),
-                        new ConnectionLifecycle.TransitionRequest(
-                                IntegrationState.UNINSTALLED,
-                                "DISCONNECT",
-                                "SYSTEM",
-                                null,
-                                UUID.randomUUID().toString(),
-                                "Pinned route"),
+                        new ConnectionLifecycle.Cause(
+                                "DISCONNECT", "SYSTEM", null, UUID.randomUUID().toString(), "Pinned route"),
                         strategy);
                 assertThat(owner.queryForObject("SELECT count(*) FROM agent_action WHERE id = ?", Long.class, action))
                         .as("the disconnect erased the queued receipt")
@@ -403,9 +400,10 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         var posts = new CopyOnWriteArrayList<String>();
         try (MockWebServer slackApi = slackApi(team, dm, asker, posts);
                 var slack = new SlackMessageService(
-                        new SlackCredentialProvider(connectionService, credentialReader),
+                        new SlackCredentialProvider(connectionService, credentialReader, bots),
+                        (_, _, _) -> {},
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        new OutboundEgressGuard(() -> false, () -> false),
+                        EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),
                         new SlackProperties(slackApi.url("/").toString()))) {
             var _ = executor(slack, context.getBean(MentorEffectProofs.class)).runNow(action);
@@ -457,10 +455,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     private Connection slackConnection(Workspace workspace, String team, String token) {
         var connection = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "UBOT", null, null, null, Set.of()));
+                workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "UBOT", null, null, null));
         connection.setCredentials(new BearerToken(token, null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);
@@ -513,20 +508,22 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The product's OAuth completion, which installs the connection or reinstalls it on the same team. */
-    private void install(long connection, String team, long account, String token) {
+    private void install(long connection, String team, String token) {
         when(oauth.exchangeCode(anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
         when(oauth.botIdentity(token)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
         Connection current = connections.findById(connection).orElseThrow();
-        var ref = new IntegrationRef(
-                IntegrationKind.SLACK,
-                Objects.requireNonNull(current.getWorkspace().getId()),
-                current.getInstanceKey(),
-                connection);
-        var completed = strategy.finalizeConnect(ref, Map.of("code", "code-" + token));
+        var completed = strategy.finalizeConnect(ConnectionTarget.of(current.toRef()), Map.of("code", "code-" + token));
         assertThat(completed).isInstanceOf(ConnectFinalization.Completed.class);
-        callbacks.completeConnection(current, (ConnectFinalization.Completed) completed, account);
+        callbacks.completeConnection(current, (ConnectFinalization.Completed) completed, installer());
+    }
+
+    /** The member who asks administers nothing, so someone else connects Slack for the workspace. */
+    private long installer() {
+        var installer = new Account("Slack installer");
+        installer.setAppRole(Account.AppRole.APP_ADMIN);
+        return Objects.requireNonNull(accounts.saveAndFlush(installer).getId());
     }
 
     private void link(long account, String slackUser, String team) {
@@ -564,8 +561,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     private long guardGeneration(long connection) {
-        return Objects.requireNonNull(owner.queryForObject(
-                "SELECT generation FROM slack_binding_guard WHERE connection_id = ?", Long.class, connection));
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT binding_generation FROM connection WHERE id = ?", Long.class, connection));
     }
 
     private static MockResponse json(String body) {

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -20,27 +21,34 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineNavigationNode;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineUser;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -66,6 +74,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -148,6 +158,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRepository;
 
     @Autowired
+    private WorkspaceSummaryQuery workspaceStates;
+
+    @Autowired
+    private ConnectionHooks connectionHooks;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
@@ -160,7 +176,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private DeliveryInbox inbox;
+    private ProviderEventDispatch inbox;
 
     @Autowired
     private ProviderEventStore eventStore;
@@ -196,7 +212,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private OutlineAccess access;
 
     @Autowired
-    private ConnectionSources sources;
+    private ConnectionGrants connectionGrants;
+
+    @Autowired
+    private CredentialReader credentialReader;
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     private Grant grant() {
         return access.require(workspaceId).grant();
@@ -215,11 +237,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("outline-sync"));
         workspaceId = workspace.getId();
 
-        Connection connection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                "team-1",
-                new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.OUTLINE, "team-1", new OutlineConfig(SERVER_URL));
+
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionId = connectionRepository.save(connection).getId();
@@ -253,9 +273,20 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFindNothingThroughTheOldReferenceAfterTheWorkspaceConnectedAnotherTeam() {
+        var held = grant().ref();
+        retireConnection();
+        long other = otherTeam(IntegrationState.ACTIVE);
+
+        assertThat(access.find(held)).isEmpty();
+        assertThat(access.findActive(workspaceId).map(OutlineAccess.Install::connectionId))
+                .contains(other);
+    }
+
+    @Test
     void shouldKeepWorkingAfterTheWorkspaceDisconnectedAnotherTeam() {
         saveBody(connectionId, COLLECTION_ID, "current body");
-        long former = formerTeam();
+        long former = otherTeam(IntegrationState.UNINSTALLED);
         saveBody(former, COLLECTION_ID, "former body");
 
         scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, docOneUpdate());
@@ -271,14 +302,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .getBodyMarkdown();
     }
 
-    private long formerTeam() {
+    private long otherTeam(IntegrationState state) {
         var other = new Connection(
-                workspaceRepository.findById(workspaceId).orElseThrow(),
-                IntegrationKind.OUTLINE,
-                "team-2",
-                new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
+                workspaceId, IntegrationKind.OUTLINE, "team-2", new OutlineConfig("https://other.example.test"));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
-        ConnectionFixtures.reachState(other, IntegrationState.UNINSTALLED);
+        if (state != IntegrationState.ACTIVE) ConnectionFixtures.reachState(other, state);
         return connectionRepository.saveAndFlush(other).getId();
     }
 
@@ -339,9 +367,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldApplyADeletionOnItsRetryWhenTheKeyIsReplacedWhileItIsHandled() {
-        var connection = storedConnection(connectionId);
-        connection.setConfig(new ConnectionConfig.OutlineConfig(SERVER_URL, "sub", "key/route", Set.of()));
-        connectionRepository.saveAndFlush(connection);
+        ConnectionHookFixtures.store(
+                transactions,
+                connectionRepository,
+                connectionHooks,
+                workspaceId,
+                connectionId,
+                ConnectionHookFixtures.subscription("sub", "key/route"));
         saveBody(connectionId, COLLECTION_ID, "delete this body");
         when(outlineApiClient.getDocumentInfo(eq(SERVER_URL), anyString(), eq(DOC_ONE)))
                 .thenAnswer(call -> {
@@ -351,11 +383,20 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                     return Optional.empty();
                 })
                 .thenReturn(Optional.empty());
+        var admitting = new OutlineConnectionResolver(
+                connectionRepository,
+                connectionHooks,
+                connectionGrants,
+                credentialReader,
+                workspaceLocks,
+                new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                workspaceStates,
+                mock(IntegrationAttention.class));
         var handler = new OutlineWebhookMessageHandler(
-                sources, access, scheduler, JsonMapper.builder().build(), new OutlineOriginPolicy(Set.of(SERVER_URL)));
+                admitting, scheduler, JsonMapper.builder().build());
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
-                Map.of(ProviderEvent.OUTLINE_ROUTE, "key/route"),
+                Map.of(OutlineDeliveryRoute.ROUTE, "key/route"),
                 "{\"webhookSubscriptionId\":\"sub\",\"event\":\"documents.delete\",\"payload\":{\"id\":\"%s\"}}"
                         .formatted(DOC_ONE)
                         .getBytes(StandardCharsets.UTF_8),
@@ -500,7 +541,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         inbox.dispatch(delivery, 1, RECEIVED_AT, () -> {
             assertThat(eventRecorder.record(queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK))
                     .isEmpty();
-            assertThat(DeliveryInbox.completed("outline.document.event." + snapshot.id()))
+            assertThat(DeliveryInbox.current().completed("outline.document.event." + snapshot.id()))
                     .isFalse();
         });
         assertThat(items.findSource(workspaceId, DocumentEvents.DOCUMENT.value(), snapshot.id()))

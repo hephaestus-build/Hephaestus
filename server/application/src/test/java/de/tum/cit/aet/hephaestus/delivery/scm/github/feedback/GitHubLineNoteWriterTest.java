@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -12,13 +13,13 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
@@ -30,6 +31,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.conformance.InlineFeedbackContract;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -73,8 +76,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
     private static final String COMMIT = "b".repeat(40);
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
-    private static final FeedbackTarget TARGET =
-            ScmFeedbackFixtures.target(new IntegrationRef(IntegrationKind.GITHUB, 1L, null), "owner/repo#42", COMMIT);
+    private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
+            new IntegrationRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", COMMIT);
     private final GitHubGraphQlClientProvider provider = mock(GitHubGraphQlClientProvider.class);
     private final GitHubPrNodeIdResolver resolver = mock(GitHubPrNodeIdResolver.class);
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
@@ -95,6 +98,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                 provider, resolver, guard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
         var client = mock(HttpGraphQlClient.class);
         lenient().when(provider.forScope(1L)).thenReturn(client);
+        lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
         lenient().when(resolver.resolve(1L, "owner", "repo", 42)).thenReturn("PR_42");
         lenient().when(client.documentName(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
@@ -116,13 +120,15 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @ParameterizedTest
-    @CsvSource({"true, original, EDITED", "false, original, UNSUPPORTED", "true, different, UNSUPPORTED"})
+    @CsvSource({"true, original, EDITED", "false, original, WRITTEN_BY_ANOTHER_ACCOUNT", "true, different, UNSUPPORTED"
+    })
     void shouldEditOnlyTheRecordedBotCommentInItsThread(boolean author, String key, CopyUpdateKind expected) {
         var original = note("original", 10);
         var replacement = note("revision", 10, "Corrected words");
         var copy = new CopyReceipt(replacement.copyId(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
         var client = mock(HttpGraphQlClient.class);
         when(provider.forScope(1L)).thenReturn(client);
+        lenient().when(provider.forWrites(eq(1L), any())).thenReturn(client);
         when(client.document(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
             var request = mock(GraphQlClient.RequestSpec.class);
@@ -164,6 +170,36 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                     .singleElement()
                     .satisfies(body -> assertThat(body).contains("Corrected words", replacement.writeMarker()));
         else assertThat(writes).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, true, GONE", "false, true, GONE", "true, false, TRANSIENT", "false, false, TRANSIENT"})
+    void shouldReportALineNoteGoneOnlyWhileItsPullRequestIsReadable(
+            boolean error, boolean readable, CopyUpdateKind expected) {
+        when(provider.forScope(1L)).thenReturn(ScriptedGraphQlClient.of(request -> {
+            if (request.document().equals("GetPullRequestNodeId"))
+                return Mono.just(GraphQlResponses.of(
+                        readable ? Map.of("repository", Map.of("pullRequest", Map.of("id", "PR_42"))) : Map.of(),
+                        List.of()));
+            assertThat(request.document()).contains("ReadPracticeCopy");
+            return Mono.just(GraphQlResponses.of(
+                    Map.of(),
+                    error
+                            ? List.of(GraphQlResponses.error(
+                                    "Could not resolve to a node with the global id of 'PRRC_1'", "node"))
+                            : List.of()));
+        }));
+        var reading = new GitHubLineNoteWriter(
+                provider,
+                new GitHubPrNodeIdResolver(provider),
+                guard,
+                ScmFeedbackFixtures.resolver(),
+                ScmFeedbackFixtures.formatter());
+        var copy = new CopyReceipt(UUID.randomUUID(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
+
+        assertThat(reading.retract(TARGET, List.of(copy)))
+                .singleElement()
+                .satisfies(update -> assertThat(update.kind()).isEqualTo(expected));
     }
 
     @Test
@@ -471,7 +507,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         when(provider.isRateLimitCritical(1L)).thenReturn(true);
         providerHead = "c".repeat(40);
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
-        verify(provider, never()).forScope(anyLong());
+        verify(provider, never()).forWrites(anyLong(), any());
     }
 
     @Test

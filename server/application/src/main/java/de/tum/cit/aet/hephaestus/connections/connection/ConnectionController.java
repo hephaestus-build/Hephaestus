@@ -4,8 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
@@ -118,7 +117,7 @@ public class ConnectionController {
             description = "The workspace does not exist, or the account cannot open it",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<IntegrationCatalogEntryDTO>> getIntegrationCatalog(WorkspaceContext workspace) {
-        return ResponseEntity.ok(admin.catalog(workspace.id(), strategies.connectable()));
+        return ResponseEntity.ok(admin.catalog(workspace.id()));
     }
 
     @GetMapping("/{id}")
@@ -169,7 +168,7 @@ public class ConnectionController {
     @ApiResponse(
             responseCode = "409",
             description =
-                    "An earlier connection to the same place is not cleaned up yet, or the workspace already has an Outline connection",
+                    "An earlier connection to the same place is not cleaned up yet, or the workspace already has a connection of this kind",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",
@@ -184,10 +183,9 @@ public class ConnectionController {
             WorkspaceContext workspace,
             @Valid @RequestBody CreateConnectionRequest body,
             HttpServletResponse response) {
-        ConnectionStrategy strategy = strategies.forKind(body.integration());
-        if (strategy == null) {
-            throw new InvalidInputException("This instance cannot connect that integration.");
-        }
+        ConnectionStrategy strategy = strategies
+                .find(body.integration())
+                .orElseThrow(() -> new InvalidInputException("This instance cannot connect that integration."));
 
         long accountId = CurrentAccount.requireId();
         ConnectInitiation initiation = strategy.initiate(new ConnectionStrategy.InitiateRequest(
@@ -250,8 +248,8 @@ public class ConnectionController {
     @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
     @RecentSignInExempt(
             reason =
-                    "grants no access, but erases for good: the synced work, and for Slack the messages and the channel"
-                            + " consent")
+                    "grants no access, but erases for good what the connection brought: the synced work, or the messages"
+                            + " and the channel consent")
     public ResponseEntity<Void> disconnectConnection(
             WorkspaceContext workspace,
             @PathVariable Long id,
@@ -263,14 +261,13 @@ public class ConnectionController {
         EntityTagPrecondition precondition = ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch);
         connectionLifecycle.disconnect(
                 connection,
-                TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
+                Cause.byAccount(
                         "DISCONNECT",
                         "ADMIN",
                         CurrentAccount.requireId(),
                         "disconnect-" + connection.getId() + "-" + UUID.randomUUID(),
                         null),
-                strategies.forKind(connection.getKind()),
+                strategies.find(connection.getKind()).orElse(null),
                 locked -> EntityTagPrecondition.requireExact(
                         precondition, Long.toString(locked.getLifecycleGeneration())));
         return ResponseEntity.noContent().build();

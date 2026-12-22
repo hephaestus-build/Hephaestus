@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubWebhookRedelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedelivery;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;

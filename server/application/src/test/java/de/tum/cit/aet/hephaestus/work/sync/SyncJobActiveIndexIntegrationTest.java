@@ -9,11 +9,11 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionBusyException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -30,7 +30,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
@@ -95,10 +94,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 AccountType.ORG,
                 owner);
         connection = connectionRepository.save(new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "200",
-                new ConnectionConfig.GitHubAppConfig(200L, "sync-index-org", null, Set.of())));
+                workspace.getId(), IntegrationKind.GITHUB, "200", new GitHubAppConfig(200L, "sync-index-org", null)));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
     }
@@ -466,13 +462,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThatThrownBy(() -> connectionLifecycle.disconnect(
                         connection,
-                        ConnectionLifecycle.TransitionRequest.byAccount(
-                                IntegrationState.UNINSTALLED,
-                                "DISCONNECT",
-                                "ADMIN",
-                                null,
-                                "disconnect-race-test",
-                                "disconnect"),
+                        ConnectionLifecycle.Cause.byAccount(
+                                "DISCONNECT", "ADMIN", null, "disconnect-race-test", "disconnect"),
                         mock(ConnectionStrategy.class)))
                 .isInstanceOf(ConnectionBusyException.class)
                 .hasMessageContaining("active sync job");
@@ -497,15 +488,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         // which is deliberately unfenced.
         SyncJob active = activeJob();
 
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "WORKSPACE_PURGED",
-                        "SYSTEM",
-                        "workspace-purge",
-                        "purge-with-active-job",
-                        "Cascade from workspace PURGE"));
+        ConnectionFixtures.end(connectionLifecycle, connection);
 
         assertThat(connectionRepository
                         .findById(connection.getId())

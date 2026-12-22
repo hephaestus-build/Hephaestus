@@ -7,7 +7,6 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyP
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PORTS;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRACTICE_CODE;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beFinalOrHaveOnlyPrivateConstructors;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beImmutable;
@@ -89,10 +88,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         @DisplayName("SPIs do not depend on Spring framework")
         void spiInterfacesAreFrameworkAgnostic() {
             ArchRule rule = noClasses()
-                    .that()
-                    .resideInAnyPackage(PORTS)
-                    .and()
-                    .areInterfaces()
+                    .that(PublishedTypes.PORT_INTERFACES)
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(

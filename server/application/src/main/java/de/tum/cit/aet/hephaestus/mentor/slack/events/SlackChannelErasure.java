@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -41,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SlackChannelErasure {
     private static final Logger log = LoggerFactory.getLogger(SlackChannelErasure.class);
 
-    private final ProviderEventStore providerEvents;
+    private final StoredEvents providerEvents;
     private final SlackThreadRepository threads;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository consentEvents;
@@ -54,7 +55,7 @@ public class SlackChannelErasure {
     private final PrivacyJournal journal;
 
     public SlackChannelErasure(
-            ProviderEventStore providerEvents,
+            StoredEvents providerEvents,
             SlackThreadRepository threads,
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentEventRepository consentEvents,
@@ -157,7 +158,7 @@ public class SlackChannelErasure {
     }
 
     private void eraseChannelRows(long workspaceId, String channelId) {
-        providerEvents.deleteResource(workspaceId, "slack", channelId);
+        providerEvents.deleteResource(workspaceId, IntegrationKind.SLACK, channelId);
         List<Long> threadIds = threads.findIdsByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
         channels.revokeConsent(workspaceId, channelId);
         conversationFeedback.eraseForThreads(workspaceId, threadIds);

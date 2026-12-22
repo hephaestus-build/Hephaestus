@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ReplacementTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
@@ -63,7 +64,7 @@ public class ConnectionTokenReplacement {
      * The provider answers between two transactions, so the write admits the token only for the credential that the
      * first one saw. The old token may be one that the server can no longer read, since this is the way out of that.
      */
-    public void replace(long workspaceId, long connectionId, String token) {
+    public void replace(long workspaceId, long connectionId, String token, long accountId) {
         Target target = Objects.requireNonNull(transactions.execute(status -> target(workspaceId, connectionId)));
         IntegrationKind kind = target.connection().kind();
         checks.stream()
@@ -75,10 +76,17 @@ public class ConnectionTokenReplacement {
         transactions.executeWithoutResult(status -> {
             // The workspace before the connection, as a purge locks them. A suspended workspace takes no new token.
             if (!workspaces.holdActive(workspaceId)) {
-                throw changedMeanwhile();
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "This workspace is no longer active, so Hephaestus kept the stored token. If the workspace is suspended, resume it and try again.");
             }
             BearerTokenReplacement replacement = replaceToken
-                    .replace(workspaceId, kind, new BearerToken(token, null), target.grant())
+                    .replace(
+                            workspaceId,
+                            kind,
+                            new BearerToken(token, null),
+                            target.grant(),
+                            Cause.credentialReplaced(connectionId, accountId))
                     .orElseThrow(ConnectionTokenReplacement::changedMeanwhile);
             // rotatedAt is what makes this row exist at all: a new token leaves every other component identical, and
             // ConfigAuditRecorder drops an update whose diff is empty.
@@ -106,7 +114,7 @@ public class ConnectionTokenReplacement {
         Connection connection = connections
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Connection", Long.toString(connectionId)));
-        if (!connection.getConfig().takesPastedToken()) {
+        if (connection.getConfig().credentialUse() != ConnectionConfig.CredentialUse.PASTED) {
             throw new ConnectionModeConflictException(
                     "This connection gets its access from the provider. It has no token that you can replace.");
         }

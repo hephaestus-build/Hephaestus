@@ -1105,7 +1105,7 @@ export type ConnectionDetail = {
 	webhookFailure?: ConnectionConfigWebhookFailure;
 };
 
-export type ConnectionHealth = "PENDING" | "HEALTHY" | "DEGRADED" | "FAILED" | "DISCONNECTED";
+export type ConnectionHealth = "HEALTHY" | "DEGRADED" | "FAILED" | "DISCONNECTED";
 
 /**
  * What an admin must do before the integration is connected
@@ -1229,10 +1229,14 @@ export type ConsentStatus = {
  * A provider event that failed for good: its provider, why, and whether someone replayed it.
  */
 export type ConsumerDeadLetter = {
+	/**
+	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
+	 */
+	earliestRetryAt?: Date;
 	errorClass: string;
 	failedAt: Date;
 	id: number;
-	provider: string;
+	provider: IntegrationKind;
 	receivedAt: Date;
 	replayedAt?: Date;
 	replayedBy?: number;
@@ -2117,7 +2121,7 @@ export type CreateWorkspaceRequest = {
 	 */
 	accountLogin: string;
 	/**
-	 * Type of account (USER or ORG)
+	 * Type of account (USER or ORG). The workspace stores the type that the provider reports.
 	 */
 	accountType: AccountType;
 	/**
@@ -2141,7 +2145,7 @@ export type CreateWorkspaceRequest = {
 	 */
 	selectedProjectIds?: Array<number>;
 	/**
-	 * For GitLab, the default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.
+	 * The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.
 	 */
 	serverUrl?: string;
 	/**
@@ -2889,7 +2893,8 @@ export type FeedbackStopReason =
 	| "NOT_SENT_AGAIN"
 	| "DEADLINE_PASSED"
 	| "RESTORE_HELD"
-	| "LINEAGE_CLOSED";
+	| "LINEAGE_CLOSED"
+	| "WRITTEN_BY_ANOTHER_ACCOUNT";
 
 export type FeedbackTriage = {
 	resolved: boolean;
@@ -12309,6 +12314,10 @@ export type ListGitHubInstallationsData = {
 
 export type ListGitHubInstallationsErrors = {
 	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -12323,7 +12332,7 @@ export type ListGitHubInstallationsError =
 
 export type ListGitHubInstallationsResponses = {
 	/**
-	 * OK
+	 * Each installation, with its decision
 	 */
 	200: Array<GitHubInstallationRequest>;
 };
@@ -12342,6 +12351,22 @@ export type AdoptGitHubInstallationData = {
 
 export type AdoptGitHubInstallationErrors = {
 	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * No GitHub App installation has this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * The installation cannot become a workspace. The answer says why.
+	 */
+	409: ProblemDetail;
+	/**
+	 * GitHub did not answer
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -12356,7 +12381,7 @@ export type AdoptGitHubInstallationError =
 
 export type AdoptGitHubInstallationResponses = {
 	/**
-	 * OK
+	 * The installation and its new workspace
 	 */
 	200: GitHubInstallationRequest;
 };
@@ -12375,6 +12400,18 @@ export type DeclineGitHubInstallationData = {
 
 export type DeclineGitHubInstallationErrors = {
 	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * No GitHub App installation has this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * The installation does not wait for a decision
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -12389,7 +12426,7 @@ export type DeclineGitHubInstallationError =
 
 export type DeclineGitHubInstallationResponses = {
 	/**
-	 * OK
+	 * The declined installation
 	 */
 	200: GitHubInstallationRequest;
 };
@@ -12409,6 +12446,14 @@ export type ListInstallationDeadLettersData = {
 
 export type ListInstallationDeadLettersErrors = {
 	/**
+	 * The cursor is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -12423,7 +12468,7 @@ export type ListInstallationDeadLettersError =
 
 export type ListInstallationDeadLettersResponses = {
 	/**
-	 * OK
+	 * A page of dead letters, oldest first
 	 */
 	200: CursorPageDtoConsumerDeadLetter;
 };
@@ -12442,6 +12487,18 @@ export type ReplayInstallationDeadLetterData = {
 
 export type ReplayInstallationDeadLetterErrors = {
 	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * No unassigned dead letter has this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * The replay could not be recorded, so nothing changed
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -12456,7 +12513,7 @@ export type ReplayInstallationDeadLetterError =
 
 export type ReplayInstallationDeadLetterResponses = {
 	/**
-	 * OK
+	 * The dead letter, which waits to be processed again
 	 */
 	200: ConsumerDeadLetter;
 };
@@ -14703,6 +14760,10 @@ export type ListInstanceProviderRepairsData = {
 
 export type ListInstanceProviderRepairsErrors = {
 	/**
+	 * The account is not an instance admin
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -14717,7 +14778,7 @@ export type ListInstanceProviderRepairsError =
 
 export type ListInstanceProviderRepairsResponses = {
 	/**
-	 * OK
+	 * A page of the provider repairs of this instance
 	 */
 	200: OffsetPageDtoProviderResourceRepair;
 };
@@ -15953,6 +16014,22 @@ export type ClaimGitHubInstallationData = {
 
 export type ClaimGitHubInstallationErrors = {
 	/**
+	 * The code from GitHub is absent or not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * GitHub does not confirm that this person can access the installation
+	 */
+	403: ProblemDetail;
+	/**
+	 * The installation cannot become a workspace. The answer says why.
+	 */
+	409: ProblemDetail;
+	/**
+	 * The GitHub App is not set up here, or GitHub did not answer
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -15967,7 +16044,7 @@ export type ClaimGitHubInstallationError =
 
 export type ClaimGitHubInstallationResponses = {
 	/**
-	 * OK
+	 * What happens with the installation now
 	 */
 	200: GitHubInstallationClaim;
 };
@@ -16423,11 +16500,15 @@ export type CallbackGetErrors = {
 	 */
 	400: ProblemDetail;
 	/**
+	 * The caller accepts only JSON, and the person who started may not connect tools in the workspace
+	 */
+	403: ProblemDetail;
+	/**
 	 * The caller accepts only JSON, and this server has no such integration or the workspace is gone
 	 */
 	404: ProblemDetail;
 	/**
-	 * The caller accepts only JSON, and the connection changed in the meantime or belongs to another workspace
+	 * The caller accepts only JSON, and the workspace was busy, or the connection changed in the meantime or belongs to another workspace
 	 */
 	409: ProblemDetail;
 	/**
@@ -16465,11 +16546,15 @@ export type CallbackPostErrors = {
 	 */
 	400: ProblemDetail;
 	/**
+	 * The caller accepts only JSON, and the person who started may not connect tools in the workspace
+	 */
+	403: ProblemDetail;
+	/**
 	 * The caller accepts only JSON, and this server has no such integration or the workspace is gone
 	 */
 	404: ProblemDetail;
 	/**
-	 * The caller accepts only JSON, and the connection changed in the meantime or belongs to another workspace
+	 * The caller accepts only JSON, and the workspace was busy, or the connection changed in the meantime or belongs to another workspace
 	 */
 	409: ProblemDetail;
 	/**
@@ -18764,7 +18849,7 @@ export type GetSlackUserPreferencesError =
 
 export type GetSlackUserPreferencesResponses = {
 	/**
-	 * OK
+	 * The preferences for each workspace where the account has a Slack link
 	 */
 	200: SlackUserPreferences;
 };
@@ -18950,6 +19035,26 @@ export type CreateWorkspaceData = {
 
 export type CreateWorkspaceErrors = {
 	/**
+	 * The request is not valid. The answer names each field to correct.
+	 */
+	400: ProblemDetail;
+	/**
+	 * Only an instance admin may create a workspace here, the account has no link to the provider, or the provider is not enabled
+	 */
+	403: ProblemDetail;
+	/**
+	 * The slug is taken, or the account does not have exactly one link to the server of the provider
+	 */
+	409: ProblemDetail;
+	/**
+	 * The provider refused the token, or did not find the account or a repository. Nothing was created.
+	 */
+	422: ProblemDetail;
+	/**
+	 * The provider gave no answer that confirms or refuses the token. Nothing was created.
+	 */
+	502: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -18979,6 +19084,22 @@ export type ListGitLabGroupsData = {
 
 export type ListGitLabGroupsErrors = {
 	/**
+	 * The token is absent, or the server address is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Only an instance admin may create a workspace here, or GitLab is not enabled
+	 */
+	403: ProblemDetail;
+	/**
+	 * GitLab refused the token, or this instance reads another GitLab server
+	 */
+	422: ProblemDetail;
+	/**
+	 * GitLab did not return the groups
+	 */
+	502: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -19007,6 +19128,18 @@ export type GitLabPreflightData = {
 };
 
 export type GitLabPreflightErrors = {
+	/**
+	 * The token is absent, or the server address is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Only an instance admin may create a workspace here, or GitLab is not enabled
+	 */
+	403: ProblemDetail;
+	/**
+	 * This instance reads another GitLab server
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -19039,6 +19172,22 @@ export type ListGitLabProjectsData = {
 };
 
 export type ListGitLabProjectsErrors = {
+	/**
+	 * The token or the group is absent, or the cursor or the server address is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Only an instance admin may create a workspace here, or GitLab is not enabled
+	 */
+	403: ProblemDetail;
+	/**
+	 * GitLab refused the token, the token cannot read the group, or this instance reads another GitLab server
+	 */
+	422: ProblemDetail;
+	/**
+	 * GitLab did not return the projects
+	 */
+	502: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -20677,7 +20826,7 @@ export type CreateConnectionErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * An earlier connection to the same place is not cleaned up yet, or the workspace already has an Outline connection
+	 * An earlier connection to the same place is not cleaned up yet, or the workspace already has a connection of this kind
 	 */
 	409: ProblemDetail;
 	/**
@@ -21177,7 +21326,7 @@ export type ReplaceConnectionTokenErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The connection takes no token or is not active, the integration is off on this server, or the connection or its token changed during the request
+	 * The connection takes no token or is not active, the integration is off on this server, or the workspace, the connection or its token changed during the request
 	 */
 	409: ProblemDetail;
 	/**
@@ -22092,6 +22241,18 @@ export type ListConsumerDeadLettersData = {
 
 export type ListConsumerDeadLettersErrors = {
 	/**
+	 * The cursor is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -22106,7 +22267,7 @@ export type ListConsumerDeadLettersError =
 
 export type ListConsumerDeadLettersResponses = {
 	/**
-	 * OK
+	 * A page of dead letters, oldest first
 	 */
 	200: CursorPageDtoConsumerDeadLetter;
 };
@@ -22129,6 +22290,14 @@ export type ReplayConsumerDeadLetterData = {
 
 export type ReplayConsumerDeadLetterErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no dead letter with this ID
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -22143,7 +22312,7 @@ export type ReplayConsumerDeadLetterError =
 
 export type ReplayConsumerDeadLetterResponses = {
 	/**
-	 * OK
+	 * The dead letter, which waits to be processed again
 	 */
 	200: ConsumerDeadLetter;
 };
@@ -23444,6 +23613,10 @@ export type ListOutlineCollectionsData = {
 
 export type ListOutlineCollectionsErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
 	 * The workspace has no ACTIVE Outline connection
 	 */
 	404: ProblemDetail;
@@ -23484,6 +23657,14 @@ export type RegisterOutlineCollectionData = {
 
 export type RegisterOutlineCollectionErrors = {
 	/**
+	 * The collection ID is absent or not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
 	 * The workspace has no ACTIVE Outline connection
 	 */
 	404: ProblemDetail;
@@ -23495,6 +23676,14 @@ export type RegisterOutlineCollectionErrors = {
 	 * Outline does not know the requested collection id
 	 */
 	422: ProblemDetail;
+	/**
+	 * The Outline server could not be reached or answered with an error
+	 */
+	502: ProblemDetail;
+	/**
+	 * Outline limited the request rate. The Retry-After header carries the seconds to wait before retrying.
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -23535,6 +23724,10 @@ export type ListOutlineCollectionCandidatesData = {
 };
 
 export type ListOutlineCollectionCandidatesErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
 	/**
 	 * The workspace has no ACTIVE Outline connection
 	 */
@@ -23585,6 +23778,10 @@ export type DeleteOutlineCollectionData = {
 
 export type DeleteOutlineCollectionErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
 	 * The collection is not registered for this workspace, or the workspace has no ACTIVE Outline connection
 	 */
 	404: ProblemDetail;
@@ -23625,6 +23822,14 @@ export type UpdateOutlineCollectionStateData = {
 };
 
 export type UpdateOutlineCollectionStateErrors = {
+	/**
+	 * The target state is absent or not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
 	/**
 	 * The collection is not registered for this workspace, or the workspace has no ACTIVE Outline connection
 	 */
@@ -28987,6 +29192,14 @@ export type ListSlackChannelsData = {
 
 export type ListSlackChannelsErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29000,7 +29213,7 @@ export type ListSlackChannelsError = ListSlackChannelsErrors[keyof ListSlackChan
 
 export type ListSlackChannelsResponses = {
 	/**
-	 * OK
+	 * Each channel that the workspace allows, with its consent state
 	 */
 	200: Array<SlackMonitoredChannel>;
 };
@@ -29022,6 +29235,22 @@ export type RegisterSlackChannelData = {
 
 export type RegisterSlackChannelErrors = {
 	/**
+	 * The channel ID is absent or not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Slack is not connected for this workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * Slack is not connected, or its token no longer works
+	 */
+	412: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29036,9 +29265,13 @@ export type RegisterSlackChannelError =
 
 export type RegisterSlackChannelResponses = {
 	/**
-	 * OK
+	 * The channel was already on the list
 	 */
 	200: SlackMonitoredChannel;
+	/**
+	 * The channel is new on the list and waits for consent
+	 */
+	201: SlackMonitoredChannel;
 };
 
 export type RegisterSlackChannelResponse =
@@ -29058,6 +29291,14 @@ export type ListSlackChannelCandidatesData = {
 
 export type ListSlackChannelCandidatesErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29072,7 +29313,7 @@ export type ListSlackChannelCandidatesError =
 
 export type ListSlackChannelCandidatesResponses = {
 	/**
-	 * OK
+	 * Each channel that Slack returned. The list is empty if Slack is not connected or gives no answer.
 	 */
 	200: Array<SlackChannelCandidate>;
 };
@@ -29095,6 +29336,22 @@ export type UpdateSlackChannelConsentData = {
 
 export type UpdateSlackChannelConsentErrors = {
 	/**
+	 * The consent state is absent or not one that an admin can choose
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no channel with this ID, or Slack is not connected
+	 */
+	404: ProblemDetail;
+	/**
+	 * The channel cannot change from its current state to this one
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29109,7 +29366,7 @@ export type UpdateSlackChannelConsentError =
 
 export type UpdateSlackChannelConsentResponses = {
 	/**
-	 * OK
+	 * The channel after the change
 	 */
 	200: SlackMonitoredChannel;
 };
@@ -29132,6 +29389,14 @@ export type ListSlackChannelConsentEventsData = {
 
 export type ListSlackChannelConsentEventsErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no channel with this ID
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29146,7 +29411,7 @@ export type ListSlackChannelConsentEventsError =
 
 export type ListSlackChannelConsentEventsResponses = {
 	/**
-	 * OK
+	 * Each change of consent, oldest first
 	 */
 	200: Array<SlackChannelConsentEvent>;
 };
@@ -29167,6 +29432,14 @@ export type RevokeSlackPersonalContextData = {
 };
 
 export type RevokeSlackPersonalContextErrors = {
+	/**
+	 * The request does not come from the person in the web app
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -29203,6 +29476,14 @@ export type GrantSlackPersonalContextData = {
 };
 
 export type GrantSlackPersonalContextErrors = {
+	/**
+	 * The version of the terms is absent or not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The request does not come from the person in the web app
+	 */
+	403: ProblemDetail;
 	/**
 	 * Slack is not connected for this workspace, or the account has no Slack link for its team
 	 */
@@ -29248,6 +29529,18 @@ export type UpdateSlackUserPreferencesData = {
 
 export type UpdateSlackUserPreferencesErrors = {
 	/**
+	 * The choice is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * Slack is not connected for this workspace, or the account has no Slack link for its team
+	 */
+	404: ProblemDetail;
+	/**
+	 * Slack must be connected again before the messages can be allowed
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29262,7 +29555,7 @@ export type UpdateSlackUserPreferencesError =
 
 export type UpdateSlackUserPreferencesResponses = {
 	/**
-	 * OK
+	 * The preferences for this workspace
 	 */
 	200: SlackUserWorkspacePreferences;
 };
@@ -29284,6 +29577,22 @@ export type GetSlackScopesData = {
 
 export type GetSlackScopesErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * Slack is not connected, or its token no longer works
+	 */
+	412: ProblemDetail;
+	/**
+	 * Slack did not say which scopes the token holds
+	 */
+	502: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29297,7 +29606,7 @@ export type GetSlackScopesError = GetSlackScopesErrors[keyof GetSlackScopesError
 
 export type GetSlackScopesResponses = {
 	/**
-	 * OK
+	 * The scopes that the token does not hold
 	 */
 	200: SlackScopes;
 };
@@ -29580,6 +29889,10 @@ export type GetWorkspaceSyncProgressData = {
 
 export type GetWorkspaceSyncProgressErrors = {
 	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29594,7 +29907,7 @@ export type GetWorkspaceSyncProgressError =
 
 export type GetWorkspaceSyncProgressResponses = {
 	/**
-	 * OK
+	 * Whether a sync is running
 	 */
 	200: WorkspaceSyncProgress;
 };

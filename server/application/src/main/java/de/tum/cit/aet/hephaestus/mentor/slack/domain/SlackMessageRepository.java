@@ -29,7 +29,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      */
     String MESSAGE_VISIBILITY_GUARD = """
           AND m.workspaceId=:workspaceId AND c.workspaceId=:workspaceId AND m.slackTeamId=c.slackTeamId
-          AND EXISTS (SELECT 1 FROM Connection active WHERE active.workspace.id=:workspaceId
+          AND EXISTS (SELECT 1 FROM Connection active WHERE active.workspaceId=:workspaceId
             AND active.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.SLACK
             AND active.state=de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
             AND active.instanceKey=m.slackTeamId)

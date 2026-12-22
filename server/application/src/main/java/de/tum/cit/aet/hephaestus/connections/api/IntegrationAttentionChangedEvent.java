@@ -17,6 +17,8 @@ public record IntegrationAttentionChangedEvent(
         CREDENTIAL_REVOKED,
         PROVIDER_SUSPENDED,
         /** The provider refused every webhook Hephaestus can register, so changes arrive only with a sync. */
-        WEBHOOK_UNAVAILABLE
+        WEBHOOK_UNAVAILABLE,
+        /** A stored webhook posts to another public address, so Hephaestus leaves it alone. */
+        WEBHOOK_AT_OTHER_ADDRESS
     }
 }

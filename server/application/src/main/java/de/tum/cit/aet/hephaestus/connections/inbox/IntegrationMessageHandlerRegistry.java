@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import java.util.Collections;
@@ -52,10 +51,12 @@ public class IntegrationMessageHandlerRegistry {
         log.info("Registered {} IntegrationMessageHandler bean(s) in unified registry", handlers.size());
     }
 
-    public boolean hasEnabledHandler(IntegrationKind kind) {
+    /** Snapshot of the routes this server can handle now. */
+    public List<EventTypeKey> enabledKeys() {
         return handlers.entrySet().stream()
-                .anyMatch(entry ->
-                        entry.getKey().kind() == kind && entry.getValue().isEnabled());
+                .filter(entry -> entry.getValue().isEnabled())
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     /**

@@ -12,8 +12,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -33,6 +35,7 @@ import java.time.ZoneOffset;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -51,7 +54,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         ProviderEventStore.Claimed message = claimed(deliveries);
         handler.handleFailure(message, new DataAccessResourceFailureException("database unavailable"));
         verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
-        verify(store, never()).dead(anyLong(), anyInt(), anyString());
+        verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
     }
 
     @ParameterizedTest
@@ -68,7 +71,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
             elapsed += delay.getValue().toMillis();
             deliveries++;
         }
-        verify(store, never()).dead(anyLong(), anyInt(), anyString());
+        verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
     }
 
     @Test
@@ -76,7 +79,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         ProviderEventStore.Claimed message = claimed(100);
         handler.handleFailure(message, new ConnectException("provider unavailable"));
         verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
-        verify(store, never()).dead(anyLong(), anyInt(), anyString());
+        verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
     }
 
     @ParameterizedTest
@@ -85,7 +88,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         ProviderEventStore.Claimed message = claimed(100);
         handler.handleFailure(message, failure);
         verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
-        verify(store, never()).dead(anyLong(), anyInt(), anyString());
+        verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
     }
 
     private static Stream<SQLException> connectionPoolFailures() {
@@ -99,7 +102,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
     void shouldCaptureUnclassifiedIoFailuresWhenBudgetIsExhausted(IOException failure) {
         ProviderEventStore.Claimed message = claimed(100);
         handler.handleFailure(message, failure);
-        verify(store).dead(eq(1L), eq(1), anyString());
+        verify(store).dead(eq(1L), eq(1), anyString(), any(Duration.class));
         verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
     }
 
@@ -117,7 +120,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         ProviderEventStore.Claimed message = claimed(deliveries);
         handler.handleFailure(message, new IllegalStateException("unknown"));
         verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.UNKNOWN));
-        verify(store, never()).dead(anyLong(), anyInt(), anyString());
+        verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
     }
 
     @Test
@@ -126,7 +129,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
                 1L, 42L, ProviderEvents.event("github.acme.repo.issues", "{}"), 50, 0, 1, null);
         handler.handleFailure(message, new IllegalStateException("unknown"));
         verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.UNKNOWN));
-        verify(store, never()).dead(anyLong(), anyInt(), anyString());
+        verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
     }
 
     @Test
@@ -134,7 +137,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         ProviderEventStore.Claimed message = claimed(10);
         var failure = new IllegalStateException("unknown");
         handler.handleFailure(message, failure);
-        verify(store).dead(1L, 1, IllegalStateException.class.getName());
+        verify(store).dead(1L, 1, IllegalStateException.class.getName(), Duration.ZERO);
     }
 
     @Test
@@ -142,7 +145,15 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         ProviderEventStore.Claimed message = claimed(1);
         var failure = new IllegalStateException("wrapper", new PayloadParsingException("invalid JSON"));
         handler.handleFailure(message, failure);
-        verify(store).dead(eq(1L), eq(1), anyString());
+        verify(store).dead(eq(1L), eq(1), anyString(), any(Duration.class));
+    }
+
+    @Test
+    void shouldHoldADeliveryWithoutAProofOfItsRegistrationAtItsFirstAttempt() {
+        handler.handleFailure(claimed(1), new UnprovenDeliveryException());
+
+        verify(store).dead(1L, 1, UnprovenDeliveryException.class.getName(), Duration.ZERO);
+        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
     }
 
     @ParameterizedTest
@@ -155,7 +166,7 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         ProviderEventStore.Claimed message = claimed(100);
         handler.handleFailure(message, new IllegalStateException("wrapper", response));
         verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
-        verify(store, never()).dead(anyLong(), anyInt(), anyString());
+        verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
     }
 
     @Test
@@ -163,14 +174,14 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         var registry = new SimpleMeterRegistry();
         var atNoon = new IntegrationPoisonHandler(
                 ProviderEventConsumerPropertiesFixture.defaults(), registry, store, Clock.fixed(NOON, ZoneOffset.UTC));
-        when(store.dead(anyLong(), anyInt(), anyString())).thenReturn(true);
+        when(store.dead(anyLong(), anyInt(), anyString(), any(Duration.class))).thenReturn(true);
         var badGateway = badGateway();
 
         atNoon.handleFailure(failingSince(NOON.minus(Duration.ofHours(6))), badGateway);
 
-        verify(store).dead(1L, 1, badGateway.getClass().getName());
+        verify(store).dead(1L, 1, badGateway.getClass().getName(), Duration.ZERO);
         verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
-        assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
+        assertThat(registry.get(ConnectionMetrics.INTEGRATION_CONSUMER_POISON)
                         .counter()
                         .count())
                 .isEqualTo(1);
@@ -187,7 +198,34 @@ class IntegrationPoisonHandlerTest extends BaseUnitTest {
         atNoon.handleFailure(failingSince(NOON.minus(Duration.ofHours(6)).plusSeconds(1)), badGateway());
 
         verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
-        verify(store, never()).dead(anyLong(), anyInt(), anyString());
+        verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
+    }
+
+    /** No attempt could succeed inside the window, so the event ends without one and keeps the time for a replay. */
+    @ParameterizedTest
+    @MethodSource("limitsPastTheWindow")
+    void shouldEndAnEventWhoseProviderLimitOutlastsItsWindow(Duration failingFor, Instant until, Duration wait) {
+        atNoon().handleFailure(failingSince(NOON.minus(failingFor)), new ProviderReply.ThrottleException(until));
+
+        verify(store).dead(1L, 1, ProviderReply.ThrottleException.class.getName(), wait);
+        verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
+    }
+
+    private static Stream<Arguments> limitsPastTheWindow() {
+        return Stream.of(
+                Arguments.of(Duration.ZERO, NOON.plus(Duration.ofHours(7)), Duration.ofHours(7)),
+                Arguments.of(Duration.ofHours(5), NOON.plus(Duration.ofHours(2)), Duration.ofHours(2)),
+                Arguments.of(Duration.ofHours(6), NOON.plus(Duration.ofHours(1)), Duration.ofHours(1)),
+                // A time that no provider means.
+                Arguments.of(Duration.ZERO, Instant.MAX, Duration.ofDays(1)));
+    }
+
+    private IntegrationPoisonHandler atNoon() {
+        return new IntegrationPoisonHandler(
+                ProviderEventConsumerPropertiesFixture.defaults(),
+                new SimpleMeterRegistry(),
+                store,
+                Clock.fixed(NOON, ZoneOffset.UTC));
     }
 
     private static final Instant NOON = Instant.parse("2026-12-20T12:00:00Z");

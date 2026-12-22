@@ -1,30 +1,25 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -42,11 +37,12 @@ public class ProviderResourceRepairDispatcher {
     private static final Logger log = LoggerFactory.getLogger(ProviderResourceRepairDispatcher.class);
     private final ProviderResourceRepairRepository repairs;
     private final ConnectionProviderRepairRepository references;
+    private final ConnectionResources resources;
     private final ProviderResourceRepairs coordination;
     private final ProviderResourceRegistrations registrations;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    private final MeterRegistry metrics;
+    private final ProviderResourceRepairMetrics metrics;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -54,13 +50,15 @@ public class ProviderResourceRepairDispatcher {
     public ProviderResourceRepairDispatcher(
             ProviderResourceRepairRepository repairs,
             ConnectionProviderRepairRepository references,
+            ConnectionResources resources,
             ProviderResourceRepairs coordination,
             ProviderResourceRegistrations registrations,
             PlatformTransactionManager transactionManager,
             Clock clock,
-            MeterRegistry metrics) {
+            ProviderResourceRepairMetrics metrics) {
         this.repairs = repairs;
         this.references = references;
+        this.resources = resources;
         this.coordination = coordination;
         this.registrations = registrations;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -90,48 +88,78 @@ public class ProviderResourceRepairDispatcher {
             transactions.executeWithoutResult(status -> finish(attempt, repairId, Removal.ADMIN_CONFIRMATION));
             return;
         }
-        if (attempt.resource().type() == ResourceType.REGISTRATION) {
-            try {
-                ProviderResourceAdapter adapter =
-                        coordination.adapter(attempt.resource().kind()).orElse(null);
-                if (adapter != null)
-                    registrations.recordDiscovered(
-                            repairId, adapter.discoverRegistration(attempt.resource(), attempt.credential()));
-            } catch (RuntimeException failure) {
-                metrics.counter(
-                                IntegrationCoreMetrics.INTEGRATION_PROVIDER_REPAIR_ATTEMPTS,
-                                "kind",
-                                attempt.resource().kind().name().toLowerCase(Locale.ROOT),
-                                "outcome",
-                                "discovery_unconfirmed")
-                        .increment();
-            }
-            return;
-        }
-        Removal result;
         try {
-            ProviderResourceAdapter adapter =
-                    coordination.adapter(attempt.resource().kind()).orElse(null);
-            result = adapter == null
-                    ? Removal.NEEDS_AUTHORIZATION
-                    : adapter.remove(
-                            attempt.resource(),
-                            attempt.credential(),
-                            () -> Boolean.TRUE.equals(
-                                    transactions.execute(status -> permitDispatch(repairId, attempt))));
-        } catch (RuntimeException failure) {
-            // Provider exceptions can contain a token, signed URL or response body. Keep only a bounded outcome.
-            result = Removal.AWAITING_CONFIRMATION;
+            if (attempt.resource().type() == ResourceType.REGISTRATION) {
+                discover(repairId, attempt);
+            } else {
+                remove(repairId, attempt);
+            }
+        } catch (RuntimeException fault) {
+            recordFault(repairId, attempt, fault);
         }
-        Removal outcome = result;
+    }
+
+    private void remove(UUID repairId, Attempt attempt) {
+        Removal outcome = coordination
+                .adapter(attempt.resource().kind())
+                .map(adapter -> adapter.remove(
+                        attempt.resource(),
+                        attempt.credential(),
+                        () -> Boolean.TRUE.equals(transactions.execute(status -> permitDispatch(repairId, attempt)))))
+                .orElse(Removal.NEEDS_AUTHORIZATION);
         transactions.executeWithoutResult(status -> finish(attempt, repairId, outcome));
-        metrics.counter(
-                        IntegrationCoreMetrics.INTEGRATION_PROVIDER_REPAIR_ATTEMPTS,
-                        "kind",
-                        attempt.resource().kind().name().toLowerCase(Locale.ROOT),
-                        "outcome",
-                        outcome.name().toLowerCase(Locale.ROOT))
-                .increment();
+        metrics.ended(attempt.resource().kind(), outcome);
+    }
+
+    private void discover(UUID repairId, Attempt attempt) {
+        Discovery discovery = coordination
+                .adapter(attempt.resource().kind())
+                .map(adapter -> adapter.discoverRegistration(attempt.resource(), attempt.credential()))
+                .orElseGet(Discovery.NotAuthorized::new);
+        switch (discovery) {
+            case Discovery.Found found -> registrations.recordDiscovered(repairId, found.resources());
+            case Discovery.NotAuthorized _ -> {
+                transactions.executeWithoutResult(status -> finish(attempt, repairId, Removal.NEEDS_AUTHORIZATION));
+                metrics.ended(attempt.resource().kind(), Removal.NEEDS_AUTHORIZATION);
+            }
+            case Discovery.Unconfirmed _ -> {
+                transactions.executeWithoutResult(status -> finish(attempt, repairId, Removal.AWAITING_CONFIRMATION));
+                metrics.discoveryUnconfirmed(attempt.resource().kind());
+            }
+        }
+    }
+
+    /**
+     * Records a fault of Hephaestus. The adapters return what the provider refuses or does not answer, so nobody has to
+     * confirm anything at the provider for a removal that was not sent.
+     */
+    private void recordFault(UUID repairId, Attempt attempt, RuntimeException fault) {
+        // The message and the stack can contain a token, a signed URL or a response body.
+        log.atWarn()
+                .addKeyValue("event.name", "integration.provider_repair.failed")
+                .addKeyValue("provider_repair.id", repairId)
+                .addKeyValue("provider_repair.attempt", attempt.epoch())
+                .addKeyValue("integration.kind", attempt.resource().kind())
+                .addKeyValue(
+                        "error.type",
+                        NestedExceptionUtils.getMostSpecificCause(fault)
+                                .getClass()
+                                .getName())
+                .log("Hephaestus could not process a provider removal; it tries again later");
+        metrics.failed(attempt.resource().kind());
+        transactions.executeWithoutResult(status -> {
+            ProviderResourceRepair repair = attempted(attempt, repairId);
+            if (repair == null) return;
+            // After the dispatch permit the request can have reached the provider. The outcome of a registration is
+            // open since its creation, whatever fails here.
+            boolean unknownOutcome = repair.getState() == ProviderResourceRepair.State.DISPATCHING
+                    || attempt.resource().type() == ResourceType.REGISTRATION;
+            repair.transition(
+                    unknownOutcome
+                            ? ProviderResourceRepair.State.AWAITING_CONFIRMATION
+                            : ProviderResourceRepair.State.PENDING,
+                    clock.instant());
+        });
     }
 
     private @Nullable Attempt claim(UUID id) {
@@ -151,35 +179,17 @@ public class ProviderResourceRepairDispatcher {
     }
 
     private @Nullable CredentialBundle removalCredential(Resource target, List<ConnectionProviderRepair> owners) {
-        if (target.kind() == IntegrationKind.GITHUB || target.type() == ResourceType.BOT_USER) return null;
-        for (var reference : owners) {
-            var owner = reference.getConnection();
-            var config = owner.getConfig();
-            boolean matches = switch (config) {
-                case ConnectionConfig.GitLabConfig gitlab ->
-                    ScmOrigin.of(gitlab.serverUrl())
-                                    .filter(target.origin()::equals)
-                                    .isPresent()
-                            && (gitlab.gitlabGroupId().toString().equals(target.parentId())
-                                    || target.parentId().startsWith(gitlab.gitlabGroupId() + "/"));
-                case ConnectionConfig.OutlineConfig outline ->
-                    ScmOrigin.of(outline.serverUrl())
-                            .filter(target.origin()::equals)
-                            .isPresent();
-                case ConnectionConfig.SlackConfig slack ->
-                    slack.botTokenFingerprint() == null
-                            || slack.botTokenFingerprint().equals(target.resourceId());
-                default -> false;
-            };
-            if (!matches) continue;
-            CredentialBundle candidate = coordination.retainedCredential(owner);
-            if (target.type() == ResourceType.BOT_TOKEN
-                    && (!(candidate instanceof BearerToken bearer)
-                            || !ProviderResourceAdapter.slackTokenFingerprint(bearer.token())
-                                    .equals(target.resourceId()))) continue;
-            if (candidate != null) return candidate;
-        }
-        return null;
+        return owners.stream()
+                .map(ConnectionProviderRepair::getConnection)
+                .flatMap(owner -> resources
+                        .held(target.kind())
+                        .removalCredential(
+                                target,
+                                owner.getConfig(),
+                                () -> Optional.ofNullable(resources.retainedCredential(owner)))
+                        .stream())
+                .findFirst()
+                .orElse(null);
     }
 
     private boolean permitDispatch(UUID id, Attempt attempt) {
@@ -192,14 +202,21 @@ public class ProviderResourceRepairDispatcher {
         return true;
     }
 
-    private void finish(Attempt attempt, UUID id, Removal outcome) {
-        Resource resource = attempt.resource();
-        coordination.coordinate(List.of(resource));
+    /** The repair under its identity lock, or null when a release or a later attempt ended {@code attempt}. */
+    private @Nullable ProviderResourceRepair attempted(Attempt attempt, UUID id) {
+        coordination.coordinate(List.of(attempt.resource()));
         ProviderResourceRepair repair = repairs.findById(id).orElse(null);
         if (repair == null
                 || repair.getAttemptEpoch() != attempt.epoch()
                 || (repair.getState() != ProviderResourceRepair.State.CHECKING
-                        && repair.getState() != ProviderResourceRepair.State.DISPATCHING)) return;
+                        && repair.getState() != ProviderResourceRepair.State.DISPATCHING)) return null;
+        return repair;
+    }
+
+    private void finish(Attempt attempt, UUID id, Removal outcome) {
+        Resource resource = attempt.resource();
+        ProviderResourceRepair repair = attempted(attempt, id);
+        if (repair == null) return;
         boolean verified = outcome == Removal.VERIFIED_ABSENT || outcome == Removal.DIFFERENT_OWNER;
         boolean terminal = outcome == Removal.TERMINAL_SUCCESS;
         if (verified || terminal) registrations.clearCompletedHook(id, resource);

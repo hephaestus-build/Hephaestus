@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -196,9 +198,10 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
     private void connect(Workspace workspace, IdentityProviderType providerType, String serverUrl) {
         IntegrationKind kind = IntegrationKind.valueOf(providerType.name());
         ConnectionConfig config = kind == IntegrationKind.GITHUB
-                ? new ConnectionConfig.GitHubAppConfig(1L, "example", serverUrl, Set.of())
-                : new ConnectionConfig.GitLabConfig(serverUrl, 42L, null, Set.of(), null);
-        var connection = new Connection(workspace, kind, serverUrl, config);
+                ? new GitHubAppConfig(1L, "example", serverUrl)
+                : new GitLabConfig(serverUrl, 42L, null);
+        var connection = new Connection(workspace.getId(), kind, serverUrl, config);
+
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }
@@ -237,7 +240,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = ScmCaptureFixtures.context(metadata, workspaceId, true);
         var pinned = ItemFixtures.snapshot(fixture.pinned().item(), Map.of())
                 .version(revisions.of(ScmEventPayload.IssueData.from(issue)))
-                .integration(new IntegrationRef(IntegrationKind.valueOf(providerType.name()), workspaceId, null))
+                .integration(new IntegrationRef(IntegrationKind.valueOf(providerType.name()), workspaceId, null, 1L))
                 .build();
         return source.capture(
                 new ScmCaptureContext(

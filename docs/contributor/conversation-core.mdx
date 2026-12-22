@@ -235,7 +235,7 @@ These counters fence stale work.
 | Copy generation | The copy on the work of one target | Request a new copy (ADR 0122 decision 9) | A preview receipt, a staged copy or a delivery key of an older generation. ADR 0121 decision 8, ADR 0122 decision 2 and ADR 0151 decision 1 state these fences. |
 | Person authorization generation | The account, `account.authority_generation` (ADR 0134 decision 1) | The account leaving active or losing an identity link. A narrowing of one of its memberships, or of the person, such as "Keep out of this space" on a record. | A context read, a model request or a send of a run or action with an older stamp |
 | Workspace authorization generation | The workspace (ADR 0134 decision 1) | A membership change, or the workspace leaving active | The same three boundaries, for every run and action of the workspace |
-| Slack binding generation | The guard row of one Slack connection, `slack_binding_guard` | A reconnect, a reinstall, a disconnect, another team, or its workspace leaving active. A key rotation does not. | A mentor request admitted through that connection, at each recheck. Its own row keeps the recheck off the connection, which a Slack receive transaction holds. A Slack request carries no workspace generation: the person generation and a current membership refuse one person, and this generation refuses the whole connection. |
+| Slack binding generation | One Slack connection, `connection.binding_generation` | A reconnect, a reinstall, a disconnect, another team, or its workspace leaving active. A key rotation does not. | A mentor request admitted through that connection, at each recheck. A Slack request carries no workspace generation: the person generation and a current membership refuse one person, and this generation refuses the whole connection. |
 | Slack level epoch | The person's Slack route (ADR 0123 decision 5) | A change of the Slack detail level | A queued Slack effect or a Full-derived run, before the model call, the commit and the send |
 | Revocation generation | A revoked source (ADR 0128 decision 2) | The revocation of that source | A derived record that cites it. It is stale at the next read and never shapes an answer. |
 | Scope epoch | The account stream (ADR 0134 decision 7, ADR 0135 decision 5) | An authority narrowing | Every stream frame carries it, as the [sync envelope](./practice-review-glossary.mdx#shared-rules-planned) says. The gateway drops an answer delta of an older epoch. |
@@ -247,12 +247,14 @@ A contact change, such as Pause or quiet hours, bumps no counter. The contact po
 The mentor reads the person, workspace and Slack binding guards with `FOR SHARE SKIP LOCKED`, so a read never waits and never aborts the transaction.
 In a Slack DM, it reads the personal context grant last, in the same way.
 Any write of the row holds it, also an unrelated edit such as a profile change.
+The Slack binding is the connection row, which the receipt of each Slack event also holds.
 `LocalMentorAuthorization` reads a held guard again after a short pause, at most three times, and then answers busy.
 Busy is not a refusal: the caller rolls back and runs the work again later.
 
-A connection transition locks the binding guard right after the lifecycle lock of the connection, before a disconnect erases anything.
-The dispatch fence also takes the guard first, before the provider store and the mentor rows.
+A connection transition locks the connection before a disconnect erases anything.
+The dispatch fence also locks the connection first, before the provider store and the mentor rows.
 So the two never wait for each other in a cycle.
+A receive transaction locks the connection before it captures a question, and its own lock does not block that capture.
 
 `mentor_authority_busy_total` counts a held guard that a later read found free (`recovered`) and one that stayed held.
 A held guard counts as `busy` when it fails the caller's work (`OnBusy.FAIL_WORK`).

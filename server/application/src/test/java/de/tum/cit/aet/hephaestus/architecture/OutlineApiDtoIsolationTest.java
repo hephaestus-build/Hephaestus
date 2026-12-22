@@ -21,10 +21,12 @@ import org.junit.jupiter.api.Test;
  */
 class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
 
-    /** The client classes and their tests, by name, because the connection flow of Outline shares their package. */
-    private static final String CLIENT = ".*\\.connections\\.outline\\."
+    /** The client and registrar classes with their tests, by name: the connection flow of Outline shares their package. */
+    private static final String CLIENT = ".*\\.(connections\\.outline|work\\.outline\\.lifecycle)\\."
             + "(OutlineApiClient|OutlineContentClient|OutlineWebhookClient|OutlineEnvelope"
-            + "|OutlineClientModels|OutlineApiFixtureDeserializationTest|OutlineDeserializationToleranceTest)(\\$.*)?";
+            + "|OutlineWebhookRegistrar|OutlineResourceAdapter|OutlineWebhookRegistrarTest|OutlineClientModels"
+            + "|OutlineWebhookAddressIntegrationTest|OutlineApiClientAnswersTest"
+            + "|OutlineApiFixtureDeserializationTest|OutlineDeserializationToleranceTest)(\\$.*)?";
 
     @Test
     void outlineWireModelsStayOnTheExtractSeam() {
@@ -37,7 +39,6 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
                                 "..connections.outline.client.model..",
                                 "..work.outline.sync..",
                                 "..work.outline.collection..",
-                                "..work.outline.lifecycle..",
                                 "..work.outline.webhook..")
                         .or(nameMatching(CLIENT)))
                 .because(

@@ -49,7 +49,7 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
     /** A cancel that arrived after the scope sync's last checkpoint stopped nothing, so the runner does not report it. */
     @Test
     void reconcile_leavesTheCancelToTheScopeSyncsCheckpoints() {
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
         lenient().when(handle.isCancellationRequested()).thenReturn(true);
 
         runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
@@ -61,7 +61,7 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
     @Nested
     class Backfill {
 
-        private final IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1");
+        private final IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
 
         @Test
         void supportsBackfill_isAlwaysOfferedIndependentlyOfTheScheduledCycleFlag() {

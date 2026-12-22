@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
@@ -113,6 +114,12 @@ public class FeedbackSendService {
             if (writes.refusedByAction()) return new ActionResult.Abandoned();
         } catch (FeedbackTargetResolver.TargetUnavailable refusal) {
             transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());
+        } catch (OutboundEgressSuppressedException held) {
+            // The guard stopped the write before it left. A withdrawal waits until writes may go out again. Feedback
+            // is withheld, as at the gate, so the end of Silent Mode does not post it.
+            if (attempt.action() == FeedbackSendAction.RETRACT || !silentMode.isSilentModeEngaged())
+                return new ActionResult.Defer(SILENCED);
+            transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.INSTANCE_SILENCED);
         } catch (RuntimeException failure) {
             transactions.error(workspaceId, feedbackId, owner);
             log.warn("Feedback send did not settle: workspaceId={}, feedbackId={}", workspaceId, feedbackId);

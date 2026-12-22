@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeGuard;
 import org.springframework.stereotype.Component;
@@ -10,15 +10,18 @@ import org.springframework.stereotype.Component;
 @Component
 class GitHubSuspensionResumeGuard implements WorkspaceResumeGuard {
 
-    private final ConnectionQueries.ActiveSources connections;
+    private final SourceConnections connections;
 
-    GitHubSuspensionResumeGuard(ConnectionQueries.ActiveSources connections) {
+    GitHubSuspensionResumeGuard(SourceConnections connections) {
         this.connections = connections;
     }
 
     @Override
     public void verifyResumable(long workspaceId) {
-        if (connections.isProviderSuspended(workspaceId, IntegrationKind.GITHUB)) {
+        if (connections
+                .findActive(workspaceId, IntegrationKind.GITHUB)
+                .filter(source -> source.health().providerSuspended())
+                .isPresent()) {
             throw new WorkspaceResumeBlockedException(
                     "GitHub has suspended the Hephaestus app for this workspace. Unsuspend the app in the GitHub"
                             + " settings of the organization or account. Then resume the workspace if an admin also suspended it.");

@@ -303,10 +303,9 @@ de.tum.cit.aet.hephaestus.work.api.ItemIndexService.workspacesHoldingSources(jav
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService.workspacesWithSources(java.util.Collection, java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository.scrubOlderThan(int)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRetentionJob.sweep()
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries.findActiveInstallationSnapshot(long)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findActiveOutlineRoutes()
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookRepository.findHolders(java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.api.IntegrationState)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveInstallationSnapshot(java.lang.String)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveWithProblem()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndInstanceKeyAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.api.IntegrationState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderTeardownRequestedAtBeforeOrderByProviderTeardownRequestedAtAsc(de.tum.cit.aet.hephaestus.connections.api.IntegrationState, java.time.Instant)
@@ -332,10 +331,10 @@ de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.awaitLease(l
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.backlog()
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.boundLocks(java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.boundStatements(java.lang.String)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.claim(long, java.util.List)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.claim(de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository$ClaimSearch)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.claimStep(long, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.complete(long, int)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.dead(long, int, java.lang.String)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.dead(long, int, java.lang.String, double)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deadLetters(java.lang.Long, long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.deleteEnded(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.hasStep(long, java.lang.String)
@@ -346,14 +345,15 @@ de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.reapExpired(
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.release(long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.renew(long, int, long)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.replay(java.lang.Long, long, long)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.resolveHandler(long, int, java.lang.String, boolean)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.retry(long, int, double, boolean, boolean)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.store(de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository$NewEvent)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.assertLease(long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.boundStatements(java.time.Duration)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.claim(java.time.Duration)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.claim(java.time.Duration, java.util.List, de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore$Turn, de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore$Scan)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.claimStep(long, int, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.complete(long, int)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.dead(long, int, java.lang.String)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.dead(long, int, java.lang.String, java.time.Duration)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.deadLetters(java.lang.Long, long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.deleteEnded(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.fenceStep(long, int)
@@ -376,6 +376,7 @@ de.tum.cit.aet.hephaestus.work.itemevent.QuietWindowCloser
 de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceCleanupJob.cleanupExpired()
 de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceRepository.deleteByIssuedAtBefore(java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceRepository.existsById(java.lang.String)
+de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceRepository.existsByKindAndIssuedAtAfter(java.lang.String, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.completeActiveJob(long, de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus, java.lang.String, java.lang.Integer, java.lang.Integer, java.util.Map, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.findAbandoned(long)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.findCancelFlags(java.util.Collection)
@@ -390,8 +391,16 @@ de.tum.cit.aet.hephaestus.work.sync.SyncJobService.refreshLeases()
 de.tum.cit.aet.hephaestus.work.sync.SyncJobZombieSweeper
 de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub.sendHeartbeats()
 de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker
+de.tum.cit.aet.hephaestus.connections.scm.github.GitHubConnectionRepository.findActiveInstallationSnapshot(java.lang.String)
+de.tum.cit.aet.hephaestus.connections.scm.github.StoredInstallationConnections.findActiveInstallationSnapshot(long)
+de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppSubscriptionMonitor.check()
+de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubWebhookRedelivery
+de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubWebhookRedeliveryPositionRepository
+de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationAdoptionService
+de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationRequestRepository
+de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubPendingInstallationJob.decidePending()
 de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository.findPersonSourceIds(long, java.lang.String, java.lang.String)
-de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar.healRoutes()
+de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookRegistrar.healRoutes()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.catchUp()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.syncAll()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.syncAllNow()
@@ -421,7 +430,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRe
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRetentionJob
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.countPending()
-de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.defer(java.util.List, long, long, java.time.Instant)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.defer(java.util.List, long, long, java.time.Instant, boolean, int)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.findNoAccountEmails(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.findPendingEmails(long, int, boolean)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.findPendingRepositories()
@@ -508,13 +517,8 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipReposito
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(java.lang.String, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository.find(long, java.lang.Long)
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppSubscriptionMonitor.check()
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedelivery
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedeliveryPositionRepository
 de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService
-de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAdoptionService
-de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequestRepository
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService

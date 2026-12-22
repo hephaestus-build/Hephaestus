@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.work.sync.push;
 
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionResourcesChangedEvent;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
+import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
@@ -191,7 +191,7 @@ public class SyncPushService {
     }
 
     private static Counter counter(MeterRegistry meters, String transport, String outcome) {
-        return Counter.builder(IntegrationCoreMetrics.INTEGRATION_SYNC_PUSH_MESSAGES)
+        return Counter.builder(SyncMetrics.INTEGRATION_SYNC_PUSH_MESSAGES)
                 .description("Sync invalidation messages by transport boundary and outcome")
                 .tag("transport", transport)
                 .tag("outcome", outcome)

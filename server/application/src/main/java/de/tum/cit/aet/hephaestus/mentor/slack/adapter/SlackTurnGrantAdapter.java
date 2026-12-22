@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAudience;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -38,8 +38,7 @@ class SlackTurnGrantAdapter implements ConversationTurnContextStore.PersonalCont
         if (!team.equals(audience.teamId()) || !parts[2].equals(audience.channelId())) return false;
         var connection = connections
                 .findActive(workspaceId, IntegrationKind.SLACK)
-                .filter(active ->
-                        active.config() instanceof ConnectionConfig.SlackConfig slack && team.equals(slack.teamId()));
+                .filter(active -> active.config() instanceof SlackConfig slack && team.equals(slack.teamId()));
         if (connection.isEmpty()) return false;
 
         if (identities

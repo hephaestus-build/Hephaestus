@@ -4,15 +4,15 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
@@ -125,8 +125,8 @@ public class GitHubDataSyncService {
     private final CommitAuthorEnrichmentService commitAuthorEnrichmentService;
     private final CommitMetadataEnrichmentService commitMetadataEnrichmentService;
     private final GitHubExceptionClassifier exceptionClassifier;
-    private final InstallationTokenProvider tokenProvider;
-    private final GitHubAppTokenService gitHubAppTokenService;
+    private final SourceConnections sources;
+    private final InstallationSuspensionTracker suspensions;
     private final RateLimitTracker rateLimitTracker;
 
     public GitHubDataSyncService(
@@ -150,8 +150,8 @@ public class GitHubDataSyncService {
             CommitAuthorEnrichmentService commitAuthorEnrichmentService,
             CommitMetadataEnrichmentService commitMetadataEnrichmentService,
             GitHubExceptionClassifier exceptionClassifier,
-            InstallationTokenProvider tokenProvider,
-            GitHubAppTokenService gitHubAppTokenService,
+            SourceConnections sources,
+            InstallationSuspensionTracker suspensions,
             RateLimitTracker rateLimitTracker,
             ActivityLedgerRepair activityLedgerRepair,
             GitHubIssueCommentSyncService commentSyncService) {
@@ -175,8 +175,8 @@ public class GitHubDataSyncService {
         this.commitAuthorEnrichmentService = commitAuthorEnrichmentService;
         this.commitMetadataEnrichmentService = commitMetadataEnrichmentService;
         this.exceptionClassifier = exceptionClassifier;
-        this.tokenProvider = tokenProvider;
-        this.gitHubAppTokenService = gitHubAppTokenService;
+        this.sources = sources;
+        this.suspensions = suspensions;
         this.rateLimitTracker = rateLimitTracker;
         this.activityLedgerRepair = activityLedgerRepair;
         this.commentSyncService = commentSyncService;
@@ -536,9 +536,10 @@ public class GitHubDataSyncService {
      */
     public void syncAllRepositories(Long scopeId, @Nullable SyncExecutionHandle handle) {
         // Fail fast for a suspended installation so no threads are spawned for it at all.
-        Long installationId =
-                tokenProvider.connection(scopeId, IntegrationKind.GITHUB).installationId();
-        if (installationId != null && gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
+        Long installationId = sources.findActive(scopeId)
+                .map(SourceConnection::installationId)
+                .orElse(null);
+        if (installationId != null && suspensions.isInstallationMarkedSuspended(installationId)) {
             log.info(
                     "Skipped all repository syncs: reason=installationSuspended, scopeId={}, installationId={}",
                     scopeId,
@@ -594,7 +595,7 @@ public class GitHubDataSyncService {
                     break;
                 }
                 // Check if installation became suspended mid-sync - abort remaining syncs
-                if (installationId != null && gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
+                if (installationId != null && suspensions.isInstallationMarkedSuspended(installationId)) {
                     log.info("Aborting remaining syncs: reason=installationSuspended, scopeId={}", scopeId);
                     break;
                 }

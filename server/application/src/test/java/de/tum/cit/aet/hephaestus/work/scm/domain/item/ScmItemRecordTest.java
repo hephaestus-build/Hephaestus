@@ -432,7 +432,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         };
         return ItemFixtures.snapshot(item, Map.of())
                 .version(version)
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null))
+                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L))
                 .label(ItemFixtures.label()
                         .itemId(2)
                         .title("Work")

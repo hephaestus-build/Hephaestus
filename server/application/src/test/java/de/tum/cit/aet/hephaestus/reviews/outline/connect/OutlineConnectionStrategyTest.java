@@ -2,28 +2,18 @@ package de.tum.cit.aet.hephaestus.reviews.outline.connect;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import de.tum.cit.aet.hephaestus.reviews.spi.DocumentFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
-import de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar;
-import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -39,25 +29,9 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
     @Mock
     private OutlineApiClient outlineApiClient;
 
-    @Mock
-    private OutlineWebhookRegistrar webhookRegistrar;
-
-    @Mock
-    private OutlineDocumentErasure documentErasure;
-
-    @Mock
-    private OutlineCollectionRepository outlineCollectionRepository;
-
-    @Mock
-    private DocumentFeedbackErasure documentFeedbackErasure;
-
     private OutlineConnectionStrategy strategy() {
         return new OutlineConnectionStrategy(
-                outlineApiClient,
-                documentErasure,
-                outlineCollectionRepository,
-                new OutlineOriginPolicy(Set.of("https://app.getoutline.com")),
-                documentFeedbackErasure);
+                outlineApiClient, new OutlineOriginPolicy(Set.of("https://app.getoutline.com")));
     }
 
     private InitiateRequest request(String serverUrl) {
@@ -72,8 +46,7 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
 
         var inline = strategy.initiate(request("https://app.getoutline.com"));
 
-        assertThat(inline.config())
-                .isEqualTo(new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of()));
+        assertThat(inline.config()).isEqualTo(new OutlineConfig("https://app.getoutline.com"));
         assertThat(inline.instanceKey()).isEqualTo("team-9");
         assertThat(inline.credentials()).isInstanceOf(BearerToken.class);
         assertThat(((BearerToken) inline.credentials()).token()).isEqualTo("tok-123");
@@ -86,38 +59,5 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
                 .hasMessageContaining("is not approved");
 
         verifyNoInteractions(outlineApiClient);
-    }
-
-    @Test
-    void eraseLocalData_erasesMirroredDocumentsWithoutCallingOutline() {
-        when(documentErasure.lockAndAnnounceWorkspace(5L)).thenReturn(List.of(31L, 32L));
-
-        strategy().eraseLocalData(new IntegrationRef(IntegrationKind.OUTLINE, 5L, "team-9", 7L));
-
-        // The registrations, then the documents, are held and their readers erased first; the derived results and
-        // feedback go before the documents they name.
-        var order = inOrder(outlineCollectionRepository, documentErasure, documentFeedbackErasure);
-        order.verify(outlineCollectionRepository).lockWorkspaceForRemoval(5L);
-        order.verify(documentErasure).lockAndAnnounceWorkspace(5L);
-        order.verify(documentFeedbackErasure).eraseAllDocumentsForWorkspace(5L);
-        order.verify(documentErasure).delete(5L, List.of(31L, 32L));
-        verify(outlineCollectionRepository).deleteByWorkspaceId(5L);
-        // GDPR erase on disconnect covers the event log too — actor subjects are personal data.
-        verifyNoInteractions(webhookRegistrar);
-    }
-
-    @Test
-    void eraseLocalDataForPurge_erasesTheDocumentsWithoutTellingTheConversations() {
-        when(documentErasure.lockWorkspace(5L)).thenReturn(List.of(31L));
-
-        strategy().eraseLocalDataForPurge(new IntegrationRef(IntegrationKind.OUTLINE, 5L, "team-9", 7L));
-
-        // The purge holds the workspace row and deletes the conversations itself.
-        var order = inOrder(outlineCollectionRepository, documentErasure, documentFeedbackErasure);
-        order.verify(outlineCollectionRepository).lockWorkspaceForRemoval(5L);
-        order.verify(documentErasure).lockWorkspace(5L);
-        order.verify(documentFeedbackErasure).eraseAllDocumentsForWorkspace(5L);
-        order.verify(documentErasure).delete(5L, List.of(31L));
-        verify(documentErasure, never()).lockAndAnnounceWorkspace(anyLong());
     }
 }

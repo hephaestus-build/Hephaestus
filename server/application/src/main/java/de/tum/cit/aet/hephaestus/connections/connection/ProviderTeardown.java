@@ -75,7 +75,6 @@ public class ProviderTeardown {
                                 .isEmpty()) return;
                         Objects.requireNonNull(entityManager).refresh(connection);
                         if (connection.getState() == IntegrationState.UNINSTALLED
-                                && connection.getCredentialsGeneration() == requested.credentialsGeneration()
                                 && connection.getProviderTeardownRequestedAt() != null) captureIfNeeded(connection);
                     });
         });
@@ -98,12 +97,12 @@ public class ProviderTeardown {
     @Transactional(propagation = Propagation.MANDATORY)
     public void tearDownForErasure(Connection pending) {
         repairs.coordinate(pending);
-        connections.acquireLifecycleLock(pending.getId(), pending.getWorkspace().getId());
+        connections.acquireLifecycleLock(pending.getId(), pending.getWorkspaceId());
         Objects.requireNonNull(entityManager).refresh(pending);
         if (pending.getState() != IntegrationState.UNINSTALLED) return;
         captureIfNeeded(pending);
         // Erasure never waits for provider proof or retains a credential beyond its existing deadline.
-        pending.releaseProviderFootprint(converter);
+        releaseFootprint(pending);
     }
 
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT10M")
@@ -113,7 +112,7 @@ public class ProviderTeardown {
         for (Connection expired :
                 connections.findByStateAndProviderTeardownRequestedAtBeforeOrderByProviderTeardownRequestedAtAsc(
                         IntegrationState.UNINSTALLED, cutoff)) {
-            long workspaceId = expired.getWorkspace().getId();
+            long workspaceId = expired.getWorkspaceId();
             try {
                 transactions.executeWithoutResult(status -> {
                     repairs.coordinate(expired);
@@ -127,7 +126,7 @@ public class ProviderTeardown {
                                             .isBefore(cutoff))
                             .ifPresent(connection -> {
                                 captureIfNeeded(connection);
-                                connection.releaseProviderFootprint(converter);
+                                releaseFootprint(connection);
                             });
                 });
             } catch (RuntimeException failure) {
@@ -135,6 +134,11 @@ public class ProviderTeardown {
                         log, "provider-teardown-expiry", workspaceId, expired.getId(), failure);
             }
         }
+    }
+
+    private void releaseFootprint(Connection connection) {
+        registrations.forgetHooks(connection);
+        connection.releaseProviderFootprint(converter);
     }
 
     private void captureIfNeeded(Connection connection) {

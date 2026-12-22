@@ -111,11 +111,10 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.syncNotesForIssue(SCOPE_ID, repository, 3, parent()))
                 .isSameAs(conflict);
         assertThat(scriptedResponses).hasSize(1);
-        verify(graphQlClientProvider, never()).recordFailure(any());
     }
 
     @Test
-    void shouldRecordTheProviderFailureAndKeepThePartialCountWhenANotePageFailsForAnotherReason() {
+    void shouldKeepThePartialCountWhenANotePageFailsForAnotherReason() {
         Repository repository = repository();
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
@@ -124,7 +123,6 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, parent())).isZero();
         assertThat(scriptedResponses).hasSize(1);
-        verify(graphQlClientProvider).recordFailure(failure);
     }
 
     @Test

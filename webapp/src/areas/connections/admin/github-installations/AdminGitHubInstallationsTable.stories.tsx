@@ -59,6 +59,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		installations: [pending, declined, adopted, adoptedWorkspaceDeleted, removedPersonalAccount],
+		creationPolicy: "ADMIN_ONLY",
 		loading: false,
 		deciding: new Set<number>(),
 		onAdopt: fn(),
@@ -102,6 +103,26 @@ export const Default = meta.story({
 		await expect(
 			canvas.queryByText(/^(?:PENDING|DECLINED|ADOPTED|USER|ORGANIZATION)$/u),
 		).toBeNull();
+	},
+});
+
+/** Under self-service, a waiting installation needs no approval. An instance admin can still adopt it. */
+export const SelfService = meta.story({
+	args: { installations: [pending], creationPolicy: "SELF_SERVICE" },
+	play: async ({ canvas }) => {
+		canvas.getByText("Waiting for a connection");
+		await expect(canvas.queryByText("Waiting for approval")).toBeNull();
+		await expect(
+			canvas.getByRole("button", { name: "Adopt the installation on octo-org" }),
+		).toBeEnabled();
+	},
+});
+
+/** The policy could not be read, so the table does not say who the installation waits for. */
+export const PolicyUnknown = meta.story({
+	args: { installations: [pending], creationPolicy: undefined },
+	play: async ({ canvas }) => {
+		canvas.getByText("Waiting");
 	},
 });
 

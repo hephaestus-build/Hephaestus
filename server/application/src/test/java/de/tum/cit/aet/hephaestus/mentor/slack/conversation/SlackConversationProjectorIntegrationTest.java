@@ -23,17 +23,19 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -84,7 +86,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -201,7 +202,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private ActionExecutor executorFor(SlackMessageService transport) {
-        return executorFor(transport, new OutboundEgressGuard(() -> false, () -> false));
+        return executorFor(transport, EgressGuards.open());
     }
 
     private ActionExecutor executorFor(SlackMessageService transport, OutboundEgressGuard guard) {
@@ -466,7 +467,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             return Optional.empty();
         });
 
-        var expiredExecutor = executorFor(slack, new OutboundEgressGuard(() -> false, () -> false), pausedSummaries);
+        var expiredExecutor = executorFor(slack, EgressGuards.open(), pausedSummaries);
         ActionTestSupport.due(jdbc, key(asked));
         assertThat(ActionTestSupport.runLane(expiredExecutor, jdbc, key(asked)))
                 .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
@@ -756,7 +757,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var currentCall = new AtomicReference<Call>();
         var listener = new EventListener() {
             @Override
@@ -765,7 +766,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             }
         };
         var cancelFirst = new AtomicBoolean(true);
-        var guard = new OutboundEgressGuard(
+        var guard = EgressGuards.of(
                 () -> {
                     // The deadline may cancel the transport while the admission transaction still owns the question
                     // lock.
@@ -865,7 +866,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenAnswer(invocation -> {
+        when(credentials.resolveActive(anyLong())).thenAnswer(invocation -> {
             // The adapter has built the reply. Commit deletion before the gateway authorizes its write.
             entries.deleteMessage(workspace.getId(), asked.question().getId());
             return Optional.of(new BearerToken("xoxb-test", null));
@@ -904,7 +905,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .toList();
         var credentials = mock(SlackCredentialProvider.class);
         var redacted = new AtomicBoolean();
-        when(credentials.resolve(any())).thenAnswer(invocation -> {
+        when(credentials.resolveActive(anyLong())).thenAnswer(invocation -> {
             // The adapter has built the reply. Commit the redaction before the gateway admits its write.
             if (redacted.compareAndSet(false, true))
                 transactions.executeWithoutResult(status -> redaction.redact(answers));
@@ -986,9 +987,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         end(claims.claim(asked.turn()), "Complete reply");
         var actionId = action(asked);
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var silentModeEngaged = new AtomicBoolean();
-        var guard = new OutboundEgressGuard(silentModeEngaged::get, () -> false);
+        var guard = EgressGuards.of(silentModeEngaged::get, () -> false);
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
@@ -1023,7 +1024,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var metrics = new SimpleMeterRegistry();
         var throttles = new SlackRateLimitTracker(metrics);
 
@@ -1036,8 +1037,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             slackApi.enqueue(acceptedPost());
             try (var gateway = new SlackMessageService(
                     credentials,
+                    (_, _, _) -> {},
                     throttles,
-                    new OutboundEgressGuard(() -> false, () -> false),
+                    EgressGuards.open(),
                     new SlackMetrics(metrics),
                     new SlackProperties(slackApi.url("/").toString()))) {
                 var outbox = executorFor(gateway);
@@ -1070,7 +1072,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
@@ -1102,7 +1104,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var requests = new AtomicInteger();
         var deleted = new AtomicBoolean();
         var listener = new EventListener() {
@@ -1172,9 +1174,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 channel);
         channelRows.seedMessage(workspace.getId(), "T1", channel, "100.000001", null, words);
         context.getBean(ProviderEventStore.class)
-                .store(List.of(new ProviderEventStore.Arrival(
+                .store(List.of(new EventIntake.Arrival(
                         workspace.getId(),
-                        "slack",
+                        IntegrationKind.SLACK,
                         "slack.T1." + channel + ".message",
                         "slack-" + UUID.randomUUID(),
                         Map.of(),
@@ -1274,7 +1276,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "See <https://example.test/item> and https://example.test/figure.png");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
@@ -1297,7 +1299,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
         var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        when(credentials.resolveActive(anyLong())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var firstRequest = new AtomicBoolean(true);
 
         try (var slackApi = new MockWebServer()) {
@@ -1331,7 +1333,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private static SlackMessageService gateway(MockWebServer slackApi, SlackCredentialProvider credentials) {
-        return gateway(slackApi, credentials, new OutboundEgressGuard(() -> false, () -> false));
+        return gateway(slackApi, credentials, EgressGuards.open());
     }
 
     private static SlackMessageService gateway(
@@ -1339,6 +1341,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var metrics = new SimpleMeterRegistry();
         return new SlackMessageService(
                 credentials,
+                (_, _, _) -> {},
                 new SlackRateLimitTracker(metrics),
                 guard,
                 new SlackMetrics(metrics),
@@ -1523,8 +1526,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private Result readableFeedbackSupport() {
         long workspaceId = workspace.getId();
         String team = "T" + workspaceId;
-        var connection = new Connection(
-                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         return new SlackThreadTestSupport(jdbc)

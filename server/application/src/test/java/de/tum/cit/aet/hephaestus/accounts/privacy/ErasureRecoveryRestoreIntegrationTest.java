@@ -37,12 +37,16 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -161,7 +165,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private CredentialBundleConverter credentials;
 
     @Autowired
-    private List<ConnectionStrategy> strategies;
+    private ConnectionStrategies strategies;
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
@@ -255,10 +259,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         ownerAccount = accountId(owner);
         long installationId = System.nanoTime();
         var github = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, workspace.getAccountLogin(), null, Set.of()));
+                new GitHubAppConfig(installationId, workspace.getAccountLogin(), null));
         github.setCredentials(new InstallationCredential(installationId, "app"), credentials);
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         connection = connections.save(github);
@@ -274,8 +278,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var backup = Backup.of(jdbc, workspace.getId());
         connectionLifecycle.disconnect(
                 connection,
-                ConnectionLifecycle.TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
+                ConnectionLifecycle.Cause.byAccount(
                         "DISCONNECT",
                         "ADMIN",
                         persistAccount("restore administrator " + UUID.randomUUID())
@@ -1691,10 +1694,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private long outlineConnection() {
         var outline = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "team-" + workspace.getId(),
-                new ConnectionConfig.OutlineConfig("https://outline.example.test", null, null, Set.of()));
+                new OutlineConfig("https://outline.example.test"));
         outline.setCredentials(new BearerToken("outline-token", null), credentials);
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         return Objects.requireNonNull(connections.save(outline).getId());
@@ -1911,12 +1914,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 threadTs));
     }
 
-    private ConnectionConfig.GitLabProjectExclusions gitLabExclusions(Workspace gitLabWorkspace) {
+    private GitLabProjectExclusions gitLabExclusions(Workspace gitLabWorkspace) {
         var config = connections
                 .findActive(gitLabWorkspace.getId(), IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getConfig();
-        if (config instanceof ConnectionConfig.GitLabConfig gitLab) return gitLab.projectExclusions();
+        if (config instanceof GitLabConfig gitLab) return gitLab.projectExclusions();
         throw new IllegalStateException("The workspace has no GitLab connection");
     }
 
@@ -2120,10 +2123,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private ConnectionStrategy strategy(IntegrationKind kind) {
-        return strategies.stream()
-                .filter(candidate -> candidate.kind() == kind)
-                .findFirst()
-                .orElseThrow();
+        return strategies.require(kind);
     }
 
     /**

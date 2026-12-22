@@ -3,14 +3,14 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.ProviderCredentialPauseRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +39,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     private final GitLabProperties properties;
     private final GitLabUserService users;
     private final PersonProcessingSuppression suppression;
-    private final ActiveScmCredentials connections;
+    private final SourceCredentials connections;
     private final ProviderCredentialPauseRepository pauses;
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -65,23 +64,27 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
 
     @Override
     public Batch answer(
-            String nameWithOwner, long providerId, long scopeId, ActiveScm initialCredential, Set<Question> questions) {
+            String nameWithOwner,
+            long providerId,
+            long scopeId,
+            SourceAccess initialCredential,
+            Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();
-        String serverUrl = Objects.requireNonNull(initialCredential.connection().serverUrl());
+        String serverUrl = initialCredential.source().serverUrl();
+        Pause outage = null;
         for (var question : questions) {
             var current = current(scopeId, serverUrl);
             if (current.isEmpty()) {
                 return new Batch(answers, new CredentialLost());
             }
             var credential = current.get();
-            var generation = new CredentialGeneration(credential.connectionId(), credential.credentialsGeneration());
+            var generation = CredentialGeneration.of(credential.source().grant());
             var paused = pauses.pausedUntil(scopeId, generation.connectionId(), generation.generation());
             if (paused.isPresent()) {
-                return new Batch(answers, new Pause(paused.get(), generation, true));
+                return new Batch(answers, Pause.alreadyStored(paused.get(), generation));
             }
-            boolean readSucceeded = false;
+            boolean answered = false;
             try {
-                clients.acquirePermission();
                 var exchange = new ProviderReply.Exchange();
                 var response = clients.forCredential(scopeId, credential, exchange)
                         .documentName("GetCommitIdentity")
@@ -89,20 +92,17 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                         .variable("sha", question.sha())
                         .execute()
                         .block(properties.graphqlTimeout());
+                answered = true;
                 var reply = response == null ? new ProviderReply.Failed("no response") : classify(exchange, response);
                 if (reply instanceof ProviderReply.Throttled throttled) {
-                    clients.recordSuccess();
                     return new Batch(answers, new Pause(throttled.until(), generation));
                 }
                 if (response == null
                         || !(reply instanceof ProviderReply.Ok)
                         || !response.isValid()
                         || !response.getErrors().isEmpty()) {
-                    clients.recordFailure(new IllegalStateException("GitLab did not answer a commit identity read"));
                     continue;
                 }
-                clients.recordSuccess();
-                readSucceeded = true;
                 var field = response.field("project.repository.commit");
                 if (!(field.getValue() instanceof Map<?, ?> raw)
                         || !raw.containsKey("author")
@@ -138,39 +138,40 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                 if (local != null && local.getId() != null) {
                     answers.put(question, new Answer.Account(local.getId(), nativeId));
                 }
-            } catch (CircuitBreakerOpenException exception) {
-                return new Batch(answers, new Pause(Instant.now().plus(ProviderReply.UNNAMED_WAIT), generation));
             } catch (RuntimeException exception) {
-                // A throttle is local to this credential. The circuit breaker is shared.
                 var refusal = ProviderReply.refusalOf(exception);
                 if (refusal != null) {
                     var reply = ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now());
                     if (reply instanceof ProviderReply.Throttled throttled) {
-                        clients.recordSuccess();
                         return new Batch(answers, new Pause(throttled.until(), generation));
                     }
-                    if (reply instanceof ProviderReply.AuthLost && !connections.isCurrent(scopeId, credential)) {
-                        clients.recordSuccess();
+                    if (reply instanceof ProviderReply.AuthLost
+                            && !connections.isCurrent(
+                                    scopeId, credential.source().grant())) {
                         return new Batch(answers, new CredentialLost());
                     }
                 }
-                if (!readSucceeded) clients.recordFailure(exception);
+                if (!answered && TransientFailures.isTransient(exception)) {
+                    // One failing SHA must not prevent the next question. Stop after a second transport failure.
+                    if (outage != null) return new Batch(answers, outage);
+                    outage = Pause.afterOutage(Instant.now().plus(ProviderReply.UNNAMED_WAIT), generation);
+                }
                 log.warn(
                         "GitLab commit identity read failed: providerId={}, cause={}",
                         providerId,
                         exception.getClass().getSimpleName());
             }
         }
-        return new Batch(answers, null);
+        return new Batch(answers, outage);
     }
 
     /** The scope's credential for this server, if it still has one that reads. */
-    private Optional<ActiveScm> current(long scopeId, String serverUrl) {
+    private Optional<SourceAccess> current(long scopeId, String serverUrl) {
         try {
             return connections
                     .withToken(scopeId)
-                    .filter(credential -> credential.kind() == IntegrationKind.GITLAB
-                            && serverUrl.equals(credential.connection().serverUrl()));
+                    .filter(credential -> credential.source().kind() == IntegrationKind.GITLAB
+                            && serverUrl.equals(credential.source().serverUrl()));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. The answers so far stay.
             return Optional.empty();

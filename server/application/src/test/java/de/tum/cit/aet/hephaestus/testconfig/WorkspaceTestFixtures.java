@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -17,7 +18,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -63,9 +63,9 @@ public final class WorkspaceTestFixtures {
             WorkspaceBuilder builder,
             long installationId) {
         Workspace saved = workspaceRepository.save(builder.build());
-        ConnectionConfig.GitHubAppConfig cfg = new ConnectionConfig.GitHubAppConfig(
-                installationId, saved.getAccountLogin(), /* serverUrl */ null, Set.of());
-        Connection connection = new Connection(saved, IntegrationKind.GITHUB, Long.toString(installationId), cfg);
+        GitHubAppConfig cfg = new GitHubAppConfig(installationId, saved.getAccountLogin(), /* serverUrl */ null);
+        Connection connection =
+                new Connection(saved.getId(), IntegrationKind.GITHUB, Long.toString(installationId), cfg);
         connection.setDisplayName(saved.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connectionRepository.save(connection);
@@ -89,8 +89,9 @@ public final class WorkspaceTestFixtures {
 
     /** Gives {@code workspace} an active GitLab connection to {@code serverUrl}. */
     public static void connectGitLab(ConnectionRepository connectionRepository, Workspace workspace, String serverUrl) {
-        ConnectionConfig.GitLabConfig cfg = new ConnectionConfig.GitLabConfig(serverUrl, 42L, null, Set.of(), null);
-        Connection connection = new Connection(workspace, IntegrationKind.GITLAB, serverUrl, cfg);
+        GitLabConfig cfg = new GitLabConfig(serverUrl, 42L, null);
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, serverUrl, cfg);
+
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connectionRepository.save(connection);

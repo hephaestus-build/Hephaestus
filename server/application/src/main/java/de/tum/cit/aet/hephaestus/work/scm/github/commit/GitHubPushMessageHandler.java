@@ -6,9 +6,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -22,14 +25,15 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -59,7 +63,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
     private static final String ZERO_SHA = "0000000000000000000000000000000000000000";
 
     private final GitRepositoryManager gitRepositoryManager;
-    private final GitHubAppTokenService tokenService;
+    private final InstallationTokenProvider tokenProvider;
     private final RepositoryRepository repositoryRepository;
     private final IdentityProviderLookup identityProviders;
     private final CommitRepository commitRepository;
@@ -72,7 +76,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
 
     public GitHubPushMessageHandler(
             GitRepositoryManager gitRepositoryManager,
-            GitHubAppTokenService tokenService,
+            InstallationTokenProvider tokenProvider,
             RepositoryRepository repositoryRepository,
             IdentityProviderLookup identityProviders,
             CommitRepository commitRepository,
@@ -90,7 +94,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
                 deserializer,
                 transactionTemplate);
         this.gitRepositoryManager = gitRepositoryManager;
-        this.tokenService = tokenService;
+        this.tokenProvider = tokenProvider;
         this.repositoryRepository = repositoryRepository;
         this.identityProviders = identityProviders;
         this.commitRepository = commitRepository;
@@ -185,22 +189,33 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
         String beforeSha = event.before();
         String afterSha = event.after();
 
-        int[] failed = {0};
         try {
             String cloneUrl = GitCloneUrl.require("https://github.com", repository.getNameWithOwner());
             String token = null;
-            if (event.installation() != null && tokenService.isConfigured()) {
-                token = tokenService.getInstallationToken(event.installation().id());
+            if (event.installation() != null && tokenProvider.isAppConfigured()) {
+                token = tokenProvider.installationToken(event.installation().id());
             }
             gitRepositoryManager.ensureRepository(key, cloneUrl, token);
+        } catch (GitOperationException
+                | InstallationNotFoundException
+                | InstallationSuspendedException
+                | UncheckedIOException
+                | IllegalArgumentException
+                | IllegalStateException e) {
+            logGitFailure(repoName, e);
+            processCommitsViaWebhook(event, repository, true);
+            return;
+        }
 
-            Long providerId = repository.getProviderId();
-            var origin = new CommitDetailsPersister.Origin(
-                    scopeId,
-                    DataSource.WEBHOOK,
-                    IdentityProviderType.GITHUB,
-                    sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
-                    email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB));
+        Long providerId = repository.getProviderId();
+        var origin = new CommitDetailsPersister.Origin(
+                scopeId,
+                DataSource.WEBHOOK,
+                IdentityProviderType.GITHUB,
+                sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
+                email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB));
+        int[] failed = {0};
+        try {
             gitRepositoryManager.forEachCommitInRange(
                     key,
                     isInitialPush(beforeSha) ? null : beforeSha,
@@ -211,15 +226,18 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
                     });
 
             log.info("Processed push commits via local git: repoName={}, failed={}", repoName, failed[0]);
-        } catch (Exception e) {
-            DeliveryInbox.rethrowRejectedWrite();
-            log.error(
-                    "Failed to process commits via local git, falling back to webhook: repoName={}, error={}",
-                    repoName,
-                    e.getClass().getSimpleName());
+        } catch (GitOperationException e) {
+            logGitFailure(repoName, e);
             failed[0]++;
         }
         if (failed[0] > 0) processCommitsViaWebhook(event, repository, true);
+    }
+
+    private static void logGitFailure(@Nullable String repoName, RuntimeException e) {
+        log.error(
+                "Failed to process commits via local git, falling back to webhook: repoName={}, error={}",
+                repoName,
+                e.getClass().getSimpleName());
     }
 
     /**
@@ -229,7 +247,8 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
      */
     private void processCommitsViaWebhook(GitHubPushEventDTO event, Repository repository, boolean asFallback) {
         transactions.executeWithoutResult(status -> {
-            if (DeliveryInbox.claim("github.push.webhook")) persistWebhookCommits(event, repository, asFallback);
+            if (DeliveryInbox.current().claim("github.push.webhook"))
+                persistWebhookCommits(event, repository, asFallback);
         });
     }
 

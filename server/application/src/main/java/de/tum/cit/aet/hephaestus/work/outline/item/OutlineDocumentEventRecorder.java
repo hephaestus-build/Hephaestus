@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -53,7 +53,7 @@ public class OutlineDocumentEventRecorder {
         };
         if (event == null || !access.hold(grant)) return Optional.empty();
         long workspaceId = grant.workspaceId();
-        if (!DeliveryInbox.claim("outline.document.event." + document.id())) return Optional.empty();
+        if (!DeliveryInbox.current().claim("outline.document.event." + document.id())) return Optional.empty();
         var item = items.upsert(new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null, null));
         var version = DocumentEvents.version(
                 document.title(), hash, document.archivedAt() != null, document.createdBySubject());

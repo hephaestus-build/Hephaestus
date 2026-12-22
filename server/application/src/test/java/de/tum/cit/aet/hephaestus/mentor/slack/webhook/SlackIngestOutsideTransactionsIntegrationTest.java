@@ -9,15 +9,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
@@ -193,12 +191,13 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                             """.formatted(team, restricted, ultraRestricted, name))
                     .build());
             var credentials = mock(SlackCredentialProvider.class);
-            when(credentials.resolve(new IntegrationRef(IntegrationKind.SLACK, workspaceId, null)))
+            when(credentials.resolveActive(workspaceId))
                     .thenReturn(Optional.of(new BearerToken("xoxb-test-" + team, null)));
             var gateway = new SlackMessageService(
                     credentials,
+                    (_, _, _) -> {},
                     new SlackRateLimitTracker(meters),
-                    new OutboundEgressGuard(() -> false, () -> false),
+                    EgressGuards.open(),
                     new SlackMetrics(meters),
                     new SlackProperties(api.url("/").toString()));
             String payload = """

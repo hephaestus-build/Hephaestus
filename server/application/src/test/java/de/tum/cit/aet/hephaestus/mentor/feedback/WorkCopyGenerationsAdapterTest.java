@@ -264,7 +264,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
     @ParameterizedTest
     @EnumSource(
             value = CopyUpdateKind.class,
-            names = {"UNSUPPORTED", "TRANSIENT"})
+            names = {"UNSUPPORTED", "TRANSIENT", "WRITTEN_BY_ANOTHER_ACCOUNT"})
     void leavesPublishedHistoryEmptyWhenTheProviderRefusesOrCannotConfirmTheEdit(CopyUpdateKind outcome) {
         prepare(false);
         String oldKey = DeliveryKeys.key(DeliveryKeys.Kind.WORK, workspace.getId(), "lost copy");
@@ -413,7 +413,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         long workspaceId = workspace.getId();
         doReturn(Optional.of(providerTarget)).when(deliveryTargets).find(workspaceId, itemId);
         target = new FeedbackTarget(
-                target.item(), new IntegrationRef(kind, workspaceId, "https://example.test"), target.version());
+                target.item(), new IntegrationRef(kind, workspaceId, "https://example.test", 1L), target.version());
         prepare(true);
         var note = children().get(1);
         var anchor = new FeedbackAnchor("src/A.java", 10, 12, note.getSide());

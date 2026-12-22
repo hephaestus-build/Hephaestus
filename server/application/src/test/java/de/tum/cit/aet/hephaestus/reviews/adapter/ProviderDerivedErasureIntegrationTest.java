@@ -1,21 +1,22 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
-import de.tum.cit.aet.hephaestus.reviews.spi.DocumentFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -23,17 +24,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Each integration's erasure removes the practice results derived from its own work, and the feedback on them, and
- * nothing of the other integrations (ADR 0024): SCM through its mirror erasure, Slack and Outline through their ports.
+ * nothing of the other integrations (ADR 0024).
  */
 class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind DOCUMENT = new ItemKind("docs.document");
@@ -50,16 +51,13 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private JdbcClient jdbc;
 
     @Autowired
-    private ApplicationEventPublisher events;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
     private ConversationContextLocks context;
 
     @Autowired
-    private DocumentFeedbackErasure documents;
+    private ConnectionResultErasure results;
 
     @Autowired
     private ConversationFeedbackErasure conversations;
@@ -80,19 +78,31 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                 THREAD, derive(on(THREAD)));
     }
 
-    @Test
-    void shouldEraseOnlyTheDocumentRowsWhenOutlineDisconnects() {
-        assertErases(DOCUMENT, ws -> documents.eraseAllDocumentsForWorkspace(ws));
+    @ParameterizedTest
+    @CsvSource({"GITHUB, scm.pull_request", "GITLAB, scm.pull_request", "OUTLINE, docs.document", "SLACK, chat.thread"})
+    void shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought(IntegrationKind ended, String erased) {
+        disconnect(ended);
+
+        derived.forEach((kind, rows) -> {
+            boolean kept = !kind.equals(new ItemKind(erased));
+            assertThat(exists("result", rows.result())).as("result on %s", kind).isEqualTo(kept);
+            assertThat(exists("feedback", rows.feedback()))
+                    .as("feedback on %s", kind)
+                    .isEqualTo(kept);
+        });
     }
 
+    /** Connections takes the fence before it calls an owner; a caller without it erases nothing. */
     @Test
-    void shouldEraseOnlyThePullRequestRowsWhenTheScmMirrorIsErased() {
-        assertErases(PULL_REQUEST, ws -> underTheFence(ws, () -> events.publishEvent(new ScmMirrorErasedEvent(ws))));
-    }
+    void shouldEraseNothingWhenTheCallerHoldsNoContextFence() {
+        var ref =
+                new IntegrationRef(IntegrationKind.OUTLINE, scenario.workspace().getId(), "team", 1L);
 
-    @Test
-    void shouldEraseOnlyTheThreadRowsWhenSlackIsDisconnected() {
-        assertErases(THREAD, ws -> underTheFence(ws, () -> conversations.eraseAllConversationForWorkspace(ws)));
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> results.erase(ref)))
+                .isInstanceOf(IllegalStateException.class);
+
+        derived.values()
+                .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
     }
 
     /** A Slack channel erasure passes the channel's threads (SlackChannelErasure): only their rows go. */
@@ -130,7 +140,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                 .param("id", edit.feedback())
                 .update();
 
-        documents.eraseAllDocumentsForWorkspace(scenario.workspace().getId());
+        disconnect(IntegrationKind.OUTLINE);
 
         assertThat(exists("feedback", original)).isFalse();
         assertThat(exists("feedback", edit.feedback())).isFalse();
@@ -145,16 +155,9 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private void assertErases(ItemKind erasedKind, Consumer<Long> erasure) {
-        erasure.accept(scenario.workspace().getId());
-
-        derived.forEach((kind, rows) -> {
-            boolean kept = !kind.equals(erasedKind);
-            assertThat(exists("result", rows.result())).as("result on %s", kind).isEqualTo(kept);
-            assertThat(exists("feedback", rows.feedback()))
-                    .as("feedback on %s", kind)
-                    .isEqualTo(kept);
-        });
+    private void disconnect(IntegrationKind kind) {
+        long ws = scenario.workspace().getId();
+        underTheFence(ws, () -> results.erase(new IntegrationRef(kind, ws, "instance", 1L)));
     }
 
     private Scenario on(ItemKind kind) {

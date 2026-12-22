@@ -335,6 +335,9 @@ export const declineGitHubInstallationResponseTransformer = async (
 };
 
 const consumerDeadLetterSchemaResponseTransformer = (data: any) => {
+	if (data.earliestRetryAt) {
+		data.earliestRetryAt = new Date(data.earliestRetryAt);
+	}
 	data.failedAt = new Date(data.failedAt);
 	data.receivedAt = new Date(data.receivedAt);
 	if (data.replayedAt) {

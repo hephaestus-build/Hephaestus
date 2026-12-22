@@ -7,12 +7,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.figma.manifest.FigmaManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationFrameworkBootstrap;
@@ -45,9 +42,9 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
 
         var rows = mock(ConnectionRepository.class);
         var kind = manifest().kind();
-        var stored = new ConnectionRepository.WorkspaceConfigRow(7L, kind, new ConnectionConfig.FigmaConfig());
+        var stored = new ConnectionRepository.WorkspaceConfigRow(7L, kind, new FigmaConfig());
         when(rows.findActiveWorkspaceConfigs(List.of(7L))).thenReturn(List.of(stored));
-        assertThat(new ConnectionQuery(rows, mock(), mock()).hasActiveSourceInstance(7L, kind, "https://www.figma.com"))
+        assertThat(new ConnectionQuery(rows).hasActiveSourceInstance(7L, kind, "https://www.figma.com"))
                 .isFalse();
     }
 
@@ -60,20 +57,10 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
         assertThat(figma.enabled()).isFalse();
         assertThat(figma.capabilities().declared()).isEmpty();
         assertThat(figma.reviewContribution()).isEqualTo(IntegrationManifest.ReviewContribution.none());
-        var routing = new IntegrationKindRouting();
-        assertThat(routing.routes(figma.kind())).isFalse();
-        assertThat(ConsumerSubjectMath.streamNameFor(figma.kind())).isEmpty();
         new IntegrationFrameworkBootstrap(
                         registry,
                         List.of(),
-                        List.of(),
-                        List.of(),
-                        List.of(),
-                        List.of(),
-                        new ReviewContractValidator(
-                                new ItemDescriptorRegistry(descriptors()),
-                                new IntegrationMessageHandlerRegistry(List.of())),
-                        routing)
+                        new ReviewContractValidator(new ItemDescriptorRegistry(descriptors()), List.of()))
                 .validate();
     }
 }

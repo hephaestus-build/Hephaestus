@@ -20,13 +20,9 @@ class WorkspaceConnectionLoginErasure implements ConnectionLoginErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean allScm(long workspaceId, Collection<Long> connectionIds) {
-        return connections.countScmConnections(workspaceId, connectionIds.toArray(Long[]::new)) == connectionIds.size();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean belongsToGitLabGroup(long workspaceId) {
-        return connections.hasGitLabGroupConnection(workspaceId);
+        return connections.countByWorkspaceIdAndIdInAndKindIn(
+                        workspaceId, connectionIds, SourceConnectionReader.SOURCE_KINDS)
+                == connectionIds.size();
     }
 
     @Override

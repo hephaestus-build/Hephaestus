@@ -916,7 +916,7 @@ For a tombstone or a collection removal, every other turn of the workspace runs 
 A disconnect still revokes every sandbox of the workspace through the connection lifecycle (`ConnectionLifecycleEffects`).
 A turn whose build read the document before the erasure is refused when its handoff binds it, and the loop asks for its context again.
 An attempt that read a document that is gone by its end stores nothing (`ConversationBasis.lostSource`).
-A workspace purge publishes nothing, because it deletes the conversations itself.
+A workspace purge first ends the workspace's connections in the same way. It then deletes the conversations itself.
 
 The archive's repository files, document fetches and `load_context` are not in the basis yet.
 Their copies follow the copying tool results ([Personal data](#personal-data)).

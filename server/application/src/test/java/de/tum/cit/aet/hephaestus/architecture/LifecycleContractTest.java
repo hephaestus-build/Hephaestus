@@ -67,7 +67,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Account.Status.class,
                         Set.of(Account.Status.UNCLAIMED, Account.Status.ACTIVE),
                         Set.of(Account.Status.DELETED)),
-                new Contract<>(IntegrationState.class, Set.of(IntegrationState.PENDING), Set.of()),
+                new Contract<>(IntegrationState.class, Set.of(IntegrationState.ACTIVE), Set.of()),
                 new Contract<>(
                         MentorAttempt.State.class,
                         Set.of(MentorAttempt.State.QUEUED),

@@ -172,7 +172,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     }
 
     @Query("""
-        SELECT c.workspace.id
+        SELECT c.workspaceId
         FROM Connection c
         WHERE c.kind = de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB
           AND c.instanceKey = :instanceKey

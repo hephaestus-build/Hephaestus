@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -111,8 +112,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isZero();
         // No merge request processed, so the issue-links API call path is never entered.
-        verify(tokenService, never()).resolveServerUrl(anyLong());
-        verify(tokenService, never()).getAccessToken(anyLong());
+        verify(tokenService, never()).access(anyLong());
         verifyNoInteractions(rateLimitTracker);
         verifyNoInteractions(webClient);
     }
@@ -164,8 +164,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         when(issueRepository.findAllIssuesByRepositoryId(REPO_ID)).thenReturn(issues);
         when(issueRepository.findByIdWithBlockedBy(anyLong())).thenReturn(Optional.empty());
-        when(tokenService.resolveServerUrl(SCOPE_ID)).thenReturn("https://gitlab.example");
-        when(tokenService.getAccessToken(SCOPE_ID)).thenReturn("token");
+        when(tokenService.access(SCOPE_ID)).thenReturn(new ServerAccess("https://gitlab.example", "token"));
         return new GitLabIssueDependencySyncService(
                 issueRepository,
                 repositoryRepository,

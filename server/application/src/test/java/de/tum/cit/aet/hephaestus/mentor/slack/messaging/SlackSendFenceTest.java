@@ -9,15 +9,20 @@ import com.slack.api.SlackConfig;
 import com.slack.api.methods.MethodsCompletionException;
 import com.slack.api.methods.request.chat.ChatDeleteRequest;
 import com.slack.api.methods.request.chat.ChatPostMessageRequest;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswer;
 import java.net.ProtocolException;
+import java.util.ArrayList;
+import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
 import okhttp3.FormBody;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
@@ -56,6 +61,70 @@ class SlackSendFenceTest {
         } finally {
             slackApi.close();
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "{\"ok\":true,\"channels\":[{\"error\":\"token_revoked\"}]} | ACCEPTED",
+                "{\"ok\":false,\"error\":\"token_revoked\"} | ENDED",
+                "{\"ok\":false,\"needed\":{\"error\":\"x\"},\"error\":\"account_inactive\"} | ENDED",
+                "{\"ok\":false,\"error\":\"invalid_auth\"} | REFUSED",
+                "{\"ok\":false,\"error\":\"channel_not_found\"} | OTHER",
+                "{\"ok\":false} | OTHER",
+                "{\"ok\":fal | OTHER",
+                "[] | OTHER"
+            })
+    void shouldReadWhatAnAnswerSaysAboutTheToken(String body, SlackTokenAnswer expected) throws Exception {
+        var answers = new ArrayList<SlackTokenAnswer>();
+        answerNext(body);
+
+        SlackSendFence.reporting(slack, answers::add)
+                .methods(TOKEN)
+                .runPostFormWithToken(new FormBody.Builder(), "team.info", TOKEN)
+                .close();
+
+        assertThat(answers).containsExactly(expected);
+    }
+
+    @Test
+    void shouldLeaveALongAnswerWholeForTheCaller() throws Exception {
+        var answers = new ArrayList<SlackTokenAnswer>();
+        String name = "n".repeat(20_000);
+        answerNext("{\"ok\":true,\"team\":{\"name\":\"" + name + "\"}}");
+
+        var response =
+                SlackSendFence.reporting(slack, answers::add).methods(TOKEN).teamInfo(request -> request);
+
+        assertThat(response.getTeam().getName()).isEqualTo(name);
+        assertThat(answers).containsExactly(SlackTokenAnswer.ACCEPTED);
+    }
+
+    @Test
+    void shouldKeepTheFenceUnderATokenClient() {
+        var answers = new ArrayList<SlackTokenAnswer>();
+
+        assertThatThrownBy(() -> SlackSendFence.reporting(slack, answers::add)
+                        .methods(TOKEN)
+                        .chatPostMessage(POST))
+                .isInstanceOf(SlackSendFence.NotAdmitted.class);
+
+        assertThat(slackApi.getRequestCount()).isZero();
+        assertThat(answers).isEmpty();
+    }
+
+    /** Replaces the answer that each test starts with. */
+    private void answerNext(String body) {
+        slackApi.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                return new MockResponse.Builder()
+                        .addHeader("Content-Type", "application/json")
+                        .body(body)
+                        .build();
+            }
+        });
     }
 
     @Test

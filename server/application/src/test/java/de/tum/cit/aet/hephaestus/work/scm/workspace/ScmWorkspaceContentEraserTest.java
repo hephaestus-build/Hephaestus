@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -10,14 +13,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -35,6 +39,8 @@ import java.util.Optional;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
@@ -74,7 +80,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(MembershipService.class));
+        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(), mock());
         var monitors = new WorkspaceRepositoryMonitorsAdapter(repositoryToMonitorRepository, workspaceRepository);
         eraser = new ScmWorkspaceContentEraser(
                 roots,
@@ -166,6 +172,26 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
                 .publishEvent(new RepositoryMonitoringChangedEvent(WORKSPACE_ID, List.of(101L, 300L)));
         order.verify(repositoryMonitorService).deleteRepositoryIfOrphaned(101L);
         order.verify(repositoryMonitorService).deleteRepositoryIfOrphaned(300L);
+    }
+
+    @ParameterizedTest
+    @EnumSource(IntegrationKind.class)
+    void shouldEraseTheMirrorOfEveryCodeHostAndOfNoOtherTool(IntegrationKind kind) {
+        assertThat(eraser.covers(kind)).isEqualTo(kind == IntegrationKind.GITHUB || kind == IntegrationKind.GITLAB);
+    }
+
+    @Test
+    void shouldEraseTheMirrorOnlyUnderTheContextFenceWhenAConnectionEnds() {
+        var ref = new IntegrationRef(IntegrationKind.GITLAB, WORKSPACE_ID, "group-99", 7L);
+        doThrow(new IllegalStateException("no fence")).when(context).requireExcluded(WORKSPACE_ID);
+
+        assertThatThrownBy(() -> eraser.erase(ref)).hasMessage("no fence");
+        verifyNoInteractions(repositoryMonitorService, eventPublisher);
+
+        doNothing().when(context).requireExcluded(WORKSPACE_ID);
+        workspaceWithMonitors("acme/alpha");
+        eraser.erase(ref);
+        verify(repositoryMonitorService).deleteRepositoryIfOrphaned(101L);
     }
 
     @Test

@@ -1,9 +1,8 @@
 /**
- * GitHub lifecycle entry points: {@code GitHubWorkspaceProvisioningAdapter}, {@code GitHubInstallationReconciler} and
- * {@code GitHubInstallationAdoptionService} call {@code GitHubInstallationProvisioning} to create or adopt an
- * installation's workspace, and {@code GitHubInstallationLifecycle} for later installation and repository-selection
- * changes, because the workspace owns the Workspace aggregate while GitHub owns the installation state and its inbox
- * consumer.
+ * GitHub lifecycle entry points. {@code GitHubWorkspaceProvisioningAdapter} calls
+ * {@code GitHubInstallationProvisioning} to create or shape an installation's workspace, and
+ * {@code GitHubInstallationLifecycle} for later installation and repository-selection changes. Connections binds the
+ * installation to the workspace.
  * The rest of the closed {@code work.scm.github} module stays unreachable from outside.
  */
 @org.springframework.modulith.NamedInterface("github-lifecycle")

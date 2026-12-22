@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
@@ -19,14 +21,26 @@ import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
@@ -37,8 +51,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,10 +72,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ProviderEventReceiverTest extends BaseUnitTest {
     private static final long WORKSPACE = 7;
     private static final long CONNECTION = 11;
+    private static final UUID REGISTRATION = UUID.randomUUID();
+    private static final UUID HOOK = UUID.randomUUID();
     private static final byte[] BODY = "{\"private\":\"work\"}".getBytes(StandardCharsets.UTF_8);
     private final ProviderEventStore store = mock(ProviderEventStore.class);
     private final ProviderEventSubscriptions subscriptions = mock(ProviderEventSubscriptions.class);
     private final ConnectionRepository connections = mock(ConnectionRepository.class);
+    private final ConnectionHooks hooks = mock(ConnectionHooks.class);
     private final EntityManager entities = mock(EntityManager.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final List<ProviderEventReceiver> receivers = new ArrayList<>();
@@ -83,9 +101,9 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         assertThat(receiver().receive(kind, subject(kind), "delivery", headers, BODY))
                 .isOne();
 
-        ProviderEventStore.Arrival arrival = onlyArrival();
+        EventIntake.Arrival arrival = onlyArrival();
         assertThat(arrival.workspaceId()).isEqualTo(WORKSPACE);
-        assertThat(arrival.provider()).isEqualTo(kind.name().toLowerCase(Locale.ROOT));
+        assertThat(arrival.provider()).isEqualTo(kind);
         assertThat(arrival.subject()).isEqualTo(subject(kind));
         assertThat(arrival.deliveryKey()).isEqualTo("delivery");
         assertThat(arrival.payload()).isEqualTo(BODY);
@@ -173,7 +191,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     @Test
     void shouldDropAStaleSubscriptionWhoseConnectionNoLongerExists() {
-        when(subscriptions.subscribers(subject(IntegrationKind.SLACK)))
+        when(subscriptions.subscribers(eq(subject(IntegrationKind.SLACK)), anyMap()))
                 .thenReturn(List.of(new ProviderEventSubscriptions.Subscription(WORKSPACE, CONNECTION)));
         assertThat(receiver()
                         .receive(IntegrationKind.SLACK, subject(IntegrationKind.SLACK), "delivery", Map.of(), BODY))
@@ -212,53 +230,95 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         return Stream.of(
                 Arguments.of(
                         IntegrationKind.GITHUB,
-                        new ConnectionConfig.GitHubPatConfig("org", "https://other.example.test", Set.of()),
+                        new GitHubPatConfig("org", "https://other.example.test"),
                         headers(IntegrationKind.GITHUB)),
                 Arguments.of(
-                        IntegrationKind.GITHUB,
-                        new ConnectionConfig.GitHubAppConfig(99L, "org", null, Set.of()),
-                        headers(IntegrationKind.GITHUB)),
+                        IntegrationKind.GITHUB, new GitHubAppConfig(99L, "org", null), headers(IntegrationKind.GITHUB)),
                 Arguments.of(
                         IntegrationKind.GITHUB,
-                        new ConnectionConfig.GitHubAppConfig(null, "org", null, Set.of()),
+                        new GitHubAppConfig(null, "org", null),
                         headers(IntegrationKind.GITHUB)),
                 Arguments.of(IntegrationKind.GITHUB, config(IntegrationKind.OUTLINE), headers(IntegrationKind.GITHUB)),
                 Arguments.of(IntegrationKind.GITLAB, config(IntegrationKind.SLACK), gitlab),
                 Arguments.of(IntegrationKind.GITLAB, config(IntegrationKind.GITLAB), Map.of()),
-                Arguments.of(
-                        IntegrationKind.GITLAB,
-                        config(IntegrationKind.GITLAB),
-                        Map.of(
-                                ProviderEvent.ROUTE_WORKSPACE,
-                                "7",
-                                ProviderEvent.ROUTE_ORIGIN,
-                                "https://other.example.test",
-                                ProviderEvent.ROUTE_GROUP_ID,
-                                "31")),
-                Arguments.of(
-                        IntegrationKind.GITLAB,
-                        config(IntegrationKind.GITLAB),
-                        Map.of(
-                                ProviderEvent.ROUTE_WORKSPACE,
-                                "7",
-                                ProviderEvent.ROUTE_ORIGIN,
-                                "https://gitlab.example.test",
-                                ProviderEvent.ROUTE_GROUP_ID,
-                                "99")),
+                wrongGitLabRoute(ProviderEvent.ROUTE_WORKSPACE, "8"),
+                wrongGitLabRoute(ProviderEvent.ROUTE_ORIGIN, "https://other.example.test"),
+                wrongGitLabRoute(ProviderEvent.ROUTE_GROUP_ID, "99"),
+                wrongGitLabRoute(
+                        ProviderEvent.ROUTE_REGISTRATION, UUID.randomUUID().toString()),
+                wrongGitLabRoute(ProviderEvent.ROUTE_HOOK, UUID.randomUUID().toString()),
+                wrongGitLabRoute(ProviderEvent.ROUTE_PROJECT_ID, "7001"),
+                wrongGitLabRoute(ProviderEvent.ROUTE_REGISTRATION, null),
+                wrongGitLabRoute(ProviderEvent.ROUTE_HOOK, null),
                 Arguments.of(IntegrationKind.OUTLINE, config(IntegrationKind.SLACK), headers(IntegrationKind.OUTLINE)),
                 Arguments.of(
                         IntegrationKind.OUTLINE,
-                        new ConnectionConfig.OutlineConfig("https://outline.example.test", "sub", null, Set.of()),
-                        headers(IntegrationKind.OUTLINE)),
+                        config(IntegrationKind.OUTLINE),
+                        Map.of(OutlineDeliveryRoute.ROUTE, "key/replaced-route")),
                 Arguments.of(IntegrationKind.OUTLINE, config(IntegrationKind.OUTLINE), Map.of()));
     }
 
     @Test
+    void shouldAcknowledgeADeliveryOfAnOutlineSubscriptionThatAReplacementRetired() {
+        var kind = IntegrationKind.OUTLINE;
+        candidate(kind, config(kind), IntegrationState.ACTIVE);
+        when(hooks.find(WORKSPACE, CONNECTION))
+                .thenReturn(ConnectionHookFixtures.subscription("replacement", "key/replacement"));
+
+        assertThat(receiver().receive(kind, subject(kind), "delivery", headers(kind), BODY))
+                .isZero();
+
+        rejected(kind, "connection-route-mismatch");
+        noPayload();
+    }
+
+    @Test
+    void shouldLetOutlineSendADeliveryAgainWhenItsConnectionChangedDuringTheReplacement() {
+        var kind = IntegrationKind.OUTLINE;
+        Connection connection = candidate(kind, config(kind), IntegrationState.ACTIVE);
+        lenient()
+                .when(hooks.find(WORKSPACE, CONNECTION))
+                .thenReturn(ConnectionHookFixtures.subscription("replacement", "key/replacement"));
+        doAnswer(ignored -> {
+                    ReflectionTestUtils.setField(connection, "config", changedConfig(kind));
+                    return null;
+                })
+                .when(entities)
+                .refresh(connection);
+
+        assertThatThrownBy(() -> receiver().receive(kind, subject(kind), "delivery", headers(kind), BODY))
+                .isInstanceOf(TransientDataAccessResourceException.class);
+
+        verify(store, never()).store(anyList());
+    }
+
+    /** The headers of the connection's own GitLab hook with one header changed, or without it. */
+    private static Arguments wrongGitLabRoute(String header, @Nullable String value) {
+        var headers = new LinkedHashMap<>(headers(IntegrationKind.GITLAB));
+        if (value == null) headers.remove(header);
+        else headers.put(header, value);
+        return Arguments.of(IntegrationKind.GITLAB, config(IntegrationKind.GITLAB), headers);
+    }
+
+    @Test
+    void shouldStampTheLifecycleUnderWhichItAdmittedAGitLabDelivery() {
+        var kind = IntegrationKind.GITLAB;
+        Connection connection = candidate(kind, config(kind), IntegrationState.ACTIVE);
+        var headers = new LinkedHashMap<>(headers(kind));
+        headers.put(ProviderEvent.ROUTE_LIFECYCLE, "99");
+        when(store.store(anyList())).thenReturn(1);
+
+        assertThat(receiver().receive(kind, subject(kind), "delivery", headers, BODY))
+                .isOne();
+
+        assertThat(onlyArrival().headers())
+                .containsEntry(ProviderEvent.ROUTE_REGISTRATION, REGISTRATION.toString())
+                .containsEntry(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(connection.getLifecycleGeneration()));
+    }
+
+    @Test
     void shouldRequireAnActiveSourceInstallationEvenForPatFanout() {
-        candidate(
-                IntegrationKind.GITHUB,
-                new ConnectionConfig.GitHubPatConfig("org", null, Set.of()),
-                IntegrationState.ACTIVE);
+        candidate(IntegrationKind.GITHUB, new GitHubPatConfig("org", null), IntegrationState.ACTIVE);
         assertThat(receiver()
                         .receive(
                                 IntegrationKind.GITHUB,
@@ -273,10 +333,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     @Test
     void shouldStorePatFanoutWhenTheSignedSourceInstallationIsActive() {
-        candidate(
-                IntegrationKind.GITHUB,
-                new ConnectionConfig.GitHubPatConfig("org", null, Set.of()),
-                IntegrationState.ACTIVE);
+        candidate(IntegrationKind.GITHUB, new GitHubPatConfig("org", null), IntegrationState.ACTIVE);
         source(IntegrationKind.GITHUB, activeSource());
         when(store.store(anyList())).thenReturn(1);
         assertThat(receiver()
@@ -296,7 +353,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                         .receive(IntegrationKind.GITHUB, subject(IntegrationKind.GITHUB), "delivery", Map.of(), BODY))
                 .isZero();
         rejected(IntegrationKind.GITHUB, "work-event-without-source");
-        verify(subscriptions, never()).subscribers(any());
+        verify(subscriptions, never()).subscribers(any(), any());
         verify(store, never()).store(anyList());
     }
 
@@ -322,7 +379,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         var arrival = onlyArrival();
         assertThat(arrival.workspaceId()).isNull();
         assertThat(arrival.headers()).containsEntry(ProviderEvent.SOURCE_SERVER_URL, "https://github.com");
-        verify(subscriptions, never()).subscribers(any());
+        verify(subscriptions, never()).subscribers(any(), any());
     }
 
     @Test
@@ -337,14 +394,14 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                                 BODY))
                 .isZero();
         assertThat(onlyArrival().deliveryKey()).isEqualTo("duplicate");
-        assertThat(meters.find(IntegrationCoreMetrics.WEBHOOK_REJECTED).counter())
-                .isNull();
+        assertThat(meters.find(ConnectionMetrics.WEBHOOK_REJECTED).counter()).isNull();
     }
 
     @Test
     void shouldPropagateTheDatabaseFailureSoThePipelineCanReturn503() {
         var failure = new DataAccessResourceFailureException("database unavailable");
-        when(subscriptions.subscribers(subject(IntegrationKind.SLACK))).thenThrow(failure);
+        when(subscriptions.subscribers(eq(subject(IntegrationKind.SLACK)), anyMap()))
+                .thenThrow(failure);
         assertThatThrownBy(() -> receiver()
                         .receive(IntegrationKind.SLACK, subject(IntegrationKind.SLACK), "delivery", Map.of(), BODY))
                 .isSameAs(failure);
@@ -362,7 +419,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
         int stored = receiver(List.of(handoff)).receive(kind, subject(kind), "delivery", headers(kind), BODY);
 
-        var arrival = ArgumentCaptor.forClass(ProviderEventStore.Arrival.class);
+        var arrival = ArgumentCaptor.forClass(EventIntake.Arrival.class);
         var ordered = inOrder(connections, handoff);
         ordered.verify(connections).findAndLockLifecycleConnection(CONNECTION, WORKSPACE);
         ordered.verify(handoff)
@@ -386,7 +443,12 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 meters,
                 mock(EventTraceContext.class),
                 new TransactionTemplate(manager),
-                handoffs);
+                handoffs,
+                List.of(
+                        new GitHubDeliveryRoute(mock(WorkspaceEventScope.class)),
+                        new GitLabDeliveryRoute(hooks),
+                        new SlackDeliveryRoute(),
+                        new OutlineDeliveryRoute(hooks)));
         ReflectionTestUtils.setField(receiver, "entityManager", entities);
         receivers.add(receiver);
         return receiver;
@@ -394,18 +456,22 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     private Connection candidate(IntegrationKind kind, ConnectionConfig config, IntegrationState state) {
         var connection = connection(CONNECTION, kind, config, state);
-        when(subscriptions.subscribers(subject(kind)))
+        when(subscriptions.subscribers(eq(subject(kind)), anyMap()))
                 .thenReturn(List.of(new ProviderEventSubscriptions.Subscription(WORKSPACE, CONNECTION)));
         when(connections.findByIdAndWorkspaceId(CONNECTION, WORKSPACE)).thenReturn(Optional.of(connection));
         when(connections.findAndLockLifecycleConnection(CONNECTION, WORKSPACE)).thenReturn(Optional.of(CONNECTION));
+        lenient()
+                .when(hooks.admits(WORKSPACE, CONNECTION, REGISTRATION, HOOK, null))
+                .thenReturn(true);
+        lenient()
+                .when(hooks.find(WORKSPACE, CONNECTION))
+                .thenReturn(ConnectionHookFixtures.subscription("sub", "key/route"));
         return connection;
     }
 
     private static Connection connection(
             long id, IntegrationKind kind, ConnectionConfig config, IntegrationState state) {
-        var workspace = new Workspace();
-        workspace.setId(WORKSPACE);
-        var connection = new Connection(workspace, kind, "17", config);
+        var connection = new Connection(WORKSPACE, kind, "17", config);
         ReflectionTestUtils.setField(connection, "id", id);
         ConnectionFixtures.reachState(connection, state);
         return connection;
@@ -418,10 +484,10 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private void source(IntegrationKind kind, Connection connection) {
         if (kind != IntegrationKind.GITHUB) return;
         // A distinct source row permits PAT fan-out while each destination route is checked separately.
-        Connection source = connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig app
-                        && Objects.equals(app.installationId(), 17L)
-                ? connection
-                : activeSource();
+        Connection source =
+                connection.getConfig() instanceof GitHubAppConfig app && Objects.equals(app.installationId(), 17L)
+                        ? connection
+                        : activeSource();
         when(connections.findAllByKindAndInstanceKeyAndStateIn(eq(kind), eq("17"), anyList()))
                 .thenReturn(List.of(source));
         if (!Objects.equals(source.getId(), CONNECTION)) {
@@ -430,7 +496,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     }
 
     private void rejected(IntegrationKind kind, String reason) {
-        assertThat(meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
                         .tags("provider", kind.name().toLowerCase(Locale.ROOT), "reason", reason)
                         .counter()
                         .count())
@@ -446,36 +512,34 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 });
     }
 
-    private ProviderEventStore.Arrival onlyArrival() {
+    private EventIntake.Arrival onlyArrival() {
         var captor = arrivals();
         verify(store).store(captor.capture());
         assertThat(captor.getValue()).hasSize(1);
         return captor.getValue().getFirst();
     }
 
-    private static ArgumentCaptor<List<ProviderEventStore.Arrival>> arrivals() {
+    private static ArgumentCaptor<List<EventIntake.Arrival>> arrivals() {
         return ArgumentCaptor.captor();
     }
 
     private static ConnectionConfig config(IntegrationKind kind) {
         return switch (kind) {
             case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(17L, "org", null, Set.of());
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 31L, 41L, Set.of(), null);
-            case SLACK -> new ConnectionConfig.SlackConfig("team", null, null, Set.of());
-            case OUTLINE ->
-                new ConnectionConfig.OutlineConfig("https://outline.example.test", "sub", "key/route", Set.of());
+            case GITHUB -> new GitHubAppConfig(17L, "org", null);
+            case GITLAB -> new GitLabConfig("https://gitlab.example.test", 31L, null);
+            case SLACK -> new SlackConfig("team", null, null);
+            case OUTLINE -> new OutlineConfig("https://outline.example.test");
         };
     }
 
     private static ConnectionConfig changedConfig(IntegrationKind kind) {
         return switch (kind) {
             case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(17L, "new-org", null, Set.of());
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 32L, 41L, Set.of(), null);
-            case SLACK -> new ConnectionConfig.SlackConfig("new-team", null, null, Set.of());
-            case OUTLINE ->
-                new ConnectionConfig.OutlineConfig("https://outline.example.test", "sub", "new/route", Set.of());
+            case GITHUB -> new GitHubAppConfig(17L, "new-org", null);
+            case GITLAB -> new GitLabConfig("https://gitlab.example.test", 32L, null);
+            case SLACK -> new SlackConfig("new-team", null, null);
+            case OUTLINE -> new OutlineConfig("https://moved.example.test");
         };
     }
 
@@ -502,7 +566,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private static Map<String, String> headers(IntegrationKind kind) {
         return switch (kind) {
             case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
-            case GITHUB -> Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "17");
+            case GITHUB -> Map.of(GitHubDeliveryRoute.INSTALLATION_ID, "17");
             case GITLAB ->
                 Map.of(
                         ProviderEvent.ROUTE_WORKSPACE,
@@ -510,9 +574,13 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                         ProviderEvent.ROUTE_ORIGIN,
                         "https://gitlab.example.test",
                         ProviderEvent.ROUTE_GROUP_ID,
-                        "31");
+                        "31",
+                        ProviderEvent.ROUTE_REGISTRATION,
+                        REGISTRATION.toString(),
+                        ProviderEvent.ROUTE_HOOK,
+                        HOOK.toString());
             case SLACK -> Map.of();
-            case OUTLINE -> Map.of(ProviderEvent.OUTLINE_ROUTE, "key/route");
+            case OUTLINE -> Map.of(OutlineDeliveryRoute.ROUTE, "key/route");
         };
     }
 }

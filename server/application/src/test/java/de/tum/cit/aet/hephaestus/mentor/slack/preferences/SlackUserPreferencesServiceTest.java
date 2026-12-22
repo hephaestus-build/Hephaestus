@@ -19,9 +19,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
@@ -34,7 +33,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -105,8 +103,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(new AccountMembershipQuery.MembershipView(
                         1L, "acme", "Hephaestus", AccountMembershipQuery.Role.MEMBER)));
         var visible = slackConnection();
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(visible));
+        when(connectionQueries.findByWorkspaceId(1L)).thenReturn(List.of(visible));
         when(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(1L, "U1"))
                 .thenReturn(true);
         when(monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(1L, "T1", ConsentState.ACTIVE))
@@ -132,8 +129,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
         when(membershipQuery.membershipsForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(new AccountMembershipQuery.MembershipView(
                         1L, "acme", "Hephaestus", AccountMembershipQuery.Role.MEMBER)));
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        when(connectionQueries.findByWorkspaceId(1L)).thenReturn(List.of(slackConnection()));
         var old = mock(SlackPersonalContextGrant.class);
         when(old.getTermsVersion()).thenReturn(SlackPersonalContextGrant.TERMS_VERSION);
         when(old.getTeamId()).thenReturn("T1");
@@ -149,8 +145,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAChoiceWhenTheBindingChangesBeforeTheWrite() {
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        when(connectionQueries.findByWorkspaceId(1L)).thenReturn(List.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
         when(bindings.holdActive(1L, 17L)).thenReturn(Hold.missing());
@@ -163,8 +158,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     @Test
     void updateOptOutRecordsDecisionAndErasesSlackPerson() {
         givenWorkspaceSummary();
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        when(connectionQueries.findByWorkspaceId(1L)).thenReturn(List.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
         when(monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(1L, "T1", ConsentState.ACTIVE))
@@ -185,8 +179,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     @Test
     void shouldAnswerWithTheStoredChoiceWhenALaterSlackChoiceKeepsItsPlace() {
         givenWorkspaceSummary();
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        when(connectionQueries.findByWorkspaceId(1L)).thenReturn(List.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
         when(participantConsentService.recordChannelMessageOptOut(
@@ -202,8 +195,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     @Test
     void updateOptInDoesNotEraseData() {
         givenWorkspaceSummary();
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        when(connectionQueries.findByWorkspaceId(1L)).thenReturn(List.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
 
@@ -217,8 +209,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
 
     @Test
     void updateRejectsWorkspaceWithoutCurrentAccountSlackLink() {
-        when(connectionQueries.findReferenced(new IntegrationRef(IntegrationKind.SLACK, 1L, null)))
-                .thenReturn(Optional.of(slackConnection()));
+        when(connectionQueries.findByWorkspaceId(1L)).thenReturn(List.of(slackConnection()));
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U2", "T2")));
 
@@ -241,7 +232,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 17L,
                 IntegrationKind.SLACK,
                 IntegrationState.ACTIVE,
-                new ConnectionConfig.SlackConfig("T1", "acme-slack", null, Set.of()),
+                new SlackConfig("T1", "acme-slack", null),
                 "T1",
                 "acme-slack");
     }

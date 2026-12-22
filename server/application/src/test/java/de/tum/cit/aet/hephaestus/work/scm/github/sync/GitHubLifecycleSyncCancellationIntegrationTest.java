@@ -10,19 +10,19 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
@@ -81,10 +81,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private RepositoryObservationStore observations;
 
     @Autowired
-    private ConnectionSources sources;
-
-    @Autowired
-    private ConnectionQueries.ActiveSources activeSources;
+    private SourceConnections sources;
 
     @Autowired
     private IdentityProviderLookup identityProviders;
@@ -100,9 +97,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private SyncTargetProvider syncTargets;
-
-    @Autowired
-    private InstallationTokenProvider tokenProvider;
 
     @Autowired
     private SyncJobService jobs;
@@ -310,9 +304,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     private Run connect(boolean app) {
         ConnectionConfig config = app
-                ? new ConnectionConfig.GitHubAppConfig(123L, workspace.getAccountLogin(), null, Set.of())
-                : new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of());
-        Connection connection = new Connection(workspace, IntegrationKind.GITHUB, "initial-group", config);
+                ? new GitHubAppConfig(123L, workspace.getAccountLogin(), null)
+                : new GitHubPatConfig(workspace.getAccountLogin(), null);
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, "initial-group", config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
         assertThat(syncTargets.getSyncTargetsForScope(workspace.getId())).hasSize(2);
@@ -356,20 +350,18 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(CommitAuthorEnrichmentService.class),
                 mock(CommitMetadataEnrichmentService.class),
                 exceptionClassifier,
-                tokenProvider,
-                mock(GitHubAppTokenService.class),
+                sources,
+                mock(InstallationSuspensionTracker.class),
                 rateLimit,
                 mock(ActivityLedgerRepair.class),
                 mock(GitHubIssueCommentSyncService.class));
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("service", service);
         beans.addBean("targets", syncTargets);
-        beans.addBean("connections", activeSources);
         beans.addBean("jobs", jobs);
         GitHubWorkspaceDataSyncTrigger trigger = new GitHubWorkspaceDataSyncTrigger(
                 beans.getBeanProvider(GitHubDataSyncService.class),
                 beans.getBeanProvider(SyncTargetProvider.class),
-                beans.getBeanProvider(ConnectionQueries.ActiveSources.class),
                 sources,
                 beans.getBeanProvider(SyncJobService.class),
                 beans.getBeanProvider(WorkspaceRepositoryMonitorService.class),

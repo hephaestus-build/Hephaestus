@@ -37,6 +37,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.card_command_export(command_keys jsonb)",
             "public.repository_reader_keys(identities jsonb)",
             "public.erase_repository_readers(identities jsonb)",
+            "public.connection_hook_holders(p_target text, p_native_id text)",
+            "public.connection_hook_recorded()",
             "public.guard_mentor_run_link()",
             "public.maintain_auth_event_partitions()",
             "public.mentoring_due_work(work_kind text, max_age_seconds bigint, scope_workspace_id bigint,"

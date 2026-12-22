@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.time.Instant;
 import java.util.Map;
@@ -49,10 +49,7 @@ public class GitHubAccessReader {
         this.tokens = tokens;
         this.syncProperties = syncProperties;
         this.syncTargets = syncTargets;
-        this.restClient = webClient
-                .mutate()
-                .baseUrl(GitHubSyncConstants.GITHUB_API_BASE_URL)
-                .build();
+        this.restClient = webClient.mutate().baseUrl(GitHubRestApi.BASE_URL).build();
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -146,7 +143,7 @@ public class GitHubAccessReader {
             var response = restClient
                     .get()
                     .uri("/orgs/{org}/teams/{team}/repos/{owner}/{repo}", organization, teamSlug, owner, repository)
-                    .headers(ScmApiVersion::applyToGitHub)
+                    .headers(GitHubRestApi::setVersion)
                     // Without this media type GitHub answers a team with access with an empty 204.
                     .header("Accept", "application/vnd.github.v3.repository+json")
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
@@ -195,7 +192,7 @@ public class GitHubAccessReader {
             return Optional.ofNullable(restClient
                     .get()
                     .uri(uri, variables)
-                    .headers(ScmApiVersion::applyToGitHub)
+                    .headers(GitHubRestApi::setVersion)
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
                     .retrieve()
                     .bodyToMono(type)
@@ -214,7 +211,7 @@ public class GitHubAccessReader {
             var response = restClient
                     .get()
                     .uri(uri, variables)
-                    .headers(ScmApiVersion::applyToGitHub)
+                    .headers(GitHubRestApi::setVersion)
                     .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
                     .retrieve()
                     .toBodilessEntity()

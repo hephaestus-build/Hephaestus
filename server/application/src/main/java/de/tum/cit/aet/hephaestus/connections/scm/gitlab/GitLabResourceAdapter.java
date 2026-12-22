@@ -6,21 +6,27 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Credentia
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.codec.CodecException;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClientException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 @Component
 @ConditionalOnServerRole
 public class GitLabResourceAdapter implements ProviderResourceAdapter {
     private final ObjectProvider<GitLabWebhookClient> clients;
+    private final PublicApiUrls urls;
 
-    public GitLabResourceAdapter(ObjectProvider<GitLabWebhookClient> clients) {
+    public GitLabResourceAdapter(ObjectProvider<GitLabWebhookClient> clients, PublicApiUrls urls) {
         this.clients = clients;
+        this.urls = urls;
     }
 
     @Override
@@ -28,7 +34,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
         return IntegrationKind.GITLAB;
     }
 
-    /** The project of a parent that {@link ProviderResourceAdapter#gitLabProjectParent} wrote, or empty for a group parent. */
+    /** The project of a parent that {@link GitLabHeldResources#projectParent} wrote, or empty for a group parent. */
     private static Optional<Long> projectOf(String parentId) {
         int slash = parentId.indexOf('/');
         return slash < 0 ? Optional.empty() : Optional.of(Long.parseLong(parentId.substring(slash + 1)));
@@ -38,6 +44,32 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     public Removal remove(Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch) {
         GitLabWebhookClient client = clients.getIfAvailable();
         if (client == null || !(credential instanceof BearerToken bearer)) return Removal.NEEDS_AUTHORIZATION;
+        try {
+            return remove(client, resource, bearer, beforeDispatch);
+        } catch (RuntimeException failure) {
+            if (refusesCredential(failure)) return Removal.NEEDS_AUTHORIZATION;
+            if (isUnconfirmed(failure)) return Removal.AWAITING_CONFIRMATION;
+            throw failure;
+        }
+    }
+
+    /** GitLab answers 401 for a dead token and 403 for one without the scope or the role that the call needs. */
+    private static boolean refusesCredential(RuntimeException failure) {
+        return failure instanceof WebClientResponseException answer
+                && (answer.getStatusCode().value() == 401
+                        || answer.getStatusCode().value() == 403);
+    }
+
+    /** Whether {@code failure} is a request that failed or timed out, or an answer that the client cannot read. */
+    private static boolean isUnconfirmed(RuntimeException failure) {
+        return failure instanceof WebClientException
+                || failure instanceof CodecException
+                // Reactor's block(Duration) has no exception type of its own for its timeout.
+                || (failure instanceof IllegalStateException && failure.getCause() instanceof TimeoutException);
+    }
+
+    private Removal remove(
+            GitLabWebhookClient client, Resource resource, BearerToken bearer, BooleanSupplier beforeDispatch) {
         Optional<Long> project = projectOf(resource.parentId());
         List<WebhookInfo> hooks;
         try {
@@ -67,6 +99,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
         boolean owned = resource.ownershipHash()
                 .equals(ProviderResourceAdapter.fingerprint(target.get().url()));
         if (!owned) return Removal.DIFFERENT_OWNER;
+        if (!urls.hasOwnOrigin(target.get().url())) return Removal.ADMIN_CONFIRMATION;
         if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
         boolean completed = project.isPresent()
                 ? client.deregisterProjectWebhookWithCredentials(
@@ -83,9 +116,19 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
-    public List<Resource> discoverRegistration(Resource registration, @Nullable CredentialBundle credential) {
+    public Discovery discoverRegistration(Resource registration, @Nullable CredentialBundle credential) {
         GitLabWebhookClient client = clients.getIfAvailable();
-        if (client == null || !(credential instanceof BearerToken bearer)) return List.of();
+        if (client == null || !(credential instanceof BearerToken bearer)) return new Discovery.NotAuthorized();
+        try {
+            return new Discovery.Found(created(client, registration, bearer));
+        } catch (RuntimeException failure) {
+            if (refusesCredential(failure)) return new Discovery.NotAuthorized();
+            if (isUnconfirmed(failure)) return new Discovery.Unconfirmed();
+            throw failure;
+        }
+    }
+
+    private List<Resource> created(GitLabWebhookClient client, Resource registration, BearerToken bearer) {
         Optional<Long> project = projectOf(registration.parentId());
         var hooks = project.isPresent()
                 ? client.listProjectWebhooksWithCredentials(registration.origin(), bearer.token(), project.get())
@@ -93,8 +136,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
                         registration.origin(), bearer.token(), Long.parseLong(registration.parentId()));
         return hooks.stream()
                 .filter(hook -> registration.ownershipHash() != null
-                        && registration.ownershipHash().equals(ProviderResourceAdapter.fingerprint(hook.url()))
-                        && hook.url().endsWith("?hephaestus_resource=" + registration.resourceId()))
+                        && registration.ownershipHash().equals(ProviderResourceAdapter.fingerprint(hook.url())))
                 .map(hook -> new Resource(
                         kind(),
                         registration.origin(),

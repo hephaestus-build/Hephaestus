@@ -35,7 +35,7 @@ class ScmRepositorySnapshotTest extends BaseUnitTest {
         var key = new RepositoryKey(1, 3);
         when(items.require(ref)).thenReturn(ref);
         when(rows.findById(3L)).thenReturn(Optional.of(repository));
-        when(access.authorize(1, repository)).thenReturn(new IntegrationRef(IntegrationKind.GITHUB, 1, null));
+        when(access.authorize(1, repository)).thenReturn(new IntegrationRef(IntegrationKind.GITHUB, 1, null, 1L));
         var remote = new ScmRepositoryAccess.Remote(
                 key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class));
         when(access.remote(ref)).thenReturn(remote);

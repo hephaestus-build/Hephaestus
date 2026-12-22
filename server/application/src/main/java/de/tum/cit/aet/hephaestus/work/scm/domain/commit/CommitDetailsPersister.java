@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -17,7 +17,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -71,8 +73,7 @@ public class CommitDetailsPersister {
     public Outcome persist(CommitDetails details, Repository repository, Origin origin) {
         try {
             return Objects.requireNonNull(transactions.execute(status -> capture(details, repository, origin)));
-        } catch (RuntimeException e) {
-            DeliveryInbox.rethrowRejectedWrite();
+        } catch (DataAccessException | TransactionException | IllegalStateException e) {
             log.warn(
                     "Commit capture failed: sha={}, repoId={}, cause={}",
                     details.sha(),
@@ -84,7 +85,7 @@ public class CommitDetailsPersister {
 
     private Outcome capture(CommitDetails details, Repository repository, Origin origin) {
         Long repositoryId = repository.getId();
-        if (!DeliveryInbox.claim("commit.details." + repositoryId + "." + details.sha()))
+        if (!DeliveryInbox.current().claim("commit.details." + repositoryId + "." + details.sha()))
             return Outcome.ALREADY_CAPTURED;
         Commit existing = commitRepository
                 .findByShaAndRepositoryId(details.sha(), repositoryId)

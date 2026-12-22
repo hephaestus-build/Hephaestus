@@ -242,7 +242,7 @@ function connections(granted: string, uses: readonly string[]) {
 		port("spi", "ConnectionStrategy"),
 		port("events", "ConnectionLifecycleEvent"),
 		port("handler", "IntegrationMessageHandler"),
-		port("egress", "OutboundEgressGuard", '@NamedInterface(name = "api", propagate = false)\n'),
+		port("inbox", "DeliveryInbox", '@NamedInterface(name = "api", propagate = false)\n'),
 	]);
 }
 
@@ -269,7 +269,7 @@ void test("two interfaces that meet in one folder take its name, and a module ke
 				"spi.IntegrationRef",
 				"events.ConnectionLifecycleEvent",
 				"handler.IntegrationMessageHandler",
-				"egress.OutboundEgressGuard",
+				"inbox.DeliveryInbox",
 			],
 		),
 	);
@@ -284,7 +284,7 @@ void test("two interfaces that meet in one folder take its name, and a module ke
 		);
 	}
 	assert.match(
-		after.get(`${main}connections/egress/OutboundEgressGuard.java`) ?? "",
+		after.get(`${main}connections/inbox/DeliveryInbox.java`) ?? "",
 		/NamedInterface\(name = "api", propagate = false\)/u,
 	);
 	assert.deepEqual(joined(after), after);

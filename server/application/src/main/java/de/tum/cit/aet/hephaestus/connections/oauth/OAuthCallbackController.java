@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -29,6 +28,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -70,6 +70,13 @@ import org.springframework.web.util.UriComponentsBuilder;
                         mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                         schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(
+        responseCode = "403",
+        description = "The caller accepts only JSON, and the person who started may not connect tools in the workspace",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
         responseCode = "404",
         description = "The caller accepts only JSON, and this server has no such integration or the workspace is gone",
         content =
@@ -79,7 +86,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 @ApiResponse(
         responseCode = "409",
         description =
-                "The caller accepts only JSON, and the connection changed in the meantime or belongs to another workspace",
+                "The caller accepts only JSON, and the workspace was busy, or the connection changed in the meantime or belongs to another workspace",
         content =
                 @Content(
                         mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -102,24 +109,23 @@ public class OAuthCallbackController {
 
     private static final Logger log = LoggerFactory.getLogger(OAuthCallbackController.class);
 
-    private final IntegrationKindRouting kindRouting;
     private final OAuthStateService oauthStateService;
     private final OAuthCallbackService callbackService;
-    private final Map<IntegrationKind, ConnectionStrategy> strategies;
+    /** By the last segment of the callback address. Anyone can write that segment, so it is only looked up here. */
+    private final Map<String, RedirectConnectionStrategy> strategies;
+
     private final OAuthCallbackProperties properties;
 
     public OAuthCallbackController(
-            IntegrationKindRouting kindRouting,
             OAuthStateService oauthStateService,
             OAuthCallbackService callbackService,
-            List<ConnectionStrategy> strategyBeans,
+            List<RedirectConnectionStrategy> strategyBeans,
             OAuthCallbackProperties properties) {
-        this.kindRouting = kindRouting;
         this.oauthStateService = oauthStateService;
         this.callbackService = callbackService;
         this.strategies = strategyBeans.stream()
-                .collect(Collectors.toUnmodifiableMap(ConnectionStrategy::kind, s -> s, (a, b) -> {
-                    throw new IllegalStateException("Duplicate ConnectionStrategy for kind=" + a.kind()
+                .collect(Collectors.toUnmodifiableMap(s -> s.kind().path(), s -> s, (a, b) -> {
+                    throw new IllegalStateException("Duplicate RedirectConnectionStrategy for kind=" + a.kind()
                             + ": "
                             + a.getClass()
                             + " vs "
@@ -161,8 +167,8 @@ public class OAuthCallbackController {
             // A state is used once, whatever happens next.
             OAuthBrowserBinding.release(response, state);
         }
-        Optional<IntegrationKind> kindOpt = kindRouting.resolve(kindPathSegment);
-        if (kindOpt.isEmpty()) {
+        RedirectConnectionStrategy strategy = strategies.get(kindPathSegment.toLowerCase(Locale.ROOT));
+        if (strategy == null) {
             log.info("OAuth callback for unknown kind path segment: {}", sanitize(kindPathSegment));
             return failure(
                     kindPathSegment,
@@ -171,7 +177,7 @@ public class OAuthCallbackController {
                     HttpStatus.NOT_FOUND,
                     wantsJson);
         }
-        IntegrationKind kind = kindOpt.get();
+        IntegrationKind kind = strategy.kind();
 
         if (vendorError != null && !vendorError.isBlank()) {
             // The provider's error and its description arrive in the query, so anyone can write them into a link.
@@ -187,7 +193,7 @@ public class OAuthCallbackController {
                     HttpStatus.BAD_REQUEST,
                     wantsJson);
             // Cancellation needs no state; only a verified binding can supply workspace return context.
-            if (kind == IntegrationKind.SLACK
+            if (strategy.returnsToWorkspace()
                     && !wantsJson
                     && state != null
                     && !state.isBlank()
@@ -195,7 +201,7 @@ public class OAuthCallbackController {
                 try {
                     var binding = oauthStateService.consume(state);
                     if (binding.kind() == kind) {
-                        return workspaceRedirect(cancelled, binding);
+                        return workspaceRedirect(strategy, cancelled, binding);
                     }
                 } catch (IllegalArgumentException ignored) {
                     return cancelled;
@@ -205,10 +211,7 @@ public class OAuthCallbackController {
         }
 
         if (state == null || state.isBlank()) {
-            ConnectionStrategy strategy = strategies.get(kind);
-            Optional<String> landing = strategy == null
-                    ? Optional.empty()
-                    : strategy.providerInitiatedLanding(allParams == null ? Map.of() : allParams);
+            Optional<String> landing = strategy.providerInitiatedLanding(allParams == null ? Map.of() : allParams);
             if (landing.isPresent()) {
                 return redirect(properties.applicationUrl(landing.get()));
             }
@@ -263,19 +266,10 @@ public class OAuthCallbackController {
                     wantsJson);
         }
 
-        ConnectionStrategy strategy = strategies.get(kind);
-        if (strategy == null) {
-            log.error("No ConnectionStrategy bean for kind={} but routing accepted it — wiring bug", kind);
-            // 500 is a server-side wiring bug — always problem+json, no point redirecting the user
-            // to a broken flow they'll just retry.
-            return problemDetail(
-                    "no_strategy",
-                    "This integration is not available on this instance.",
-                    HttpStatus.INTERNAL_SERVER_ERROR);
-        }
-
         @Nullable Connection connection;
         try {
+            // First, so that a person who may no longer connect learns nothing about the connection.
+            callbackService.requireAdmin(binding);
             connection = callbackService.findAttemptConnection(binding);
         } catch (EntityNotFoundException e) {
             return failure(
@@ -284,6 +278,10 @@ public class OAuthCallbackController {
                     "The workspace no longer exists.",
                     HttpStatus.NOT_FOUND,
                     wantsJson);
+        } catch (OAuthCallbackService.NotAllowedException e) {
+            return notAllowed(binding, wantsJson);
+        } catch (ConcurrencyFailureException e) {
+            return busy(strategy, binding, e, wantsJson);
         } catch (IllegalStateException superseded) {
             return failure(
                     kind.name(),
@@ -297,6 +295,7 @@ public class OAuthCallbackController {
                 callbackService.validateKnownCallbackTarget(connection, allParams == null ? Map.of() : allParams);
         } catch (IllegalStateException | OAuthCallbackService.InstanceConnectedElsewhereException refused) {
             return workspaceRedirect(
+                    strategy,
                     failure(
                             kind.name(),
                             refused instanceof OAuthCallbackService.InstanceConnectedElsewhereException
@@ -309,19 +308,20 @@ public class OAuthCallbackController {
                             wantsJson),
                     binding);
         }
-        IntegrationRef ref = connection == null
-                ? new IntegrationRef(kind, binding.workspaceId(), null)
-                : new IntegrationRef(kind, binding.workspaceId(), connection.getInstanceKey(), connection.getId());
+        ConnectionTarget target = connection == null
+                ? new ConnectionTarget(kind, binding.workspaceId(), null, null)
+                : ConnectionTarget.of(connection.toRef());
 
         ConnectFinalization result;
         try {
             Map<String, String> callbackParams = new HashMap<>(allParams == null ? Map.of() : allParams);
             callbackParams.remove("state");
-            result = strategy.finalizeConnect(ref, callbackParams);
+            result = strategy.finalizeConnect(target, callbackParams);
         } catch (MaintenanceInProgressException updating) {
             // The exchange never ran, so nothing reached the provider: the person starts again after the update.
             log.info("OAuth callback for kind={} arrived during a database migration", kind);
             return workspaceRedirect(
+                    strategy,
                     failure(
                             kind.name(),
                             "maintenance",
@@ -337,6 +337,7 @@ public class OAuthCallbackController {
                     binding.workspaceId(),
                     e.getClass().getSimpleName());
             return workspaceRedirect(
+                    strategy,
                     failure(
                             kind.name(),
                             "strategy_error",
@@ -346,12 +347,20 @@ public class OAuthCallbackController {
                     binding);
         }
 
-        return workspaceRedirect(
-                switch (result) {
-                    case ConnectFinalization.Completed c -> handleCompleted(connection, c, binding, kind, wantsJson);
-                    case ConnectFinalization.Failed f -> handleFailed(kind, binding, f, wantsJson);
-                },
-                binding);
+        try {
+            return workspaceRedirect(
+                    strategy,
+                    switch (result) {
+                        case ConnectFinalization.Completed c ->
+                            handleCompleted(connection, c, binding, kind, wantsJson);
+                        case ConnectFinalization.Failed f -> handleFailed(kind, binding, f, wantsJson);
+                    },
+                    binding);
+        } catch (OAuthCallbackService.NotAllowedException e) {
+            return notAllowed(binding, wantsJson);
+        } catch (ConcurrencyFailureException e) {
+            return busy(strategy, binding, e, wantsJson);
+        }
     }
 
     private ResponseEntity<?> handleCompleted(
@@ -382,6 +391,43 @@ public class OAuthCallbackController {
             return failure(kind.name(), "transition_conflict", TRANSITION_CONFLICT, HttpStatus.CONFLICT, wantsJson);
         }
         return redirect(properties.successRedirect());
+    }
+
+    /** Names no workspace to return to: its integration page no longer opens for this person. */
+    private ResponseEntity<?> notAllowed(StateBinding binding, boolean wantsJson) {
+        log.warn(
+                "OAuth callback rejected: reason=notAdmin, workspace={}, kind={}, account={}",
+                binding.workspaceId(),
+                binding.kind(),
+                binding.actorAccountId());
+        return failure(
+                binding.kind().name(),
+                "not_allowed",
+                "You can no longer connect integrations in this workspace. Ask a workspace admin to connect it.",
+                HttpStatus.FORBIDDEN,
+                wantsJson);
+    }
+
+    /** Another change held the workspace, the account or the connection too long, so the completion rolled back. */
+    private ResponseEntity<?> busy(
+            RedirectConnectionStrategy strategy,
+            StateBinding binding,
+            ConcurrencyFailureException failure,
+            boolean wantsJson) {
+        log.warn(
+                "OAuth callback rejected: reason=busy, workspace={}, kind={}, error={}",
+                binding.workspaceId(),
+                binding.kind(),
+                failure.getClass().getSimpleName());
+        return workspaceRedirect(
+                strategy,
+                failure(
+                        binding.kind().name(),
+                        "busy",
+                        "The workspace was busy, so nothing was connected. Start the connection again.",
+                        HttpStatus.CONFLICT,
+                        wantsJson),
+                binding);
     }
 
     private ResponseEntity<?> handleFailed(
@@ -423,9 +469,10 @@ public class OAuthCallbackController {
         return sb.toString();
     }
 
-    private ResponseEntity<?> workspaceRedirect(ResponseEntity<?> response, StateBinding binding) {
+    private ResponseEntity<?> workspaceRedirect(
+            RedirectConnectionStrategy strategy, ResponseEntity<?> response, StateBinding binding) {
         var location = response.getHeaders().getLocation();
-        if (location == null || binding.kind() != IntegrationKind.SLACK) {
+        if (location == null || !strategy.returnsToWorkspace()) {
             return response;
         }
         String slug;

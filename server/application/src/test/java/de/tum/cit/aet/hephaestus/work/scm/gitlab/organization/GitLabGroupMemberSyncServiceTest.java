@@ -274,10 +274,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             verify(userRepository).freeLoginConflicts("alice", 10L, TEST_PROVIDER_ID);
             verify(userRepository).freeLoginConflicts("bob", 20L, TEST_PROVIDER_ID);
 
-            verify(graphQlClientProvider).acquirePermission();
             verify(graphQlClientProvider).waitIfRateLimitLow(SCOPE_ID);
-
-            verify(graphQlClientProvider).recordSuccess();
 
             ArgumentCaptor<OrganizationSyncedEvent> eventCaptor =
                     ArgumentCaptor.forClass(OrganizationSyncedEvent.class);
@@ -366,8 +363,6 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(2);
 
-            // acquirePermission called per page (2 pages = 2 calls)
-            verify(graphQlClientProvider, times(2)).acquirePermission();
             verify(graphQlClientProvider, times(2)).waitIfRateLimitLow(SCOPE_ID);
         }
 
@@ -441,8 +436,6 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             verify(organizationMembershipRepository, never()).deleteByOrganizationIdAndUserIdIn(anyLong(), any());
             // Event NOT fired on incomplete sync
             verify(organizationMembershipListener, never()).onOrganizationMembershipsSynced(any());
-            // Failure recorded
-            verify(graphQlClientProvider).recordFailure(any());
         }
     }
 
@@ -554,7 +547,6 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             int result = service.syncGroupMemberships(SCOPE_ID, GROUP_PATH, testOrg);
 
             assertThat(result).isEqualTo(-1);
-            verify(graphQlClientProvider).recordFailure(any(Exception.class));
         }
 
         @Test

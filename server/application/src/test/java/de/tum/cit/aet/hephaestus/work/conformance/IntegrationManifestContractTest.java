@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -89,7 +88,6 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
         }
         List<IntegrationMessageHandler> handlers =
                 producers.stream().map(FixtureIntegration::handler).toList();
-        return new ReviewContractValidator(
-                new ItemDescriptorRegistry(descriptors), new IntegrationMessageHandlerRegistry(handlers));
+        return new ReviewContractValidator(new ItemDescriptorRegistry(descriptors), handlers);
     }
 }

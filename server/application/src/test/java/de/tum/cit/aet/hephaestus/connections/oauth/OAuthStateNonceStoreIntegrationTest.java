@@ -3,12 +3,17 @@ package de.tum.cit.aet.hephaestus.connections.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -16,7 +21,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -48,14 +52,20 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     private OAuthStateNonceStore store;
 
     private long fixtureWorkspaceId;
+    private long accountId;
 
     @BeforeEach
     void ownWorkspace() {
+        accountId =
+                Objects.requireNonNull(accounts.save(new Account("Nonce admin")).getId());
         fixtureWorkspaceId = workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace(
                         "nonce-" + UUID.randomUUID().toString().substring(0, 8)))
                 .getId();
     }
+
+    @Autowired
+    private AccountRepository accounts;
 
     @Autowired
     private ConnectionRepository connections;
@@ -131,16 +141,17 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     private OAuthStateService.StateBinding attempt(IntegrationKind kind) {
         String nonce = UUID.randomUUID().toString().replace("-", "");
         Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        store.issue(nonce, fixtureWorkspaceId, kind, issued);
-        return store.boundAttempt(nonce, new OAuthStateService.StateBinding(fixtureWorkspaceId, kind, issued));
+        store.issue(nonce, fixtureWorkspaceId, kind, issued, accountId);
+        return store.boundAttempt(
+                nonce, new OAuthStateService.StateBinding(fixtureWorkspaceId, kind, issued, accountId));
     }
 
     private long activeConnection(IntegrationKind kind) {
+        String instanceKey = "instance-" + fixtureWorkspaceId;
         ConnectionConfig config = kind == IntegrationKind.GITHUB
-                ? new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of())
-                : new ConnectionConfig.SlackConfig(null, null, null, Set.of());
-        var connection = new Connection(
-                workspaces.findById(fixtureWorkspaceId).orElseThrow(), kind, "instance-" + fixtureWorkspaceId, config);
+                ? new GitHubAppConfig(null, null, null)
+                : new SlackConfig(instanceKey, null, null);
+        var connection = new Connection(fixtureWorkspaceId, kind, instanceKey, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
@@ -158,13 +169,14 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.findById(fixtureWorkspaceId).orElseThrow();
         // Without the check, an existing connection is enough to start a request that no callback can finish.
         connections.save(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "https://gitlab.com",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null)));
+                new GitLabConfig("https://gitlab.com", 42L, null)));
         String nonce = "kind-" + Long.toHexString(System.nanoTime());
 
-        assertThatThrownBy(() -> store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITLAB, Instant.now()))
+        assertThatThrownBy(
+                        () -> store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITLAB, Instant.now(), accountId))
                 .hasStackTraceContaining("ck_oauth_state_nonce_kind");
     }
 
@@ -172,8 +184,8 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     void aNonceCanBeConsumedExactlyOnce() {
         String nonce = "seq-" + Long.toHexString(System.nanoTime()); // <= 32 chars (column limit)
         var binding = new OAuthStateService.StateBinding(
-                fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now().truncatedTo(ChronoUnit.SECONDS));
-        store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, binding.issuedAt());
+                fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now().truncatedTo(ChronoUnit.SECONDS), accountId);
+        store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, binding.issuedAt(), accountId);
 
         assertThat(store.tryConsume(nonce, binding)).as("first consume wins").isTrue();
         assertThat(store.tryConsume(nonce, binding))
@@ -185,25 +197,31 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     void mismatchedSignedContextDoesNotConsumeNonce() {
         String nonce = "bound-" + Long.toHexString(System.nanoTime());
         Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, issued);
+        store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId);
         assertThat(store.tryConsume(
                         nonce,
-                        new OAuthStateService.StateBinding(fixtureWorkspaceId + 1, IntegrationKind.GITHUB, issued)))
-                .isFalse();
-        assertThat(store.tryConsume(
-                        nonce, new OAuthStateService.StateBinding(fixtureWorkspaceId, IntegrationKind.SLACK, issued)))
+                        new OAuthStateService.StateBinding(
+                                fixtureWorkspaceId + 1, IntegrationKind.GITHUB, issued, accountId)))
                 .isFalse();
         assertThat(store.tryConsume(
                         nonce,
                         new OAuthStateService.StateBinding(
-                                fixtureWorkspaceId, IntegrationKind.GITHUB, issued.plusSeconds(1))))
+                                fixtureWorkspaceId, IntegrationKind.SLACK, issued, accountId)))
                 .isFalse();
         assertThat(store.tryConsume(
                         nonce,
-                        new OAuthStateService.StateBinding(fixtureWorkspaceId, IntegrationKind.GITHUB, issued, 42L)))
+                        new OAuthStateService.StateBinding(
+                                fixtureWorkspaceId, IntegrationKind.GITHUB, issued.plusSeconds(1), accountId)))
                 .isFalse();
         assertThat(store.tryConsume(
-                        nonce, new OAuthStateService.StateBinding(fixtureWorkspaceId, IntegrationKind.GITHUB, issued)))
+                        nonce,
+                        new OAuthStateService.StateBinding(
+                                fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId + 1)))
+                .isFalse();
+        assertThat(store.tryConsume(
+                        nonce,
+                        new OAuthStateService.StateBinding(
+                                fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId)))
                 .isTrue();
     }
 
@@ -212,7 +230,8 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         // No backing row (e.g. a forged state whose HMAC somehow validated) → reject, never accept.
         assertThat(store.tryConsume(
                         "absent-" + Long.toHexString(System.nanoTime()),
-                        new OAuthStateService.StateBinding(fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now())))
+                        new OAuthStateService.StateBinding(
+                                fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now(), accountId)))
                 .isFalse();
     }
 
@@ -220,8 +239,8 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     void concurrentConsumesOfOneNonceProduceExactlyOneWinner() throws Exception {
         String nonce = "race-" + Long.toHexString(System.nanoTime()); // <= 32 chars (column limit)
         var binding = new OAuthStateService.StateBinding(
-                fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now().truncatedTo(ChronoUnit.SECONDS));
-        store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, binding.issuedAt());
+                fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now().truncatedTo(ChronoUnit.SECONDS), accountId);
+        store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, binding.issuedAt(), accountId);
 
         // Two OAuth callbacks land at once (a vendor retrying the redirect). The atomic conditional
         // UPDATE must let only ONE flip unconsumed→consumed; without the consumed_at IS NULL guard

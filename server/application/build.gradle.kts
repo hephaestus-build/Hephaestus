@@ -779,6 +779,7 @@ tasks.jacocoTestCoverageVerification {
             element = "PACKAGE"
             includes =
                 listOf(
+                    "de.tum.cit.aet.hephaestus.connections.outline",
                     "de.tum.cit.aet.hephaestus.connections.webhook",
                     "de.tum.cit.aet.hephaestus.connections.scm.gitlab",
                     "de.tum.cit.aet.hephaestus.work.outline.webhook",

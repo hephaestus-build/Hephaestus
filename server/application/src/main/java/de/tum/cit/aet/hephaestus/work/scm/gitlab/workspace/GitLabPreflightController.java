@@ -17,6 +17,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -32,6 +33,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/workspaces/gitlab")
 @Validated
 @PreAuthorize("isAuthenticated()")
+@ApiResponse(
+        responseCode = "403",
+        description = "Only an instance admin may create a workspace here, or GitLab is not enabled",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class GitLabPreflightController {
 
     private final GitLabPreflightService gitLabPreflightService;
@@ -58,6 +63,14 @@ public class GitLabPreflightController {
             responseCode = "200",
             description = "Validation result",
             content = @Content(schema = @Schema(implementation = GitLabPreflightResponseDTO.class)))
+    @ApiResponse(
+            responseCode = "400",
+            description = "The token is absent, or the server address is not valid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "This instance reads another GitLab server",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<GitLabPreflightResponseDTO> gitLabPreflight(
             @Valid @RequestBody GitLabPreflightRequestDTO request) {
         requireWorkspaceCreator();
@@ -72,6 +85,18 @@ public class GitLabPreflightController {
             responseCode = "200",
             description = "Accessible groups",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = GitLabGroupDTO.class))))
+    @ApiResponse(
+            responseCode = "400",
+            description = "The token is absent, or the server address is not valid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "GitLab refused the token, or this instance reads another GitLab server",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "502",
+            description = "GitLab did not return the groups",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<GitLabGroupDTO>> listGitLabGroups(
             @Valid @RequestBody GitLabPreflightRequestDTO request) {
         requireWorkspaceCreator();
@@ -85,6 +110,19 @@ public class GitLabPreflightController {
     @ApiResponse(
             responseCode = "200",
             description = "One page of projects, ordered by path; nextCursor is absent on the last page")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The token or the group is absent, or the cursor or the server address is not valid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description =
+                    "GitLab refused the token, the token cannot read the group, or this instance reads another GitLab server",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "502",
+            description = "GitLab did not return the projects",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<CursorPageDTO<GitLabProjectDTO>> listGitLabProjects(
             @Valid @RequestBody GitLabPreflightRequestDTO request,
             @RequestParam(required = false) @Nullable String cursor,

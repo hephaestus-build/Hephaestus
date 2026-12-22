@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.token;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,12 +13,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Delivery;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.HookParent;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookConfig;
@@ -51,7 +49,7 @@ import reactor.core.publisher.Mono;
 class GitLabWebhookClientTest extends BaseUnitTest {
 
     @Mock
-    private ActiveScmCredentials credentials;
+    private SourceCredentials credentials;
 
     private WebClient mockWebClient;
     private GitLabWebhookClient webhookClient;
@@ -75,11 +73,8 @@ class GitLabWebhookClientTest extends BaseUnitTest {
                 .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL + "/", TOKEN)));
     }
 
-    private static ActiveScm access(IntegrationKind kind, String serverUrl, String token) {
-        return new ActiveScm(
-                new ConnectionGrant(1L, kind, 1L, 2L),
-                new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, serverUrl),
-                new BearerToken(token, null));
+    private static SourceAccess access(IntegrationKind kind, String serverUrl, String token) {
+        return new SourceAccess(token(kind, 1L, serverUrl), new BearerToken(token, null));
     }
 
     @Test
@@ -87,13 +82,24 @@ class GitLabWebhookClientTest extends BaseUnitTest {
         when(credentials.withToken(SCOPE_ID))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(access(IntegrationKind.GITHUB, SERVER_URL, TOKEN)))
-                .thenReturn(Optional.of(access(IntegrationKind.GITLAB, "", TOKEN)))
                 .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL, " ")));
-        for (int attempt = 0; attempt < 4; attempt++) {
+        for (int attempt = 0; attempt < 3; attempt++) {
             assertThatThrownBy(() -> webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageNotContaining(TOKEN);
         }
+        verifyNoInteractions(mockWebClient);
+    }
+
+    @Test
+    void shouldReportARegistrationWithoutACredentialAsNotSent() {
+        when(credentials.withToken(SCOPE_ID)).thenReturn(Optional.empty());
+        var config = mock(WebhookConfig.class);
+
+        assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, config))
+                .isInstanceOf(GitLabWebhookClient.NotSentException.class);
+        assertThatThrownBy(() -> webhookClient.registerProjectWebhook(SCOPE_ID, 8L, config))
+                .isInstanceOf(GitLabWebhookClient.NotSentException.class);
         verifyNoInteractions(mockWebClient);
     }
 

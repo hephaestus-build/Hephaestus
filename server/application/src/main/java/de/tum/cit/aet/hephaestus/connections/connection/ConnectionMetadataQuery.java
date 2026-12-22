@@ -2,20 +2,18 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import java.time.Instant;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
+@RequiredArgsConstructor
 public class ConnectionMetadataQuery {
-    private final ConnectionAuditRepository connectionAuditRepository;
+    private final ConnectionRepository connections;
 
-    public ConnectionMetadataQuery(ConnectionAuditRepository connectionAuditRepository) {
-        this.connectionAuditRepository = connectionAuditRepository;
-    }
-
-    /** When the connection last became active, by its transition rows; empty when none records it. */
+    /** When the connection last became active; empty when no activation is recorded. */
     public Optional<Instant> latestActivation(long workspaceId, long connectionId) {
-        return connectionAuditRepository.latestActivation(workspaceId, connectionId);
+        return connections.findActivatedAt(connectionId, workspaceId);
     }
 }

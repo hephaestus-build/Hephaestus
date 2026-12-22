@@ -4,9 +4,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.net.URI;
 import org.mockito.Mockito;
@@ -54,10 +54,19 @@ public class ScriptedGitLabTransport {
                                         && call.getArguments().length == 3
                                         && ScriptedGitLabNotes.SERVER.equals(call.getArgument(2)))
                                     return gitlab.getObject().provider().forScope(call.<Long>getArgument(0));
+                                if (method.equals("forWrites")) {
+                                    var scoped = ((GitLabGraphQlClientProvider) call.getMock())
+                                            .forScope(call.<Long>getArgument(0));
+                                    // The scripted client sends no HTTP attempt that could ask the guard.
+                                    if (Mockito.mockingDetails(scoped).isMock()) return scoped;
+                                }
                                 if (method.equals("forRestoreRead")
-                                        && call.<ActiveScm>getArgument(0).kind() == IntegrationKind.GITLAB
-                                        && ScriptedGitLabNotes.SERVER.equals(call.<ActiveScm>getArgument(0)
-                                                .connection()
+                                        && call.<SourceAccess>getArgument(0)
+                                                        .source()
+                                                        .kind()
+                                                == IntegrationKind.GITLAB
+                                        && ScriptedGitLabNotes.SERVER.equals(call.<SourceAccess>getArgument(0)
+                                                .source()
                                                 .serverUrl()))
                                     return gitlab.getObject().restoreClient();
                                 return call.callRealMethod();

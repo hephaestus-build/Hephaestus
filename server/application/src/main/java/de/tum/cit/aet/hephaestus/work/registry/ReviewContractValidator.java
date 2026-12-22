@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
+import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -10,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -23,11 +25,12 @@ public class ReviewContractValidator {
             Capability.FEEDBACK_DELIVERY);
     static final Set<CopyCapability> HEPHAESTUS_OWNED_LANES = Set.of(CopyCapability.PRACTICE_PAGE);
     private final ItemDescriptorRegistry descriptors;
-    private final IntegrationMessageHandlerRegistry handlers;
+    private final Set<EventTypeKey> handledEvents;
 
-    public ReviewContractValidator(ItemDescriptorRegistry descriptors, IntegrationMessageHandlerRegistry handlers) {
+    public ReviewContractValidator(ItemDescriptorRegistry descriptors, List<IntegrationMessageHandler> handlers) {
         this.descriptors = descriptors;
-        this.handlers = handlers;
+        this.handledEvents =
+                handlers.stream().map(IntegrationMessageHandler::key).collect(Collectors.toUnmodifiableSet());
     }
 
     public List<String> validateDescriptors() {
@@ -69,7 +72,7 @@ public class ReviewContractValidator {
                         .toList();
                 if (provenance.isEmpty()) violations.add("Missing event provenance: " + name);
                 for (var key : provenance)
-                    if (handlers.resolve(key).isEmpty()) violations.add("Missing event handler: " + key);
+                    if (!handledEvents.contains(key)) violations.add("Missing event handler: " + key);
             }
         });
         contribution.delivers().forEach((kind, copies) -> {

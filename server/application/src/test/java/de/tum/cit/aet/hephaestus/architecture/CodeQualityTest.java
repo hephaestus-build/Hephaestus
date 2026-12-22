@@ -10,7 +10,6 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.M
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.MAX_SERVICE_DEPENDENCIES;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.MAX_SERVICE_METHODS;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.MAX_SPI_METHODS;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PORTS;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.haveAtMostBusinessMethods;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.haveAtMostConstructorParameters;
 
@@ -61,6 +60,11 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
             "de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope",
             32);
+
+    // Exact counts with the default methods, for published interfaces that are wide only because of them.
+    private static final Map<String, Integer> PORT_METHODS = Map.of(
+            "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind", 9,
+            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 10);
 
     // Exact counts: a contracted bean can only shrink.
     private static final Map<String, Integer> CONTRACT_BEAN_METHODS = Map.of(
@@ -206,6 +210,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "ItemEventRepository.insertIfAbsent",
                     // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.
                     "HostPairingRepository.insertIfAbsent",
+                    // The one statement that selects and leases an event; each limit of the turn is a distinct @Param.
+                    "ProviderEventRepository.claim",
                     "ItemEventRepository.insertUnresolvedIfAbsent",
                     // Each work-place lease and settle statement binds its scope, attempt and the clock's instant
                     // individually.
@@ -410,7 +416,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
          * counts toward ISP width exactly like an abstract method. Static and private (helper)
          * methods are excluded — they are not part of the implementable contract.
          *
-         * Applies to every interface in PORTS; each contracted interface has an exact budget.
+         * Applies to every published interface; each contracted interface has an exact budget.
          */
         @Test
         void spiInterfacesAreFocused() {
@@ -423,7 +429,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> !m.getModifiers().contains(JavaModifier.PRIVATE))
                                     .count();
 
-                            Integer contracted = CONTRACT_INTERFACE_METHODS.get(javaClass.getName());
+                            Integer contracted = PORT_METHODS.getOrDefault(
+                                    javaClass.getName(), CONTRACT_INTERFACE_METHODS.get(javaClass.getName()));
                             int limit = contracted == null ? MAX_SPI_METHODS : contracted;
                             if (methodCount > limit || (contracted != null && methodCount != contracted)) {
                                 events.add(SimpleConditionEvent.violated(
@@ -436,10 +443,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     };
 
             ArchRule rule = classes()
-                    .that()
-                    .areInterfaces()
-                    .and()
-                    .resideInAnyPackage(PORTS)
+                    .that(PublishedTypes.PORT_INTERFACES)
                     .should(beFocused)
                     .because("SPI interfaces should be minimal");
 
@@ -497,6 +501,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // runtime proof must leave these actions for a replica that can settle them.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
+                    "SlackTokenAnswerRecorder", // Breaks the Slack client -> this recorder -> removal -> Slack
+                    // connection strategy -> Slack client cycle; the removal is also server-only
                     "SlackPostAdapter", // Breaks the executor -> its adapters -> this adapter -> projector ->
                     // executor cycle; the projector exists only with Slack (@ConditionalOnProperty)
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
@@ -507,10 +513,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "WorkspaceScopedTables", // EntityManagerFactory is consumed transitively by
                     // HibernatePropertiesCustomizer — lazy lookup breaks the EMF<->tenancy
                     // startup cycle (see WorkspaceScopedTables javadoc)
-                    "OutlineWorkspacePurgeAdapter", // OutlineWebhookRegistrar is optional (gated by
-                    // @ConditionalOnProperty(hephaestus.integration.outline.enabled));
-                    // the always-on purge contributor resolves it lazily so it still
-                    // drops leftover documents when Outline is disabled
                     "GitLabConnectionSyncStateProvider", // Rate-limit tracker is conditional with the GitLab runtime
                     // beans
                     "OutlineConnectionSyncStateProvider", // Rate-limit tracker (OutlineRateLimitTracker) is
@@ -518,6 +520,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // optional-bean break as the GitLab provider
                     "SecurityConfig", // InstalledClientRegistry is server-role only; the CORS configuration
                     // it contributes origins to is built on every runtime role
+                    "ConnectionErasures", // Breaks the circular reference with each module that erases its rows
+                    // and also reads connections
                     "ProviderResourceRepairs", // Adapters are server-role beans; migration mode does not dispatch
                     // provider operations.
                     "GitLabResourceAdapter", // The client is conditional on GitLab runtime; without it a removal waits

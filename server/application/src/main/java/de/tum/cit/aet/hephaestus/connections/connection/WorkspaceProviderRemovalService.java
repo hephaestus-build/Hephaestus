@@ -1,17 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderRemoval;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.springframework.stereotype.Component;
@@ -31,19 +27,19 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
     private final ConnectionRepository connections;
     private final ConnectionLifecycle connectionLifecycle;
     private final ProviderTeardown teardown;
-    private final Map<IntegrationKind, ConnectionStrategy> strategies = new EnumMap<>(IntegrationKind.class);
+    private final ConnectionStrategies strategies;
     private final Clock clock;
 
     WorkspaceProviderRemovalService(
             ConnectionRepository connections,
             ConnectionLifecycle connectionLifecycle,
             ProviderTeardown teardown,
-            List<ConnectionStrategy> strategyBeans,
+            ConnectionStrategies strategies,
             Clock clock) {
         this.connections = connections;
         this.connectionLifecycle = connectionLifecycle;
         this.teardown = teardown;
-        strategyBeans.forEach(strategy -> strategies.put(strategy.kind(), strategy));
+        this.strategies = strategies;
         this.clock = clock;
     }
 
@@ -54,7 +50,7 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
             // A connection that a reopening added comes only from a read after the reopening committed, and this check
             // then stops before it.
             if (!stillRemoving.getAsBoolean()) return;
-            ConnectionStrategy strategy = strategies.get(connection.getKind());
+            ConnectionStrategy strategy = strategies.find(connection.getKind()).orElse(null);
             // Without its strategy nothing here can erase the integration's data: the purge disconnects it, and its
             // removal waits for authorization.
             if (strategy == null) continue;
@@ -63,11 +59,9 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
                 // the purge's guards ran stops the removal with its cancellation requested, and the owner tries again.
                 connectionLifecycle.disconnect(
                         connection,
-                        // Its own event, new on each attempt: a purge that fails afterwards leaves the workspace, and a
-                        // reconnected connection must disconnect again on the next attempt. The audit's unique key
-                        // holds the connection, and its correlation column has 64 characters.
-                        new TransitionRequest(
-                                IntegrationState.UNINSTALLED,
+                        // Its own event on each attempt: a purge that fails afterwards leaves the workspace, and the
+                        // next attempt can disconnect a connection that came back.
+                        new Cause(
                                 "WORKSPACE_REMOVAL",
                                 "SYSTEM",
                                 "workspace-purge",

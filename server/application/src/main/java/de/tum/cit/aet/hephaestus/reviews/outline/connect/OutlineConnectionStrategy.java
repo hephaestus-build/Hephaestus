@@ -1,28 +1,19 @@
 package de.tum.cit.aet.hephaestus.reviews.outline.connect;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineTokenClient;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import de.tum.cit.aet.hephaestus.reviews.spi.DocumentFeedbackErasure;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Outline connection lifecycle strategy.
@@ -36,12 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>{@link #initiate} validates the token by calling {@code auth.info} through the SSRF-guarded
  * client and returns {@link ConnectInitiation.Install} immediately — the resolved team id
  * becomes the Connection's instance key. The database lets a workspace hold one Outline connection at a time.
- * There is no vendor redirect, so {@link #finalizeConnect} is not applicable.
  *
- * <p>Disconnect is a GDPR erase, not just a state flip: {@link #eraseLocalData} removes the workspace's
- * mirrored documents so no cached bodies outlive the connection (the workspace-purge path erases the
- * same rows for the full teardown), and The durable resource repair deletes the change-notification
- * subscription. The Outline API token itself is revoked from the owner's settings.
+ * <p>After a disconnect the durable resource repair deletes the change-notification subscription. The Outline API token
+ * itself is revoked from the owner's settings.
  */
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
@@ -51,22 +39,11 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionStrategy.class);
 
     private final OutlineTokenClient outlineApiClient;
-    private final OutlineDocumentErasure documentErasure;
-    private final OutlineCollectionRepository outlineCollectionRepository;
     private final OutlineOriginPolicy originPolicy;
-    private final DocumentFeedbackErasure documentFeedbackErasure;
 
-    public OutlineConnectionStrategy(
-            OutlineTokenClient outlineApiClient,
-            OutlineDocumentErasure documentErasure,
-            OutlineCollectionRepository outlineCollectionRepository,
-            OutlineOriginPolicy originPolicy,
-            DocumentFeedbackErasure documentFeedbackErasure) {
+    public OutlineConnectionStrategy(OutlineTokenClient outlineApiClient, OutlineOriginPolicy originPolicy) {
         this.outlineApiClient = outlineApiClient;
-        this.documentErasure = documentErasure;
-        this.outlineCollectionRepository = outlineCollectionRepository;
         this.originPolicy = originPolicy;
-        this.documentFeedbackErasure = documentFeedbackErasure;
     }
 
     @Override
@@ -87,50 +64,7 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
         OutlineIdentity identity = outlineApiClient.validateToken(serverUrl, token);
         log.info("Outline connect: validated token for team={} on {}", identity.teamId(), serverUrl);
         // The token is held in memory only for this call; the caller encrypts and persists it.
-        var config = new ConnectionConfig.OutlineConfig(serverUrl, null, null, new HashSet<>());
+        var config = new OutlineConfig(serverUrl);
         return new ConnectInitiation.Install(new BearerToken(token, null), identity.teamId(), config);
-    }
-
-    @Override
-    public ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams) {
-        return new ConnectFinalization.Failed("Outline connects with an API token. It has no vendor callback.");
-    }
-
-    @Override
-    @Transactional
-    public void eraseLocalData(IntegrationRef ref) {
-        erase(ref, true);
-    }
-
-    /** A purge erases the conversations itself, so it publishes no document erasure. */
-    @Override
-    @Transactional
-    public void eraseLocalDataForPurge(IntegrationRef ref) {
-        erase(ref, false);
-    }
-
-    private void erase(IntegrationRef ref, boolean eraseReaders) {
-        // The documents are locked and, outside a purge, their readers erased first, under the workspace's context
-        // fence. The results and feedback derived from them go next, while the items they name still exist, so a
-        // disconnect erases the same rows as a workspace purge (ADR 0024). The registrations come before the documents,
-        // as a mirror write shares one before it writes a document.
-        outlineCollectionRepository.lockWorkspaceForRemoval(ref.workspaceId());
-        List<Long> documents = eraseReaders
-                ? documentErasure.lockAndAnnounceWorkspace(ref.workspaceId())
-                : documentErasure.lockWorkspace(ref.workspaceId());
-        int derived = documentFeedbackErasure.eraseAllDocumentsForWorkspace(ref.workspaceId());
-        long erased = documentErasure.delete(ref.workspaceId(), documents);
-        long collections = outlineCollectionRepository.deleteByWorkspaceId(ref.workspaceId());
-        if (derived > 0 || erased > 0 || collections > 0) {
-            log.info(
-                    "outline.audit: disconnect erase — actor={} erased {} derived result and feedback row(s), {} mirrored document(s), and {} collection registration(s) for workspace={}",
-                    SecurityUtils.getCurrentAccountId()
-                            .map(id -> "account " + id)
-                            .orElse("system"),
-                    derived,
-                    erased,
-                    collections,
-                    ref.workspaceId());
-        }
     }
 }

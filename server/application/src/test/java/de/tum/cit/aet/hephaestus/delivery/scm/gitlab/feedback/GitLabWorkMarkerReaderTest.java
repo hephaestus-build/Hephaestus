@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -8,12 +9,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -39,7 +36,7 @@ import reactor.core.publisher.Mono;
 class GitLabWorkMarkerReaderTest {
     @Test
     void readsOlderIssueNotesAndRequiresKnownAuthorsAndViewer() {
-        var credential = mock(ActiveScm.class);
+        var credential = new SourceAccess(gitLab(1L, 41L, "https://gitlab.example.test"), null);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
         when(client.document(anyString())).thenAnswer(call -> {
@@ -108,11 +105,8 @@ class GitLabWorkMarkerReaderTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReportWhetherAMergeRequestNoteHasALinePosition(boolean onLine) {
-        var settings = new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://gitlab.example.test");
-        var credential = new ActiveScm(
-                new ConnectionGrant(1L, IntegrationKind.GITLAB, 0L, 0L),
-                settings,
-                new BearerToken("synthetic-token", null));
+        var credential = new SourceAccess(
+                gitLab(1L, 41L, "https://gitlab.example.test"), new BearerToken("synthetic-token", null));
         var gitlab = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);

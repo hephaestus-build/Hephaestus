@@ -243,6 +243,10 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
             nativeQuery = true)
     Optional<IssuanceAuthority> lockAuthorityForShare(@Param("id") Long id);
 
+    /** The instance role of an active account, share-locked. The row of any other account stays unlocked. */
+    @Query(value = "SELECT app_role FROM account WHERE id = :id AND status = 'ACTIVE' FOR SHARE", nativeQuery = true)
+    Optional<String> lockActiveRoleForShare(@Param("id") long id);
+
     interface AccountStatusRow {
         Long getId();
 

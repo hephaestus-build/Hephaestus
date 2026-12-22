@@ -12,9 +12,9 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -22,6 +22,7 @@ import java.net.SocketException;
 import java.sql.SQLException;
 import java.sql.SQLTransientException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -55,7 +56,8 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         Arrays.fill(frames, new StackTraceElement("org.framework.Proxy", "invoke", "Proxy.java", 1));
         frames[40] =
                 new StackTraceElement(ProviderEventStore.class.getName(), "fenceStep", "ProviderEventStore.java", 193);
-        frames[41] = new StackTraceElement(DeliveryInbox.class.getName(), "claim", "DeliveryInbox.java", 42);
+        frames[41] =
+                new StackTraceElement(ProviderEventDispatch.class.getName(), "claim", "ProviderEventDispatch.java", 42);
         sql.setStackTrace(frames);
         if (transportCause) {
             var socket = new SocketException(CANARY);
@@ -81,7 +83,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 mock(ConnectionActivityRecorder.class),
-                new ProviderEventNotifications(),
+                new ProviderEventNotifications(null),
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC());
@@ -136,7 +138,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 99,
                 7,
                 null);
-        when(store.dead(claimed.id(), claimed.leaseEpoch(), SQLException.class.getName()))
+        when(store.dead(claimed.id(), claimed.leaseEpoch(), SQLException.class.getName(), Duration.ZERO))
                 .thenReturn(true);
         var registry = new SimpleMeterRegistry();
         try (var logs = new LogCapture(IntegrationPoisonHandler.class)) {
@@ -169,12 +171,12 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 store,
                 mock(IntegrationMessageDispatcher.class),
                 List.of(),
-                mock(DeliveryInbox.class),
+                mock(ProviderEventDispatch.class),
                 new IntegrationPoisonHandler(properties, registry, store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 mock(ConnectionActivityRecorder.class),
-                new ProviderEventNotifications(),
+                new ProviderEventNotifications(null),
                 properties,
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC());
@@ -192,7 +194,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         } finally {
             consumer.close();
         }
-        assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
+        assertThat(registry.get(ConnectionMetrics.INTEGRATION_CONSUMER_POISON)
                         .tag("kind", "github")
                         .counter()
                         .count())

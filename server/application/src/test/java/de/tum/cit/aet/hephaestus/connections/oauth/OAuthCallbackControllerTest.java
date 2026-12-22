@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -13,19 +15,22 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,14 +38,15 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -53,7 +59,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * Pure unit tests for {@link OAuthCallbackController} — no Spring context, no MockMvc.
  *
  * <p>Verifies the security-critical paths (state HMAC mismatch, kind mismatch, vendor
- * cancellation) AND the happy path (state consumed → strategy finalize → PENDING →
+ * cancellation) AND the happy path (state consumed → strategy finalize →
  * ACTIVE transition → 302 to success URL). The Spring routing layer + the
  * {@code @PreAuthorize("permitAll()")} wiring are covered by the architecture tests
  * + the SecurityConfig {@code securityMatcher} that pins {@code /oauth/callback/**}
@@ -71,7 +77,6 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     private OAuthCallbackService callbackService;
 
     private final MockHttpServletResponse servletResponse = new MockHttpServletResponse();
-    private IntegrationKindRouting routing;
     private FakeStrategy slackStrategy;
     private OAuthCallbackController controller;
 
@@ -79,12 +84,13 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         lenient().when(callbackService.workspaceSlug(42L)).thenReturn("team");
-        // Real routing — its behaviour is unit-tested separately; using the real bean
-        // here gives the test exact parity with production path resolution.
-        routing = new IntegrationKindRouting();
         slackStrategy = new FakeStrategy(IntegrationKind.SLACK);
-        controller =
-                new OAuthCallbackController(routing, oauthStateService, callbackService, List.of(slackStrategy), PROPS);
+        slackStrategy.returnsToWorkspace = true;
+        controller = new OAuthCallbackController(
+                oauthStateService,
+                callbackService,
+                List.of(slackStrategy, new FakeStrategy(IntegrationKind.GITHUB)),
+                PROPS);
     }
 
     @Test
@@ -93,9 +99,9 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
         when(oauthStateService.consume(state)).thenReturn(binding);
 
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
-        when(callbackService.findAttemptConnection(any())).thenReturn(pending);
-        when(callbackService.completeConnection(any(Connection.class), any(), any()))
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
+        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
+        when(callbackService.completeConnection(any(Connection.class), any(), anyLong()))
                 .thenAnswer(inv -> {
                     Connection c = inv.getArgument(0);
                     ConnectionFixtures.reachState(c, IntegrationState.ACTIVE);
@@ -120,16 +126,15 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
 
         ArgumentCaptor<ConnectFinalization.Completed> completed =
                 ArgumentCaptor.forClass(ConnectFinalization.Completed.class);
-        ArgumentCaptor<Long> actor = ArgumentCaptor.forClass(Long.class);
-        verify(callbackService).completeConnection(eq(pending), completed.capture(), actor.capture());
+        verify(callbackService).completeConnection(eq(unconnected), completed.capture(), eq(42L));
         assertThat(completed.getValue().instanceKey()).isEqualTo("T123ABC");
         assertThat(completed.getValue().displayName()).isEqualTo("Acme Workspace");
-        assertThat(actor.getValue()).isEqualTo(42L);
 
         // The strategy's finalize must NOT see the state param — the controller scrubs it
         // before handoff so vendors don't accidentally double-log.
         assertThat(slackStrategy.lastCallbackParams).doesNotContainKey("state");
         assertThat(slackStrategy.lastCallbackParams).containsEntry("code", "vendor-code");
+        assertThat(slackStrategy.lastTarget).isEqualTo(new ConnectionTarget(IntegrationKind.SLACK, 42L, null, 7L));
     }
 
     @Test
@@ -144,27 +149,9 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
                 "slack", state, null, Map.of("code", "c", "state", state), htmlRequest(), servletResponse);
 
         assertThat(response.getHeaders().getLocation()).hasToString(PROPS.successRedirect() + "&workspaceSlug=team");
+        assertThat(slackStrategy.lastTarget).isEqualTo(new ConnectionTarget(IntegrationKind.SLACK, 42L, null, null));
         verify(callbackService).completeFirstConnection(binding, completed);
-        verify(callbackService, never()).completeConnection(any(), any(), any());
-    }
-
-    @Test
-    void happyPath_nullActorRef_passedThrough() {
-        String state = "signed-state-token";
-        StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), null);
-        when(oauthStateService.consume(state)).thenReturn(binding);
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
-        when(callbackService.findAttemptConnection(any())).thenReturn(pending);
-        when(callbackService.completeConnection(any(Connection.class), any(), any()))
-                .thenReturn(pending);
-        slackStrategy.nextFinalization = new ConnectFinalization.Completed("T123", new BearerToken("tok", null), null);
-
-        controller.handleCallback(
-                "slack", state, null, Map.of("code", "c", "state", state), htmlRequest(), servletResponse);
-
-        ArgumentCaptor<Long> actor = ArgumentCaptor.forClass(Long.class);
-        verify(callbackService).completeConnection(any(Connection.class), any(), actor.capture());
-        assertThat(actor.getValue()).isNull();
+        verify(callbackService, never()).completeConnection(any(), any(), anyLong());
     }
 
     @Test
@@ -243,6 +230,26 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
                         + "&reason=access_denied&description=You+cancelled+the+connection.+Start+it+again+to+connect."
                         + "&kind=GITHUB");
         verify(oauthStateService, never()).consume(any());
+    }
+
+    @Test
+    void shouldKeepTheOutcomeOutsideTheWorkspaceWhenTheAdapterDoesNotReturnThere() {
+        slackStrategy.returnsToWorkspace = false;
+        when(oauthStateService.consume("signed-state"))
+                .thenReturn(new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L));
+        slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("tok", null), "Acme");
+
+        var completed =
+                controller.handleCallback("slack", "signed-state", null, Map.of(), htmlRequest(), servletResponse);
+        assertThat(completed.getHeaders().getLocation()).hasToString(PROPS.successRedirect());
+
+        // A cancellation then needs no workspace, so it leaves the state usable.
+        var cancelled = controller.handleCallback(
+                "slack", "slack-state", "access_denied", Map.of(), htmlRequest(), servletResponse);
+        assertThat(Objects.requireNonNull(cancelled.getHeaders().getLocation()).toString())
+                .contains("reason=access_denied")
+                .doesNotContain("workspaceSlug");
+        verify(oauthStateService, never()).consume("slack-state");
     }
 
     @Test
@@ -359,8 +366,8 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     void finalizeFailed_jsonRequest_returns400() {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
         when(oauthStateService.consume("s")).thenReturn(binding);
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
-        when(callbackService.findAttemptConnection(any())).thenReturn(pending);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
+        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
 
         slackStrategy.nextFinalization =
                 new ConnectFinalization.Failed("Slack refused the connection. Start it again.");
@@ -374,15 +381,15 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         assertThat(body.getProperties()).containsEntry("callbackError", "finalize_failed");
         assertThat(body.getDetail()).isEqualTo("Slack refused the connection. Start it again.");
         // No completion issued on a Failed result.
-        verify(callbackService, never()).completeConnection(any(), any(), any());
+        verify(callbackService, never()).completeConnection(any(), any(), anyLong());
     }
 
     @Test
     void finalizeFailed_browserRequest_redirects() {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
         when(oauthStateService.consume("s")).thenReturn(binding);
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
-        when(callbackService.findAttemptConnection(any())).thenReturn(pending);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
+        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
 
         slackStrategy.nextFinalization = new ConnectFinalization.Failed("vendor rejected the code");
 
@@ -397,15 +404,15 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
                 .contains("status=error")
                 .contains("reason=finalize_failed")
                 .contains("kind=SLACK");
-        verify(callbackService, never()).completeConnection(any(), any(), any());
+        verify(callbackService, never()).completeConnection(any(), any(), anyLong());
     }
 
     @Test
     void shouldAnswerThatHephaestusIsUpdatingWhenAMigrationKeptTheExchangeFromStarting() {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
         when(oauthStateService.consume("s")).thenReturn(binding);
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
-        when(callbackService.findAttemptConnection(any())).thenReturn(pending);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
+        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
 
         slackStrategy.throwOnFinalize = new MaintenanceInProgressException();
 
@@ -415,15 +422,15 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         ProblemDetail body = (ProblemDetail) response.getBody();
         assertThat(body).isNotNull();
         assertThat(body.getProperties()).containsEntry("callbackError", "maintenance");
-        verify(callbackService, never()).completeConnection(any(), any(), any());
+        verify(callbackService, never()).completeConnection(any(), any(), anyLong());
     }
 
     @Test
     void finalizeThrows_jsonRequest_returns400() {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
         when(oauthStateService.consume("s")).thenReturn(binding);
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
-        when(callbackService.findAttemptConnection(any())).thenReturn(pending);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
+        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
 
         slackStrategy.throwOnFinalize = new RuntimeException("vendor 500");
 
@@ -469,10 +476,10 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     void shouldReportAnInstanceConnectedElsewhereAsAConflict() {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 5L);
         when(oauthStateService.consume("s")).thenReturn(binding);
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
-        when(callbackService.findAttemptConnection(any())).thenReturn(pending);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
+        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
         slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
-        when(callbackService.completeConnection(any(), any(), any()))
+        when(callbackService.completeConnection(any(), any(), anyLong()))
                 .thenThrow(new OAuthCallbackService.InstanceConnectedElsewhereException("Held elsewhere.", null));
 
         ResponseEntity<?> response = controller.handleCallback(
@@ -483,6 +490,80 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         assertThat(body).isNotNull();
         assertThat(body.getDetail()).isEqualTo("Held elsewhere.");
         assertThat(body.getProperties()).containsEntry("callbackError", "connected_elsewhere");
+    }
+
+    @Test
+    void shouldAskTheProviderNothingWhenTheAccountMayNoLongerConnect() {
+        StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 5L);
+        when(oauthStateService.consume("s")).thenReturn(binding);
+        doThrow(new OAuthCallbackService.NotAllowedException())
+                .when(callbackService)
+                .requireAdmin(binding);
+
+        ResponseEntity<?> response = controller.handleCallback(
+                "slack", "s", null, Map.of("code", "c", "state", "s"), jsonRequest(), servletResponse);
+
+        assertNotAllowed(response);
+        assertThat(slackStrategy.finalizeCalls).isEqualTo(0);
+        // That the connection changed in the meantime is no answer for this person.
+        verify(callbackService, never()).findAttemptConnection(any());
+        verify(callbackService, never()).completeFirstConnection(any(), any());
+    }
+
+    @Test
+    void shouldRefuseTheCompletionWhenTheAccountMayNoLongerConnect() {
+        StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 5L);
+        when(oauthStateService.consume("s")).thenReturn(binding);
+        slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
+        when(callbackService.completeFirstConnection(any(), any()))
+                .thenThrow(new OAuthCallbackService.NotAllowedException());
+
+        assertNotAllowed(controller.handleCallback(
+                "slack", "s", null, Map.of("code", "c", "state", "s"), jsonRequest(), servletResponse));
+        // The integration page of the workspace does not open for this person, so the redirect names no workspace.
+        var redirect = controller.handleCallback(
+                "slack", "s", null, Map.of("code", "c", "state", "s"), htmlRequest(), servletResponse);
+        assertThat(String.valueOf(redirect.getHeaders().getLocation()))
+                .contains("reason=not_allowed")
+                .doesNotContain("workspaceSlug");
+    }
+
+    @Test
+    void shouldSendThePersonBackWhenTheWorkspaceStaysBusy() {
+        StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 5L);
+        when(oauthStateService.consume("s")).thenReturn(binding);
+        when(callbackService.workspaceSlug(42L)).thenReturn("intro-course");
+        slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
+        var busy = new CannotAcquireLockException("canceling statement due to lock timeout");
+        doThrow(busy).doNothing().when(callbackService).requireAdmin(binding);
+        when(callbackService.completeFirstConnection(any(), any())).thenThrow(busy);
+
+        assertBusy(slackCallback(htmlRequest()));
+        assertThat(slackStrategy.finalizeCalls).isEqualTo(0);
+        assertBusy(slackCallback(htmlRequest()));
+        assertThat(slackStrategy.finalizeCalls).isEqualTo(1);
+        assertThat(slackCallback(jsonRequest()).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    private ResponseEntity<?> slackCallback(HttpServletRequest request) {
+        return controller.handleCallback(
+                "slack", "s", null, Map.of("code", "c", "state", "s"), request, servletResponse);
+    }
+
+    private static void assertBusy(ResponseEntity<?> response) {
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(String.valueOf(response.getHeaders().getLocation()))
+                .contains("reason=busy", "nothing+was+connected", "workspaceSlug=intro-course");
+    }
+
+    private static void assertNotAllowed(ResponseEntity<?> response) {
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ProblemDetail body = (ProblemDetail) response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.getProperties()).containsEntry("callbackError", "not_allowed");
+        assertThat(body.getDetail())
+                .isEqualTo(
+                        "You can no longer connect integrations in this workspace. Ask a workspace admin to connect it.");
     }
 
     @Test
@@ -497,10 +578,10 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     void completeConnection_transitionGuardRejects_jsonRequest_returns409() {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
         when(oauthStateService.consume("s")).thenReturn(binding);
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
-        when(callbackService.findAttemptConnection(any())).thenReturn(pending);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
+        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
         slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
-        when(callbackService.completeConnection(any(), any(), any()))
+        when(callbackService.completeConnection(any(), any(), anyLong()))
                 .thenThrow(new IllegalStateException("Connection 7 cannot change from UNINSTALLED to ACTIVE."));
 
         ResponseEntity<?> response = controller.handleCallback(
@@ -516,10 +597,10 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     void completeConnection_transitionGuardRejects_browserRequest_redirects() {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
         when(oauthStateService.consume("s")).thenReturn(binding);
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
-        when(callbackService.findAttemptConnection(any())).thenReturn(pending);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
+        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
         slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
-        when(callbackService.completeConnection(any(), any(), any()))
+        when(callbackService.completeConnection(any(), any(), anyLong()))
                 .thenThrow(new IllegalStateException("Connection 7 cannot change from UNINSTALLED to ACTIVE."));
 
         ResponseEntity<?> response = controller.handleCallback(
@@ -552,30 +633,31 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         assertThat(location5.toString()).contains("reason=unknown_kind");
     }
 
+    /** Figma has no redirect today. No shared code names it here, so its adapter alone opens the address. */
     @Test
-    void noStrategy_returns500() {
-        // Build a controller with NO strategies registered.
-        OAuthCallbackController bare =
-                new OAuthCallbackController(routing, oauthStateService, callbackService, List.of(), PROPS);
-        StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
-        when(oauthStateService.consume("s")).thenReturn(binding);
+    void shouldServeTheCallbackOfAnyProviderWhenItsAdapterRedirects() {
+        var figma = new FakeStrategy(IntegrationKind.FIGMA);
+        figma.providerInitiatedLanding = "/";
+        var figmaOnly = new OAuthCallbackController(oauthStateService, callbackService, List.of(figma), PROPS);
 
-        ResponseEntity<?> response =
-                bare.callbackGet("slack", Map.of("code", "c", "state", "s"), htmlRequest(), servletResponse);
-        // Server-side wiring bug — always problem+json 500, no point redirecting a broken flow.
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-        ProblemDetail body = (ProblemDetail) response.getBody();
-        assertThat(body).isNotNull();
-        assertThat(body.getProperties()).containsEntry("callbackError", "no_strategy");
+        var served = figmaOnly.callbackGet("figma", Map.of(), htmlRequest(), servletResponse);
+        var refused = figmaOnly.callbackGet("slack", Map.of(), jsonRequest(), servletResponse);
+
+        assertThat(served.getHeaders().getLocation()).hasToString(PROPS.applicationUrl("/"));
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(refused.getBody())
+                .isInstanceOfSatisfying(
+                        ProblemDetail.class,
+                        problem -> assertThat(problem.getProperties()).containsEntry("callbackError", "unknown_kind"));
     }
 
     @Test
     void postCallback_sharesGetHandler() {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
         when(oauthStateService.consume("s")).thenReturn(binding);
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
-        when(callbackService.findAttemptConnection(any())).thenReturn(pending);
-        when(callbackService.completeConnection(any(), any(), any())).thenReturn(pending);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
+        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
+        when(callbackService.completeConnection(any(), any(), anyLong())).thenReturn(unconnected);
         slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
 
         ResponseEntity<?> response =
@@ -585,17 +667,16 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         var location6 = response.getHeaders().getLocation();
         assertNotNull(location6);
         assertThat(location6.toString()).isEqualTo(PROPS.successRedirect() + "&workspaceSlug=team");
-        verify(callbackService).completeConnection(any(), any(), any());
+        verify(callbackService).completeConnection(any(), any(), anyLong());
     }
 
     @Test
     void duplicateStrategy_throwsAtWiringTime() {
         FakeStrategy a = new FakeStrategy(IntegrationKind.SLACK);
         FakeStrategy b = new FakeStrategy(IntegrationKind.SLACK);
-        assertThatThrownBy(() ->
-                        new OAuthCallbackController(routing, oauthStateService, callbackService, List.of(a, b), PROPS))
+        assertThatThrownBy(() -> new OAuthCallbackController(oauthStateService, callbackService, List.of(a, b), PROPS))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Duplicate ConnectionStrategy");
+                .hasMessageContaining("Duplicate RedirectConnectionStrategy");
     }
 
     /** Browser request: {@code Accept: text/html,...} (typical browser default). */
@@ -676,16 +757,14 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
 
     private static Connection newConnection(
             long id, long workspaceId, IntegrationKind kind, @Nullable String instanceKey, IntegrationState state) {
-        Workspace ws = new Workspace();
-        ws.setId(workspaceId);
         ConnectionConfig cfg = switch (kind) {
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of());
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null);
-            case SLACK -> new ConnectionConfig.SlackConfig(null, null, null, Set.of());
-            case FIGMA -> new ConnectionConfig.FigmaConfig();
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of());
+            case GITHUB -> new GitHubAppConfig(null, null, null);
+            case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
+            case SLACK -> new SlackConfig(null, null, null);
+            case FIGMA -> new FigmaConfig();
+            case OUTLINE -> new OutlineConfig("https://app.getoutline.com");
         };
-        Connection c = new Connection(ws, kind, instanceKey, cfg);
+        Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
         ConnectionFixtures.reachState(c, state);
         setId(c, id);
         return c;
@@ -696,11 +775,11 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     }
 
     /**
-     * Per-kind ConnectionStrategy stub. Tests dictate the {@code nextFinalization} (or
+     * Per-kind strategy stub. Tests dictate the {@code nextFinalization} (or
      * {@code throwOnFinalize}); call counters let us assert the strategy was — or was
      * NOT — invoked.
      */
-    static final class FakeStrategy implements ConnectionStrategy {
+    static final class FakeStrategy implements RedirectConnectionStrategy {
 
         private final IntegrationKind kind;
 
@@ -713,10 +792,15 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         int finalizeCalls = 0;
 
         @Nullable
+        ConnectionTarget lastTarget;
+
+        @Nullable
         Map<String, String> lastCallbackParams;
 
         @Nullable
         String providerInitiatedLanding;
+
+        boolean returnsToWorkspace;
 
         FakeStrategy(IntegrationKind kind) {
             this.kind = kind;
@@ -738,8 +822,9 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         }
 
         @Override
-        public ConnectFinalization finalizeConnect(@Nullable IntegrationRef ref, Map<String, String> callbackParams) {
+        public ConnectFinalization finalizeConnect(ConnectionTarget target, Map<String, String> callbackParams) {
             finalizeCalls++;
+            lastTarget = target;
             lastCallbackParams = callbackParams;
             if (throwOnFinalize != null) throw throwOnFinalize;
             if (nextFinalization == null) {
@@ -749,8 +834,23 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         }
 
         @Override
-        public void eraseLocalData(IntegrationRef ref) {
-            throw new UnsupportedOperationException("eraseLocalData() not exercised by OAuthCallbackController");
+        public String instanceNoun() {
+            throw new UnsupportedOperationException("instanceNoun() not exercised by OAuthCallbackController");
+        }
+
+        @Override
+        public Optional<String> claimedInstance(Map<String, String> callbackParams) {
+            throw new UnsupportedOperationException("claimedInstance() not exercised by OAuthCallbackController");
+        }
+
+        @Override
+        public ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified) {
+            throw new UnsupportedOperationException("reauthorized() not exercised by OAuthCallbackController");
+        }
+
+        @Override
+        public boolean returnsToWorkspace() {
+            return returnsToWorkspace;
         }
     }
 

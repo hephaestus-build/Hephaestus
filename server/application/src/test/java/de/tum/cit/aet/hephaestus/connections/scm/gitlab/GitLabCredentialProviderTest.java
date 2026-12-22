@@ -10,15 +10,13 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Credentia
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -45,7 +43,7 @@ class GitLabCredentialProviderTest extends BaseUnitTest {
         Connection connection = newGitlabConnection(workspaceId);
         connection.setCredentials(new BearerToken("glpat-secret", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, workspaceId, "200");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, workspaceId, "200", 1L);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
 
         Optional<CredentialBundle> resolved = provider.resolve(ref);
@@ -58,7 +56,7 @@ class GitLabCredentialProviderTest extends BaseUnitTest {
         long workspaceId = 17L;
         Connection connection = newGitlabConnection(workspaceId);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, workspaceId, "200");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITLAB, workspaceId, "200", 1L);
         when(connectionService.findReferenced(ref)).thenReturn(Optional.of(connection));
 
         assertThat(provider.resolve(ref)).isEmpty();
@@ -66,18 +64,13 @@ class GitLabCredentialProviderTest extends BaseUnitTest {
 
     @Test
     void wrongKindRef_returnsEmpty() {
-        assertThat(provider.resolve(new IntegrationRef(IntegrationKind.GITHUB, 17L, "100")))
+        assertThat(provider.resolve(new IntegrationRef(IntegrationKind.GITHUB, 17L, "100", 1L)))
                 .isEmpty();
         verifyNoInteractions(connectionService);
     }
 
     private static Connection newGitlabConnection(long workspaceId) {
-        Workspace ws = new Workspace();
-        ws.setId(workspaceId);
         return new Connection(
-                ws,
-                IntegrationKind.GITLAB,
-                "200",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 200L, null, Set.of(), null));
+                workspaceId, IntegrationKind.GITLAB, "200", new GitLabConfig("https://gitlab.example.com", 200L, null));
     }
 }

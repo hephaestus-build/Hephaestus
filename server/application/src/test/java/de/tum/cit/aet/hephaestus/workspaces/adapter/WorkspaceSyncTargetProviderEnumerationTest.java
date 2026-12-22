@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -17,11 +20,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
@@ -49,8 +51,7 @@ import org.springframework.context.ApplicationEventPublisher;
 /** The sync targets that the Work-side provider builds over the Workspaces sync scope, as one unit. */
 class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
 
-    private static final GitLabSource GITLAB =
-            new GitLabSource(1L, 42L, "https://gitlab.example.com", false, false, false);
+    private static final SourceConnection GITLAB = gitLab(1L, 42L, "https://gitlab.example.com");
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -62,7 +63,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     private WorkspaceScopeFilter workspaceScopeFilter;
 
     @Mock
-    private ConnectionSources sources;
+    private SourceConnections sources;
 
     @Mock
     private SourceCredentials credentials;
@@ -122,7 +123,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 .thenReturn(List.of(workspace(5), workspace(9), workspace(12)));
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(anyLong())).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(sources.findActiveGitLab(anyLong())).thenReturn(Optional.of(GITLAB));
+        when(sources.findActive(anyLong())).thenReturn(Optional.of(GITLAB));
         when(credentials.findActiveBearerToken(5, IntegrationKind.GITLAB))
                 .thenThrow(unreadable(IntegrationKind.GITLAB));
         when(credentials.findActiveBearerToken(9, IntegrationKind.GITLAB))
@@ -148,17 +149,13 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 .thenReturn(List.of(workspace(5), workspace(9), workspace(12)));
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(anyLong())).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(sources.findActiveGitHub(anyLong()))
-                .thenReturn(Optional.of(
-                        new GitHubSource(1L, AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://github.com", "pat")));
+        when(sources.findActive(anyLong())).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
         when(credentials.findActiveBearerToken(5, IntegrationKind.GITHUB))
                 .thenThrow(unreadable(IntegrationKind.GITHUB));
         when(credentials.findActiveBearerToken(9, IntegrationKind.GITHUB))
                 .thenReturn(Optional.of(new BearerToken("ghp-nine", null)));
         // A GitHub App workspace mints installation tokens and has no stored token to read.
-        when(sources.findActiveGitHub(12))
-                .thenReturn(Optional.of(
-                        new GitHubSource(2L, AuthMode.INSTALLATION_APP, 4242L, "https://github.com", "4242")));
+        when(sources.findActive(12)).thenReturn(Optional.of(gitHubApp(2L, 4242L)));
 
         List<SyncSession> sessions = provider.getSyncSessions(IntegrationKind.GITHUB);
 
@@ -183,9 +180,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace(5)));
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(anyLong())).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(sources.findActiveGitHub(anyLong()))
-                .thenReturn(Optional.of(
-                        new GitHubSource(1L, AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://github.com", "pat")));
+        when(sources.findActive(anyLong())).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
         when(credentials.findActiveBearerToken(9, IntegrationKind.GITHUB))
                 .thenReturn(Optional.of(new BearerToken("ghp-nine", null)));
         when(sourceConnection.credentialRefused(5L)).thenReturn(true);
@@ -243,7 +238,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(nested));
         when(repositoryToMonitorRepository.findByWorkspaceId(9L)).thenReturn(List.of(monitor));
         when(sourceConnection.activeKind(9)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(sources.findActiveGitLab(9)).thenReturn(Optional.of(GITLAB));
+        when(sources.findActive(9)).thenReturn(Optional.of(GITLAB));
         when(credentials.findActiveBearerToken(9, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(new BearerToken("glpat-nine", null)));
 
@@ -257,7 +252,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(workspace(9)));
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(9)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(sources.findActiveGitLab(9)).thenReturn(Optional.of(GITLAB));
+        when(sources.findActive(9)).thenReturn(Optional.of(GITLAB));
         when(credentials.findActiveBearerToken(9, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(new BearerToken("glpat-nine", null)));
         lenient()
@@ -282,7 +277,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace(5)));
         when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
         when(sourceConnection.activeKind(5)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(sources.findActiveGitLab(5)).thenReturn(Optional.of(GITLAB));
+        when(sources.findActive(5)).thenReturn(Optional.of(GITLAB));
         when(credentials.findActiveBearerToken(5, IntegrationKind.GITLAB))
                 .thenThrow(unreadable(IntegrationKind.GITLAB));
 
@@ -317,7 +312,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         when(repositoryToMonitorRepository.findByWorkspaceId(5L))
                 .thenReturn(List.copyOf(workspace.getRepositoriesToMonitor()));
         when(sourceConnection.activeKind(5)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(sources.findActiveGitLab(5)).thenReturn(Optional.of(GITLAB));
+        when(sources.findActive(5)).thenReturn(Optional.of(GITLAB));
         when(credentials.findActiveBearerToken(5, IntegrationKind.GITLAB))
                 .thenThrow(unreadable(IntegrationKind.GITLAB));
 

@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -58,8 +58,9 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
         messages = new SlackMessageService(
                 SlackSendFence.client(config),
                 credentials,
+                (_, _, _) -> {},
                 rateLimits,
-                new OutboundEgressGuard(() -> silent, () -> barrierUp),
+                EgressGuards.of(() -> silent, () -> barrierUp),
                 new SlackMetrics(new SimpleMeterRegistry()),
                 new VirtualSlackTime());
     }

@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;
 import java.util.LinkedHashMap;
@@ -16,23 +15,17 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
     private final ScmItemQueryRepository queries;
-    private final ConnectionQueries.ActiveSources connections;
+    private final SourceConnections connections;
 
     @Override
     @Transactional(readOnly = true)
     public Map<Long, MonitoredRepositoryRef> repositories(long workspaceId) {
-        var kind = connections.findActiveProviderKind(workspaceId);
-        if (kind.isEmpty()) return Map.of();
-        var origin = connections
-                .findActiveSource(workspaceId, kind.orElseThrow())
-                .flatMap(ConnectionQueries.ActiveSource::origin);
-        if (origin.isEmpty()) return Map.of();
+        var source = connections.findActive(workspaceId).orElse(null);
+        if (source == null) return Map.of();
         Map<Long, MonitoredRepositoryRef> found = new LinkedHashMap<>();
         for (var row : queries.monitored(
-                workspaceId,
-                ScmItemEvents.REPOSITORY.value(),
-                kind.orElseThrow().name())) {
-            if (!origin.equals(ScmOrigin.of(row.getServerUrl()))) continue;
+                workspaceId, ScmItemEvents.REPOSITORY.value(), source.kind().name())) {
+            if (!source.isAt(row.getServerUrl())) continue;
             var ref = new MonitoredRepositoryRef(
                     row.getItemId(), row.getMonitorId(), row.getNameWithOwner(), row.getDefaultBranch());
             if (found.putIfAbsent(ref.repositoryItemId(), ref) != null)

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
@@ -46,7 +46,7 @@ public class OAuthStateNonceCleanupJob {
             OAuthStateNonceRepository repository, @Nullable Duration retention, MeterRegistry meterRegistry) {
         this.repository = repository;
         this.retention = retention == null ? Duration.ofDays(7) : retention;
-        this.prunedCounter = Counter.builder(IntegrationCoreMetrics.OAUTH_STATE_NONCE_PRUNED)
+        this.prunedCounter = Counter.builder(ConnectionMetrics.OAUTH_STATE_NONCE_PRUNED)
                 .description("Number of OAuth state nonces pruned by the daily sweep")
                 .register(meterRegistry);
     }

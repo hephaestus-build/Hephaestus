@@ -437,12 +437,12 @@ The current release removes the login at the purge. It cannot find these older w
 
    ```sql
    SELECT w.id AS workspace_id, w.account_login, w.updated_at AS last_changed, c.id AS connection_id, c.kind,
-          coalesce(c.config->>'serverUrl', 'https://github.com') AS provider_host, c.display_name
+          coalesce(c.server_url, 'https://github.com') AS provider_host, c.display_name
    FROM workspace w
    LEFT JOIN connection c ON c.workspace_id = w.id AND c.kind IN ('GITHUB', 'GITLAB')
    WHERE w.status = 'PURGED' AND w.account_type = 'USER' AND w.namespace_erased_at IS NULL
      AND NOT EXISTS (SELECT 1 FROM connection g
-                     WHERE g.workspace_id = w.id AND g.kind = 'GITLAB' AND g.config->>'gitlabGroupId' IS NOT NULL)
+                     WHERE g.workspace_id = w.id AND g.kind = 'GITLAB' AND g.gitlab_group_id IS NOT NULL)
    ORDER BY w.id, c.id;
    ```
 

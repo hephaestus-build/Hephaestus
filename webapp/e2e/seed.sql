@@ -120,9 +120,9 @@ SELECT 9, 'e2e-public', 'ORG', now(), 'E2E Public Workspace', true, 'e2e-public'
   false, false, false
 WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE id = 9);
 
-INSERT INTO connection (workspace_id, kind, instance_key, state, config, created_at, updated_at, version)
-VALUES (9, 'GITHUB', 'e2e-public', 'ACTIVE',
-  '{"type":"GITHUB_PAT","orgLogin":"e2e-public","serverUrl":"https://github.com","enabledStreams":[]}'::jsonb,
+INSERT INTO connection (workspace_id, kind, instance_key, state, server_url, origin, config, created_at, updated_at, version)
+VALUES (9, 'GITHUB', 'e2e-public', 'ACTIVE', 'https://github.com', 'https://github.com',
+  '{"mode":"GITHUB_PAT","orgLogin":"e2e-public"}'::jsonb,
   now(), now(), 0)
 ON CONFLICT (workspace_id, kind, instance_key) DO NOTHING;
 

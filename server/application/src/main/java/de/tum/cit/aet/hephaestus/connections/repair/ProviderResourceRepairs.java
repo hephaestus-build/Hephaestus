@@ -2,24 +2,20 @@ package de.tum.cit.aet.hephaestus.connections.repair;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -40,9 +36,8 @@ public class ProviderResourceRepairs {
     private final ProviderResourceRepairRepository repairs;
     private final ConnectionProviderRepairRepository references;
     private final ConnectionRepository connections;
-    private final CredentialReader credentials;
+    private final ConnectionResources resources;
     private final ObjectProvider<ProviderResourceAdapter> adapters;
-    private final PublicApiUrls urls;
     private final WorkspaceSummaryQuery workspaces;
     private final Clock clock;
 
@@ -53,26 +48,17 @@ public class ProviderResourceRepairs {
             ProviderResourceRepairRepository repairs,
             ConnectionProviderRepairRepository references,
             ConnectionRepository connections,
-            CredentialReader credentials,
+            ConnectionResources resources,
             ObjectProvider<ProviderResourceAdapter> adapters,
-            PublicApiUrls urls,
             WorkspaceSummaryQuery workspaces,
             Clock clock) {
         this.repairs = repairs;
         this.references = references;
         this.connections = connections;
-        this.credentials = credentials;
+        this.resources = resources;
         this.adapters = adapters;
-        this.urls = urls;
         this.workspaces = workspaces;
         this.clock = clock;
-    }
-
-    public List<Resource> resources(
-            IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        return HeldProviderResources.of(ref, config, credential, urls).stream()
-                .sorted(Comparator.comparing(Resource::identity))
-                .toList();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -81,7 +67,7 @@ public class ProviderResourceRepairs {
     }
 
     void lockIdentities(Connection connection) {
-        lockIdentities(resources(ref(connection), connection.getConfig(), retainedCredential(connection)));
+        lockIdentities(resources.held(connection));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -90,11 +76,11 @@ public class ProviderResourceRepairs {
     }
 
     /**
-     * As {@link #coordinate(List)}, for a disconnect that erases local data. The erasure of GitHub or GitLab data can
-     * lock the workspace row, and a sync start locks that row before the connection. So this locks it first.
+     * As {@link #coordinate(List)}, for the end of a connection. The erasure of GitHub or GitLab data can lock the
+     * workspace row, and a sync start locks that row before the connection. So every ending locks it first.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void coordinateErasure(long workspaceId, List<Resource> resources) {
+    public void coordinateEnding(long workspaceId, List<Resource> resources) {
         if (workspaces.findStateForUpdate(workspaceId).isEmpty()) {
             throw new EntityNotFoundException("Workspace", workspaceId);
         }
@@ -110,56 +96,76 @@ public class ProviderResourceRepairs {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requireAdoptable(IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        checkAdoption(ref, config, credential);
+    public void requireAdoptable(
+            ConnectionTarget target, ConnectionConfig config, @Nullable CredentialBundle credential) {
+        checkAdoption(target, config, credential);
     }
 
-    void checkAdoption(IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        checkAdoption(ref, config, credential, null);
+    void checkAdoption(ConnectionTarget target, ConnectionConfig config, @Nullable CredentialBundle credential) {
+        checkAdoption(target, config, credential, null);
     }
 
     private void checkAdoption(
-            IntegrationRef ref,
+            ConnectionTarget target,
             ConnectionConfig config,
             @Nullable CredentialBundle credential,
             @Nullable UUID exchangeAttempt) {
-        List<Resource> targets = adoptionIdentities(resources(ref, config, credential));
+        List<Resource> targets =
+                resources.withLessExact(resources.namedBy(target.kind(), target.instanceKey(), config, credential));
         lockIdentities(targets);
         // A removal that its connection requested before its resources were captured has no repair row yet.
         boolean uncapturedRemoval =
                 connections.findByStateAndProviderTeardownRequestedAtNotNull(IntegrationState.UNINSTALLED).stream()
                         .filter(owner -> !owner.providerRepairWasCaptured())
-                        .flatMap(owner -> resources(ref(owner), owner.getConfig(), null).stream())
-                        .anyMatch(old -> targets.stream().anyMatch(candidate -> overlaps(candidate, old)));
-        boolean pendingExchange = config instanceof ConnectionConfig.SlackConfig slack
-                && slack.teamId() != null
-                && !alreadyHoldsSlackTeam(ref, slack)
-                && repairs.hasUnresolvedSlackExchange(
+                        .flatMap(owner -> resources.namedBy(owner.toRef(), owner.getConfig(), null).stream())
+                        .anyMatch(old -> targets.stream().anyMatch(candidate -> resources.overlaps(candidate, old)));
+
+        boolean pendingExchange = resources
+                .authorizedBot(config)
+                .filter(bot -> !alreadyHoldsTeam(target, bot))
+                .filter(bot -> repairs.hasUnresolvedSlackExchange(
                         ProviderResourceAdapter.ResourceType.OAUTH_EXCHANGE,
-                        slack.teamId(),
-                        slack.botUserId() == null ? "*" : slack.botUserId(),
-                        slack.botTokenFingerprint() == null ? "" : slack.botTokenFingerprint(),
-                        exchangeAttempt);
+                        bot.teamId(),
+                        bot.botUserId() == null ? "*" : bot.botUserId(),
+                        bot.tokenFingerprint() == null ? "" : bot.tokenFingerprint(),
+                        exchangeAttempt))
+                .isPresent();
         if (uncapturedRemoval
                 || pendingExchange
                 || targets.stream()
                         .anyMatch(resource ->
                                 repairs.findByIdentityHash(resource.identity()).isPresent())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "This provider resource is still pending removal. Use a fresh resource or ask an instance admin to review the removal.");
+            throw pendingRemoval();
         }
     }
 
-    private boolean alreadyHoldsSlackTeam(IntegrationRef ref, ConnectionConfig.SlackConfig next) {
-        if (ref.connectionId() == null) return false;
+    private static ResponseStatusException pendingRemoval() {
+        return new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "This provider resource is still pending removal. Use a fresh resource or ask an instance admin to review the removal.");
+    }
+
+    /**
+     * Refuses hooks that a removal still waits for, or that a disconnected connection holds whose removal is not
+     * captured yet. The caller holds their identity locks.
+     */
+    void requireAdoptableHooks(Collection<Resource> created) {
+        for (Resource hook : created) {
+            boolean uncapturedRemoval = resources.hookOwners(hook).stream()
+                    .filter(owner -> owner.getState() == IntegrationState.UNINSTALLED
+                            && owner.getProviderTeardownRequestedAt() != null)
+                    .anyMatch(owner -> !owner.providerRepairWasCaptured());
+            if (uncapturedRemoval || repairs.findByIdentityHash(hook.identity()).isPresent()) throw pendingRemoval();
+        }
+    }
+
+    private boolean alreadyHoldsTeam(ConnectionTarget target, HeldResources.AuthorizedBot next) {
+        if (target.connectionId() == null) return false;
         // Exchange intent cannot revoke anything. It must not stop the existing team holder from reauthorizing.
         return connections
-                .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
+                .findByIdAndWorkspaceId(target.connectionId(), target.workspaceId())
                 .filter(owner -> owner.getState() == IntegrationState.ACTIVE)
-                .map(Connection::getConfig)
-                .filter(config -> config instanceof ConnectionConfig.SlackConfig)
-                .map(config -> (ConnectionConfig.SlackConfig) config)
+                .flatMap(owner -> resources.authorizedBot(owner.getConfig()))
                 .filter(current -> Objects.equals(current.teamId(), next.teamId()))
                 .isPresent();
     }
@@ -181,10 +187,7 @@ public class ProviderResourceRepairs {
         Objects.requireNonNull(entityManager).clear();
         var pending = references.findByWorkspaceIdAndConnection_Id(workspaceId, connectionId).stream()
                 .map(ConnectionProviderRepair::getRepair)
-                .filter(repair -> switch (repair.resource().type()) {
-                    case REGISTRATION, OAUTH_EXCHANGE -> false;
-                    default -> true;
-                })
+                .filter(repair -> repair.resource().type() != ProviderResourceAdapter.ResourceType.OAUTH_EXCHANGE)
                 .toList();
         if (pending.stream()
                 .anyMatch(repair -> repair.getState() == ProviderResourceRepair.State.CHECKING
@@ -196,34 +199,6 @@ public class ProviderResourceRepairs {
                 .filter(repair -> repair.authorizationAvailable(clock.instant()))
                 .map(ProviderResourceRepair::getId)
                 .toList();
-    }
-
-    private static List<Resource> adoptionIdentities(List<Resource> resources) {
-        var identities = new ArrayList<>(resources);
-        for (Resource resource : resources) {
-            if (resource.kind() == IntegrationKind.GITHUB
-                    && resource.type() == ProviderResourceAdapter.ResourceType.INSTALLATION
-                    && !"*".equals(resource.parentId())) {
-                identities.add(new Resource(
-                        resource.kind(), resource.origin(), resource.type(), "*", resource.resourceId(), null));
-            }
-            if (resource.kind() != IntegrationKind.SLACK) continue;
-            if (resource.type() == ProviderResourceAdapter.ResourceType.BOT_USER
-                    && !"*".equals(resource.resourceId())) {
-                identities.add(new Resource(
-                        resource.kind(), resource.origin(), resource.type(), resource.parentId(), "*", null));
-            } else if (resource.type() == ProviderResourceAdapter.ResourceType.BOT_TOKEN
-                    && resource.parentId().contains("/")) {
-                identities.add(new Resource(
-                        resource.kind(),
-                        resource.origin(),
-                        resource.type(),
-                        resource.parentId().substring(0, resource.parentId().indexOf('/')) + "/*",
-                        resource.resourceId(),
-                        null));
-            }
-        }
-        return identities;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -240,8 +215,8 @@ public class ProviderResourceRepairs {
             ConnectionConfig next,
             @Nullable CredentialBundle credential,
             @Nullable UUID exchangeAttempt) {
-        var targets = new ArrayList<>(resources(ref(owner), owner.getConfig(), retainedCredential(owner)));
-        targets.addAll(resources(ref(owner), next, credential));
+        var targets = new ArrayList<>(resources.held(owner));
+        targets.addAll(resources.namedBy(owner.toRef(), next, credential));
         if (exchangeAttempt != null) {
             var attempt = repairs.findById(exchangeAttempt).orElseThrow();
             // The exchange of a first connection has no owner. One with an owner completes only that connection.
@@ -249,77 +224,16 @@ public class ProviderResourceRepairs {
                     .anyMatch(reference ->
                             !Objects.equals(reference.getConnection().getId(), owner.getId()));
             if (ownedElsewhere
-                    || !(next instanceof ConnectionConfig.SlackConfig slack)
-                    || !attempt.matchesOAuthIdentity(slack)) {
+                    || resources
+                            .authorizedBot(next)
+                            .filter(attempt::matchesOAuthIdentity)
+                            .isEmpty()) {
                 throw new IllegalStateException("The authorization result does not match its exchange attempt");
             }
             targets.add(attempt.resource());
         }
-        lockIdentities(adoptionIdentities(targets));
-        checkAdoption(ref(owner), next, credential, exchangeAttempt);
-    }
-
-    static boolean overlaps(Resource owned, Resource target) {
-        if (owned.identity().equals(target.identity())) return true;
-        if (owned.kind() == IntegrationKind.GITHUB
-                && target.kind() == owned.kind()
-                && owned.type() == ProviderResourceAdapter.ResourceType.INSTALLATION
-                && target.type() == owned.type()
-                && owned.origin().equals(target.origin())
-                && owned.resourceId().equals(target.resourceId())
-                && ("*".equals(owned.parentId()) || "*".equals(target.parentId()))) return true;
-        if (owned.kind() != IntegrationKind.SLACK
-                || target.kind() != IntegrationKind.SLACK
-                || !owned.origin().equals(target.origin())) return false;
-        if (owned.type() == ProviderResourceAdapter.ResourceType.BOT_USER
-                && target.type() == ProviderResourceAdapter.ResourceType.BOT_TOKEN
-                && target.parentId().startsWith(owned.parentId() + "/")
-                && ("*".equals(owned.resourceId())
-                        || target.parentId().endsWith("/*")
-                        || target.parentId().equals(owned.parentId() + "/" + owned.resourceId()))) return true;
-        if (owned.type() == ProviderResourceAdapter.ResourceType.BOT_USER && target.type() == owned.type()) {
-            return owned.parentId().equals(target.parentId())
-                    && ("*".equals(owned.resourceId()) || "*".equals(target.resourceId()));
-        }
-        return owned.type() == ProviderResourceAdapter.ResourceType.BOT_TOKEN
-                && target.type() == owned.type()
-                && owned.resourceId().equals(target.resourceId());
-    }
-
-    public boolean replacementInUse(ConnectionProviderRepairRepository.OwnerRow owner, Resource old) {
-        if (owner.state() != IntegrationState.ACTIVE) return false;
-        List<Resource> current = resources(
-                new IntegrationRef(old.kind(), owner.workspaceId(), owner.instanceKey(), owner.connectionId()),
-                owner.config(),
-                null);
-        if (old.type() == ProviderResourceAdapter.ResourceType.REGISTRATION) {
-            return old.ownershipHash() != null
-                    && current.stream()
-                            .anyMatch(resource -> resource.ownershipHash() != null
-                                    && !resource.ownershipHash().equals(old.ownershipHash()));
-        }
-        // A project hook is replaced only by a hook on the same project.
-        return current.stream()
-                        .anyMatch(resource -> resource.type() == old.type()
-                                && (old.type() != ProviderResourceAdapter.ResourceType.PROJECT_HOOK
-                                        || resource.parentId().equals(old.parentId())))
-                && current.stream().noneMatch(resource -> overlaps(resource, old));
-    }
-
-    public @Nullable CredentialBundle retainedCredential(Connection connection) {
-        try {
-            return credentials.retainedForTeardown(connection).orElse(null);
-        } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
-            return null;
-        }
-    }
-
-    public static IntegrationRef ref(Connection connection) {
-        return new IntegrationRef(
-                connection.getKind(),
-                connection.getWorkspace().getId(),
-                connection.getInstanceKey(),
-                connection.getId());
+        lockIdentities(resources.withLessExact(targets));
+        checkAdoption(ConnectionTarget.of(owner.toRef()), next, credential, exchangeAttempt);
     }
 
     public Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {

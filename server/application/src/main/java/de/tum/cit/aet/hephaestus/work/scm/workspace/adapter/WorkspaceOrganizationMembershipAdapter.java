@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
@@ -50,7 +50,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     private final TeamMembershipRepository teamMembershipRepository;
     private final WorkspaceActorSelector actorSelector;
     private final ConnectionGrants grants;
-    private final ConnectionSources sources;
+    private final SourceConnections sources;
     private final GitProviderRegistry providers;
     private final OtherLinks otherLinks;
 
@@ -67,7 +67,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
             TeamMembershipRepository teamMembershipRepository,
             WorkspaceActorSelector actorSelector,
             ConnectionGrants grants,
-            ConnectionSources sources,
+            SourceConnections sources,
             GitProviderRegistry providers,
             OtherLinks otherLinks) {
         this.workspaceLookup = workspaceLookup;
@@ -128,7 +128,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         boolean sameSource = groupId == null || linkedGroupId == null || groupId.equals(linkedGroupId);
         Long knownGroupId = groupId != null ? groupId : linkedGroupId;
         Long connectedGroupId =
-                sources.findActiveGitLab(workspaceId).map(GitLabSource::groupId).orElse(null);
+                sources.findActive(workspaceId).map(SourceConnection::groupId).orElse(null);
         boolean sameGroup = sameSource
                 && (connectedGroupId == null || knownGroupId == null || connectedGroupId.equals(knownGroupId));
         return ownsGroup

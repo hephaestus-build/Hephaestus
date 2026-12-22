@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
@@ -91,7 +90,6 @@ public class GitLabIssueTypeSyncService {
         }
 
         try {
-            graphQlClientProvider.acquirePermission();
             graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
             HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
@@ -101,10 +99,8 @@ public class GitLabIssueTypeSyncService {
 
             var handleResult = responseHandler.handle(response, "issue types for " + safeGroupPath, log);
             if (handleResult.action() != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE) {
-                graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid response for work item types"));
                 return 0;
             }
-            graphQlClientProvider.recordSuccess();
 
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> nodes = (List<Map<String, Object>>) (List<?>) Objects.requireNonNull(response)

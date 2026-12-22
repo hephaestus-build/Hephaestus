@@ -838,7 +838,13 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/GitHubInstallationRequest"
-          description: OK
+          description: "Each installation, with its decision"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
         "4XX":
           content:
             application/problem+json:
@@ -870,13 +876,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GitHubInstallationRequest"
-          description: OK
+          description: The installation and its new workspace
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No GitHub App installation has this ID
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The installation cannot become a workspace. The answer says
+            why.
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: GitHub did not answer
         "5XX":
           content:
             application/problem+json:
@@ -903,7 +934,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GitHubInstallationRequest"
-          description: OK
+          description: The declined installation
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No GitHub App installation has this ID
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The installation does not wait for a decision
         "4XX":
           content:
             application/problem+json:
@@ -943,7 +992,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CursorPageDTOConsumerDeadLetter"
-          description: OK
+          description: "A page of dead letters, oldest first"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The cursor is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
         "4XX":
           content:
             application/problem+json:
@@ -975,13 +1036,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConsumerDeadLetter"
-          description: OK
+          description: "The dead letter, which waits to be processed again"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No unassigned dead letter has this ID
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The replay could not be recorded, so nothing changed"
         "5XX":
           content:
             application/problem+json:
@@ -3313,7 +3392,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOProviderResourceRepair"
-          description: OK
+          description: A page of the provider repairs of this instance
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an instance admin
         "4XX":
           content:
             application/problem+json:
@@ -4633,13 +4718,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GitHubInstallationClaim"
-          description: OK
+          description: What happens with the installation now
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The code from GitHub is absent or not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: GitHub does not confirm that this person can access the installation
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The installation cannot become a workspace. The answer says
+            why.
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The GitHub App is not set up here, or GitHub did not answer"
         "5XX":
           content:
             application/problem+json:
@@ -5207,6 +5317,13 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "The caller accepts only JSON, and the request or the provider\
             \ ended the connection"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller accepts only JSON, and the person who started may\
+            \ not connect tools in the workspace"
         "404":
           content:
             application/problem+json:
@@ -5219,8 +5336,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The caller accepts only JSON, and the connection changed in\
-            \ the meantime or belongs to another workspace"
+          description: "The caller accepts only JSON, and the workspace was busy,\
+            \ or the connection changed in the meantime or belongs to another workspace"
         "4XX":
           content:
             application/problem+json:
@@ -5273,6 +5390,13 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "The caller accepts only JSON, and the request or the provider\
             \ ended the connection"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller accepts only JSON, and the person who started may\
+            \ not connect tools in the workspace"
         "404":
           content:
             application/problem+json:
@@ -5285,8 +5409,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The caller accepts only JSON, and the connection changed in\
-            \ the meantime or belongs to another workspace"
+          description: "The caller accepts only JSON, and the workspace was busy,\
+            \ or the connection changed in the meantime or belongs to another workspace"
         "4XX":
           content:
             application/problem+json:
@@ -7666,7 +7790,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SlackUserPreferences"
-          description: OK
+          description: The preferences for each workspace where the account has a
+            Slack link
         "4XX":
           content:
             application/problem+json:
@@ -7872,12 +7997,54 @@ paths:
               schema:
                 $ref: "#/components/schemas/Workspace"
           description: Workspace created
+          headers:
+            Location:
+              description: The address of the workspace
+              required: true
+              schema:
+                type: string
+                format: uri
+              style: simple
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The request is not valid. The answer names each field to correct.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Only an instance admin may create a workspace here, the account\
+            \ has no link to the provider, or the provider is not enabled"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The slug is taken, or the account does not have exactly one\
+            \ link to the server of the provider"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The provider refused the token, or did not find the account\
+            \ or a repository. Nothing was created."
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider gave no answer that confirms or refuses the token.
+            Nothing was created.
         "5XX":
           content:
             application/problem+json:
@@ -7905,12 +8072,38 @@ paths:
                 items:
                   $ref: "#/components/schemas/GitLabGroup"
           description: Accessible groups
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The token is absent, or the server address is not valid"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Only an instance admin may create a workspace here, or GitLab\
+            \ is not enabled"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "GitLab refused the token, or this instance reads another GitLab\
+            \ server"
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: GitLab did not return the groups
         "5XX":
           content:
             application/problem+json:
@@ -7936,6 +8129,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/GitLabPreflightResponse"
           description: Validation result
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The token is absent, or the server address is not valid"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Only an instance admin may create a workspace here, or GitLab\
+            \ is not enabled"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This instance reads another GitLab server
         "4XX":
           content:
             application/problem+json:
@@ -7981,12 +8193,39 @@ paths:
                 $ref: "#/components/schemas/CursorPageDTOGitLabProject"
           description: "One page of projects, ordered by path; nextCursor is absent\
             \ on the last page"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The token or the group is absent, or the cursor or the server\
+            \ address is not valid"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Only an instance admin may create a workspace here, or GitLab\
+            \ is not enabled"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "GitLab refused the token, the token cannot read the group,\
+            \ or this instance reads another GitLab server"
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: GitLab did not return the projects
         "5XX":
           content:
             application/problem+json:
@@ -10233,7 +10472,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "An earlier connection to the same place is not cleaned up\
-            \ yet, or the workspace already has an Outline connection"
+            \ yet, or the workspace already has a connection of this kind"
         "422":
           content:
             application/problem+json:
@@ -10893,8 +11132,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "The connection takes no token or is not active, the integration\
-            \ is off on this server, or the connection or its token changed during\
-            \ the request"
+            \ is off on this server, or the workspace, the connection or its token\
+            \ changed during the request"
         "422":
           content:
             application/problem+json:
@@ -12142,7 +12381,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CursorPageDTOConsumerDeadLetter"
-          description: OK
+          description: "A page of dead letters, oldest first"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The cursor is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -12183,7 +12440,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConsumerDeadLetter"
-          description: OK
+          description: "The dead letter, which waits to be processed again"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no dead letter with this ID
         "4XX":
           content:
             application/problem+json:
@@ -13691,6 +13960,12 @@ paths:
                 items:
                   $ref: "#/components/schemas/OutlineCollection"
           description: Mirrored collections returned
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
         "404":
           content:
             application/problem+json:
@@ -13744,6 +14019,18 @@ paths:
                 $ref: "#/components/schemas/OutlineCollection"
           description: Collection registered; the Location header points at the collection
             resource
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The collection ID is absent or not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
         "404":
           content:
             application/problem+json:
@@ -13768,6 +14055,20 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The Outline server could not be reached or answered with an
+            error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Outline limited the request rate. The Retry-After header carries
+            the seconds to wait before retrying.
         "5XX":
           content:
             application/problem+json:
@@ -13803,6 +14104,12 @@ paths:
                 items:
                   $ref: "#/components/schemas/OutlineCollectionCandidate"
           description: "Candidate collections returned (Cache-Control: no-store)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
         "404":
           content:
             application/problem+json:
@@ -13860,6 +14167,12 @@ paths:
       responses:
         "204":
           description: Collection removed and its mirrored documents erased
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
         "404":
           content:
             application/problem+json:
@@ -13915,6 +14228,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/OutlineCollection"
           description: Collection state after the transition returned
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The target state is absent or not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
         "404":
           content:
             application/problem+json:
@@ -20909,7 +21234,19 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SlackMonitoredChannel"
-          description: OK
+          description: "Each channel that the workspace allows, with its consent state"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -20950,7 +21287,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SlackMonitoredChannel"
-          description: OK
+          description: The channel was already on the list
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlackMonitoredChannel"
+          description: The channel is new on the list and waits for consent
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The channel ID is absent or not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Slack is not connected for this workspace
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Slack is not connected, or its token no longer works"
         "4XX":
           content:
             application/problem+json:
@@ -20988,7 +21355,20 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SlackChannelCandidate"
-          description: OK
+          description: Each channel that Slack returned. The list is empty if Slack
+            is not connected or gives no answer.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -21034,7 +21414,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SlackMonitoredChannel"
-          description: OK
+          description: The channel after the change
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The consent state is absent or not one that an admin can choose
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no channel with this ID, or Slack is not\
+            \ connected"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The channel cannot change from its current state to this one
         "4XX":
           content:
             application/problem+json:
@@ -21077,7 +21482,19 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SlackChannelConsentEvent"
-          description: OK
+          description: "Each change of consent, oldest first"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no channel with this ID
         "4XX":
           content:
             application/problem+json:
@@ -21109,6 +21526,18 @@ paths:
       responses:
         "204":
           description: "Revoked, or there was no grant to revoke"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The request does not come from the person in the web app
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -21149,6 +21578,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/SlackUserWorkspacePreferences"
           description: Granted
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The version of the terms is absent or not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The request does not come from the person in the web app
         "404":
           content:
             application/problem+json:
@@ -21202,7 +21643,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SlackUserWorkspacePreferences"
-          description: OK
+          description: The preferences for this workspace
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The choice is absent
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Slack is not connected for this workspace, or the account\
+            \ has no Slack link for its team"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Slack must be connected again before the messages can be allowed
         "4XX":
           content:
             application/problem+json:
@@ -21237,13 +21697,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SlackScopes"
-          description: OK
+          description: The scopes that the token does not hold
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Slack is not connected, or its token no longer works"
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Slack did not say which scopes the token holds
         "5XX":
           content:
             application/problem+json:
@@ -21582,7 +22066,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkspaceSyncProgress"
-          description: OK
+          description: Whether a sync is running
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -24443,6 +24933,7 @@ components:
           type: string
           description: The address of Outline. The instance operator approves each
             address.
+          maxLength: 512
           minLength: 1
         token:
           type: string
@@ -24520,7 +25011,6 @@ components:
     ConnectionHealth:
       type: string
       enum:
-      - PENDING
       - HEALTHY
       - DEGRADED
       - FAILED
@@ -24684,6 +25174,11 @@ components:
       description: "A provider event that failed for good: its provider, why, and\
         \ whether someone replayed it."
       properties:
+        earliestRetryAt:
+          type: string
+          format: date-time
+          description: The earliest time a replay can run after a rate limit. The
+            wait is at most 24 hours. Absent when no provider wait remains.
         errorClass:
           type: string
         failedAt:
@@ -24693,7 +25188,7 @@ components:
           type: integer
           format: int64
         provider:
-          type: string
+          $ref: "#/components/schemas/IntegrationKind"
         receivedAt:
           type: string
           format: date-time
@@ -25950,7 +26445,8 @@ components:
           minLength: 0
         accountType:
           $ref: "#/components/schemas/AccountType"
-          description: Type of account (USER or ORG)
+          description: Type of account (USER or ORG). The workspace stores the type
+            that the provider reports.
         displayName:
           type: string
           description: Human-readable name of the workspace
@@ -25988,8 +26484,9 @@ components:
             exclusiveMinimum: 0
         serverUrl:
           type: string
-          description: "For GitLab, the default GitLab instance this server reads\
-            \ from, which is also used when omitted; any other instance is refused."
+          description: "The server that this instance reads: https://github.com for\
+            \ GitHub, or its default GitLab instance. Used when omitted; any other\
+            \ server is refused."
           example: https://gitlab.example.com
         workspaceSlug:
           type: string
@@ -27357,6 +27854,7 @@ components:
       - DEADLINE_PASSED
       - RESTORE_HELD
       - LINEAGE_CLOSED
+      - WRITTEN_BY_ANOTHER_ACCOUNT
     FeedbackTriage:
       type: object
       properties:
@@ -28683,6 +29181,7 @@ components:
       - CREDENTIAL_REVOKED
       - PROVIDER_SUSPENDED
       - WEBHOOK_UNAVAILABLE
+      - WEBHOOK_AT_OTHER_ADDRESS
     IntegrationCatalogEntry:
       type: object
       description: Integration kind availability + connection status for this workspace
@@ -28762,7 +29261,6 @@ components:
       description: "Extensible enum: a client accepts a value that the examples do\
         \ not name."
       examples:
-      - PENDING
       - ACTIVE
       - UNINSTALLED
     IntroducedBasis:

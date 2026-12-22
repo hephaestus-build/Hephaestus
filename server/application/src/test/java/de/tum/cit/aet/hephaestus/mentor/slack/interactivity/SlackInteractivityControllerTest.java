@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.interactivity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -14,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackSignatureVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
@@ -109,6 +112,22 @@ class SlackInteractivityControllerTest extends BaseUnitTest {
         ResponseEntity<String> res = controller.interactivity(body, headers);
 
         assertThat(res.getStatusCode().value()).isEqualTo(401);
+        verifyNoInteractions(handler);
+    }
+
+    @Test
+    void shouldFailWithoutADispatchWhenTheSignatureCannotBeChecked() {
+        byte[] body = formBody("{\"type\":\"block_actions\",\"actions\":[]}").getBytes(StandardCharsets.UTF_8);
+        String ts = Long.toString(Instant.now().getEpochSecond());
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("X-Slack-Request-Timestamp", ts);
+        headers.add("X-Slack-Signature", sign(ts, body));
+
+        try (var mac = mockStatic(Mac.class)) {
+            mac.when(() -> Mac.getInstance("HmacSHA256")).thenThrow(new NoSuchAlgorithmException("no provider"));
+
+            assertThatThrownBy(() -> controller.interactivity(body, headers)).isInstanceOf(IllegalStateException.class);
+        }
         verifyNoInteractions(handler);
     }
 

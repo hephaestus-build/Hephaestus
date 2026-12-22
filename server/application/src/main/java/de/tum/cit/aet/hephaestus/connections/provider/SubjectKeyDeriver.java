@@ -29,4 +29,12 @@ public interface SubjectKeyDeriver {
      * </ul>
      */
     String deriveDedupKey(byte[] body, Map<String, String> headers);
+
+    /**
+     * What the inbox stores with the delivery as its headers, read from the signed payload. Never copy a request header:
+     * most providers do not sign it.
+     */
+    default Map<String, String> storedHeaders(JsonNode payload) {
+        return Map.of();
+    }
 }

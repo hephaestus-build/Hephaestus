@@ -3,13 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import java.net.URI;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -31,53 +27,12 @@ public interface ConnectionStrategy extends CapabilityImplementation {
      */
     ConnectInitiation initiate(InitiateRequest request);
 
-    /**
-     * Complete a redirect-style flow: the vendor sent the user back via
-     * callback with code/state/etc.
-     */
-    ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams);
-
-    /**
-     * Holds the provider instance of a verified callback, so that the provider's own event on it waits for the result.
-     * Joins the transaction that completes the connection, after the copy fence and before any workspace or connection
-     * row.
-     */
-    default void holdForCompletion(IntegrationRef target) {}
-
-    /** Updates the adapter's own records in the same transaction, after the connection is active. */
-    default void afterCompletion(IntegrationRef target) {}
-
-    /**
-     * Where a callback carrying no state goes when it is the provider ending a flow started on its own site rather
-     * than from a workspace: a path in the application, such as {@code /} for home. It connects nothing, so the
-     * callback sends the person there instead of reporting a failure. Empty when the callback is not one.
-     */
-    default Optional<String> providerInitiatedLanding(Map<String, String> callbackParams) {
-        return Optional.empty();
-    }
-
-    /**
-     * Erases the data this integration mirrored into the workspace. Joins the caller's transaction and
-     * throws on failure, so a disconnect that cannot erase leaves the connection as it was. Idempotent.
-     */
-    void eraseLocalData(IntegrationRef ref);
-
-    /**
-     * Erases the data as {@link #eraseLocalData} does, inside a workspace purge. The purge holds the workspace row
-     * exclusively and deletes the workspace's conversations itself. So an integration that tells the conversations of
-     * an erasure tells them nothing here: their listener would take the context fence after that row ({@code
-     * docs/contributor/transactions.mdx} § Lock in one order).
-     */
-    default void eraseLocalDataForPurge(IntegrationRef ref) {
-        eraseLocalData(ref);
-    }
-
     record InitiateRequest(
             long workspaceId,
             IntegrationKind kind,
             @Nullable String serverUrl, // present for a kind whose request names a server
             @Nullable String token, // present for a kind that connects with a pasted token
-            @Nullable Long actorAccountId // initiating admin, woven into the OAuth state so the audit row attributes it
+            long actorAccountId // initiating admin, whom the callback checks again and the history names
             ) {}
 
     sealed interface ConnectInitiation {
@@ -102,16 +57,25 @@ public interface ConnectionStrategy extends CapabilityImplementation {
     sealed interface ConnectFinalization permits ConnectFinalization.Completed, ConnectFinalization.Failed {
         /**
          * Successful finalization. Nullable {@code config} lets strategies stamp vendor
-         * metadata onto the Connection row; null keeps the placeholder set by
-         * {@code findOrCreatePendingConnection}.
+         * metadata onto the Connection row; null keeps the config that the row has.
          */
         record Completed(
                 String instanceKey,
                 @Nullable CredentialBundle credentials,
                 @Nullable String displayName,
                 @Nullable ConnectionConfig config,
-                @Nullable UUID exchangeAttemptId)
+                @Nullable UUID exchangeAttemptId,
+                @Nullable Evidence evidence)
                 implements ConnectFinalization {
+            public Completed(
+                    String instanceKey,
+                    @Nullable CredentialBundle credentials,
+                    @Nullable String displayName,
+                    @Nullable ConnectionConfig config,
+                    @Nullable UUID exchangeAttemptId) {
+                this(instanceKey, credentials, displayName, config, exchangeAttemptId, null);
+            }
+
             public Completed(
                     String instanceKey,
                     @Nullable CredentialBundle credentials,
@@ -124,16 +88,10 @@ public interface ConnectionStrategy extends CapabilityImplementation {
             public Completed(String instanceKey, @Nullable CredentialBundle credentials, @Nullable String displayName) {
                 this(instanceKey, credentials, displayName, null);
             }
-
-            /** An installation of the GitHub App {@code appId} on the account {@code login}. It has no credential. */
-            public static Completed ofGitHubInstallation(long installationId, long appId, String login) {
-                return new Completed(
-                        Long.toString(installationId),
-                        null,
-                        login,
-                        new ConnectionConfig.GitHubAppConfig(installationId, appId, login, null, Set.of()));
-            }
         }
+
+        /** What an adapter verified beyond the connection. Only its own strategy reads it, when it stores the connection. */
+        interface Evidence {}
 
         record Failed(String reason) implements ConnectFinalization {}
     }

@@ -8,9 +8,13 @@ import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,6 +33,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequireInstanceAdmin
 @RequestMapping("/admin/integration/dead-letters")
 @Validated
+@ApiResponse(
+        responseCode = "403",
+        description = "The account is not an instance admin, or must sign in again",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class InstallationDeadLetterController {
     private final ConsumerDeadLetterService service;
     private final ConsumerDeadLetterReplayService replays;
@@ -41,6 +49,11 @@ public class InstallationDeadLetterController {
 
     @GetMapping
     @Operation(operationId = "listInstallationDeadLetters", summary = "List unassigned installation dead letters")
+    @ApiResponse(responseCode = "200", description = "A page of dead letters, oldest first")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The cursor is not valid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public CursorPageDTO<ConsumerDeadLetterDTO> list(
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "100") @Min(1) @Max(100) int size) {
@@ -49,6 +62,15 @@ public class InstallationDeadLetterController {
 
     @PostMapping("/{id}/replays")
     @Operation(operationId = "replayInstallationDeadLetter", summary = "Replay an unassigned installation dead letter")
+    @ApiResponse(responseCode = "200", description = "The dead letter, which waits to be processed again")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No unassigned dead letter has this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The replay could not be recorded, so nothing changed",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "INSTALLATION_EVENT_REPLAYED")
     @RequiresRecentSignIn
     public ConsumerDeadLetterDTO replay(@PathVariable Long id) {

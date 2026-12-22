@@ -9,17 +9,25 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet;
+import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderRemoval;
+import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,17 +40,16 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 
 /** The owner's workspace removal removes the GitLab webhooks it registered, with GitLab's hook API faked in memory. */
 class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
-    private static final String MARKER = "marker";
-    private static final String URL =
-            "https://receiver.example.test/webhooks/gitlab/connections/1/key/route?hephaestus_resource=" + MARKER;
-    private static final String HASH = ProviderResourceAdapter.fingerprint(URL);
 
     /** The shared test double of the base context: no new context for this class. */
     @Autowired
@@ -58,6 +65,9 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     private CredentialBundleConverter converter;
 
     @Autowired
+    private ConnectionHooks hooks;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -65,6 +75,9 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private WorkspaceProviderRemoval providerRemoval;
+
+    @Autowired
+    private PublicApiUrls urls;
 
     /** GitLab's hooks by project, each a map from hook id to URL. */
     private final Map<Long, Map<Long, String>> gitlab = new ConcurrentHashMap<>();
@@ -83,8 +96,8 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         when(gitLabWebhookClient.deregisterProjectWebhookWithCredentials(
                         anyString(), anyString(), anyLong(), anyLong()))
                 .thenAnswer(call -> {
-                    Map<Long, String> hooks = gitlab.get((long) call.getArgument(2));
-                    return hooks != null && hooks.remove((long) call.getArgument(3)) != null;
+                    Map<Long, String> listed = gitlab.get((long) call.getArgument(2));
+                    return listed != null && listed.remove((long) call.getArgument(3)) != null;
                 });
     }
 
@@ -112,7 +125,11 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     @Test
     void shouldRecordEachHookThatGitLabDidNotConfirmRemovedAndStillPurge() {
         when(gitLabWebhookClient.listProjectWebhooksWithCredentials(anyString(), anyString(), anyLong()))
-                .thenThrow(new IllegalStateException("GitLab is unreachable"));
+                .thenThrow(new WebClientRequestException(
+                        new IOException("GitLab is unreachable"),
+                        HttpMethod.GET,
+                        URI.create("https://gitlab.example.test"),
+                        HttpHeaders.EMPTY));
         Workspace workspace = workspace();
         long project = projectId();
         Connection connection = gitLabConnection(workspace, Map.of(project, 21L));
@@ -164,8 +181,8 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         long firstProject = projectId();
         long secondProject = projectId();
         Connection first = gitLabConnection(workspace, Map.of(firstProject, 41L));
-        // A workspace has one active source connection; a pending one is removed all the same.
-        Connection second = gitLabConnection(workspace, Map.of(secondProject, 42L), IntegrationState.PENDING);
+        // A workspace has one active source connection. An earlier one can still wait for its removal at GitLab.
+        Connection second = gitLabConnection(workspace, Map.of(secondProject, 42L), IntegrationState.UNINSTALLED);
         var asked = new AtomicInteger();
 
         // The reason holds for the first connection the removal reaches, and then ends, as a reopening ends it.
@@ -174,7 +191,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         assertThat(asked).hasValue(2);
         boolean firstKept = !"UNINSTALLED".equals(stateOf(first));
         assertThat(stateOf(firstKept ? second : first)).isEqualTo("UNINSTALLED");
-        assertThat(stateOf(firstKept ? first : second)).isEqualTo(firstKept ? "ACTIVE" : "PENDING");
+        assertThat(stateOf(firstKept ? first : second)).isEqualTo(firstKept ? "ACTIVE" : "UNINSTALLED");
         Connection kept = firstKept ? first : second;
         long keptProject = firstKept ? firstProject : secondProject;
         assertThat(credentialKept(kept)).isTrue();
@@ -187,7 +204,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT state FROM connection WHERE workspace_id = ? AND id = ?",
                 String.class,
-                connection.getWorkspace().getId(),
+                connection.getWorkspaceId(),
                 connection.getId()));
     }
 
@@ -198,6 +215,15 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
                 "removal-hooks-" + suffix, "Removal hooks", "removal-org-" + suffix, AccountType.ORG, owner);
     }
 
+    /** A hook at the address of this server: Hephaestus removes no other. */
+    private String hookUrl() {
+        return urls.originUri("/webhooks/gitlab/connections/1/key/route") + "?hephaestus_resource=marker";
+    }
+
+    private String ownershipHash() {
+        return ProviderResourceAdapter.fingerprint(hookUrl());
+    }
+
     private static long projectId() {
         return Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
     }
@@ -206,20 +232,25 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         return gitLabConnection(workspace, hooks, IntegrationState.ACTIVE);
     }
 
-    private Connection gitLabConnection(Workspace workspace, Map<Long, Long> hooks, IntegrationState state) {
+    private Connection gitLabConnection(Workspace workspace, Map<Long, Long> projectHooks, IntegrationState state) {
         long groupId = projectId();
-        var config = new ConnectionConfig.GitLabConfig(ORIGIN, groupId, null, Set.of(), null);
-        for (var hook : hooks.entrySet()) {
-            config = config.withProjectHook(hook.getKey(), hook.getValue(), HASH, MARKER);
+        var config = new GitLabConfig(ORIGIN, groupId, null);
+        List<Hook> stored = new ArrayList<>();
+        for (var hook : projectHooks.entrySet()) {
+            stored.add(new Hook(UUID.randomUUID(), hook.getKey(), Long.toString(hook.getValue()), ownershipHash()));
             gitlab.computeIfAbsent(hook.getKey(), ignored -> new ConcurrentHashMap<>())
-                    .put(hook.getValue(), URL);
+                    .put(hook.getValue(), hookUrl());
         }
-        var stored = config;
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-            Connection connection = new Connection(workspace, IntegrationKind.GITLAB, Long.toString(groupId), stored);
+            Connection connection =
+                    new Connection(workspace.getId(), IntegrationKind.GITLAB, Long.toString(groupId), config);
+
             connection.setCredentials(new BearerToken("removal-token", null), converter);
             ConnectionFixtures.reachState(connection, state);
-            return connections.saveAndFlush(connection);
+            if (state == IntegrationState.UNINSTALLED) connection.requestProviderTeardown(Instant.now());
+            connection = connections.saveAndFlush(connection);
+            hooks.replace(connection, HookSet.NONE, HookSet.projects(UUID.randomUUID(), stored));
+            return connection;
         }));
     }
 
@@ -228,7 +259,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
                 "SELECT r.state FROM provider_resource_repair r JOIN connection_provider_repair c ON c.repair_id = r.id"
                         + " WHERE c.workspace_id = ? AND c.connection_id = ?",
                 String.class,
-                connection.getWorkspace().getId(),
+                connection.getWorkspaceId(),
                 connection.getId());
     }
 
@@ -236,7 +267,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT credentials_encrypted IS NOT NULL FROM connection WHERE workspace_id = ? AND id = ?",
                 Boolean.class,
-                connection.getWorkspace().getId(),
+                connection.getWorkspaceId(),
                 connection.getId()));
     }
 

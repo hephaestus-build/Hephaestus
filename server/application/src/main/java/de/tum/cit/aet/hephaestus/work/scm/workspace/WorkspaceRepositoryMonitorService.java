@@ -7,14 +7,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.scm.github.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -89,9 +88,7 @@ public class WorkspaceRepositoryMonitorService {
     private final Map<IntegrationKind, WorkspaceDataSyncTrigger> dataSyncTriggers;
     private final ApplicationEventPublisher eventPublisher;
 
-    private final ConnectionQueries.ActiveSources activeSources;
-    private final ConnectionSources sources;
-    private final ConnectionQueries connectionQueries;
+    private final SourceConnections sources;
     private final ConnectionGrants grants;
     private final GitLabProjectStops stops;
     private final InstallationConnections installations;
@@ -108,9 +105,7 @@ public class WorkspaceRepositoryMonitorService {
             RepositoryRepository repositoryRepository,
             IdentityProviderLookup identityProviders,
             WorkspaceScopeFilter workspaceScopeFilter,
-            ConnectionQueries.ActiveSources activeSources,
-            ConnectionSources sources,
-            ConnectionQueries connectionQueries,
+            SourceConnections sources,
             ConnectionGrants grants,
             GitLabProjectStops stops,
             InstallationConnections installations,
@@ -133,9 +128,7 @@ public class WorkspaceRepositoryMonitorService {
         this.repositoryRepository = repositoryRepository;
         this.identityProviders = identityProviders;
         this.workspaceScopeFilter = workspaceScopeFilter;
-        this.activeSources = activeSources;
         this.sources = sources;
-        this.connectionQueries = connectionQueries;
         this.grants = grants;
         this.stops = stops;
         this.installations = installations;
@@ -218,10 +211,8 @@ public class WorkspaceRepositoryMonitorService {
         transactionTemplate.executeWithoutResult(status -> {
             Workspace workspace = requireWorkspace(slug);
 
-            boolean gitLab = activeSources
-                    .findActiveProviderKind(workspace.getId())
-                    .map(kind -> kind == IntegrationKind.GITLAB)
-                    .orElse(false);
+            boolean gitLab = sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
+                    .isPresent();
             if (gitLab) {
                 // Takes the GitLab lock, so a discovery that runs at the same time finishes first.
                 if (grants.holdActive(workspace.getId(), IntegrationKind.GITLAB).isEmpty()) {
@@ -297,7 +288,14 @@ public class WorkspaceRepositoryMonitorService {
                     workspaceId);
             return Optional.empty();
         }
-        installations.fenceActiveInstallation(workspaceId, installationId);
+        // The workspace may only have used this installation before, and another one may own its monitors now.
+        if (installations.fenceActiveInstallation(workspaceId, installationId).isEmpty()) {
+            log.info(
+                    "Skipped repository removal: reason=installationNotConnected, installationId={}, workspaceId={}",
+                    installationId,
+                    workspaceId);
+            return Optional.empty();
+        }
         var monitorOpt = monitors.monitorOf(workspaceId, expectedNativeId);
         if (monitorOpt.isEmpty()) {
             log.debug("Skipped repository removal: reason=notMonitored, workspaceId={}", workspaceId);
@@ -316,8 +314,7 @@ public class WorkspaceRepositoryMonitorService {
     void withdrawExcludedRepository(Long workspaceId, Long monitorId) {
         // The project of an active GitLab connection on the same path is another repository, and is kept.
         // An uninstalled one is history, and its workspace may monitor GitHub now.
-        if (connectionQueries.hasConnectionInState(workspaceId, IntegrationKind.GITLAB, IntegrationState.ACTIVE))
-            return;
+        if (sources.findActive(workspaceId, IntegrationKind.GITLAB).isPresent()) return;
         Workspace workspace = workspaceLocks
                 .lock(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
@@ -449,7 +446,7 @@ public class WorkspaceRepositoryMonitorService {
                     .filter(held -> held.grant().connectionId() == authority.connectionId())
                     .filter(held -> held.grant().lifecycleGeneration() == authority.lifecycleGeneration())
                     .filter(held -> held.version() == authority.version())
-                    .flatMap(held -> sources.findActiveGitHub(authority.workspaceId()))
+                    .flatMap(held -> sources.findActive(authority.workspaceId(), IntegrationKind.GITHUB))
                     .filter(source -> Objects.equals(source.installationId(), installationId))
                     .isPresent();
             if (!unchanged || isInstallationSuspended(installationId)) {
@@ -577,10 +574,8 @@ public class WorkspaceRepositoryMonitorService {
 
     private void announceRepositoryMonitor(Workspace workspace, RepositoryToMonitor monitor, boolean deferSync) {
         // A GitLab project on the private repository's path is another repository, so only GitHub asks the exclusion.
-        boolean gitLab = activeSources
-                .findActiveProviderKind(workspace.getId())
-                .filter(kind -> kind == IntegrationKind.GITLAB)
-                .isPresent();
+        boolean gitLab =
+                sources.findActive(workspace.getId(), IntegrationKind.GITLAB).isPresent();
         boolean repositoryAllowed = gitLab
                 ? workspaceScopeFilter.isRepositoryAllowed(workspace, monitor.getNameWithOwner())
                 : workspaceScopeFilter.isGitHubRepositoryAllowed(monitor);
@@ -593,7 +588,7 @@ public class WorkspaceRepositoryMonitorService {
         if (repositoryAllowed) {
             // Sync the just-persisted target through the bound kind's trigger (async, looked up
             // by monitor id). No trigger for the active kind = no sync wiring, not an error.
-            activeSources.findActiveProviderKind(workspace.getId()).ifPresent(kind -> {
+            sources.findActive(workspace.getId()).map(SourceConnection::kind).ifPresent(kind -> {
                 WorkspaceDataSyncTrigger trigger = dataSyncTriggers.get(kind);
                 if (trigger != null) {
                     trigger.syncSingleSyncTarget(monitor.getId());
@@ -716,12 +711,8 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     private boolean isGitHubAppWorkspace(Workspace workspace) {
-        return (activeSources
-                        .findActiveProviderKind(workspace.getId())
-                        .map(k -> k == IntegrationKind.GITHUB)
-                        .orElse(false)
-                && sources.findActiveGitHub(workspace.getId())
-                        .filter(source -> source.authMode() == AuthMode.INSTALLATION_APP)
-                        .isPresent());
+        return sources.findActive(workspace.getId())
+                .filter(source -> source.authMode() == AuthMode.INSTALLATION_APP)
+                .isPresent();
     }
 }

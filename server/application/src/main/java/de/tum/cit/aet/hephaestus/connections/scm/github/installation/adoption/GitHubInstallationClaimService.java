@@ -1,0 +1,147 @@
+package de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption;
+
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubUserAuthorizationException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.util.Objects;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * The person who set up an installation on GitHub returns with GitHub's one-time code. The code proves that their
+ * GitHub account can access the installation, and that account must be the one linked to the signed-in Hephaestus
+ * account. The claim never creates a workspace: under {@code ADMIN_ONLY} it records the installation for an instance
+ * admin, who adopts it through the instance-admin API with its sign-in assurance.
+ */
+@Service
+@ConditionalOnServerRole
+public class GitHubInstallationClaimService {
+
+    private static final Logger log = LoggerFactory.getLogger(GitHubInstallationClaimService.class);
+
+    private final GitHubAppUserAuthorizationClient userAuthorization;
+    private final AccountIdentityQuery identities;
+    private final GitProviderRegistry providers;
+    private final GitHubInstallationReader github;
+    private final GitHubInstallationRequests gate;
+    private final WorkspaceSummaryQuery workspaces;
+    private final WorkspaceMemberships memberships;
+    private final WorkspaceScopeFilter scopeFilter;
+    private final TransactionTemplate transactions;
+
+    GitHubInstallationClaimService(
+            GitHubAppUserAuthorizationClient userAuthorization,
+            AccountIdentityQuery identities,
+            GitProviderRegistry providers,
+            GitHubInstallationReader github,
+            GitHubInstallationRequests gate,
+            WorkspaceSummaryQuery workspaces,
+            WorkspaceMemberships memberships,
+            WorkspaceScopeFilter scopeFilter,
+            PlatformTransactionManager transactionManager) {
+        this.userAuthorization = userAuthorization;
+        this.identities = identities;
+        this.providers = providers;
+        this.github = github;
+        this.gate = gate;
+        this.workspaces = workspaces;
+        this.memberships = memberships;
+        this.scopeFilter = scopeFilter;
+        this.transactions = new TransactionTemplate(transactionManager);
+    }
+
+    public GitHubInstallationClaimDTO claim(long installationId, String code, long callerAccountId) {
+        if (!userAuthorization.isConfigured()) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "GitHub sign-in for the app is not set up on this instance. Ask your instance operator to set it up.");
+        }
+        long githubUserId;
+        try {
+            String userToken = userAuthorization.exchangeCode(code);
+            if (userAuthorization
+                    .findAccessibleInstallation(userToken, installationId)
+                    .isEmpty()) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN, "Your GitHub account cannot access this installation of the app.");
+            }
+            githubUserId = userAuthorization.userId(userToken);
+        } catch (GitHubUserAuthorizationException e) {
+            log.warn(
+                    "GitHub installation claim not verified: installationId={}, error={}",
+                    installationId,
+                    e.getClass().getSimpleName());
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "GitHub could not confirm your access to this installation. Install the app again.",
+                    e);
+        }
+        long providerId = providers
+                .findProviderId("GITHUB", GitHubInstallationRequests.GITHUB_SERVER_URL)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE, "GitHub is not set up on this instance."));
+        Optional<Long> linkedAccount = identities.resolveActiveAccountId(providerId, Long.toString(githubUserId), null);
+        if (linkedAccount.isEmpty() || linkedAccount.get() != callerAccountId) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Sign in to Hephaestus with the GitHub account that installed the app.");
+        }
+
+        GitHubInstallationReader.Installation live = github.read(installationId);
+        return Objects.requireNonNull(transactions.execute(status -> {
+            gate.hold(installationId, live.accountId(), live.kind());
+            Optional<WorkspaceSummaryQuery.WorkspaceState> workspace = workspaces
+                    .findStateByInstallationId(installationId)
+                    .filter(w -> !Workspace.WorkspaceStatus.PURGED.name().equals(w.status()));
+            if (workspace.isPresent()) {
+                // Access to the installation is not membership: only a member or an instance admin learns where it is.
+                var ready = workspace.get();
+                boolean member =
+                        memberships.activeRole(ready.id(), callerAccountId).isPresent();
+                return new GitHubInstallationClaimDTO(
+                        GitHubInstallationClaimDTO.Outcome.READY,
+                        member || SecurityUtils.isSuperAdmin() ? ready.slug() : null);
+            }
+            var decided = gate.status(installationId);
+            if (decided.filter(s -> s == GitHubInstallationRequestStatus.ADOPTED)
+                    .isPresent()) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "The workspace of this installation was deleted. Uninstall the app on GitHub, then install it again.");
+            }
+            String login = live.login();
+            if (decided.filter(s -> s == GitHubInstallationRequestStatus.DECLINED)
+                    .isPresent()) {
+                return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.DECLINED, null);
+            }
+            if (gate.belongsToDisconnectedWorkspace(live.accountId(), live.kind())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "An admin disconnected GitHub from the workspace of this GitHub account. An admin of that workspace must connect GitHub again there.");
+            }
+            if (!gate.requiresApproval()) {
+                if (!scopeFilter.isOrganizationAllowed(login)) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT, "This instance does not sync the GitHub account " + login + ".");
+                }
+                return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.SETTING_UP, null);
+            }
+            if (!gate.recordPending(installationId, live.accountId(), login, live.kind())) {
+                throw GitHubInstallationRequests.accountNotProcessed();
+            }
+            return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.AWAITING_APPROVAL, null);
+        }));
+    }
+}

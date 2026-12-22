@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -11,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -142,13 +144,13 @@ public final class GitLabRouteTestFixtures {
             long workspaceId = Objects.requireNonNull(workspace.getId());
             var connection =
                     connections.findActive(workspaceId, IntegrationKind.GITLAB).orElseThrow();
-            var config = (ConnectionConfig.GitLabConfig) connection.getConfig();
+            var config = (GitLabConfig) connection.getConfig();
             Long groupId = config.gitlabGroupId();
             if (groupId == null) {
                 settings.update(
                         workspaceId,
                         IntegrationKind.GITLAB,
-                        current -> ((ConnectionConfig.GitLabConfig) current).withGitlabGroupId(GROUP_ID));
+                        current -> ((GitLabConfig) current).withGitlabGroupId(GROUP_ID));
                 groupId = GROUP_ID;
             }
             return new GitLabRouteAdmission.AdmittedRoute(
@@ -156,7 +158,8 @@ public final class GitLabRouteTestFixtures {
                     workspaceId,
                     repository.getProviderId(),
                     groupId,
-                    Objects.requireNonNull(workspace.getAccountLogin()));
+                    Objects.requireNonNull(workspace.getAccountLogin()),
+                    new Proof(UUID.randomUUID(), connection.getLifecycleGeneration()));
         }
     }
 }

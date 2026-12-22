@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorReposit
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.Objects;
@@ -30,8 +31,7 @@ class GitLabCommitSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldReportCompletedWhenTheFirstCommitPageIsEmpty() {
         var tokens = mock(GitLabTokenService.class);
-        when(tokens.resolveServerUrl(1L)).thenReturn("https://gitlab.example.com");
-        when(tokens.getAccessToken(1L)).thenReturn("token");
+        when(tokens.access(1L)).thenReturn(new ServerAccess("https://gitlab.example.com", "token"));
         var admission = mock(GitLabProjectAdmission.class);
         when(admission.current(any())).thenReturn(true);
         var empty = WebClient.builder()

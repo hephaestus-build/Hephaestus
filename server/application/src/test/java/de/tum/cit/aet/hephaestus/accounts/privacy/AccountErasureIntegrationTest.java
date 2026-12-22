@@ -45,11 +45,14 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -751,9 +754,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     private String inboxArrival(long workspace, IntegrationKind kind, String origin, String team, String body) {
         String delivery = UUID.randomUUID().toString();
         String provider = kind.name().toLowerCase(Locale.ROOT);
-        providerEvents.store(List.of(new ProviderEventStore.Arrival(
+        providerEvents.store(List.of(new EventIntake.Arrival(
                 workspace,
-                provider,
+                kind,
                 provider + "." + team + ".channel.message",
                 delivery,
                 Map.of(ProviderEvent.SOURCE_SERVER_URL, origin),
@@ -1378,11 +1381,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin(login);
         workspace.setAccountType(type);
         workspace = workspaces.saveAndFlush(workspace);
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                slug,
-                new ConnectionConfig.GitHubAppConfig(1L, login, null, Set.of()));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, slug, new GitHubAppConfig(1L, login, null));
         connection.setDisplayName(login);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
@@ -2173,7 +2173,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 nonceWorkspace.getId(),
                 IntegrationKind.GITHUB,
                 Instant.now().truncatedTo(ChronoUnit.SECONDS),
-                targetAccount.getId());
+                Objects.requireNonNull(targetAccount.getId()));
         oauthNonces.issue(
                 "nonce-credential-canary",
                 nonceWorkspace.getId(),
@@ -2243,11 +2243,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         for (int index = 1; index <= 2; index++) {
             String team = "T" + index;
             Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-" + index));
-            connections.saveAndFlush(new Connection(
-                    workspace,
-                    IntegrationKind.SLACK,
-                    team,
-                    new ConnectionConfig.SlackConfig(team, null, null, Set.of())));
+            connections.saveAndFlush(
+                    new Connection(workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, null, null)));
             link(targetAccount, slack, "UTARGET", team);
             link(otherAccount, slack, "UOTHER", team);
             membership(workspace, target);
@@ -2352,11 +2349,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.OUTLINE, "https://privacy-outline.example.test"));
         String outlineSubject = "00000000-0000-4000-8000-000000000042";
         link(targetAccount, outline, outlineSubject, null);
-        var outlineConnection = connections.saveAndFlush(new Connection(
-                workspaces.findById(firstWorkspace).orElseThrow(),
-                IntegrationKind.OUTLINE,
-                "",
-                new ConnectionConfig.OutlineConfig(outline.getServerUrl(), null, null, Set.of())));
+        var outlineConnection = connections.saveAndFlush(
+                new Connection(firstWorkspace, IntegrationKind.OUTLINE, "", new OutlineConfig(outline.getServerUrl())));
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
         otherSourceRows.seedScm(other.getId(), Objects.requireNonNull(scm.getId()), 997100L);

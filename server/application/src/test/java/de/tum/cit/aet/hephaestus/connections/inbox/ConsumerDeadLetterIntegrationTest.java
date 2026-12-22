@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -86,7 +88,7 @@ class ConsumerDeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .singleElement()
                 .satisfies(row -> {
                     assertThat(row.id()).isEqualTo(id);
-                    assertThat(row.provider()).isEqualTo("github");
+                    assertThat(row.provider()).isEqualTo(IntegrationKind.GITHUB);
                     assertThat(row.errorClass()).isEqualTo("com.example.Failure");
                 });
         assertThat(service.listWorkspace(other.getId(), null, 100).content()).isEmpty();
@@ -99,6 +101,8 @@ class ConsumerDeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectBody()
                 .jsonPath("$.content[0].id")
                 .isEqualTo(id)
+                .jsonPath("$.content[0].provider")
+                .isEqualTo("GITHUB")
                 .jsonPath("$.content[0].payload")
                 .doesNotExist()
                 .jsonPath("$.content[0].subject")
@@ -365,9 +369,9 @@ class ConsumerDeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private long dead(@Nullable Long workspaceId, String marker, String payload, String provider) {
         String delivery = UUID.randomUUID().toString() + "-" + marker;
-        store.store(List.of(new ProviderEventStore.Arrival(
+        store.store(List.of(new EventIntake.Arrival(
                 workspaceId,
-                provider,
+                IntegrationKind.valueOf(provider.toUpperCase(Locale.ROOT)),
                 workspaceId == null ? provider + ".?.?.installation" : provider + ".acme.repo.issues",
                 delivery,
                 Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://" + provider + ".com"),

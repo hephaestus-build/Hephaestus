@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -29,8 +30,7 @@ class GitLabApprovalClientTest extends BaseUnitTest {
     @Test
     void shouldDecodeTheNativeStandingRowDateThroughTheAuthenticatedProjectRoute() {
         var tokens = mock(GitLabTokenService.class);
-        when(tokens.resolveServerUrl(9L)).thenReturn("https://gitlab.example");
-        when(tokens.getAccessToken(9L)).thenReturn("test-token");
+        when(tokens.access(9L)).thenReturn(new ServerAccess("https://gitlab.example", "test-token"));
         var client = new GitLabApprovalClient(
                 tokens,
                 () -> WebClient.builder().exchangeFunction(request -> {
@@ -63,8 +63,7 @@ class GitLabApprovalClientTest extends BaseUnitTest {
     @ValueSource(strings = {"{\"approved_by\":[{\"user\":{\"id\":90393},\"approved_at\":\"not-a-date\"}]}", "not-json"})
     void shouldLeaveAResponseThatCannotBeDecodedUnread(String body) {
         var tokens = mock(GitLabTokenService.class);
-        when(tokens.resolveServerUrl(9L)).thenReturn("https://gitlab.example");
-        when(tokens.getAccessToken(9L)).thenReturn("test-token");
+        when(tokens.access(9L)).thenReturn(new ServerAccess("https://gitlab.example", "test-token"));
         var client = new GitLabApprovalClient(
                 tokens,
                 () -> WebClient.builder()

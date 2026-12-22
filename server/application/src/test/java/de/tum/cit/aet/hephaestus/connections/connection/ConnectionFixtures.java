@@ -1,17 +1,64 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import org.jspecify.annotations.Nullable;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
-/** Test setup follows the same legal transitions as the aggregate. It cannot reset an existing lifecycle to PENDING. */
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import java.time.Instant;
+import java.util.Objects;
+
+/**
+ * Test setup follows the same rules as the aggregate. A connection ends only after it was active. The activation is
+ * before every event that a test sends.
+ */
 public final class ConnectionFixtures {
     private ConnectionFixtures() {}
 
     public static void reachState(Connection connection, IntegrationState target) {
-        reachState(connection, target, null);
+        boolean active = connection.getState() == IntegrationState.ACTIVE;
+        if (!active && (target == IntegrationState.ACTIVE || connection.getLifecycleGeneration() == 0)) {
+            connection.connect(ConnectAuthority.CHECKED_AT_PROVIDER, Instant.EPOCH);
+        }
+        if (target == IntegrationState.UNINSTALLED && connection.getState() == IntegrationState.ACTIVE) {
+            connection.end();
+        }
     }
 
-    public static void reachState(Connection connection, IntegrationState target, @Nullable String reason) {
-        connection.transitionTo(target, "INITIATE", reason);
+    /** Connects a stored connection as a person does who comes back from the provider. */
+    public static Connection connect(ConnectionLifecycle lifecycle, Connection connection) {
+        String instanceKey = Objects.requireNonNull(connection.getInstanceKey());
+        return lifecycle.connect(connection, new ConnectFinalization.Completed(instanceKey, null, null), null);
+    }
+
+    /** Ends a stored connection without an erasure. The caller reads the row again to use it afterwards. */
+    public static void end(ConnectionLifecycle lifecycle, Connection connection) {
+        lifecycle.replace(connection, new Cause("REPLACED", "SYSTEM", null, null, null));
+    }
+
+    /** The real store over these mocks, for a service under test that stores a credential. */
+    public static StoreCredential storeCredential(
+            ConnectionRepository connections, CredentialBundleConverter converter) {
+        return new StoreCredential(connections, mock(ConnectionAuditRepository.class), converter, event -> {});
+    }
+
+    /** Stores a token on the active connection as it is now, as after a provider that accepted it. */
+    public static void storeToken(
+            ReplaceToken tokens,
+            ConnectionRepository connections,
+            long workspaceId,
+            IntegrationKind kind,
+            String token) {
+        var current = connections.findActive(workspaceId, kind).orElseThrow().grant();
+        assertThat(tokens.replace(
+                        workspaceId,
+                        kind,
+                        new BearerToken(token, null),
+                        current,
+                        Cause.credentialReplaced(current.connectionId(), null)))
+                .isPresent();
     }
 }

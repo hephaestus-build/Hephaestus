@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -34,9 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManage
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabConnectionStrategy;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.ScmWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -60,6 +58,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
@@ -103,10 +102,10 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private ScmWorkspacePurgeAdapter scmWorkspacePurgeAdapter;
 
     @Autowired
-    private GitHubConnectionStrategy githubConnectionStrategy;
+    private ConnectionErasures connectionErasures;
 
     @Autowired
-    private GitLabConnectionStrategy gitlabConnectionStrategy;
+    private TransactionTemplate transactions;
 
     @Autowired
     private OrganizationRepository organizationRepository;
@@ -164,7 +163,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
         else
             provisioningAdapter.onRepositoriesRemoved(
-                    5001L, List.of(new ProvisioningListener.RepositoryRemoval(9001L, SHARED_REPO)));
+                    5001L, List.of(new GitHubWorkspaceProvisioningAdapter.RepositoryRemoval(9001L, SHARED_REPO)));
 
         if (!purge) {
             assertThat(jdbcTemplate.queryForList(
@@ -363,7 +362,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO)).isPresent();
 
         // Trigger A — the GitHub disconnect's local erase.
-        githubConnectionStrategy.eraseLocalData(new IntegrationRef(IntegrationKind.GITHUB, tenantB.getId(), "5002"));
+        disconnect(IntegrationKind.GITHUB, tenantB);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
                 .isEmpty();
@@ -376,7 +375,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("GitLab disconnect erases the mirror too — its only erase trigger")
     void gitlabDisconnect_erasesTheMirror() {
-        gitlabConnectionStrategy.eraseLocalData(new IntegrationRef(IntegrationKind.GITLAB, tenantA.getId(), "group-1"));
+        disconnect(IntegrationKind.GITLAB, tenantA);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
                 .isEmpty();
@@ -594,5 +593,11 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;
+    }
+
+    /** What the end of a connection of this kind erases, in its transaction. */
+    private void disconnect(IntegrationKind kind, Workspace tenant) {
+        transactions.executeWithoutResult(status ->
+                connectionErasures.erase(new IntegrationRef(kind, tenant.getId(), kind.name() + "-instance", 77L)));
     }
 }

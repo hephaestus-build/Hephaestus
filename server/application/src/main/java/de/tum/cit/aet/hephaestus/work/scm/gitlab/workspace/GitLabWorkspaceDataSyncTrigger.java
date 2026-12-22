@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabSyncReports;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -41,7 +42,7 @@ import org.springframework.stereotype.Component;
  *
  * <p><b>Sync-observability job recording:</b> {@link #syncAllRepositories(long)} is the {@code LIFECYCLE} trigger
  * entry point (called on Connection activation). When the workspace has an ACTIVE GitLab
- * {@link ConnectionQueries.ConnectionSnapshot}, the sync body runs inside {@link SyncJobService}'s
+ * {@link SourceConnection}, the sync body runs inside {@link SyncJobService}'s
  * {@code INITIAL}/{@code LIFECYCLE} job template, and the scope sync reports its warnings and a consumed cancellation
  * on the job's handle; otherwise it runs unrecorded (fallback — a workspace can reach this path fractionally before its
  * Connection flips to ACTIVE). A {@link SyncJobConflictException} (already an active job on this connection) skips the
@@ -56,7 +57,7 @@ public class GitLabWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
     private final GitLabWorkspaceInitializationService gitLabInitService;
     private final @Nullable GitLabScopeSync scopeSync;
     private final WorkspaceLookup workspaceLookup;
-    private final ConnectionQueries connectionQueries;
+    private final SourceConnections sources;
     private final SyncJobService syncJobService;
     private final SyncSchedulerProperties syncSchedulerProperties;
 
@@ -64,13 +65,13 @@ public class GitLabWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
             GitLabWorkspaceInitializationService gitLabInitService,
             @Nullable GitLabScopeSync scopeSync,
             WorkspaceLookup workspaceLookup,
-            ConnectionQueries connectionQueries,
+            SourceConnections sources,
             SyncJobService syncJobService,
             SyncSchedulerProperties syncSchedulerProperties) {
         this.gitLabInitService = gitLabInitService;
         this.scopeSync = scopeSync;
         this.workspaceLookup = workspaceLookup;
-        this.connectionQueries = connectionQueries;
+        this.sources = sources;
         this.syncJobService = syncJobService;
         this.syncSchedulerProperties = syncSchedulerProperties;
     }
@@ -88,10 +89,10 @@ public class GitLabWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
     @Override
     public void syncOnStartup(long workspaceId, boolean fullSync) {
         if (!fullSync) return;
-        var connection = connectionQueries.findActive(workspaceId, IntegrationKind.GITLAB);
+        var connection = sources.findActive(workspaceId, IntegrationKind.GITLAB);
         if (connection.isPresent()) {
             Instant lastSuccess = syncJobService
-                    .lastForwardSyncSucceededAt(workspaceId, connection.get().id())
+                    .lastForwardSyncSucceededAt(workspaceId, connection.get().connectionId())
                     .orElse(null);
             if (syncSchedulerProperties.withinCooldown(lastSuccess, Instant.now())) {
                 log.info(
@@ -106,8 +107,7 @@ public class GitLabWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
 
     @Override
     public void syncAllRepositories(long workspaceId) {
-        Optional<ConnectionQueries.ConnectionSnapshot> connection =
-                connectionQueries.findActive(workspaceId, IntegrationKind.GITLAB);
+        Optional<SourceConnection> connection = sources.findActive(workspaceId, IntegrationKind.GITLAB);
         if (connection.isEmpty()) {
             syncAllRepositoriesBody(workspaceId, null);
             return;
@@ -117,7 +117,7 @@ public class GitLabWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
             syncJobService.run(
                     new SyncJobRequest(
                             workspaceId,
-                            connection.get().id(),
+                            connection.get().connectionId(),
                             IntegrationKind.GITLAB,
                             SyncJobType.INITIAL,
                             SyncJobTrigger.LIFECYCLE,
@@ -131,7 +131,7 @@ public class GitLabWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
             log.info(
                     "Skipped GitLab lifecycle sync, already an active sync job: workspaceId={}, connectionId={}",
                     workspaceId,
-                    connection.get().id());
+                    connection.get().connectionId());
         }
     }
 

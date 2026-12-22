@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.api;
 
+import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+
 /**
  * Authentication mode for SCM API access.
  * <p>

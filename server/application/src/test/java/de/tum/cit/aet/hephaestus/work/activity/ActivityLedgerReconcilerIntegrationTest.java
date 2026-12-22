@@ -14,9 +14,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -37,7 +37,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -200,11 +199,11 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         long prId = issue("PULL_REQUEST", 1, authorId);
         // Delivery rechecks the source, so the workspace needs the active connection that it reads from.
         var connection = new Connection(
-                workspaces.findById(workspaceId).orElseThrow(),
+                workspaceId,
                 IntegrationKind.GITHUB,
                 "GitHub",
-                new ConnectionConfig.GitHubPatConfig(
-                        "repair", providers.findById(providerId).orElseThrow().getServerUrl(), Set.of()));
+                new GitHubPatConfig(
+                        "repair", providers.findById(providerId).orElseThrow().getServerUrl()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         try (var context = new AnnotationConfigApplicationContext()) {

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -15,7 +16,30 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 public class ProviderEventNotifications {
 
+    /** Observes committed changes and the lifetime of a handler, including a failed handler. */
+    interface Observer {
+        void changed();
+
+        void process(long eventId, Runnable handler);
+    }
+
+    private final @Nullable Observer observer;
     private final List<Runnable> claimers = new CopyOnWriteArrayList<>();
+
+    ProviderEventNotifications(@Nullable Observer observer) {
+        this.observer = observer;
+        if (observer != null) subscribe(observer::changed);
+    }
+
+    void process(long eventId, Runnable handler) {
+        if (observer == null) handler.run();
+        else observer.process(eventId, handler);
+    }
+
+    /** Finishing a lease changes the inbox but does not signal a new delivery to idle claimers. */
+    void outcomeAfterCommit() {
+        if (observer != null) TransactionCallbacks.afterCommit(observer::changed);
+    }
 
     /** Calls {@code queued} after each commit that queued an event on this server. */
     public void subscribe(Runnable queued) {

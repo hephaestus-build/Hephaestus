@@ -19,6 +19,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Entity;
 import java.util.HashSet;
@@ -91,7 +92,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "CommitFileChange", // through Commit -> Repository -> Organization <- Workspace
             // Through repository (discussion -> Repository -> Organization <- Workspace)
             // Unified integration framework
-            "Connection", // has direct Workspace field
+            "Connection", // direct workspace_id scalar
             "ProviderEventRow", // workspace-owned events; installation events have no workspace yet
             "RestoreTargetRead", // direct workspace_id scalar
             "ConnectionAudit", // direct workspace_id scalar, equal to its connection's by foreign key
@@ -572,8 +573,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
         @Query("SELECT a FROM ConnectionAudit a WHERE a.workspaceId = :workspaceId")
         List<ConnectionAudit> readBoxed(@Param("workspaceId") Long wsId);
 
-        @Query("SELECT a FROM ConnectionAudit a WHERE a.connection.workspace = :workspace")
-        List<ConnectionAudit> readObject(Workspace workspace);
+        @Query("SELECT m FROM RepositoryToMonitor m WHERE m.workspace = :workspace")
+        List<RepositoryToMonitor> readObject(Workspace workspace);
 
         default List<ConnectionAudit> readDefault(long workspaceId) {
             return findByWorkspaceIdAndConnectionId(workspaceId, 1L);
