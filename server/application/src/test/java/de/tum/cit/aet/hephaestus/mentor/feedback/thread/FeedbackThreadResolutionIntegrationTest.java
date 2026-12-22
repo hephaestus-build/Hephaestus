@@ -400,7 +400,13 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.changes).isEmpty();
 
         provider.otherAccount.remove(thread);
-        sealed("v3", 10, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        // Two reviews in a row without a problem record no lineage, so the second decides nothing. A new problem does.
+        sealed(
+                "v3",
+                10,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, List.of(problem(0, "problem-2", OTHER))),
+                CapturedTextProbe.NONE);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.changes).containsExactly(thread);
     }
