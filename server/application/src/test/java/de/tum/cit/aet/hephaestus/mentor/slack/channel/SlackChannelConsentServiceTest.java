@@ -12,8 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -21,7 +20,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.Conse
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -29,7 +27,6 @@ import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -78,7 +75,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     private SlackMessageService slackMessageService;
 
     @Mock
-    private ConnectionService connectionService;
+    private SlackBindings bindings;
 
     @Mock
     private SlackChannelJoinActions joins;
@@ -86,13 +83,10 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     @Mock
     private SlackConsentActions announcements;
 
-    @Mock
-    private SlackWorkspaceResolver workspaceResolver;
-
     @BeforeEach
     void transactionalCollaborators() {
         lenient()
-                .when(workspaceResolver.whileConnected(anyLong(), anyString(), any()))
+                .when(bindings.whileConnected(anyLong(), anyString(), any()))
                 .thenAnswer(inv -> Optional.of(((Supplier<?>) inv.getArgument(2)).get()));
         lenient().when(consentEventRepository.save(any())).thenAnswer(inv -> {
             SlackChannelConsentEvent event = inv.getArgument(0);
@@ -107,12 +101,11 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
                 consentEventRepository,
                 ingestService,
                 slackMessageService,
-                connectionService,
+                bindings,
                 inlineTransactionTemplate(),
                 eventPublisher,
                 joins,
-                announcements,
-                workspaceResolver);
+                announcements);
     }
 
     /** Captures what the service publishes; the AFTER_COMMIT hop itself is Spring's, not ours, to test. */
@@ -120,7 +113,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     private ApplicationEventPublisher eventPublisher;
 
     private static final SlackChannelConsentService.SlackChannelActivatedEvent ACTIVATION_KICK =
-            new SlackChannelConsentService.SlackChannelActivatedEvent(WS, CHANNEL);
+            new SlackChannelConsentService.SlackChannelActivatedEvent(WS, CHANNEL, 1L);
 
     /** A TransactionTemplate over a no-op manager: callbacks run inline so unit tests need no real tx. */
     private static TransactionTemplate inlineTransactionTemplate() {
@@ -393,8 +386,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     void register_new_landsInPending_created() {
         when(monitoredChannelRepository.findByWorkspaceIdAndSlackChannelId(WS, CHANNEL))
                 .thenReturn(Optional.empty());
-        when(connectionService.findSlackConfig(WS))
-                .thenReturn(Optional.of(new ConnectionConfig.SlackConfig("T1", null, null, Set.of())));
+        when(bindings.findActiveTeamId(WS)).thenReturn(Optional.of("T1"));
         when(monitoredChannelRepository.save(any())).thenAnswer(inv -> {
             SlackMonitoredChannel saved = inv.getArgument(0);
             saved.setId(1L);
@@ -421,8 +413,9 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         assertThat(outcome.created()).isFalse();
         assertThat(existing.getChannelName()).isEqualTo("general");
         verify(monitoredChannelRepository).save(existing);
-        // The existing branch returns before the connection lookup.
-        verifyNoInteractions(connectionService);
+        // Keep the channel's team under the lifecycle lock. A new default cannot replace it.
+        verify(bindings).whileConnected(eq(WS), eq("T1"), any());
+        verify(bindings, never()).findActiveTeamId(anyLong());
     }
 
     @Test
@@ -454,7 +447,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         // absence is a 404.
         when(monitoredChannelRepository.findByWorkspaceIdAndSlackChannelId(WS, CHANNEL))
                 .thenReturn(Optional.empty());
-        when(connectionService.findSlackConfig(WS)).thenReturn(Optional.empty());
+        when(bindings.findActiveTeamId(WS)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().register(WS, CHANNEL, "general"))
                 .isInstanceOf(EntityNotFoundException.class);

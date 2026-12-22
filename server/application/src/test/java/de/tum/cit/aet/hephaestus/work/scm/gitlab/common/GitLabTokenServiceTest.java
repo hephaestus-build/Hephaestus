@@ -9,6 +9,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmAccess;
@@ -59,7 +60,7 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnTokenForActiveScope() {
-            when(tokenProvider.access(1L))
+            when(tokenProvider.access(1L, IntegrationKind.GITLAB))
                     .thenReturn(new ScmAccess(
                             true, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), "glpat-test-token"));
 
@@ -70,7 +71,7 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
         @Test
         void shouldThrowForInactiveScope() {
-            when(tokenProvider.access(1L))
+            when(tokenProvider.access(1L, IntegrationKind.GITLAB))
                     .thenReturn(
                             new ScmAccess(false, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), null));
 
@@ -81,7 +82,7 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
         @Test
         void shouldThrowWhenNoTokenStored() {
-            when(tokenProvider.access(1L))
+            when(tokenProvider.access(1L, IntegrationKind.GITLAB))
                     .thenReturn(
                             new ScmAccess(true, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), null));
 
@@ -92,7 +93,7 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
         @Test
         void shouldThrowWhenTokenIsBlank() {
-            when(tokenProvider.access(1L))
+            when(tokenProvider.access(1L, IntegrationKind.GITLAB))
                     .thenReturn(
                             new ScmAccess(true, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), "  "));
 
@@ -107,7 +108,7 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnCustomUrl() {
-            when(tokenProvider.connection(1L))
+            when(tokenProvider.connection(1L, IntegrationKind.GITLAB))
                     .thenReturn(new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://gitlab.example.com"));
 
             assertThat(tokenService.resolveServerUrl(1L)).isEqualTo("https://gitlab.example.com");
@@ -115,7 +116,7 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
         @Test
         void shouldStripTrailingSlash() {
-            when(tokenProvider.connection(1L))
+            when(tokenProvider.connection(1L, IntegrationKind.GITLAB))
                     .thenReturn(new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://gitlab.example.com/"));
 
             assertThat(tokenService.resolveServerUrl(1L)).isEqualTo("https://gitlab.example.com");
@@ -123,7 +124,7 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnDefaultUrl() {
-            when(tokenProvider.connection(1L))
+            when(tokenProvider.connection(1L, IntegrationKind.GITLAB))
                     .thenReturn(new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null));
 
             assertThat(tokenService.resolveServerUrl(1L)).isEqualTo("https://gitlab.com");
@@ -135,7 +136,7 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnNullWhenTokenRetrievalFails() {
-            when(tokenProvider.access(1L))
+            when(tokenProvider.access(1L, IntegrationKind.GITLAB))
                     .thenReturn(
                             new ScmAccess(false, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), null));
 
@@ -145,10 +146,10 @@ class GitLabTokenServiceTest extends BaseUnitTest {
         @Test
         @SuppressWarnings("unchecked")
         void shouldUseCacheForRepeatedValidation() {
-            when(tokenProvider.access(1L))
+            when(tokenProvider.access(1L, IntegrationKind.GITLAB))
                     .thenReturn(new ScmAccess(
                             true, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), "glpat-test"));
-            when(tokenProvider.connection(1L))
+            when(tokenProvider.connection(1L, IntegrationKind.GITLAB))
                     .thenReturn(new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null));
 
             // Set up WebClient mock chain
@@ -181,7 +182,7 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnFalseWhenInactive() {
-            when(tokenProvider.access(1L))
+            when(tokenProvider.access(1L, IntegrationKind.GITLAB))
                     .thenReturn(
                             new ScmAccess(false, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), null));
 

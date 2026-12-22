@@ -109,7 +109,7 @@ public class GitHubGraphQlClientProvider {
      *                                  config
      */
     public HttpGraphQlClient forScope(Long scopeId) {
-        var access = tokenProvider.access(scopeId);
+        var access = tokenProvider.access(scopeId, IntegrationKind.GITHUB);
         String token = getToken(scopeId, access);
         // Learn this scope's real GraphQL ceiling from REST GET /rate_limit while it has nothing observed.
         // Fire-and-forget and self-throttled, so it costs the sync neither latency nor quota (GitHub
@@ -205,7 +205,7 @@ public class GitHubGraphQlClientProvider {
     }
 
     public String getToken(Long scopeId) {
-        return getToken(scopeId, tokenProvider.access(scopeId));
+        return getToken(scopeId, tokenProvider.access(scopeId, IntegrationKind.GITHUB));
     }
 
     private String getToken(Long scopeId, InstallationTokenProvider.ScmAccess access) {

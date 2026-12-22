@@ -45,11 +45,6 @@ public class SlackChannelMetadataRefresher {
         this.consentService = consentService;
     }
 
-    /** Refresh one workspace's channel metadata, uninterruptibly. Returns the number of channels checked. */
-    public int refreshWorkspace(long workspaceId) {
-        return refreshWorkspace(workspaceId, () -> false);
-    }
-
     /**
      * Refresh one workspace's channel metadata, checking {@code cancelled} before each channel.
      *
@@ -62,11 +57,12 @@ public class SlackChannelMetadataRefresher {
      *
      * @return the number of channels actually checked (fewer than the workspace's total when cancelled)
      */
-    public int refreshWorkspace(long workspaceId, BooleanSupplier cancelled) {
+    public int refreshWorkspace(long workspaceId, String teamId, BooleanSupplier cancelled) {
         List<SlackMonitoredChannel> channels =
                 monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(workspaceId, ConsentState.REVOKED);
         int checked = 0;
         for (SlackMonitoredChannel channel : channels) {
+            if (!teamId.equals(channel.getSlackTeamId())) continue;
             if (cancelled.getAsBoolean()) {
                 log.info(
                         "slack.sync: metadata refresh cancelled for workspaceId={} after {} of {} channel(s)",
@@ -77,7 +73,7 @@ public class SlackChannelMetadataRefresher {
             }
             checked++;
             try {
-                refreshChannel(workspaceId, channel);
+                refreshChannel(workspaceId, channel, cancelled);
             } catch (RuntimeException e) {
                 log.warn(
                         "slack.sync: metadata refresh failed for workspaceId={} channelId={}: {}",
@@ -89,9 +85,10 @@ public class SlackChannelMetadataRefresher {
         return checked;
     }
 
-    private void refreshChannel(long workspaceId, SlackMonitoredChannel channel) {
+    private void refreshChannel(long workspaceId, SlackMonitoredChannel channel, BooleanSupplier cancelled) {
         String channelId = channel.getSlackChannelId();
         ConversationLookup lookup = slackMessageService.lookupConversationDetailed(workspaceId, channelId);
+        if (cancelled.getAsBoolean()) return;
         switch (lookup) {
             case ConversationLookup.Found(var info) -> {
                 if (info.channelName() != null && !Objects.equals(info.channelName(), channel.getChannelName())) {

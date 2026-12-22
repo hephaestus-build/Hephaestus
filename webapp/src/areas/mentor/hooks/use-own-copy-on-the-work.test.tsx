@@ -787,14 +787,13 @@ describe("useOwnCopyOnTheWork", () => {
 			item: posted.item,
 			words: { notes: [] },
 		});
-		// The work moved on after the confirmation: the server withholds the copy with its reason.
+		// The work moved on after the confirmation: the server withholds the copy, and the card then has none.
 		wire.commandAnswer = () => {
 			wire.cards.set("feedback-1", {
-				copyState: "WITHHELD",
+				copyState: "NONE",
 				revision: "rev-2",
 				allowedCommands: [],
 				item: posted.item,
-				reason: "ITEM_CLOSED",
 			});
 			return HttpResponse.json(
 				command("REFUSED", {
@@ -814,7 +813,7 @@ describe("useOwnCopyOnTheWork", () => {
 		await waitFor(() =>
 			expect(result.current?.outcome).toStrictEqual({ kind: "refused", reason: "work-moved-on" }),
 		);
-		expect(result.current?.state).toMatchObject({ copy: { copyState: "WITHHELD" } });
+		expect(result.current?.state).toMatchObject({ copy: { copyState: "NONE" } });
 	});
 
 	it("shows why a post stopped when only some of its copies are on the work", async () => {
