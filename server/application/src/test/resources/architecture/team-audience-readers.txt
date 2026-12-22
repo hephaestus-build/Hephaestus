@@ -130,7 +130,7 @@ ResultRepository#findByWorkspaceIdAndItemIdAndEndedAtIsNull ALL_ROWS NEVER_SERVE
 ResultRepository#findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc ONE_REVIEW the results of one review whose audience the caller checked with TeamAudience.shown (practice profile, own trace, repair)
 ResultRepository#findCurrentClaim ALL_ROWS NEVER_SERVED the claim writer ends the open result of a pair in its lineage; it serves no row
 ResultRepository#findCurrentWithoutPersonFor ONE_REVIEW the scan report's previous results, scoped to the report review's lineage; reuse never crosses a team boundary
-ResultRepository#findLaterOpportunities ALL_ROWS NEVER_SERVED PageResults.later gives practice-page preparation the later opportunities for the pieces it prepares
+ResultRepository#findLaterOpportunities CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked; practice-page reads and preparation use the rows
 ResultRepository#findOfTeamReview ONE_REVIEW the sealed team review's own results, for the team's own guidance writer
 ResultRepository#findOfTeamVersion CHECKED_IN_JAVA TeamObservationReads passes only the ids that ContentAudienceGuard.readableObservations admitted for the reader, without results that an active erasure froze
 ResultRepository#findOutsideTeamReviews ONE_REVIEW the item trace's results; its SQL excludes TEAM reviews inline (source.audience IS DISTINCT FROM 'TEAM')

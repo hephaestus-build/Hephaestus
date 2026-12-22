@@ -2,21 +2,38 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackIntegrationTest;
+import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews.OpportunityRequest;
 import de.tum.cit.aet.hephaestus.reviews.result.PageResults;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -83,5 +100,53 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                         clean.get(2).getId(), clean.get(3).getId(), clean.get(4).getId());
         // The caller's permission check already read the sources, so the resolution reads no freshness.
         verify(productItems, never()).read(any(ItemRef.class), any(), any(), any());
+    }
+
+    @Test
+    void shouldResolveEachCardAfterItsOwnPreparationFromPermittedWorkOnly() {
+        var older = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        var newer = Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .developerId(developerId)
+                .createdAt(AT.plusSeconds(150))
+                .build();
+        var first = result();
+        laterResult(first, ResultOutcome.MET, AT.plusSeconds(60));
+        var denied = laterResult(first, ResultOutcome.MET, AT.plusSeconds(120));
+        laterResult(first, ResultOutcome.MET, AT.plusSeconds(180));
+        laterResult(first, ResultOutcome.MET, AT.plusSeconds(240));
+        laterResult(first, ResultOutcome.MET, AT.plusSeconds(300));
+        var visibility = mock(ResultVisibilityPolicy.class);
+        when(visibility.permitsAll(
+                        eq(workspace.getId()), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
+                        .map(ResultFacts::id)
+                        .filter(id -> !id.equals(denied.getId()))
+                        .collect(Collectors.toSet()));
+        var page = new PracticePageFeedbackBasis(
+                mock(FeedbackBasisRepository.class),
+                mock(ResultFactsQuery.class),
+                pageResults,
+                mock(PracticeRepository.class),
+                mock(PracticeVersionRepository.class),
+                visibility,
+                feedbackViews,
+                mock(WorkspaceReviewDefaultsProvider.class));
+        var support = List.of(first.facts());
+
+        var resolved = page.workResolutions(
+                workspace.getId(),
+                List.of(older, newer),
+                Map.of(older.getId(), support, newer.getId(), support),
+                Map.of(),
+                AT.plusSeconds(3600));
+
+        assertThat(Objects.requireNonNull(resolved.get(older.getId())).resolvedAt())
+                .as("the denied result is not one of the three clean ones")
+                .isEqualTo(AT.plusSeconds(240));
+        assertThat(Objects.requireNonNull(resolved.get(newer.getId())).resolvedAt())
+                .as("work from before the card was prepared does not count")
+                .isEqualTo(AT.plusSeconds(300));
     }
 }
