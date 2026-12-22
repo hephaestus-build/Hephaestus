@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.api;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+
 /**
  * The access of this server's App to its installations. An event can name an installation without a workspace, so the
  * App is asked by installation, not by workspace.

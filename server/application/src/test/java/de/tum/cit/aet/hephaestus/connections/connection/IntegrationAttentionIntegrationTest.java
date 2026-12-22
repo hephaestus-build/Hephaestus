@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +38,9 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private WorkspaceLifecycleService workspaces;
+
+    @Autowired
+    private WorkspaceRepository workspaceRepository;
 
     @Test
     void shouldDeduplicateProblemsAndRecoverOnlyAnExistingIncident() {
@@ -149,8 +153,10 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         move(replacement, IntegrationState.ACTIVE);
         assertThat(attention.isCurrent(alert)).isFalse();
 
-        transactions.executeWithoutResult(
-                tx -> workspaces.suspendWorkspace(workspaceRepository.findById(ended.getWorkspaceId()).orElseThrow().getWorkspaceSlug()));
+        transactions.executeWithoutResult(tx -> workspaces.suspendWorkspace(workspaceRepository
+                .findById(ended.getWorkspaceId())
+                .orElseThrow()
+                .getWorkspaceSlug()));
         assertThat(attention.isCurrent(alert)).isFalse();
     }
 
@@ -174,8 +180,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private Connection current(Connection connection) {
         return connections
-                .findByIdAndWorkspaceId(
-                        connection.getId(), connection.getWorkspaceId())
+                .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
                 .orElseThrow();
     }
 
