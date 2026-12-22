@@ -431,13 +431,13 @@ Set `namespace` to its namespace.
 
      If a server started on PostgreSQL 19, that procedure includes a recovery.
      Do its section **Recover after a return to PostgreSQL 18** through step 4.
-     Do step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation) with the recovery point that step 5 of that section names.
+     Do step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation) with the recovery point that step 5 of **Recover after a return to PostgreSQL 18** names.
      Keep the timer stopped, skip step 7 here, and do step 8 as after a backup recovery.
 
      Do these steps last:
 
      - If `applied.json` names the target and you recovered on an older release, restore `applied-before-cutover.json` to `applied.json`.
-       Otherwise, the host can refuse the recovered release.
+       If you leave the record of the target there, the host can refuse the recovered release.
      - Do steps 10 and 11 of [If migration fails](./upgrade#if-migration-fails) with the release that you recovered on.
    - If an [index rebuild](./upgrade#index-rebuild) failed, replace steps 3 to 5.
      Do steps 1 to 5 of [If the index rebuild fails](./upgrade#if-the-index-rebuild-fails) with the phase-1 revision.
@@ -478,6 +478,7 @@ Set `namespace` to its namespace.
    For a logical archive, verify authenticated reads.
    For a backup, wait until step 9 of the restore procedure to verify authenticated reads.
 8. If you used the backup recovery path, stop the timer again when the selected release runs.
+   Use the command of step 1.
    Keep the public address limited to recovery operators through step 9 of the restore procedure.
    Do steps 8 to 14 of [Recover the live installation](./backup-restore#recover-the-live-installation) with the verified chart of that release.
    If you omitted its step 7, skip the steps that [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release) names.
