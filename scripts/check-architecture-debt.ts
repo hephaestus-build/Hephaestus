@@ -194,9 +194,16 @@ function movedSources(cwd: string, revision: string) {
 	return { files, moved };
 }
 
+function withPresentNames(cwd: string, list: string) {
+	return withNestedNames(list, (file) => {
+		const now = path.join(cwd, main, file);
+		return existsSync(now) ? readFileSync(now, "utf8") : undefined;
+	});
+}
+
 function project(cwd: string, { files, moved }: ReturnType<typeof movedSources>) {
 	const lists = projectStores(files, moved, (file) => readFileSync(path.join(cwd, file), "utf8"));
-	return new Map([...lists].map(([file, list]) => [file, withNestedNames(list)]));
+	return new Map([...lists].map(([file, list]) => [file, withPresentNames(cwd, list)]));
 }
 
 export function projectedBaselines(cwd: string, revision: string) {
@@ -215,9 +222,10 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
+	// A change can give a nested type its new name without moving a file, so the base list needs the names too.
 	const before = (name: string) =>
 		revision !== undefined && listed.has(name)
-			? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
+			? withPresentNames(cwd, git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd))
 			: undefined;
 	const listedBefore = (name: string) =>
 		projected?.get(`${BASELINE_DIRECTORY}/${name}`) ?? before(name);

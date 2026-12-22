@@ -168,10 +168,39 @@ void test("a debt list follows a class, and a type inside it, to the new name th
 	assert.equal(
 		withNestedNames(
 			`${root}.billing.invoice.Bill$Row x1\n${root}.billing.invoice.Bill$Rows x2`,
+			() => undefined,
 			names,
 		),
 		`${root}.billing.invoice.Bill$Line x1\n${root}.billing.invoice.Bill$Rows x2`,
 	);
+});
+
+void test("a debt list follows a nested type to a class of its own only when it left its old class", () => {
+	const names = new Map([["billing.invoice.Bill$Tax", "billing.tax.Tax"]]);
+	const listed = `${root}.billing.invoice.Bill$Tax x1\n${root}.billing.invoice.Bill$TaxCode x1`;
+	const followed = (files: ReadonlyMap<string, string>) =>
+		withNestedNames(listed, (file) => files.get(file), names);
+	const old = "billing/invoice/Bill.java";
+	const own = "billing/tax/Tax.java";
+	assert.equal(
+		followed(
+			new Map([
+				[own, "public record Tax() {}"],
+				[old, "class Bill { record TaxCode() {} }"],
+			]),
+		),
+		`${root}.billing.tax.Tax x1\n${root}.billing.invoice.Bill$TaxCode x1`,
+	);
+	assert.equal(
+		followed(
+			new Map([
+				[own, "public record Tax() {}"],
+				[old, "class Bill { record Tax() {} }"],
+			]),
+		),
+		listed,
+	);
+	assert.equal(followed(new Map([[old, "class Bill {}"]])), listed);
 });
 
 void test("every home leads to a last place", () => {

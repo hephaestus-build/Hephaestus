@@ -693,5 +693,8 @@
 		"work.outline.webhook.OutlineSubjectParserTest": "connections.outline",
 		"work.outline.webhook.OutlineWebhookSignatureVerifierTest": "connections.outline"
 	},
-	"names": {}
+	"names": {
+		"connections.connection.ConnectionConfig$OutlineConfig": "connections.outline.OutlineConfig",
+		"connections.connection.ConnectionConfig$SlackConfig": "connections.slack.connect.SlackConfig"
+	}
 }

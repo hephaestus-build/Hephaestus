@@ -169,17 +169,42 @@ export function renamed(path: string, given: ReadonlyMap<string, string> = names
 	return name === undefined ? path : `${nodePath.posix.dirname(path)}/${name}.java`;
 }
 
-/** A debt list with the new names of nested types. A nested type has no file, so its class gives its place. */
-export function withNestedNames(list: string, given: ReadonlyMap<string, string> = names) {
+/** The present text of a production source, by its path below the source root. */
+type ReadSource = (file: string) => string | undefined;
+
+/** Whether a nested type is a class of its own now: the class is there, and its old class no longer declares the type. */
+function leftItsClass(outer: string, nested: string, target: string, read: ReadSource) {
+	const source = (type: string) => read(`${type.replaceAll(".", "/")}.java`);
+	const declaration = new RegExp(
+		String.raw`\b(?:class|enum|interface|record)\s+${RegExp.escape(nested)}\b`,
+		"u",
+	);
+	return source(target) !== undefined && !declaration.test(source(outer) ?? "");
+}
+
+/**
+ * A debt list with the new names of nested types. A nested type has no file, so its class gives its place. A name with
+ * a package is the full new address of a nested type that became a class of its own.
+ */
+export function withNestedNames(
+	list: string,
+	read: ReadSource,
+	given: ReadonlyMap<string, string> = names,
+) {
 	let result = list;
 	for (const [type, name] of given) {
 		const [outer = "", nested] = type.split("$");
-		if (nested !== undefined) {
-			result = result.replaceAll(
-				new RegExp(String.raw`\b${RegExp.escape(`${root}.${type}`)}\b`, "gu"),
-				() => `${root}.${outer}$${name}`,
-			);
+		if (nested === undefined) {
+			continue;
 		}
+		const ownClass = name.includes(".");
+		if (ownClass && !leftItsClass(outer, nested, name, read)) {
+			continue;
+		}
+		result = result.replaceAll(
+			new RegExp(String.raw`\b${RegExp.escape(`${root}.${type}`)}\b`, "gu"),
+			() => `${root}.${ownClass ? name : `${outer}$${name}`}`,
+		);
 	}
 	return result;
 }

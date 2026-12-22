@@ -344,6 +344,24 @@ void test("an unchanged list still counts its entries", (t) => {
 	assert.match(result.output, /hidden-types: 2/u);
 });
 
+void test("a use follows a nested type to a class of its own when no file moved, and no new use enters", (t) => {
+	const config = `${root}.connections.connection.ConnectionConfig`;
+	const own = `${root}.connections.outline.OutlineConfig`;
+	const { gate, list, write } = moveGate(t, new Map(), {
+		"hidden-types.txt": `# No interface yet.\nA -> ${config}$OutlineConfig x1`,
+	});
+	list("hidden-types.txt", "# No interface yet.", `A -> ${own} x1`);
+	assert.match(gate().output, /can only shrink/u);
+	write(
+		`${main}connections/outline/OutlineConfig.java`,
+		`package ${root}.connections.outline;\n\npublic record OutlineConfig() {}\n`,
+	);
+	const followed = gate();
+	assert.ok(followed.passed, followed.output);
+	list("hidden-types.txt", "# No interface yet.", `A -> ${own} x2`);
+	assert.match(gate().output, /can only shrink/u);
+});
+
 const jobs = new Map([
 	oldJob("Job", "AgentProperties props; AgentProperties.Limit limit;"),
 	oldJob("Relay", '/** Not an AgentProperties. */ String name = "AgentProperties";'),

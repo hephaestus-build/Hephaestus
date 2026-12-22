@@ -8,17 +8,17 @@ src/main/java/de/tum/cit/aet/hephaestus/connections/scm/github/installation/adop
 # src/main/java/de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java:140 m.native_id=r.native_id
 src/main/java/de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java | m.native_id=r.native_id | e8f53ce4709a46dbc51ae7d9d2b08e4e9560744b2e483368d17fcb8e4d916c33
 
-# src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java:233 i.subject=k.subject
+# src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java:237 i.subject=k.subject
 src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java | i.subject=k.subject | f6f2538d8b5971b0a3f73e51ac63c5939c27fb819a99300fb0d8944f4681b21d
 
-# src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java:343 s.provider_user_key=
+# src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java:402 s.provider_user_key=
 src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java | s.provider_user_key= | e3b34d1b7f34126dd8f634899c4084581e954562dbf1e9677c5217029c00cc0c
 
-# src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java:98 p.subject =
+# src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java:100 p.subject =
 src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java | p.subject = | 0f932495754b2b4c78cf91cf0f4cd77f601a9074c7b3d4df3f28d8e6b369e301
 
-# src/main/java/de/tum/cit/aet/hephaestus/work/scm/ScmPersonSourceIdentityContributor.java:114 rm.native_id=
-src/main/java/de/tum/cit/aet/hephaestus/work/scm/ScmPersonSourceIdentityContributor.java | rm.native_id= | e14fc9d806cad218ef4fac1370f0f76bb32010d538bc8030297090e7705558fc
+# src/main/java/de/tum/cit/aet/hephaestus/work/scm/ScmPersonSourceIdentityContributor.java:204 rm.native_id=
+src/main/java/de/tum/cit/aet/hephaestus/work/scm/ScmPersonSourceIdentityContributor.java | rm.native_id= | ba79bb028d4da97b869f80fb7c2e0f386761e8966bb32cfea940e44a8cb01909
 
 # src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java:65 u.native_id =
 src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java | u.native_id = | cc89e9970065212e13587a77d3e7d57b6fd10a97eeab682c8ff71b65f202eb05
@@ -35,54 +35,60 @@ src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryReposit
 # src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryRepository.java:127 m.native_id=r.native_id
 src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryRepository.java | m.native_id=r.native_id | 5b50ff72e1b96638c9b793f902f2ccc3c08a9677f4814fb05eaa74c7d5628648
 
-# src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:39 i.subject=
+# src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:45 i.subject=
 src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 88f231a49ffc6968bc84acba82bae5ab584b4531d7d3f76ec21fab34fc770eb4
 
-# src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:49 i.subject=
-src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 187b0ecb9df940b2e8bddf52a4246ba3e54f53cfcad296a2e01e89e360584390
+# src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:65 i.subject=
+src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 3cb7ab6b215cf4dc34926afcd8a25ad9080e5c3451e1bf65d4df44f0c1d3345a
 
 # src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/domain/SlackParticipantConsentRepository.java:49 s.provider_user_key =
-src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/domain/SlackParticipantConsentRepository.java | s.provider_user_key = | 9267438700c0237dd7b15d77b02209b2c2f2d265d14e936b96fbd56647f5c43a
+src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/domain/SlackParticipantConsentRepository.java | s.provider_user_key = | 5d625677268932c744a76881fd673389eae704387cd58042d4b555babfd14e94
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:110 rtm.native_id =
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | rtm.native_id = | a281b373c320654efebba7e3fb02c0ae8df195526acfd64dd8eb48d00cecf798
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:111 rtm.native_id =
+src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | rtm.native_id = | c65266caa2dc87436a9a9cc9e3248e092a25b329f6e9f86fb11340b9b7071936
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:139 r.native_id =
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = | bf93abfa6f73992e0bb03ca32a4f0a5c855edc4bf52f2c35d98e21ebc962c08e
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:140 r.native_id =
+src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = | b487ec03d75d64ad8826793933e892ece8a09aaf59b2c63528d1bfe039a71fdf
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:139 r.native_id = rtm.native_id
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | bf93abfa6f73992e0bb03ca32a4f0a5c855edc4bf52f2c35d98e21ebc962c08e
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:140 r.native_id = rtm.native_id
+src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | b487ec03d75d64ad8826793933e892ece8a09aaf59b2c63528d1bfe039a71fdf
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:139 r.native_id = rtm.native_id
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | bf93abfa6f73992e0bb03ca32a4f0a5c855edc4bf52f2c35d98e21ebc962c08e
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:140 r.native_id = rtm.native_id
+src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | b487ec03d75d64ad8826793933e892ece8a09aaf59b2c63528d1bfe039a71fdf
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:177 r.native_id = rtm.native_id
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 638de3e803fc4112e37a8d669c5303543de6ce79d629d7f39ed3ce4c33ee1053
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:178 r.native_id = rtm.native_id
+src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 5b2d65191531a8131e0e204f6707e8270facb43d7971c41e7b0206611191386f
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:193 WorkspaceIdAndNativeId
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:195 WorkspaceIdAndNativeId
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeId | 299e5913537cce401d8bef386c145a3dea64989f63c7c3a322f038a1afdea9a4
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:196 WorkspaceIdAndNativeId
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:198 WorkspaceIdAndNativeId
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeId | 6e7571cd4508a6042002290710ae0e21722c158be4292047981436ded2d9492c
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:198 WorkspaceIdAndNativeIdAndIdNot
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:200 WorkspaceIdAndNativeIdAndIdNot
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeIdAndIdNot | 31937e9ccc42ec93e81e8ca57f620af8dd697d5473de1e48560cdf70c326aeb5
 
-# src/main/resources/db/changelog/next/20261115170728-fix-issue-type-identity-per-organization.xml:33 e.native_id = m.native_id
+# src/main/resources/db/changelog/next/20261115170728-fix-issue-type-identity-per-organization.xml:5 e.native_id = m.native_id
 src/main/resources/db/changelog/next/20261115170728-fix-issue-type-identity-per-organization.xml | e.native_id = m.native_id | 9c6361ce6baec6ed2c23fd1d1609f20e6ca1b6de9487674a3179c444636a1f25
 
-# src/main/resources/db/changelog/next/20261115170728-fix-issue-type-identity-per-organization.xml:41 t.native_id = m.native_id
+# src/main/resources/db/changelog/next/20261115170728-fix-issue-type-identity-per-organization.xml:5 t.native_id = m.native_id
 src/main/resources/db/changelog/next/20261115170728-fix-issue-type-identity-per-organization.xml | t.native_id = m.native_id | 9c6361ce6baec6ed2c23fd1d1609f20e6ca1b6de9487674a3179c444636a1f25
 
-# src/main/resources/db/changelog/next/20261121123743-fix-gitlab-sync-continues-capped-window.xml:14 rtm.native_id = r.native_id
+# src/main/resources/db/changelog/next/20261121123743-fix-gitlab-sync-continues-capped-window.xml:10 rtm.native_id = r.native_id
 src/main/resources/db/changelog/next/20261121123743-fix-gitlab-sync-continues-capped-window.xml | rtm.native_id = r.native_id | de3d1b927512ec9ddb785d675ce954f116573b2be210622c40f46786b02f6fed
 
-# src/main/resources/db/changelog/next/20261124152315-feat-resource-visibility-class.xml:57 rtm.native_id = r.native_id
+# src/main/resources/db/changelog/next/20261124152315-feat-resource-visibility-class.xml:52 rtm.native_id = r.native_id
 src/main/resources/db/changelog/next/20261124152315-feat-resource-visibility-class.xml | rtm.native_id = r.native_id | e1f41036bc80be0d28c12fa6eeaa9d0925e919be8cbc23636afcdd666695b507
 
-# src/main/resources/db/changelog/next/20261125025001-feat-resource-readers.xml:109 native_id = p_native_id
+# src/main/resources/db/changelog/next/20261125025001-feat-resource-readers.xml:100 native_id = p_native_id
 src/main/resources/db/changelog/next/20261125025001-feat-resource-readers.xml | native_id = p_native_id | 3c01259a95d1bc6d8d69dcb76f3b67e1699383b9802c36a20928e8ebedfec32c
 
-# src/main/resources/db/changelog/next/20261215034024-fix-feedback-copied-identities.xml:157 present.subject =
 # The same join compares provider_type and provider_origin, which identity_provider holds unique together.
+# src/main/resources/db/changelog/next/20261215034024-fix-feedback-copied-identities.xml:66 present.subject =
 src/main/resources/db/changelog/next/20261215034024-fix-feedback-copied-identities.xml | present.subject = | 813bc8e2f3a97ce778780fe65c6971450d7738e617eedfa7eff4d9e9e5d06eae
+
+# src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml:291 h.native_id = p_native_id
+# A delivery names a hook before its tool is known. Each caller of ConnectionHooks.holders binds the tool:
+# ProviderResourceRepairs.hookOwners compares the kind and the identity of the hook. OutlineDeliveryRoute and
+# OutlineConnectionResolver ask for the target SUBSCRIPTION, which only Outline has.
+src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml | h.native_id = p_native_id | 3ca0c2ab948ac24eda9987c1f4cb9561407e935a43c478c81bc0a24ca3c30b0e

@@ -70,6 +70,8 @@ adds only the homes for the names of today.
 The `interfaces` of homes.json name the interface that a folder publishes after the move, where two interfaces meet
 or the folder has a new name. A module then keeps one grant for it.
 The `names` of homes.json give a class at its last place, or a type inside it, a new name.
+If a type inside a class became a class of its own, give its full new address.
+The gate follows that address only if the class is there and the old class no longer declares the type.
 Only `gate:architecture-debt` reads them. The move tool moves a class and never renames it.
 A class without a home, a tie or a destination collision stops the plan.
 The migration classes in `src/migrations/java` keep their names, because applied changelogs name them.
