@@ -525,6 +525,16 @@ jobs:
               - '!server/**/AGENTS.md'
               - '!server/**/CLAUDE.md'
             tooling:
+              # The checks of this leg read the whole repository, so each file that selects no other quality leg
+              # selects this one: check-affected.test.ts. `*` names the files in the root.
+              - '*'
+              - '.github/**'
+              - '.vscode/**'
+              - 'android/**'
+              - 'deploy/**'
+              - 'docker/**'
+              - 'ios/**'
+              - 'security/**'
               - '.github/ci-tools/**'
               - 'tsconfig.agent-runtime.json'
               - '.vale/**'

@@ -18,9 +18,13 @@ import {
 	serverDocs,
 	touchesCluster,
 } from "./check-affected.ts";
-import { pushTasks } from "./check-push.ts";
-import { environmentForGitFixture } from "./lib/git-environment.ts";
+import { textChecks } from "./check-push.ts";
+import {
+	environmentForGitFixture,
+	environmentWithoutGitRepository,
+} from "./lib/git-environment.ts";
 import { asArray, asRecord, asString, at } from "./lib/json.ts";
+import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 await test("accepts only the documented arguments", () => {
 	assert.equal(parseBase([]), "origin/main");
@@ -165,9 +169,12 @@ await test("generated files select the trees that read them, not every scope", (
 	);
 });
 
-/** A path-filter glob as a pattern; the filter uses only `**` and literal dots. */
-const asPattern = (glob: string) =>
-	new RegExp(`^${glob.replaceAll(".", String.raw`\.`).replaceAll("**", ".*")}$`, "u");
+// The action behind the filters also matches names that start with a dot; `matchesGlob` does not.
+const undotted = (value: string) => value.replaceAll(/(?<=^|\/)\./gu, "");
+
+/** Whether a path filter's glob selects a file. */
+const selects = (glob: string, file: string) =>
+	path.posix.matchesGlob(undotted(file), undotted(glob));
 
 /** The globs of one path filter in `cicd.yml`, without its comment lines. */
 async function filterGlobs(name: string): Promise<string[]> {
@@ -204,7 +211,7 @@ await test("the CI extension filters select every webapp input the extension imp
 				continue;
 			}
 			assert.ok(
-				webappGlobs.some((glob) => asPattern(glob).test(file)),
+				webappGlobs.some((glob) => selects(glob, file)),
 				`the ${name} filter must select ${file}`,
 			);
 		}
@@ -255,10 +262,31 @@ await test("selects the webapp for the server resources its tests and stories re
 		const scopes = scopesFor([file]);
 		assert.ok(scopes.includes("server") && scopes.includes("webapp"), file);
 		assert.ok(
-			globs.some((glob) => asPattern(glob).test(file)),
+			globs.some((glob) => selects(glob, file)),
 			`the webapp filter must select ${file}`,
 		);
 	}
+});
+
+await test("every tracked file selects a quality leg, so a check never runs only on a contributor's machine", async () => {
+	const filters = await Promise.all(
+		["server", "webapp", "extension", "tooling"].map(async (name) => filterGlobs(name)),
+	);
+	const globs = filters.flat();
+	const files = execFileSync("git", ["ls-files", "-z"], {
+		encoding: "utf8",
+		env: environmentWithoutGitRepository(),
+		maxBuffer: CAPTURE_LIMIT_BYTES,
+	});
+	assert.deepEqual(
+		files
+			.split("\0")
+			.filter(
+				(file) =>
+					file !== "" && !file.startsWith(".idea/") && !globs.some((glob) => selects(glob, file)),
+			),
+		[],
+	);
 });
 
 await test("combines independent workspaces", () => {
@@ -302,7 +330,10 @@ await test("native changes select the app gates locally and in CI", async () => 
 	const android = "android/app/build.gradle.kts";
 	for (const [platform, file] of Object.entries({ ios, android })) {
 		assert.deepEqual(scopesFor([file]), ["apps"]);
-		assert.ok(pushTasks([file]).includes("gate:toolchain"), file);
+		assert.ok(
+			textChecks([file]).some(({ name }) => name === "scripts/check-toolchain.ts"),
+			file,
+		);
 		assert.deepEqual(await filterGlobs(platform), [`${platform}/**`]);
 	}
 	assert.deepEqual(scopesFor([ios, android]), ["apps"]);
@@ -323,7 +354,7 @@ await test("selects the tooling tests for the bundled catalog and guidance they 
 	] as const) {
 		assert.deepEqual(scopesFor([file]), scopes, file);
 		assert.ok(
-			globs.some((glob) => asPattern(glob).test(file)),
+			globs.some((glob) => selects(glob, file)),
 			`the tooling filter must select ${file}`,
 		);
 	}
@@ -340,7 +371,7 @@ await test("selects the server and its image for the feedback writing guide that
 	for (const filter of ["server", "server-image"]) {
 		const globs = await filterGlobs(filter);
 		assert.ok(
-			globs.some((glob) => asPattern(glob).test(FEEDBACK_WRITING_GUIDE)),
+			globs.some((glob) => selects(glob, FEEDBACK_WRITING_GUIDE)),
 			`the ${filter} filter must select ${FEEDBACK_WRITING_GUIDE}`,
 		);
 	}
@@ -360,7 +391,7 @@ await test("a docs page that a server test reads selects the server checks local
 		assert.deepEqual(scopesFor([page]), ["docs", "server"], page);
 		// CI is the only place that runs the architecture tier, so a page outside this filter goes unchecked.
 		assert.ok(
-			globs.some((glob) => asPattern(glob).test(page)),
+			globs.some((glob) => selects(glob, page)),
 			`the server filter in cicd.yml must select ${page}`,
 		);
 	}
@@ -454,15 +485,15 @@ await test("discovers committed, staged, unstaged, untracked, deleted, and renam
 		git("add", "--", committed);
 		git("commit", "-m", "feature");
 
-		const javaTasks = ["check:push:server"];
+		const javaTasks = ["scripts/check-java-nullness.ts"];
 		await t.test("a committed Unicode path selects only the webapp", () => {
 			const paths = changedPaths("main", directory);
-			const tasks = pushTasks(paths);
+			const tasks = new Set(textChecks(paths).map(({ name }) => name));
 			assert.deepEqual(
 				{
 					paths,
 					scopes: scopesFor(paths),
-					javaTasks: javaTasks.filter((task) => tasks.includes(task)),
+					javaTasks: javaTasks.filter((task) => tasks.has(task)),
 				},
 				{
 					paths: [committed],
@@ -477,9 +508,9 @@ await test("discovers committed, staged, unstaged, untracked, deleted, and renam
 			const paths = changedPaths("HEAD", directory);
 			assert.deepEqual(paths, ["package.json"]);
 			assert.deepEqual(scopesFor(paths), ["full"]);
-			const tasks = pushTasks(paths);
+			const tasks = new Set(textChecks(paths).map(({ name }) => name));
 			assert.deepEqual(
-				javaTasks.filter((task) => tasks.includes(task)),
+				javaTasks.filter((task) => tasks.has(task)),
 				javaTasks,
 			);
 			await rm(path.join(directory, "package.json"));
