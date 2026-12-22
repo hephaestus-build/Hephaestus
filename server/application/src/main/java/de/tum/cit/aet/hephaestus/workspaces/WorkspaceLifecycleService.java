@@ -46,7 +46,7 @@ public class WorkspaceLifecycleService {
     // Repositories for workspace-scoped data cleanup
     private final MembershipRepository workspaceMembershipRepository;
 
-    private final WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
+    private final WorkspaceStoppedRepositories stoppedRepositories;
 
     private final WorkspaceSlugService slugs;
 
@@ -65,7 +65,7 @@ public class WorkspaceLifecycleService {
     public WorkspaceLifecycleService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository workspaceMembershipRepository,
-            WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository,
+            WorkspaceStoppedRepositories stoppedRepositories,
             WorkspaceSlugService slugs,
             List<WorkspacePurgeGuard> purgeGuards,
             List<WorkspacePurgeContributor> purgeContributors,
@@ -80,7 +80,7 @@ public class WorkspaceLifecycleService {
         this.configAudit = configAudit;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
-        this.workspaceSlugHistoryRepository = workspaceSlugHistoryRepository;
+        this.stoppedRepositories = stoppedRepositories;
         this.slugs = slugs;
         this.purgeGuards = purgeGuards;
         this.purgeContributors = purgeContributors;
@@ -208,7 +208,9 @@ public class WorkspaceLifecycleService {
         // delete.
         workspace.getRepositoriesToMonitor().clear();
 
-        workspaceSlugHistoryRepository.deleteAllByWorkspaceId(workspaceId);
+        slugs.forgetEarlier(workspaceId);
+        // Not a purge contributor: the erasure of an account runs those in a transaction that is bound to the person.
+        stoppedRepositories.erase(workspaceId);
         workspace.setOrganizationId(null);
         // The row survives the purge, and an admin's words may name people.
         workspace.setSupportResources(null);

@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnum
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.scm.github.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
@@ -90,7 +90,7 @@ public class WorkspaceRepositoryMonitorService {
 
     private final SourceConnections sources;
     private final ConnectionGrants grants;
-    private final GitLabProjectStops stops;
+    private final ActiveGitLabStops stops;
     private final InstallationConnections installations;
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate readTransactionTemplate;
@@ -107,7 +107,7 @@ public class WorkspaceRepositoryMonitorService {
             WorkspaceScopeFilter workspaceScopeFilter,
             SourceConnections sources,
             ConnectionGrants grants,
-            GitLabProjectStops stops,
+            ActiveGitLabStops stops,
             InstallationConnections installations,
             List<InstallationSuspensionTracker> suspensionTrackerList,
             List<InstallationRepositoryEnumerator> installationEnumeratorList,

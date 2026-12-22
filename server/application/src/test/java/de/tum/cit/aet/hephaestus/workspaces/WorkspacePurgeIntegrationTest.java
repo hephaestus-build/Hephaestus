@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
@@ -120,6 +121,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycleService;
+
+    @Autowired
+    private ActiveGitLabStops gitLabStops;
 
     @Autowired
     private RepositoryToMonitorRepository repositoryToMonitorRepository;
@@ -241,7 +245,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Link organization
         IdentityProvider provider = ensureGitLabProvider();
         Organization org = new Organization();
-        org.setNativeId(42L);
+        org.setNativeId(workspace.getId());
         org.setProviderId(Objects.requireNonNull(provider.getId()));
         org.setLogin(slug + "-group");
         org.setName("Test Org " + slug);
@@ -392,6 +396,45 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .execute(status -> activityConnections.holdForActivity(ws, connectionId));
         assertThat(writable).isFalse();
         assertThat(connectionActivity.existsById(connectionId)).isFalse();
+    }
+
+    /**
+     * The purge keeps the row of the workspace, so no foreign key removes its stops. A restore of an earlier backup
+     * brings the workspace and a stop back, and erasure recovery purges it again.
+     */
+    @Test
+    void shouldRemoveTheStopsOfOnlyThePurgedWorkspaceAndRemoveThemAgainAfterARestore() {
+        Workspace removed = createGitLabWorkspaceWithData("purge-stops");
+        Workspace kept = createGitLabWorkspaceWithData("keep-stops");
+        for (var workspace : List.of(removed, kept)) {
+            assertThat(gitLabStops.stop(workspace.getId(), 7001L, UUID.randomUUID()))
+                    .isTrue();
+        }
+
+        workspaceLifecycleService.purgeWorkspace(removed.getWorkspaceSlug());
+
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThat(stoppedBy(owner, removed)).isEmpty();
+        assertThat(stoppedBy(owner, kept)).containsExactly(7001L);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            // A restore writes the rows of the backup without the trigger that keeps a purged workspace purged.
+            jdbcTemplate.execute("SET LOCAL session_replication_role = replica");
+            jdbcTemplate.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", removed.getId());
+        });
+        owner.update(
+                "INSERT INTO stopped_repository (workspace_id, provider_id, native_id) VALUES (?, ?, 7001)",
+                removed.getId(),
+                ensureGitLabProvider().getId());
+        assertThat(workspaceLifecycleService.purgeAgain(removed.getId())).isTrue();
+
+        assertThat(stoppedBy(owner, removed)).isEmpty();
+        assertThat(stoppedBy(owner, kept)).containsExactly(7001L);
+    }
+
+    private static List<@Nullable Long> stoppedBy(JdbcTemplate owner, Workspace workspace) {
+        return owner.queryForList(
+                "SELECT native_id FROM stopped_repository WHERE workspace_id = ?", Long.class, workspace.getId());
     }
 
     private void insertMessage(Long workspaceId, String slackTs, String slackThreadTs, Instant ingestedAt) {

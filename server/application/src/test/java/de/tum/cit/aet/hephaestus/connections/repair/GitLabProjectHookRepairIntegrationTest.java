@@ -3,22 +3,28 @@ package de.tum.cit.aet.hephaestus.connections.repair;
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures.groupHook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -26,22 +32,31 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookService;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookServiceFixture;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstallationWebhooksFixture;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -60,12 +75,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * The project hooks of a GitLab connection on a tier without group hooks, through the real adapter and PostgreSQL
@@ -105,6 +122,24 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private ConnectionService connectionService;
+
+    @Autowired
+    private RepositoryMonitorSources monitors;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitorRows;
+
+    @Autowired
+    private WorkspaceRepositoryMonitorService monitorService;
+
+    @Autowired
+    private ActiveGitLabStops stops;
+
     @PersistenceContext
     private @Nullable EntityManager entities;
 
@@ -112,6 +147,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
     private final Map<Long, Map<Long, String>> gitlab = new ConcurrentHashMap<>();
 
     private final List<UUID> created = new ArrayList<>();
+    private GitLabWebhookClient client;
     private ProviderResourceRegistrations registrations;
     private ProviderResourceRepairDispatcher dispatcher;
     private TransactionTemplate transactions;
@@ -120,7 +156,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         groupId = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
-        GitLabWebhookClient client = mock(GitLabWebhookClient.class);
+        client = mock(GitLabWebhookClient.class);
         when(client.listProjectWebhooksWithCredentials(anyString(), anyString(), anyLong()))
                 .thenAnswer(call -> gitlab.getOrDefault((long) call.getArgument(2), Map.of()).entrySet().stream()
                         .map(hook -> new WebhookInfo(hook.getKey(), hook.getValue()))
@@ -345,7 +381,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
 
     /** A concurrent change to the connection, which supersedes its open registrations. */
     private void change(Connection owner) {
-        configure(owner, config -> config.withProjectExclusions(new GitLabProjectExclusions(Set.of(999L), Map.of())));
+        configure(owner, config -> config.withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH)));
     }
 
     /** Another writer's change to the stored settings, without a new lifecycle or credential generation. */
@@ -626,6 +662,63 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
             created.add(repair.getId());
             assertThat(repair.resource()).isEqualTo(late);
         });
+    }
+
+    /** The Stop does not change the connection, so the registration that GitLab answers after it still completes. */
+    @Test
+    void shouldReleaseTheHookOfAProjectThatWasStoppedWhileGitLabRegisteredIt() {
+        Connection owner = connect("project-hooks-");
+        if (providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, ORIGIN)
+                .isEmpty()) {
+            providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, ORIGIN));
+        }
+        var workspace = workspaces.findById(owner.getWorkspaceId()).orElseThrow();
+        monitorRows.saveAllAndFlush(List.of(
+                WorkspaceTestFixtures.repositoryMonitor(workspace, "group/kept", 7L),
+                WorkspaceTestFixtures.repositoryMonitor(workspace, "group/stopped", 8L)));
+        when(client.listGroupWebhooks(anyLong(), anyLong()))
+                .thenThrow(WebClientResponseException.create(
+                        404, "Not Found", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8));
+        when(client.listProjectWebhooks(anyLong(), anyLong()))
+                .thenAnswer(call -> gitlab.getOrDefault((long) call.getArgument(1), Map.of()).entrySet().stream()
+                        .map(hook -> new WebhookInfo(hook.getKey(), hook.getValue()))
+                        .toList());
+        when(client.registerProjectWebhook(anyLong(), anyLong(), any())).thenAnswer(call -> {
+            long project = call.getArgument(1);
+            WebhookConfig hook = call.getArgument(2);
+            if (project == 8L)
+                monitorService.removeRepositoryFromMonitor(workspace.getWorkspaceSlug(), "group/stopped");
+            gitlab.computeIfAbsent(project, ignored -> new ConcurrentHashMap<>())
+                    .put(project + 33, hook.url());
+            return new WebhookInfo(project + 33, hook.url());
+        });
+        GitLabWebhookService service = webhookService();
+
+        assertThat(service.registerWebhook(SourceAccount.from(workspace)).registered())
+                .isTrue();
+
+        assertThat(stops.find(owner.getWorkspaceId()).orElseThrow().excludes(8L))
+                .as("the Stop committed")
+                .isTrue();
+        assertThat(projectHooksOf(owner)).containsExactly("7:40", "8:41");
+
+        assertThat(service.registerWebhook(SourceAccount.from(workspace)).registered())
+                .isTrue();
+        repairsOf(owner).forEach(repair -> dispatcher.dispatch(repair.id()));
+
+        assertThat(projectHooksOf(owner)).containsExactly("7:40");
+        assertThat(gitlab.get(7L)).containsOnlyKeys(40L);
+        assertThat(gitlab.get(8L)).isEmpty();
+    }
+
+    private GitLabWebhookService webhookService() {
+        return GitLabWebhookServiceFixture.service(
+                client,
+                new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))),
+                connectionService,
+                registrations,
+                monitors);
     }
 
     @Test

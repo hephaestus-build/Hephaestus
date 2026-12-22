@@ -103,7 +103,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "work.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "work.sync.push.SyncPushService.onConnectionResourcesChanged",
+                    "work.sync.push.SyncPushService.onStoppedRepositoriesChanged",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches status, resources and jobs through syncPollInterval when push is unavailable or a job is active.",

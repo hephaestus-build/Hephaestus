@@ -1,11 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.sync.push;
 
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionResourcesChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
+import de.tum.cit.aet.hephaestus.workspaces.event.StoppedRepositoriesChangedEvent;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
@@ -51,6 +52,7 @@ public class SyncPushService {
     private final ObjectMapper mapper;
     private final DataSourceProperties dataSource;
     private final SyncJobRepository syncJobs;
+    private final SourceConnections connections;
     private final String listenerName = APPLICATION_NAME + "-" + UUID.randomUUID();
     private final Counter publishSuccess;
     private final Counter publishFailure;
@@ -65,11 +67,13 @@ public class SyncPushService {
             ObjectMapper mapper,
             DataSourceProperties dataSource,
             SyncJobRepository syncJobs,
+            SourceConnections connections,
             MeterRegistry meters) {
         this.hub = hub;
         this.mapper = mapper;
         this.dataSource = dataSource;
         this.syncJobs = syncJobs;
+        this.connections = connections;
         publishSuccess = counter(meters, "postgres_publish", "success");
         publishFailure = counter(meters, "postgres_publish", "failure");
         receiveSuccess = counter(meters, "postgres_receive", "success");
@@ -111,8 +115,12 @@ public class SyncPushService {
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onConnectionResourcesChanged(ConnectionResourcesChangedEvent event) {
-        publish(new Notification(event.workspaceId(), event.connectionId(), SyncStateChangedEvent.Scope.RESOURCES));
+    public void onStoppedRepositoriesChanged(StoppedRepositoriesChangedEvent event) {
+        // The status views show the active connection. Without one, no view lists the repositories.
+        connections
+                .findActive(event.workspaceId())
+                .ifPresent(source -> publish(new Notification(
+                        event.workspaceId(), source.connectionId(), SyncStateChangedEvent.Scope.RESOURCES)));
     }
 
     private void publish(Notification notification) {

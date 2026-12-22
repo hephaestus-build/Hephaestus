@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionChangeLog;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops.StoppedProjects;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops.StoppedProjects;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +39,7 @@ public class GitLabStoppedProjectService {
     private static final Logger log = LoggerFactory.getLogger(GitLabStoppedProjectService.class);
 
     private final ConnectionGrants grants;
-    private final GitLabProjectStops stops;
+    private final ActiveGitLabStops stops;
     private final ConnectionChangeLog changes;
     private final ScmItemQueryRepository items;
     private final UnusedRepositories unusedRepositories;

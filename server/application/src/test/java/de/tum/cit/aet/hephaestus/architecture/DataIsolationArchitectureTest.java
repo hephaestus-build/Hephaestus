@@ -60,6 +60,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Direct workspace relationship
             "ActivityEvent", // direct workspace_id scalar
             "RepositoryToMonitor", // has Workspace field
+            "StoppedRepository", // workspace_id inside the composite @EmbeddedId
             "Membership", // has Workspace field
             // Through repository -> Workspace.organizationId (JOIN)
             "PullRequest",

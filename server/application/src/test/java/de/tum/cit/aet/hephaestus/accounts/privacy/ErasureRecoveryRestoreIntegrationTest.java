@@ -46,8 +46,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverte
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
@@ -81,6 +79,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -159,6 +158,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ActiveGitLabStops stops;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -1402,15 +1404,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 gitLabWorkspace, gitLab.getNameWithOwner(), gitLab.getNativeId()));
         UUID receipt = UUID.randomUUID();
         String manifest = stoppedProjectRemoved(receipt, gitLabWorkspace, gitLab.getId(), gitLab.getNativeId());
-        assertThat(gitLabExclusions(gitLabWorkspace).excludes(gitLab.getNativeId()))
-                .isFalse();
+        assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.getNativeId())).isFalse();
 
         recover(manifest);
 
-        assertThat(gitLabExclusions(gitLabWorkspace).excludes(gitLab.getNativeId()))
+        assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.getNativeId()))
                 .as("the project is stopped, so a sync does not add it again")
                 .isTrue();
-        assertThat(gitLabExclusions(gitLabWorkspace).stopReceipt(gitLab.getNativeId()))
+        assertThat(gitLabStops(gitLabWorkspace).receipt(gitLab.getNativeId()))
                 .as("the removal spent the receipt")
                 .isEmpty();
         assertThat(monitors.findByWorkspaceIdAndNativeId(gitLabWorkspace.getId(), gitLab.getNativeId()))
@@ -1418,8 +1419,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(repositories.findById(gitLab.getId())).isEmpty();
         // The same manifest is safe after a restart.
         recover(manifest);
-        assertThat(gitLabExclusions(gitLabWorkspace).excludes(gitLab.getNativeId()))
-                .isTrue();
+        assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.getNativeId())).isTrue();
     }
 
     /** Row 29, a GitLab project that the backup lacks: the fact's native ID writes the stop again. */
@@ -1430,17 +1430,17 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long absentRepository = above(JournalIdSequence.REPOSITORY);
         String manifest = stoppedProjectRemoved(UUID.randomUUID(), gitLabWorkspace, absentRepository, nativeId);
         assertThat(repositories.findById(absentRepository)).isEmpty();
-        assertThat(gitLabExclusions(gitLabWorkspace).excludes(nativeId)).isFalse();
+        assertThat(gitLabStops(gitLabWorkspace).excludes(nativeId)).isFalse();
 
         recover(manifest);
 
-        assertThat(gitLabExclusions(gitLabWorkspace).excludes(nativeId))
+        assertThat(gitLabStops(gitLabWorkspace).excludes(nativeId))
                 .as("the stop is written again, so the next group sync skips the project")
                 .isTrue();
-        assertThat(gitLabExclusions(gitLabWorkspace).stopReceipt(nativeId)).isEmpty();
+        assertThat(gitLabStops(gitLabWorkspace).receipt(nativeId)).isEmpty();
         // The same manifest is safe after a restart.
         recover(manifest);
-        assertThat(gitLabExclusions(gitLabWorkspace).excludes(nativeId)).isTrue();
+        assertThat(gitLabStops(gitLabWorkspace).excludes(nativeId)).isTrue();
     }
 
     /** Row 29, a fact of an earlier release names no native ID: recovery counts the stop that it cannot write. */
@@ -1929,11 +1929,15 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 workspace.getId());
     }
 
-    private Repository gitLabRepository(String nameWithOwner) {
-        IdentityProvider provider = identityProviders
+    private IdentityProvider gitLabProvider() {
+        return identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, GITLAB_URL)
                 .orElseGet(() ->
                         identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB_URL)));
+    }
+
+    private Repository gitLabRepository(String nameWithOwner) {
+        IdentityProvider provider = gitLabProvider();
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -1950,6 +1954,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** A workspace of its own: the test's workspace already holds its one active source-control connection. */
     private Workspace gitLabWorkspace() {
         String slug = "restore-gitlab-" + System.nanoTime();
+        gitLabProvider();
         return WorkspaceTestFixtures.persistGitLabWorkspace(
                 beans.getBean(WorkspaceRepository.class),
                 connections,
@@ -2021,13 +2026,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 threadTs));
     }
 
-    private GitLabProjectExclusions gitLabExclusions(Workspace gitLabWorkspace) {
-        var config = connections
-                .findActive(gitLabWorkspace.getId(), IntegrationKind.GITLAB)
-                .orElseThrow()
-                .getConfig();
-        if (config instanceof GitLabConfig gitLab) return gitLab.projectExclusions();
-        throw new IllegalStateException("The workspace has no GitLab connection");
+    private ActiveGitLabStops.StoppedProjects gitLabStops(Workspace gitLabWorkspace) {
+        return stops.find(gitLabWorkspace.getId()).orElseThrow();
     }
 
     /** A member of the workspace, standing. */

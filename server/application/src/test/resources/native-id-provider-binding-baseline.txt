@@ -92,3 +92,7 @@ src/main/resources/db/changelog/next/20261215034024-fix-feedback-copied-identiti
 # ConnectionResources.hookOwners compares the kind and the identity of the hook. OutlineDeliveryRoute and
 # OutlineConnectionResolver ask for the target SUBSCRIPTION, which only Outline has.
 src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml | h.native_id = p_native_id | 3ca0c2ab948ac24eda9987c1f4cb9561407e935a43c478c81bc0a24ca3c30b0e
+
+# src/main/resources/db/changelog/next/20261222153000-refactor-stopped-repositories.xml:17 m.native_id = s.native_id
+# A monitor names no provider. The joined row "monitored" binds the server of the workspace's source connection.
+src/main/resources/db/changelog/next/20261222153000-refactor-stopped-repositories.xml | m.native_id = s.native_id | 59254abb6cc5f2e06517a002a3d8eb07ec30d113f73cc4f850dee626712f8b83

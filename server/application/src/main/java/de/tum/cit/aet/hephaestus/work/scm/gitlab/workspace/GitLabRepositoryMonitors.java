@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -49,7 +48,7 @@ public class GitLabRepositoryMonitors {
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceProviderAccounts providerAccounts;
     private final ConnectionGrants grants;
-    private final GitLabProjectStops stops;
+    private final ActiveGitLabStops stops;
     private final SyncTargetProvider syncTargetProvider;
     private final IdentityProviderLookup providers;
 
@@ -60,7 +59,7 @@ public class GitLabRepositoryMonitors {
             RepositoryRepository repositoryRepository,
             WorkspaceProviderAccounts providerAccounts,
             ConnectionGrants grants,
-            GitLabProjectStops stops,
+            ActiveGitLabStops stops,
             SyncTargetProvider syncTargetProvider,
             IdentityProviderLookup providers) {
         this.workspaceScopeFilter = workspaceScopeFilter;

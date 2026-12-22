@@ -12,12 +12,9 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -44,12 +41,10 @@ class ConnectionConfigSourceTest {
 
     @Test
     void shouldKeepTheScopeButNotTheTokenHistoryWhenGitLabReconnects() {
-        var stopped = new GitLabProjectExclusions(Set.of(21L), Map.of());
         String origin = "https://gitlab.example.test";
-        var config = new GitLabConfig(origin, 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH))
-                .withProjectExclusions(stopped);
+        var config = new GitLabConfig(origin, 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
 
-        var expected = new GitLabConfig(origin, 42L, null, stopped);
+        var expected = new GitLabConfig(origin, 42L, null);
         assertThat(config.reconnected()).isEqualTo(expected);
     }
 

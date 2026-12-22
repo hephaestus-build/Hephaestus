@@ -9,11 +9,14 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionResourcesChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.event.StoppedRepositoriesChangedEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,8 +38,11 @@ class SyncPushServiceTest extends BaseUnitTest {
     @Mock
     private SyncJobRepository syncJobs;
 
+    @Mock
+    private SourceConnections connections;
+
     private SyncPushService service() {
-        return new SyncPushService(hub, new ObjectMapper(), new DataSourceProperties(), syncJobs, meters);
+        return new SyncPushService(hub, new ObjectMapper(), new DataSourceProperties(), syncJobs, connections, meters);
     }
 
     @Test
@@ -112,13 +118,22 @@ class SyncPushServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPublishAConnectionResourceChangeAsAResourcesInvalidation() {
-        service().onConnectionResourcesChanged(new ConnectionResourcesChangedEvent(42, 7, IntegrationKind.GITLAB));
+    void shouldPublishStoppedRepositoriesAsAResourcesInvalidationOfTheActiveConnection() {
+        when(connections.findActive(42))
+                .thenReturn(Optional.of(SourceConnectionFixtures.gitLab(7L, 42L, "https://gitlab.example.test")));
+        service().onStoppedRepositoriesChanged(new StoppedRepositoriesChangedEvent(42));
         verify(syncJobs)
                 .notifySyncStatus(
                         eq(SyncPushService.CHANNEL),
                         eq("{\"workspaceId\":42,\"connectionId\":7,\"scope\":\"RESOURCES\"}"));
         verifyNoInteractions(hub);
+    }
+
+    @Test
+    void shouldPublishNothingAboutStoppedRepositoriesWhenTheWorkspaceHasNoActiveConnection() {
+        when(connections.findActive(42)).thenReturn(Optional.empty());
+        service().onStoppedRepositoriesChanged(new StoppedRepositoriesChangedEvent(42));
+        verifyNoInteractions(syncJobs, hub);
     }
 
     private double counter(String transport, String outcome) {

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -17,7 +16,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.stream.Stream;
 import org.hibernate.metamodel.spi.ValueAccess;
 import org.jspecify.annotations.Nullable;
@@ -45,12 +43,10 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
                 new GitHubAppConfig(42L, "org", null),
                 new GitHubPatConfig("org", "https://github.example.test"),
                 new GitLabConfig(
-                                "https://gitlab.example.test",
-                                4_000_000_000L,
-                                new ConnectionConfig.TokenMetadata(
-                                        LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z")))
-                        .withProjectExclusions(GitLabProjectExclusions.empty()
-                                .stop(7001L, UUID.fromString("6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7"))),
+                        "https://gitlab.example.test",
+                        4_000_000_000L,
+                        new ConnectionConfig.TokenMetadata(
+                                LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z"))),
                 new SlackConfig("T42", "Team", 14),
                 new SlackConfig(null, null, null),
                 new OutlineConfig("https://outline.example.test"),

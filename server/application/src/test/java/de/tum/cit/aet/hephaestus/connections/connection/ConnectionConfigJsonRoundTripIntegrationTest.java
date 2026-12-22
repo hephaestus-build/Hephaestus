@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -18,9 +17,6 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -120,7 +116,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepReleasedGitLabProjectExclusionsThroughReadAndConfigUpdates() {
+    void shouldReadAndUpdateAReleasedGitLabConfigWithAFieldThatNoReleaseMapsNow() {
         Long id = persistAndClear(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.test",
@@ -132,8 +128,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
                 """)
                 .setParameter("config", """
                         {"mode":"GITLAB","signingMode":"PLAINTEXT",
-                         "enabledStreams":["issues"],"tokenMetadata":null,
-                         "projectExclusions":{"nativeIds":[7001,7002]}}
+                         "enabledStreams":["issues"],"tokenMetadata":null}
                         """)
                 .setParameter("id", id)
                 .setParameter("workspaceId", workspace.getId())
@@ -142,8 +137,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
 
         Connection connection = connectionRepository.findById(id).orElseThrow();
         var config = (GitLabConfig) connection.getConfig();
-        var expected = new GitLabProjectExclusions(Set.of(7001L, 7002L), Map.of());
-        assertThat(config.projectExclusions()).isEqualTo(expected);
+        assertThat(config.gitlabGroupId()).isEqualTo(42L);
         var metadata =
                 new ConnectionConfig.TokenMetadata(LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z"));
         connection.setConfig(config.withGitlabGroupId(43L).withTokenMetadata(metadata));
@@ -152,42 +146,8 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
 
         var reloaded =
                 (GitLabConfig) connectionRepository.findById(id).orElseThrow().getConfig();
-        assertThat(reloaded.projectExclusions()).isEqualTo(expected);
         assertThat(reloaded.gitlabGroupId()).isEqualTo(43L);
         assertThat(reloaded.tokenMetadata()).isEqualTo(metadata);
-        Object stored = entityManager
-                .createNativeQuery("""
-                SELECT (config -> 'projectExclusions') @> CAST(:expected AS jsonb)
-                       AND CAST(:expected AS jsonb) @> (config -> 'projectExclusions')
-                FROM connection WHERE id = :id AND workspace_id = :workspaceId
-                """)
-                .setParameter("expected", "{\"nativeIds\":[7001,7002],\"stopReceipts\":{}}")
-                .setParameter("id", id)
-                .setParameter("workspaceId", workspace.getId())
-                .getSingleResult();
-        assertThat(stored).isEqualTo(true);
-    }
-
-    @Test
-    void shouldKeepGitLabStopReceiptsThroughReadAndConfigUpdates() {
-        UUID receipt = UUID.fromString("6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7");
-        var exclusions = GitLabProjectExclusions.empty().stop(7001L, receipt);
-        Long id = persistAndClear(
-                IntegrationKind.GITLAB,
-                "https://gitlab.example.test",
-                new GitLabConfig("https://gitlab.example.test", 42L, null).withProjectExclusions(exclusions));
-
-        Connection connection = connectionRepository.findById(id).orElseThrow();
-        var config = (GitLabConfig) connection.getConfig();
-        assertThat(config.projectExclusions()).isEqualTo(exclusions);
-        assertThat(config.projectExclusions().stopReceipt(7001L)).contains(receipt);
-        connection.setConfig(config.withGitlabGroupId(43L));
-        connectionRepository.saveAndFlush(connection);
-        entityManager.clear();
-
-        var reloaded =
-                (GitLabConfig) connectionRepository.findById(id).orElseThrow().getConfig();
-        assertThat(reloaded.projectExclusions()).isEqualTo(exclusions);
     }
 
     @Test

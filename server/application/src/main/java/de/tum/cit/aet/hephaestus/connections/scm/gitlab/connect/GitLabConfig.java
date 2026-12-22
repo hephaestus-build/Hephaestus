@@ -20,7 +20,6 @@ public record GitLabConfig(
         String serverUrl,
         Long gitlabGroupId,
         @Nullable TokenMetadata tokenMetadata,
-        GitLabProjectExclusions projectExclusions,
         @Nullable Instant webhooksRefusedAt,
         @Nullable WebhookFailure webhookFailure)
         implements ConnectionConfig {
@@ -32,19 +31,10 @@ public record GitLabConfig(
         Objects.requireNonNull(serverUrl, "A GitLab connection names its server");
         if (ScmOrigin.serverUrl(serverUrl).isEmpty())
             throw new IllegalArgumentException("A GitLab connection requires a server URL without a path.");
-        projectExclusions = Objects.requireNonNullElseGet(projectExclusions, GitLabProjectExclusions::empty);
-    }
-
-    public GitLabConfig(
-            String serverUrl,
-            Long gitlabGroupId,
-            @Nullable TokenMetadata tokenMetadata,
-            GitLabProjectExclusions projectExclusions) {
-        this(serverUrl, gitlabGroupId, tokenMetadata, projectExclusions, null, null);
     }
 
     public GitLabConfig(String serverUrl, Long gitlabGroupId, @Nullable TokenMetadata tokenMetadata) {
-        this(serverUrl, gitlabGroupId, tokenMetadata, GitLabProjectExclusions.empty());
+        this(serverUrl, gitlabGroupId, tokenMetadata, null, null);
     }
 
     @Override
@@ -85,12 +75,7 @@ public record GitLabConfig(
     @Override
     public GitLabConfig withHooksAdopted(boolean sameRegistration) {
         return new GitLabConfig(
-                serverUrl,
-                gitlabGroupId,
-                tokenMetadata,
-                projectExclusions,
-                null,
-                sameRegistration ? webhookFailure : null);
+                serverUrl, gitlabGroupId, tokenMetadata, null, sameRegistration ? webhookFailure : null);
     }
 
     @Override
@@ -101,16 +86,11 @@ public record GitLabConfig(
     /** Records when GitLab refused every hook, or clears it with {@code null}. */
     public GitLabConfig withWebhooksRefusedAt(@Nullable Instant refusedAt) {
         return new GitLabConfig(
-                serverUrl,
-                gitlabGroupId,
-                tokenMetadata,
-                projectExclusions,
-                refusedAt,
-                refusedAt == null ? webhookFailure : null);
+                serverUrl, gitlabGroupId, tokenMetadata, refusedAt, refusedAt == null ? webhookFailure : null);
     }
 
     public GitLabConfig withWebhookFailure(@Nullable WebhookFailure failure) {
-        return new GitLabConfig(serverUrl, gitlabGroupId, tokenMetadata, projectExclusions, webhooksRefusedAt, failure);
+        return new GitLabConfig(serverUrl, gitlabGroupId, tokenMetadata, webhooksRefusedAt, failure);
     }
 
     /** The new token has no health history and must not take over a hook pending removal. */
@@ -120,17 +100,11 @@ public record GitLabConfig(
     }
 
     public GitLabConfig withTokenMetadata(@Nullable TokenMetadata metadata) {
-        return new GitLabConfig(
-                serverUrl, gitlabGroupId, metadata, projectExclusions, webhooksRefusedAt, webhookFailure);
-    }
-
-    public GitLabConfig withProjectExclusions(GitLabProjectExclusions exclusions) {
-        return new GitLabConfig(serverUrl, gitlabGroupId, tokenMetadata, exclusions, webhooksRefusedAt, webhookFailure);
+        return new GitLabConfig(serverUrl, gitlabGroupId, metadata, webhooksRefusedAt, webhookFailure);
     }
 
     /** Returns a copy with the provider-verified group ID. */
     public GitLabConfig withGitlabGroupId(Long groupId) {
-        return new GitLabConfig(
-                serverUrl, groupId, tokenMetadata, projectExclusions, webhooksRefusedAt, webhookFailure);
+        return new GitLabConfig(serverUrl, groupId, tokenMetadata, webhooksRefusedAt, webhookFailure);
     }
 }

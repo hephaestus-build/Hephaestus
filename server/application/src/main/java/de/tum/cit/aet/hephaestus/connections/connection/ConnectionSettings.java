@@ -31,7 +31,7 @@ public class ConnectionSettings {
 
     /**
      * Mutates the active connection's config. The mutator must be pure: it runs again after the lifecycle lock
-     * refreshes the current config, so a concurrent project stop or other setting is retained.
+     * refreshes the current config, so a concurrent change of another setting is retained.
      */
     @Transactional
     public Optional<Connection> update(

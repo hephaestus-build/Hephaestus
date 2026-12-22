@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -96,6 +96,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ActiveGitLabStops stops;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -389,8 +392,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());
 
         assertThat(monitors.findById(monitor.getId())).isEmpty();
-        assertThat(gitLabConfig(fixture.workspace()).projectExclusions().nativeIds())
-                .contains(fixture.repository().getNativeId());
+        assertThat(stops.find(fixture.workspace().getId())
+                        .orElseThrow()
+                        .excludes(fixture.repository().getNativeId()))
+                .isTrue();
         assertThat(repositories.findById(fixture.repository().getId())).isPresent();
         assertThat(pulls.findById(pullId)).isPresent();
         assertThat(issues.findById(issueId)).isPresent();
@@ -721,15 +726,6 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private long actor() {
         return Objects.requireNonNull(accounts.save(new Account("stopped-project-admin-" + UUID.randomUUID()))
                 .getId());
-    }
-
-    private GitLabConfig gitLabConfig(Workspace workspace) {
-        var config = connections
-                .findActive(workspace.getId(), IntegrationKind.GITLAB)
-                .orElseThrow()
-                .getConfig();
-        if (config instanceof GitLabConfig gitLab) return gitLab;
-        throw new IllegalStateException("Test workspace has no GitLab connection");
     }
 
     private static long randomId() {

@@ -457,7 +457,7 @@ For a source reconnect, it checks that no other source remains connected.
 It checks resource ownership before it locks the connection.
 It then reads the connection again and rejects a change to its version or state.
 For GitLab, the service keeps the current configuration without the old token metadata and group hook ID.
-This preserves the project exclusions.
+The stopped projects are not part of the configuration. The module Workspaces stores them for each server.
 
 The service stores the encrypted credential and requests activation in the same transaction.
 `ConnectionLifecycle` owns the transition, audit record and events.

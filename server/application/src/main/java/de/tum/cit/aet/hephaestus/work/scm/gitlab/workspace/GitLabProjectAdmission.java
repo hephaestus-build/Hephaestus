@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -51,7 +50,7 @@ public class GitLabProjectAdmission {
     public record ProjectRead(ConnectionRead connection, long repositoryId, long nativeId, long monitorId) {}
 
     private final ConnectionGrants grants;
-    private final GitLabProjectStops stops;
+    private final ActiveGitLabStops stops;
     private final RepositoryRepository repositories;
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryMonitorSources monitorSources;

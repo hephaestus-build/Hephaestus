@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -54,6 +55,9 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
     private SyncJobRepository jobs;
 
     @Autowired
+    private SourceConnections activeSources;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -88,7 +92,7 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var mapper = new ObjectMapper();
         siblingHub = new SyncEventHub(mapper, new SimpleMeterRegistry(), Duration.ZERO, () -> new SseEmitter(0L));
-        sibling = new SyncPushService(siblingHub, mapper, dataSource, jobs, new SimpleMeterRegistry());
+        sibling = new SyncPushService(siblingHub, mapper, dataSource, jobs, activeSources, new SimpleMeterRegistry());
         sibling.startListening();
         originStream = subscribe(originHub);
         siblingStream = subscribe(siblingHub);

@@ -719,7 +719,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(nextInstallationId),
-                new ConnectionConfig.GitHubAppConfig(nextInstallationId, "HephaestusTest", null, Set.of()));
+                new GitHubAppConfig(nextInstallationId, "HephaestusTest", null));
         ConnectionFixtures.reachState(next, IntegrationState.ACTIVE);
         connectionRepository.saveAndFlush(next);
         repositoryEnumerator.answers(id -> List.of(snapshot(86L, "HephaestusTest/covered", "covered", true)));

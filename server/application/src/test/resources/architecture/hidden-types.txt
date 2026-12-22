@@ -36,8 +36,6 @@ de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de
 
 # Connections has no interface with connections.scm.gitlab.connect.GitLabConfig yet.
 
-# Connections has no interface with connections.scm.gitlab.connect.GitLabProjectExclusions yet.
-
 # Connections has no interface with connections.connection.ConnectionConfig$GitLabProjectHook yet.
 
 # Connections has no interface with connections.connection.ConnectionConfig$TokenMetadata yet.

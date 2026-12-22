@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
@@ -30,7 +30,7 @@ public class GitLabManualRepositoryMonitor {
     private final ManualMonitorGrants grants;
     private final WorkspaceRepositoryMonitors monitors;
     private final SourceConnections sources;
-    private final GitLabProjectStops stops;
+    private final ActiveGitLabStops stops;
     private final GitLabRepositorySelectionService selection;
     private final TransactionTemplate transactionTemplate;
 
@@ -38,6 +38,7 @@ public class GitLabManualRepositoryMonitor {
         Long workspaceId = workspace.getId();
         SourceConnection source = sources.findActive(workspaceId, IntegrationKind.GITLAB)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug()));
+        var stoppedBefore = stops.find(workspaceId);
         boolean selected = selection.storedSelection(workspaceId) == RepositorySelection.SELECTED;
         if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
             throw new RepositoryAlreadyMonitoredException(nameWithOwner);
@@ -60,6 +61,14 @@ public class GitLabManualRepositoryMonitor {
             }
             // A new token or a reconnect keeps the row; only its version shows that GitLab answered an earlier one.
             if (current.version() != source.version()) {
+                throw new RepositorySelectionChangedException();
+            }
+            // A Stop of this project that committed while GitLab answered is the later choice. This comparison misses
+            // one case: the project was stopped without a receipt, and meanwhile someone added it, stopped it again
+            // and removed its kept work. That leaves an equal stop.
+            if (!stops.find(workspaceId)
+                    .flatMap(now -> now.stop(nativeId))
+                    .equals(stoppedBefore.flatMap(before -> before.stop(nativeId)))) {
                 throw new RepositorySelectionChangedException();
             }
             if (!stops.include(workspaceId, nativeId)) {

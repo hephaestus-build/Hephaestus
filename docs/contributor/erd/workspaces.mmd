@@ -161,6 +161,13 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
     }
 
+    StoppedRepository {
+        BIGINT workspace_id PK,FK
+        BIGINT provider_id PK,FK
+        BIGINT native_id PK
+        UUID receipt
+    }
+
     TeamDecision {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -295,6 +302,8 @@ erDiagram
     Workspace }o--o{ ReviewScopeRepository : reviewed
     Practice }o--o{ ReviewSetupPractice : reviewed
     ReviewSetup }o--o{ ReviewSetupPractice : reviewed
+    IdentityProvider }o--o{ StoppedRepository : has
+    Workspace }o--o{ StoppedRepository : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

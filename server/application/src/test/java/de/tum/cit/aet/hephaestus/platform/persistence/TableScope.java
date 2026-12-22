@@ -170,6 +170,7 @@ enum TableScope {
                         "slack_monitored_channel",
                         "slack_participant_consent",
                         "slack_thread",
+                        "stopped_repository",
                         "sync_job",
                         "team_context",
                         "team_element",
