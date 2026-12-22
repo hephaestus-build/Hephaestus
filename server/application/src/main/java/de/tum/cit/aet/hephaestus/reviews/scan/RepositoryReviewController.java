@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.RepositoryReviewRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportItemDTO;
@@ -59,16 +59,16 @@ public class RepositoryReviewController {
                     + " cost reaches budgetUsd. One repository review runs in a workspace at a time.")
     @AuditExempt(reason = "This operation changes execution state recorded on the review, not configuration or access")
     @ApiResponse(responseCode = "202", description = "Accepted")
-    public ResponseEntity<ReviewDTO> reviewRepository(
+    public ResponseEntity<ReviewRequestedDTO> reviewRepository(
             WorkspaceContext context,
             @RequestHeader("Idempotency-Key") UUID key,
             @Valid @RequestBody RepositoryReviewRequestDTO request) {
-        var review =
+        UUID reviewId =
                 requests.start(context.id(), SecurityUtils.getCurrentAccountId().orElseThrow(), key, request);
         return ResponseEntity.accepted()
                 .location(publicApiUrls.uri(
-                        "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}", context.slug(), review.id()))
-                .body(review);
+                        "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}", context.slug(), reviewId))
+                .body(new ReviewRequestedDTO(reviewId));
     }
 
     @GetMapping("/{reviewId}/report")

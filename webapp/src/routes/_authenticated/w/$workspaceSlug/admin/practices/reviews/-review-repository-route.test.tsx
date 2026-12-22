@@ -57,7 +57,7 @@ function serve(...answers: [Response, ...Response[]]) {
 	return sent;
 }
 
-const accepted = () => HttpResponse.json(STARTED, { status: 202 });
+const accepted = () => HttpResponse.json({ reviewId: STARTED.id }, { status: 202 });
 
 async function openDialog(user: ReturnType<typeof userEvent.setup>) {
 	await user.click(

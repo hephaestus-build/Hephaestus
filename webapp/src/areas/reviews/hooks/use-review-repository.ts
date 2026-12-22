@@ -48,7 +48,7 @@ export function useReviewRepository(workspaceSlug: string) {
 		},
 		/** Drops the last answer, once the reader asks for another review. */
 		forget: mutation.reset,
-		startedReviewId: here ? mutation.data?.id : undefined,
+		startedReviewId: here ? mutation.data?.reviewId : undefined,
 		dialog: {
 			open,
 			repositories,

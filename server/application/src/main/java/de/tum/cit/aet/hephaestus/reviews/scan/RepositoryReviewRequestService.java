@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.scan;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.RepositoryReviewRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -21,13 +19,12 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class RepositoryReviewRequestService {
     private final ReviewService service;
-    private final ReviewSummaryQueryService reviews;
     private final JsonMapper json;
 
     /** Not transactional: the request pins the repository, which fetches its mirror, outside any transaction. */
-    public ReviewDTO start(long workspaceId, long actorId, UUID key, RepositoryReviewRequestDTO request) {
+    public UUID start(long workspaceId, long actorId, UUID key, RepositoryReviewRequestDTO request) {
         long repository = PracticeReviewCoverageService.positiveId(request.repositoryItemId());
-        var id = service.request(ReviewRequest.builder()
+        return service.request(ReviewRequest.builder()
                 .workspaceId(workspaceId)
                 .itemId(repository)
                 .kind(ReviewKind.SCAN)
@@ -39,7 +36,6 @@ public class RepositoryReviewRequestService {
                 .practiceIds(List.of())
                 .reuse(true)
                 .build());
-        return reviews.view(workspaceId, id);
     }
 
     private String digest(long repository, RepositoryReviewRequestDTO request) {
