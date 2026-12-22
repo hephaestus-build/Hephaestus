@@ -259,7 +259,7 @@ It would also put their new observations in another setup lineage, and the last 
 - In decision 1: the `SCHEDULE` origin of a setup's review, and the key that the scheduler derives from a setup and a due time.
 - In decision 4: "The schedule of a setup extends `ReviewScheduleDTO`", and the sentence that keeps the scan routes until the cutover.
 - In § Consequences: the line on a scheduled and a requested review of one setup, and the line on the proofs of the cutover.
-- In § Confirmation: the proof of the cutover, and "with other CI evidence" in the parity proof.
+- In § Confirmation: the proof of the cutover, and "of one setup" and "with other CI evidence" in the parity proof. A repository review outside a team has no setup, and no source pins evidence from outside the commit.
 
 **Order of the work.** The first change deletes the setup scheduler. The second builds decisions 4, 5 and 6 as this amendment states them.
 The last change of [#5464](https://github.com/hephaestus-build/Hephaestus/issues/5464) lets a team request the review of its repository from its project page.

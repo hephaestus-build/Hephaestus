@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
@@ -189,6 +188,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         assertThat(scheduledFindings)
                 .containsExactly(tuple(FILES, SUMMARY, UTIL, "class Util {}"))
                 .isEqualTo(sarifResults(requested));
+        // Two separate histories would pass every comparison above.
         assertThat(baseline(requested)).as("the request continues the history").isEqualTo(scheduled.id());
 
         assertThat(history(upstream))
@@ -274,6 +274,14 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         assertThat(outside.itemVersion()).isNull();
         assertThat(outside.practices()).isEmpty();
         assertThat(outside.results()).isNull();
+        assertThat(history(upstream))
+                .as("the list names the team's review to an admin outside the team, without what it reviewed")
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.id()).isEqualTo(reviewed.id());
+                    assertThat(row.contentState()).isEqualTo(ReviewContentState.HIDDEN);
+                    assertThat(row.itemVersion()).isNull();
+                });
         for (String content : contentOf(reviewed)) refused(upstream.admin(), upstream, content, HttpStatus.NOT_FOUND);
 
         String teamReviews = "/team-projects/" + team + "/reviews";
@@ -414,7 +422,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         return "/practices/reviews/" + scan.id();
     }
 
-    /** Every admin route that returns what the review found. */
+    /** The admin routes that refuse a reader who may not see what the review found. The list and the detail hide it. */
     private static List<String> contentOf(Scan scan) {
         String report = "/practices/reviews/" + scan.id() + "/report";
         return List.of(review(scan) + "/coverage", report, report + "/items", report + "/problems", report + "/sarif");
