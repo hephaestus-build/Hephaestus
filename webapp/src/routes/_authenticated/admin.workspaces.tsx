@@ -10,7 +10,7 @@ import {
 	listMembershipsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceView } from "@/api/types.gen";
-import { accountName } from "@/areas/accounts/admin/users/account-labels";
+import { accountName } from "@/lib/account-name";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { WORKSPACE_ROLE_LABELS } from "@/areas/workspaces/admin/members/workspace-members";
 import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";

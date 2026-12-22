@@ -66,12 +66,6 @@
 		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
-		"id": "base>accounts:use-workspace-access>account-labels",
-		"owner": "base",
-		"reason": "A product module of the shared base uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
-	},
-	{
 		"id": "base>mentor:Header.stories>ConversationPanel",
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses ConversationPanel from mentor.",
@@ -142,12 +136,6 @@
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses trace-verdict from reviews.",
 		"removeWhen": "open-enum-registries.test no longer renders or reads trace-verdict."
-	},
-	{
-		"id": "base>reviews:review-status-defs.test>scan-display",
-		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses scan-display from reviews.",
-		"removeWhen": "review-status-defs.test no longer renders or reads scan-display."
 	},
 	{
 		"id": "base>reviews:unknown-wire-values.test>AppliedFacetPills",
@@ -238,24 +226,6 @@
 		"owner": "reviews",
 		"reason": "The two folders import each other.",
 		"removeWhen": "AppliedFacetPills moves to the shared base, and ReviewDayTime and reviewLevel move to practice-trace."
-	},
-	{
-		"id": "reviews>accounts:FeedbackLevel>account-labels",
-		"owner": "reviews",
-		"reason": "A product module of reviews uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
-	},
-	{
-		"id": "reviews>accounts:ResultLevel>account-labels",
-		"owner": "reviews",
-		"reason": "A product module of reviews uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
-	},
-	{
-		"id": "reviews>accounts:scan-display>account-labels",
-		"owner": "reviews",
-		"reason": "A product module of reviews uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
 		"id": "reviews>ai-models:ReviewLevel>usage-utils",
@@ -424,18 +394,6 @@
 		"owner": "workspaces",
 		"reason": "A product module of workspaces uses StepMarker from accounts.",
 		"removeWhen": "StepMarker moves to the shared base."
-	},
-	{
-		"id": "workspaces>accounts:use-workspace-mcp-client-grants>account-labels",
-		"owner": "workspaces",
-		"reason": "A product module of workspaces uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
-	},
-	{
-		"id": "workspaces>accounts:workspace-members>account-labels",
-		"owner": "workspaces",
-		"reason": "A product module of workspaces uses account-labels from accounts.",
-		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
 		"id": "workspaces>mentor:TeamAnswerUse>AnswerUseDisclosure",

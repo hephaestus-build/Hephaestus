@@ -1,5 +1,5 @@
 import type { WorkspaceMembership } from "@/api/types.gen";
-import { accountName } from "@/areas/accounts/admin/users/account-labels";
+import { accountName } from "@/lib/account-name";
 import { hasText } from "@/lib/text";
 import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
 

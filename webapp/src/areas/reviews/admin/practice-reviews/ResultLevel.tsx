@@ -9,7 +9,7 @@ import type {
 	ReviewBoundFeedback,
 	ReviewResultDetail,
 } from "@/api/types.gen";
-import { accountName } from "@/areas/accounts/admin/users/account-labels";
+import { accountName } from "@/lib/account-name";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import {

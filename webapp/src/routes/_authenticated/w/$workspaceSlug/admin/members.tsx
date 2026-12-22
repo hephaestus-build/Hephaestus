@@ -15,7 +15,7 @@ import {
 	removeMemberMutation,
 	setMemberHiddenMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { accountName } from "@/areas/accounts/admin/users/account-labels";
+import { accountName } from "@/lib/account-name";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	assignableWorkspaceRoles,

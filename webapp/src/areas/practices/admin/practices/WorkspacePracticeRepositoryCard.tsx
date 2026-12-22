@@ -50,6 +50,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { MonitoredRepositoryOptions } from "@/hooks/use-monitored-repositories";
 import { hasText } from "@/lib/text";
 
 /** What the practice repository is, as far as the console knows it. */
@@ -58,12 +59,6 @@ export type PracticeRepositoryCardState =
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
 	| { status: "empty" }
 	| { status: "set"; repository: PracticeRepository };
-
-/** The repositories the workspace monitors, which are the ones it can choose from. */
-export type MonitoredRepositoryOptions =
-	| { status: "loading" }
-	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
-	| { status: "ready"; options: { itemId: string; name: string }[] };
 
 export type PracticeRepositoryAction = "set" | "change" | "unset";
 

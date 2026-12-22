@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
-import type { MonitoredRepositoryOptions } from "@/areas/practices/admin/practices/WorkspacePracticeRepositoryCard";
 import { InlineLink } from "@/components/common/InlineLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -34,8 +33,8 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import type { MonitoredRepositoryOptions } from "@/hooks/use-monitored-repositories";
 import { formatCapUsd } from "@/lib/money";
-
 import { reviewBudgetError } from "@/lib/review-budget";
 
 export interface RepositoryReviewInput {

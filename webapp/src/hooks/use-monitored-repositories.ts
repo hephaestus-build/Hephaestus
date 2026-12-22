@@ -1,13 +1,18 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { listReviewItemsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import type { MonitoredRepositoryOptions } from "@/areas/practices/admin/practices/WorkspacePracticeRepositoryCard";
 import { readRetry } from "@/components/common/panel-state";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 
 const PICKER_PAGE_SIZE = 100;
+
+/** The repositories the workspace monitors, which are the ones it can choose from. */
+export type MonitoredRepositoryOptions =
+	| { status: "loading" }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
+	| { status: "ready"; options: { itemId: string; name: string }[] };
 
 /** Every repository the workspace monitors, read while a picker chooses one of them. */
 export function useMonitoredRepositories(

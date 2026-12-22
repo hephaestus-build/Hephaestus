@@ -35,6 +35,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.assertj.core.groups.Tuple;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -152,7 +153,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .exchange();
     }
 
-    private List<UUID> reviewIds(Upstream upstream) {
+    private List<@Nullable UUID> reviewIds(Upstream upstream) {
         return jdbc.queryForList(
                 "SELECT id FROM review WHERE workspace_id = ?",
                 UUID.class,

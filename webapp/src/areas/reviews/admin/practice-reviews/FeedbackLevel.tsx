@@ -9,7 +9,7 @@ import type {
 	FeedbackSend,
 	ReviewFeedbackDetail,
 } from "@/api/types.gen";
-import { accountName } from "@/areas/accounts/admin/users/account-labels";
+import { accountName } from "@/lib/account-name";
 import { FeedbackChecks } from "@/areas/reviews/practice-trace/FeedbackChecks";
 import {
 	DELIVERY_STATE_DEFS,

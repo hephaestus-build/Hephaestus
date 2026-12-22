@@ -12,7 +12,7 @@ import type {
 } from "@/api/types.gen";
 import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ReviewDayTime } from "@/areas/reviews/admin/practice-reviews/ReviewDayTime";
-import { accountName } from "@/areas/accounts/admin/users/account-labels";
+import { accountName } from "@/lib/account-name";
 import {
 	PracticeTabsList,
 	PracticeTabsRail,
