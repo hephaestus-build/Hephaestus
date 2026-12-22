@@ -64,6 +64,21 @@ export function foundPresent(events: ImageEvent[]): boolean {
 	);
 }
 
+/**
+ * Whether the resource's Ready condition is True. A controller writes the status after the resource
+ * exists, so a resource without one is not ready yet.
+ */
+export function isReady(resource: unknown, label: string): boolean {
+	const { status } = asRecord(resource, label);
+	if (status === undefined) {
+		return false;
+	}
+	const conditions = asRecord(status, `${label}.status`).conditions ?? [];
+	return asArray(conditions, `${label}.status.conditions`)
+		.map((condition) => asRecord(condition, "condition"))
+		.some((condition) => condition.type === "Ready" && condition.status === "True");
+}
+
 async function waitFor(
 	what: string,
 	check: () => Promise<boolean>,
@@ -173,13 +188,7 @@ async function main(): Promise<void> {
 					).items,
 					"Pods.items",
 				);
-				const ready = pods.find((pod) =>
-					asArray(at(pod, ["status", "conditions"], "Pod") ?? [], "conditions").some(
-						(condition) =>
-							asRecord(condition, "condition").type === "Ready" &&
-							asRecord(condition, "condition").status === "True",
-					),
-				);
+				const ready = pods.find((pod) => isReady(pod, "Pod"));
 				holder =
 					ready === undefined ? "" : asString(at(ready, ["metadata", "name"], "Pod"), "Pod name");
 				return holder !== "";
@@ -229,19 +238,7 @@ async function main(): Promise<void> {
 		);
 		await waitFor(
 			"the sandbox becoming ready",
-			async () =>
-				asArray(
-					at(
-						await json(["-n", SANDBOXES, "get", "sandboxclaim", claim]),
-						["status", "conditions"],
-						"claim",
-					) ?? [],
-					"conditions",
-				).some(
-					(condition) =>
-						asRecord(condition, "condition").type === "Ready" &&
-						asRecord(condition, "condition").status === "True",
-				),
+			async () => isReady(await json(["-n", SANDBOXES, "get", "sandboxclaim", claim]), "claim"),
 			120_000,
 		);
 		const readyMs = Date.now() - started;

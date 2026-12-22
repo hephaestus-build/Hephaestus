@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,11 +34,13 @@ public class IdentityProviderQuery implements IdentityProviderLookup {
 
     @Override
     public Optional<Provider> findByOrigin(IdentityProviderType type, String origin) {
+        if (type.sourceOrigin(origin).isEmpty()) return Optional.empty();
         // Retained provider namespaces may spell the same exact origin differently.
         return providers
                 .findViewByTypeAndServerUrl(type, origin)
                 .or(() -> providers.findViewsByType(type).stream()
-                        .filter(provider -> ScmOrigin.of(provider.serverUrl()).equals(Optional.of(origin)))
+                        .filter(provider ->
+                                type.sourceOrigin(provider.serverUrl()).equals(Optional.of(origin)))
                         .findFirst());
     }
 

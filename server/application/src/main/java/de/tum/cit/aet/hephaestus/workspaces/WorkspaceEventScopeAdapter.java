@@ -36,9 +36,18 @@ class WorkspaceEventScopeAdapter implements WorkspaceEventScope {
 
     @Override
     public Optional<Admitted> admitted(long workspaceId) {
+        return inStatus(workspaceId, Set.of(Workspace.WorkspaceStatus.ACTIVE));
+    }
+
+    @Override
+    public Optional<Admitted> admittedForRemoval(long workspaceId) {
+        return inStatus(workspaceId, Set.of(Workspace.WorkspaceStatus.ACTIVE, Workspace.WorkspaceStatus.SUSPENDED));
+    }
+
+    private Optional<Admitted> inStatus(long workspaceId, Set<Workspace.WorkspaceStatus> statuses) {
         return workspaces
                 .findById(workspaceId)
-                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
+                .filter(workspace -> statuses.contains(workspace.getStatus()))
                 .filter(scopeFilter::isWorkspaceAllowed)
                 .map(workspace -> new Admitted(workspaceId, workspace.getAccountLogin()));
     }

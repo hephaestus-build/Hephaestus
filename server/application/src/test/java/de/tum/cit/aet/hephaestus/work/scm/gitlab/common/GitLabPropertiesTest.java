@@ -26,6 +26,12 @@ class GitLabPropertiesTest {
         context.run(started -> assertThat(started).hasNotFailed());
     }
 
+    @Test
+    void shouldStartWhenOnlyKeyedLoginProvidersHaveAnAddress() {
+        context.withPropertyValues(DEFAULT_SERVER_URL)
+                .run(started -> assertThat(started).hasNotFailed());
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {"https://gitlab.example.com", "https://gitlab.example.com/", "https://gitlab.example.com:8443"})

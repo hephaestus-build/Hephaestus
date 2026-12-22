@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Every handler of a {@link WorkspaceScopedController} takes the {@link WorkspaceContext} it serves. The rule reads
- * only the compiled classes, so it runs with the architecture tests, in pull request CI and before a push. It checks
+ * only the compiled classes, so it runs with the architecture tests in pull request CI. It checks
  * every such controller of the application, also one whose bean a runtime role or a condition leaves out.
  */
 @Tag("architecture")

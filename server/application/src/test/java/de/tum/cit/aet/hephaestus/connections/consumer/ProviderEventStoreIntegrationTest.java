@@ -9,7 +9,10 @@ import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlFailures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.lang.ref.Reference;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +54,9 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private WorkspaceRepository workspaces;
+
     @BeforeEach
     void clean() {
         databaseTestUtils.cleanDatabase();
@@ -77,6 +83,23 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         Claimed next = store.claim(LEASE).orElseThrow();
         assertThat(next.id()).isEqualTo(id);
         return next;
+    }
+
+    @Test
+    void shouldClaimOnlyARemovalNoticeOfAPausedWorkspace() {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-claim"));
+        // The rename has the subject scope of the notice, and is older.
+        long rename = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.channel_rename");
+        long notice = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.app_uninstalled");
+        workspace.suspend();
+        workspace = workspaces.save(workspace);
+
+        assertThat(store.claim(LEASE)).get().extracting(Claimed::id).isEqualTo(notice);
+        assertThat(store.claim(LEASE)).isEmpty();
+
+        workspace.resume();
+        workspaces.save(workspace);
+        assertThat(store.claim(LEASE)).get().extracting(Claimed::id).isEqualTo(rename);
     }
 
     private static Throwable badGateway() {

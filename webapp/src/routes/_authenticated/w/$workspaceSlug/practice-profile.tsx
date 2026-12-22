@@ -10,21 +10,37 @@ import { z } from "zod";
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
+import { composeGroupOverview, composeOverview } from "@/areas/mentor/feedback/compose-overview";
+import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
+import {
+	feedbackSearch,
+	type PracticeTab,
+	type FeedbackTab,
+} from "@/areas/mentor/feedback/feedback-search";
+import { ObservationFeedback } from "@/areas/mentor/feedback/ObservationFeedback";
+import {
+	PracticeGroupDetailDrawer,
+	type PracticeLevelParts,
+} from "@/areas/mentor/feedback/PracticeGroupDetailDrawer";
+import {
+	PracticeProfilePage,
+	type PracticeProfilePageProps,
+} from "@/areas/mentor/feedback/PracticeProfilePage";
+import {
+	useFollowClosedCopy,
+	useOwnCopyOnTheWork,
+} from "@/areas/mentor/hooks/use-own-copy-on-the-work";
+import {
+	type PracticeGroupDetail,
+	usePracticeGroupDetail,
+} from "@/areas/mentor/hooks/use-practice-group-detail";
+import { usePracticePageFeedback } from "@/areas/mentor/hooks/use-practice-page-feedback";
+import { usePracticeProfileOverview } from "@/areas/mentor/hooks/use-practice-profile-overview";
 import {
 	offersGuide,
 	PracticeGuidance,
 } from "@/areas/practices/practice-guidance/PracticeGuidance";
 import { PracticeGuidanceOnly } from "@/areas/practices/practice-guidance/PracticeGuidanceOnly";
-import {
-	useFollowClosedCopy,
-	useOwnCopyOnTheWork,
-} from "@/areas/reviews/hooks/use-own-copy-on-the-work";
-import {
-	type PracticeGroupDetail,
-	usePracticeGroupDetail,
-} from "@/areas/reviews/hooks/use-practice-group-detail";
-import { usePracticePageFeedback } from "@/areas/reviews/hooks/use-practice-page-feedback";
-import { usePracticeProfileOverview } from "@/areas/reviews/hooks/use-practice-profile-overview";
 import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-profile-reviews";
 import {
 	REVIEW_PAGE_SIZE,
@@ -35,15 +51,6 @@ import { isFocusSwitchStep } from "@/areas/reviews/practice-focus/practice-focus
 import { ProfileFocusFooter } from "@/areas/reviews/practice-focus/profile-focus-footer";
 import { usePracticeFocusSwitch } from "@/areas/reviews/practice-focus/use-practice-focus-switch";
 import { AllPracticeGroupsTable } from "@/areas/reviews/practice-profile/AllPracticeGroupsTable";
-import {
-	composeGroupOverview,
-	composeOverview,
-} from "@/areas/reviews/practice-profile/compose-overview";
-import {
-	feedbackSearch,
-	type PracticeTab,
-	type FeedbackTab,
-} from "@/areas/reviews/practice-profile/feedback-search";
 import {
 	type ObservationFilter,
 	observationLinkFilter,
@@ -56,27 +63,14 @@ import {
 	practiceTimeframe,
 } from "@/areas/reviews/practice-profile/practice-level-slots";
 import {
-	PRACTICE_PROFILE_LEVEL_KINDS,
-	openLevelId,
 	observationFilters,
 	observationWorkSchema,
 	practiceGroupSortSchema,
 	profileReviewSearchSchema,
-	practiceGroupLevel,
-	practiceLevel,
 	REVIEW_SELECTION_CLEARED,
-	reviewLevel,
 	reviewRangeStart,
 } from "@/areas/reviews/practice-profile/practice-profile-search";
-import {
-	PracticeGroupDetailDrawer,
-	type PracticeLevelParts,
-} from "@/areas/reviews/practice-profile/PracticeGroupDetailDrawer";
 import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
-import {
-	PracticeProfilePage,
-	type PracticeProfilePageProps,
-} from "@/areas/reviews/practice-profile/PracticeProfilePage";
 import {
 	PRACTICE_PROFILE_INTRO,
 	PRACTICE_PROFILE_TITLE,
@@ -87,12 +81,10 @@ import { firstRunApplies, ProfileFirstRun } from "@/areas/reviews/practice-profi
 import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
 import { ProfileReviewsLevel } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { ObservationFeedback } from "@/areas/reviews/profile/ObservationFeedback";
 import {
 	ObservationDetailSkeleton,
 	ReviewResultDetails,
 } from "@/areas/reviews/profile/ReviewResultRow";
-import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/reviews/vocabulary/CopyOnTheWork";
 import { sortPracticeGroups } from "@/areas/reviews/vocabulary/practice-group-list-order";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
@@ -113,6 +105,13 @@ import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLi
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import { PageBack } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
+import {
+	PRACTICE_PROFILE_LEVEL_KINDS,
+	openLevelId,
+	practiceGroupLevel,
+	practiceLevel,
+	reviewLevel,
+} from "@/components/practice-vocabulary/practice-profile-address";
 import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";

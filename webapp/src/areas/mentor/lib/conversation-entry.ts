@@ -15,6 +15,7 @@ import {
 	zConversationRead,
 	zConversationTurn,
 	zConversationTurnRequest,
+	zConversationVoteRequest,
 } from "@/api/zod.gen";
 
 export type ConversationLiveEvent =
@@ -64,6 +65,20 @@ export function parseLiveEvent(type: string, data: string): ConversationLiveEven
 export function turnRequestOf(variables: unknown): ConversationTurnRequest | undefined {
 	const parsed = z.object({ body: zConversationTurnRequest }).safeParse(variables);
 	return parsed.success ? parsed.data.body : undefined;
+}
+
+const zVoteCast = z.object({
+	entryId: z.string(),
+	/** `null` clears the vote. */
+	vote: zConversationVoteRequest.shape.vote.nullable(),
+});
+
+/** A vote the developer casts on one message. */
+export type VoteCast = z.infer<typeof zVoteCast>;
+
+/** A vote that is still on its way, read back from the mutation cache. */
+export function voteCastOf(variables: unknown): VoteCast | undefined {
+	return zVoteCast.safeParse(variables).data;
 }
 
 /**

@@ -8,54 +8,41 @@ Replay a provider event after you fix the cause that made it a dead letter.
 An event becomes a dead letter in three cases:
 
 - Its parser fails.
-- An unknown failure repeats 10 times. An expired lease counts as one such failure.
-- A temporary failure, such as a provider that is down, lasts longer than 6 hours from its first temporary failure (`hephaestus.integration.consumer.poison.transient-window`).
+- An unknown failure repeats 10 times (`hephaestus.integration.consumer.poison.max-attempts`). An expired lease counts as one such failure.
+- A temporary failure, such as a provider that is down, happens again 6 hours or more after the first one (`hephaestus.integration.consumer.poison.transient-window`).
 
 After a provider outage, replay its dead letters when the provider answers again.
-A dead letter keeps its payload in the provider event inbox for 30 days ([How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event)).
-
-No web app screen lists dead letters. Use the API.
+A dead letter keeps its payload in the provider event inbox for 30 days (`hephaestus.integration.consumer.dead-retention`).
+[How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) has every retention time.
+The 10 times, the 6 hours and the 30 days are defaults.
 
 ## Before you start
 
 - For a workspace's events, you need the workspace admin role.
 - For a GitHub App installation event that has no workspace, you need the instance admin role and a recent sign-in.
-- You need the access token of that account, as [Call the API](./instance-admin#call-the-api) describes.
-- Find the cause in the server log. Read `error.root_type` and the sanitized stack frames of the event's first attempt. A record with the `errorClass` `LeaseExpired` has none. Check why the servers stopped, or why they lost the database.
+- Find the cause in the server log. The page shows the number of the event, which the log calls `integration.event.id`.
+  Read `error.root_type` and the sanitized stack frames of its `integration.message.captured` record.
+  An event with the error type `LeaseExpired` has none. Check why the servers stopped, or why they lost the database.
 
-## List the dead letters
+## Find the event
 
 1. Fix the parser, or restore the connection that the handler needs.
-2. List the dead letters of the workspace:
+2. Open the page that lists the event:
 
-   ```bash
-   curl --header "Authorization: Bearer <access token>" \
-     "https://<host>/api/workspaces/<workspace slug>/integrations/dead-letters"
-   ```
+   | Event | Page |
+   | --- | --- |
+   | An event of a workspace | **Administration → Integrations** in that workspace, then **Review failed events** in the warning |
+   | A GitHub App installation event that has no workspace | **Instance administration → Failed events** |
 
-   Replace `<access token>` with the access token, `<host>` with the instance host name, and `<workspace slug>` with the slug of the workspace.
-   For installation events, use `GET /api/admin/integration/dead-letters`.
+3. Find the event by its provider, its number and its error type.
 
-3. Find the record of the event in `content`.
-   Each record has its `id`, `provider`, `errorClass`, `receivedAt`, `failedAt`, `replayedAt` and `replayedBy`.
-4. If the response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to read the next page.
+The warning shows only while the workspace has a failed event.
+The pages do not show payloads or headers.
 
-A page holds up to 100 records in ID order.
-The API does not return payloads or headers.
+## Replay the event
 
-## Replay a record
-
-1. Replay the record:
-
-   ```bash
-   curl --request POST --header "Authorization: Bearer <access token>" \
-     "https://<host>/api/workspaces/<workspace slug>/integrations/dead-letters/<id>/replays"
-   ```
-
-   Replace `<id>` with the `id` of the record.
-   For an installation event, use `POST /api/admin/integration/dead-letters/<id>/replays`.
-
-2. Check that the response has a `replayedAt` time.
+1. Select **Replay**.
+2. If Hephaestus asks you to confirm access, sign in again. Then select **Replay** once more.
 
 The event goes back to the inbox as a first attempt, at the head of its resource's order.
 A replay does not rewind the later events of that resource.
@@ -63,14 +50,30 @@ The authentication audit trail records each installation replay.
 
 ## Check that it worked
 
-1. List the dead letters again.
-2. Check that the replayed record is not in the list.
+1. Keep the page open. It reads the list again every 15 seconds after a replay.
+2. Check that the event does not change to **Failed again**.
 
-An event that fails again comes back with its `replayedAt` time.
+An unknown failure can repeat for several minutes before the event becomes a dead letter again.
+A temporary failure repeats for about 6 hours first.
+The page cannot show that the replay succeeded. It shows only when the event fails again.
+After you reload the page, a replayed event is in the list only if it failed again.
+
+If you suspend the workspace after the replay, the event waits until the workspace is active. Only a notice from Slack that the app was removed or lost its access does not wait.
+
+## Use the API
+
+A script can do the same steps. [Call the API](./instance-admin#call-the-api) describes the access token.
+
+| Task | Workspace events | Installation events |
+| --- | --- | --- |
+| List a page of up to 100 records | `GET /api/workspaces/<workspace slug>/integrations/dead-letters` | `GET /api/admin/integration/dead-letters` |
+| Replay one record | `POST /api/workspaces/<workspace slug>/integrations/dead-letters/<id>/replays` | `POST /api/admin/integration/dead-letters/<id>/replays` |
+
+If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to read the next page.
 
 ## Troubleshooting
 
-| Answer | Cause |
-| --- | --- |
-| `404` | The record is not a dead letter of that workspace. You replayed it already, or it belongs to another workspace. |
-| `503` on an installation replay | The server could not write the audit record. It queued nothing. Try again. |
+| Message | API answer | Cause |
+| --- | --- | --- |
+| **We could not replay event …** | `404` | The record is not a dead letter of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. |
+| **The replay could not be recorded.** | `503` on an installation replay | The server could not write the audit record. It queued nothing. Try again. |
