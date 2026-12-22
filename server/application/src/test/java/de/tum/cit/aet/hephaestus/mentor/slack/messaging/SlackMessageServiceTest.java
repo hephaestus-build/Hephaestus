@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -16,6 +18,8 @@ import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBots.BoundBot;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswer;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -57,6 +61,9 @@ class SlackMessageServiceTest extends BaseUnitTest {
     @Mock
     private SlackCredentialProvider credentialProvider;
 
+    @Mock
+    private SlackTokenAnswers tokenAnswers;
+
     private SlackMessageService service;
     private SlackRateLimitTracker rateLimits;
 
@@ -73,6 +80,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
         rateLimits = new SlackRateLimitTracker(new SimpleMeterRegistry());
         service = new SlackMessageService(
                 credentialProvider,
+                tokenAnswers,
                 rateLimits,
                 EgressGuards.of(() -> silentModeEngaged, () -> false),
                 new SlackMetrics(new SimpleMeterRegistry()),
@@ -128,6 +136,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
             var local = new SlackMessageService(
                     SlackSendFence.client(localConfig(slackApi, 1000)),
                     credentialProvider,
+                    tokenAnswers,
                     new SlackRateLimitTracker(new SimpleMeterRegistry()),
                     EgressGuards.open(),
                     new SlackMetrics(new SimpleMeterRegistry()),
@@ -173,6 +182,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
             var local = new SlackMessageService(
                     SlackSendFence.client(config),
                     credentialProvider,
+                    tokenAnswers,
                     new SlackRateLimitTracker(new SimpleMeterRegistry()),
                     EgressGuards.open(),
                     new SlackMetrics(new SimpleMeterRegistry()),
@@ -538,6 +548,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
         return new SlackMessageService(
                 SlackSendFence.client(config),
                 credentialProvider,
+                tokenAnswers,
                 rateLimits,
                 EgressGuards.of(() -> silentModeEngaged, () -> false),
                 new SlackMetrics(new SimpleMeterRegistry()),
@@ -556,6 +567,45 @@ class SlackMessageServiceTest extends BaseUnitTest {
         ByteString body = request.getBody();
         assertThat(body).isNotNull();
         return body == null ? "" : body.utf8();
+    }
+
+    @Test
+    void shouldReportATokenThatSlackRefusesExceptWhileARestoreReads() throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            api.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    return json("{\"ok\":false,\"error\":\"token_revoked\"}");
+                }
+            });
+            api.start();
+            String token = "xoxb-" + UUID.randomUUID();
+            when(credentialProvider.resolveActive(7L)).thenReturn(Optional.of(new BearerToken(token, null)));
+            when(credentialProvider.resolveRestoreTeam(7L, "T1"))
+                    .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken(token, null))));
+            try (var local = serviceWithLocalSlack(localConfig(api, SlackMessageService.NATIVE_CALL_TIMEOUT_MS))) {
+                assertThatThrownBy(() -> local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> true))
+                        .isInstanceOf(SlackSendException.class);
+                assertThat(api.getRequestCount()).isPositive();
+                verifyNoInteractions(tokenAnswers);
+
+                List<Runnable> calls = List.of(
+                        () -> local.lookupConversation(7L, "C1"),
+                        () -> assertThatThrownBy(() -> local.isCurrentFullMember(7L, "T1", "U1"))
+                                .isInstanceOf(RuntimeException.class),
+                        () -> assertThatThrownBy(() -> local.postAdmitted(
+                                        7L,
+                                        new SlackMessageService.Outgoing("D1", null, List.of(), "hi", null),
+                                        () -> true))
+                                .isInstanceOf(SlackSendException.class));
+                for (Runnable call : calls) {
+                    call.run();
+                    // The SDK can ask auth.test before the call, and that answer counts too.
+                    verify(tokenAnswers, atLeastOnce()).answered(7L, token, SlackTokenAnswer.ENDED);
+                    clearInvocations(tokenAnswers);
+                }
+            }
+        }
     }
 
     @Test

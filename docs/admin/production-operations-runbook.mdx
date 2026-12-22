@@ -103,7 +103,29 @@ Thus, use a staging server if you have one.
 | `HephaestusCommitIdentityResolutionUnanswered` | More emails used their 5 attempts than the provider answered in 6 hours. Near the end of a run, a few unanswered emails also fire it. | Read the `Commit identity correction failed` log for the queue ID and the cause. A missing answer changes no link. | After the fix, [ask again](./correct-commit-links#ask-again-after-a-provider-outage). |
 | `HephaestusProviderRemovalNeedsConfirmation` | A provider removal or authorization stayed unresolved for an hour. An uncertain Slack exchange can also need it. | Open **Instance administration → Provider removals**. Restore the authorization, or confirm out of band that the old resource is gone. Then release the block, as [Provider removals](./instance-admin#provider-removals) describes. | The open count falls. |
 | `HephaestusProviderRemovalFailing` | Hephaestus failed more than once in 3 hours to process a removal. The provider did not cause it. The removal stays recorded, and the server tries it again at least once an hour. | Search the server log for `integration.provider_repair.failed`. Its `error.type` names the fault, and `provider_repair.id` names the removal. For a database or key error, fix that cause. For another type, report a defect with these two fields. | `integration_provider_repair_attempts_total` with `outcome="internal_error"` stops increasing. |
+| `HephaestusConnectionCredentialRefused` | A provider refuses the stored token or API key of at least one active workspace, for example because it expired or its owner left. That workspace gets nothing new from the tool, and its work gets old. The alert has the `kind` only. | [Find the workspaces with a refused credential](#find-the-workspaces-with-a-refused-credential). Ask an owner or admin of each one to replace the credential: [GitHub or GitLab](/user/workspace#replace-a-refused-token), [Slack](/user/integrations#reconnect-slack), or [Outline](/user/integrations#replace-the-outline-api-key). They also got an email, if their connection alerts and the instance email are on. After a restore, silent mode can have cancelled this email. If many workspaces of one provider fail at the same time, check that provider first. For Slack, also check that the Slack app allows the IP address of the server. | `integration_connection_attention` with `problem="credential_revoked"` returns to 0. If the provider refuses the new token too, the count rises again. |
 | `HephaestusReviewModelsUntested` | Enabled review models had no finished tool-choice test for an hour. Their reviews let the model decide when to call its tool, which is less reliable. The `scope` label says whether the models are the instance's or a workspace's. | Open **Instance administration → AI models**, or the workspace's **Administration → AI models** for `workspace`. Open a **Not tested** model and click **Test tool choice**. The form then names the cause, such as the key or the budget. Fix it and test again. Ask a workspace admin to do this for a workspace model. For the tests that ran at start, the server log records `llm.model.tool_choice_test.not_finished` and `llm.model.tool_choice_test.skipped` with the cause. Only models of active team workspaces count. | `llm_review_models_unforced_tool_choice` with `state="unknown"` returns to 0 for that scope. |
+
+#### Find the workspaces with a refused credential
+
+Read the workspaces from the bundled database.
+If you use an external database, run the same query there.
+Keep the rows whose `kind` is the `kind` of the alert.
+
+```bash
+kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
+  sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT w.id, w.slug, c.kind
+  FROM connection c JOIN workspace w ON w.id = c.workspace_id
+ WHERE c.attention_problem = 'CREDENTIAL_REVOKED' AND c.state = 'ACTIVE' AND w.status = 'ACTIVE'
+ ORDER BY w.id;
+SQL
+```
+
+The query shows the current state.
+The log record `integration.credential.refused` shows when a refusal started, with its `workspace.id` and `integration.kind`.
+Do not use the log to find the workspaces.
+It also has refusals that are solved, and Slack connections that ended.
 
 #### Replay exhausted durable work
 

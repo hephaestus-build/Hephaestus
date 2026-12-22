@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -38,6 +39,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
     private final WorkspaceLocks workspaces;
     private final OutlineOriginPolicy originPolicy;
     private final WorkspaceSummaryQuery workspaceStates;
+    private final IntegrationAttention attention;
 
     @Override
     public Optional<Install> findActive(long workspaceId) {
@@ -95,6 +97,19 @@ public class OutlineConnectionResolver implements OutlineAccess {
                                 grant.connection().credentialGeneration())
                         .isPresent()
                 && current(grant).isPresent();
+    }
+
+    @Override
+    public void observeKey(Grant grant, String key, boolean refused) {
+        try {
+            attention.observeCredential(IntegrationKind.OUTLINE, grant.workspaceId(), key, refused);
+        } catch (RuntimeException e) {
+            // The next answer about this key brings the record again. It must not replace the answer of Outline.
+            log.warn(
+                    "Could not record whether Outline accepts a key: workspaceId={}, error={}",
+                    grant.workspaceId(),
+                    e.getClass().getSimpleName());
+        }
     }
 
     /**

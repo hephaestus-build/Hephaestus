@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Arrays;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @WorkspaceAgnostic("The barrier holds the sends of the whole instance")
-public class RestoreBarrier {
+public class RestoreBarrier implements RestoreBarrierHistory {
 
     /**
      * True while the barrier is down. An uncorrelated subquery of one row, so PostgreSQL tests it once per statement.
@@ -40,6 +41,12 @@ public class RestoreBarrier {
     @Transactional(readOnly = true)
     public boolean isUp() {
         return barrier.isUp();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> lastHeldSince() {
+        return barrier.findBarrier().map(RestoreBarrierRepository.BarrierRow::getHeldSince);
     }
 
     public record Raised(Instant heldSince, int marked) {}

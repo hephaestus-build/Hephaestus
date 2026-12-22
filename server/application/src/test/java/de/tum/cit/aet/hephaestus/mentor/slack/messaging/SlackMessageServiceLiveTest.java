@@ -71,6 +71,7 @@ class SlackMessageServiceLiveTest {
                 connectionService, CredentialReaders.forTests(converter), mock(SlackBots.class));
         SlackMessageService service = new SlackMessageService(
                 credentialProvider,
+                (_, _, _) -> {},
                 new SlackRateLimitTracker(new SimpleMeterRegistry()),
                 EgressGuards.open(),
                 new SlackMetrics(new SimpleMeterRegistry()),

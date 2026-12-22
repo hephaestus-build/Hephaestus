@@ -4,9 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -31,6 +33,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     static final Duration EXPIRES_AFTER = Duration.ofHours(24);
 
     private final IntegrationAttention attention;
+    private final ConnectionQueries connections;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
     private final NotificationSubscriptionService subscriptions;
@@ -119,15 +122,26 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 unsubscribeLinks.url(token.get())));
     }
 
-    private static String description(IntegrationAttentionChangedEvent change, Tool tool) {
-        String text = change.recovered() ? closed(change.problem(), tool) : problem(change.problem(), tool);
+    private String description(IntegrationAttentionChangedEvent change, Tool tool) {
+        String text = change.recovered()
+                ? closed(change.problem(), tool)
+                : hasEnded(change, tool) ? tool.ended() + tool.afterReconnect() : problem(change.problem(), tool);
         return text.formatted(tool.name());
+    }
+
+    /** The data of an ended connection is erased with it. Until then, a refused token erases nothing. */
+    private boolean hasEnded(IntegrationAttentionChangedEvent change, Tool tool) {
+        return !tool.ended().isEmpty()
+                && change.problem() == Problem.CREDENTIAL_REVOKED
+                && connections.findByWorkspaceId(change.workspaceId()).stream()
+                        .anyMatch(connection -> connection.id() == change.connectionId()
+                                && connection.state() == IntegrationState.UNINSTALLED);
     }
 
     private static String problem(Problem problem, Tool tool) {
         return switch (problem) {
             case CREDENTIAL_EXPIRING -> "Hephaestus has no new token for %s. Replace the token now.";
-            case CREDENTIAL_REVOKED -> tool.refused() + tool.afterReconnect();
+            case CREDENTIAL_REVOKED -> tool.refused();
             case PROVIDER_SUSPENDED ->
                 "The workspace is suspended too, so nothing syncs and members cannot open it. First unsuspend the app in %s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
             case WEBHOOK_UNAVAILABLE ->
@@ -169,27 +183,34 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     /**
      * @param refused what a refused credential stops, and what the admin does about it
-     * @param afterReconnect what a new connection does not bring back, or empty
+     * @param ended what happened when the tool itself ended the connection, or empty if it cannot
+     * @param afterReconnect what a new connection does not bring back after the old one ended, or empty
      */
-    private record Tool(String name, String page, String refused, String afterReconnect) {
+    private record Tool(String name, String page, String refused, String ended, String afterReconnect) {
         private static final String REPLACE_TOKEN =
                 "Nothing syncs from %s while it refuses the token. Replace the token.";
         private static final String CONNECT_AGAIN = "Hephaestus cannot use %s until you connect it again.";
 
         static Tool of(IntegrationKind kind) {
             return switch (kind) {
-                case GITHUB -> new Tool("GitHub", "/scm", REPLACE_TOKEN, "");
-                case GITLAB -> new Tool("GitLab", "/scm", REPLACE_TOKEN, "");
+                case GITHUB -> new Tool("GitHub", "/scm", REPLACE_TOKEN, "", "");
+                case GITLAB -> new Tool("GitLab", "/scm", REPLACE_TOKEN, "", "");
                 case SLACK ->
                     new Tool(
                             "Slack",
                             "/slack",
-                            // Slack reports it only after the connection ended, and its data is erased with it.
+                            "Slack refuses the token that Hephaestus uses. " + CONNECT_AGAIN,
                             "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. "
                                     + CONNECT_AGAIN,
-                            " A new connection has no channels: add each channel that you want, then select Activate monitoring in its menu.");
-                case OUTLINE -> new Tool("Outline", "/outline", CONNECT_AGAIN, "");
-                case FIGMA -> new Tool("Figma", "", CONNECT_AGAIN, "");
+                            " If Slack ended the access, a new connection has no channels: add each channel that you want, then select Activate monitoring in its menu.");
+                case OUTLINE ->
+                    new Tool(
+                            "Outline",
+                            "/outline",
+                            "Outline refuses the API key that Hephaestus uses, for example because the key was deleted or has expired, or because Outline suspended its owner. Replace the key.",
+                            "",
+                            "");
+                case FIGMA -> new Tool("Figma", "", CONNECT_AGAIN, "", "");
             };
         }
     }

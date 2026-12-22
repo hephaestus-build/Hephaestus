@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -297,6 +298,49 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(IntegrationState.ACTIVE);
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(neighbour.getId(), CHANNEL, TS))
                 .isTrue();
+    }
+
+    @Test
+    void shouldEraseWithoutANoticeWhenSlackConfirmsThatARefusedTokenEnded() {
+        var conversation = seedConversation();
+
+        uninstallService.onEndedToken(workspaceId, new BearerToken("xoxb-erase", null));
+
+        assertErased(conversation);
+        assertThat(stored().getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(stored().getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+    }
+
+    @Test
+    void shouldKeepARestoredInstallationAfterTheRestoreHoldEndedUntilAnAdminConnectsAgain() {
+        var conversation = seedConversation();
+        jdbcTemplate.update(
+                "INSERT INTO restore_barrier (id, held_since, lifted_at) VALUES (1, clock_timestamp() - interval '1 minute', clock_timestamp())");
+
+        uninstallService.onEndedToken(workspaceId, new BearerToken("xoxb-erase", null));
+
+        assertKept(conversation);
+        assertThat(stored().getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+        verifyNoInteractions(slackOAuthClient);
+
+        ConnectionFixtures.end(connectionLifecycle, stored());
+        ConnectionFixtures.connect(connectionLifecycle, stored());
+        var reconnected = stored();
+        reconnected.setCredentials(new BearerToken("xoxb-reconnected", null), credentialConverter);
+        connectionRepository.saveAndFlush(reconnected);
+        uninstallService.onEndedToken(workspaceId, new BearerToken("xoxb-reconnected", null));
+
+        assertErased(conversation);
+    }
+
+    @Test
+    void shouldKeepAReconnectedInstallationWhenACallWithTheOldTokenWasRefused() {
+        var conversation = seedConversation();
+
+        uninstallService.onEndedToken(workspaceId, new BearerToken("xoxb-before-the-reconnect", null));
+
+        assertKept(conversation);
+        verifyNoInteractions(slackOAuthClient);
     }
 
     @Test

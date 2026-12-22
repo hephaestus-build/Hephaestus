@@ -664,6 +664,45 @@ One instance-wide lock orders every removal of team message and team guidance te
 
 `taker` is `workspace_purge`, `practice_delete`, `team_guidance_erasure`, `team_message_erasure`, `team_question_withdrawal`, `team_message_writer` or `team_guidance_writer`. A `team_message_writer` or `team_guidance_writer` shares the lock with other writers. The buckets are at 1 s, 10 s and 60 s. A wait in a database trigger is not in this metric: the database logs each wait above one second as `team redaction lock waited`.
 
+## Connection metrics
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `integration_connection_attention` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin. Each server reads the stored state at most every ten seconds |
+
+`kind` is `github`, `gitlab`, `slack`, `outline` or `figma`.
+`problem` is `credential_revoked`, `credential_expiring`, `provider_suspended`, `webhook_unavailable` or `webhook_at_other_address`.
+A connection has at most one problem.
+The labels name no workspace.
+
+Each server reports the same count, so take the maximum, not the sum.
+If a read fails, the metric keeps its last values and the server logs `integration.attention.count_failed`.
+Before the first successful read, the value is `NaN`.
+
+The server records a refused credential from the answers to its own calls:
+
+| `kind` | An answer that counts as a refusal |
+| --- | --- |
+| `github`, `gitlab` | Status `401` for a stored token. The tokens of a GitHub App renew automatically and do not count |
+| `slack` | The error `invalid_auth` or `token_expired` |
+| `outline` | Status `401`, or status `403` with the error `user_suspended` |
+
+The Slack errors `token_revoked` and `account_inactive` mean that the token has ended.
+Hephaestus then asks Slack once more, and disconnects Slack if Slack confirms it.
+A disconnected connection does not count.
+If Hephaestus cannot finish this check, the connection counts as refused, and the next refused call starts the check again.
+
+After a restore, Hephaestus does not start this check for a connection from before the restore, because the restored token can be an old one.
+The connection then counts as refused, also after the restore [hold on sends](./reconcile-after-restore) ends.
+If an admin holds sends again later, the same applies to each connection from before that hold.
+To start the check again for later refusals, disconnect Slack and connect it again.
+
+The count goes down when an admin replaces the credential.
+For GitLab, Slack and Outline, it also goes down when the provider accepts the old credential again.
+
+`HephaestusConnectionCredentialRefused` reads `credential_revoked`.
+The [alert response](./production-operations-runbook#alert-response) states the action.
+
 ## Provider removal repair metrics
 
 Removal records and credential expiry are independent.

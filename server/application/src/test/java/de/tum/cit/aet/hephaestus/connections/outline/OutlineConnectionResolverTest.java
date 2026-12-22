@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.outline;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Target;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
@@ -19,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks.Holder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
@@ -32,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
+import org.springframework.dao.CannotAcquireLockException;
 
 /** Which connection takes a delivery that the receiver verified on a route. */
 class OutlineConnectionResolverTest extends BaseUnitTest {
@@ -56,6 +62,9 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Mock
     private WorkspaceLocks workspaces;
 
+    @Mock
+    private IntegrationAttention attention;
+
     private OutlineConnectionResolver resolver() {
         return new OutlineConnectionResolver(
                 connections,
@@ -64,7 +73,8 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 credentials,
                 workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL, OTHER_SERVER_URL)),
-                WorkspaceSummaryFixtures.active(WORKSPACE_ID));
+                WorkspaceSummaryFixtures.active(WORKSPACE_ID),
+                attention);
     }
 
     private void registered(String subscriptionId, Holder... holders) {
@@ -195,5 +205,23 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         assertThat(resolver().forDelivery(subscriptionId, ROUTE)).isEmpty();
 
         verifyNoInteractions(connections, hooks);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRecordWhetherOutlineAcceptsTheKeyAndNeverReplaceItsAnswer(boolean refused) {
+        doThrow(new CannotAcquireLockException("busy"))
+                .when(attention)
+                .observeCredential(IntegrationKind.OUTLINE, WORKSPACE_ID, "ol_api_key", refused);
+        var grant = new Grant(
+                WORKSPACE_ID,
+                "team-1",
+                SERVER_URL,
+                new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L));
+
+        assertThatCode(() -> resolver().observeKey(grant, "ol_api_key", refused))
+                .doesNotThrowAnyException();
+
+        verify(attention).observeCredential(IntegrationKind.OUTLINE, WORKSPACE_ID, "ol_api_key", refused);
     }
 }

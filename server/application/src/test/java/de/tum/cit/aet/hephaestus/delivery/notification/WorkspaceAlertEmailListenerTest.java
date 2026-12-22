@@ -9,9 +9,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice.Prepared;
@@ -43,6 +46,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private static final String WORKSPACE = "https://hephaestus.example/w/owned";
     private static final Instant NOW = Instant.parse("2026-09-13T12:00:00Z");
     private final IntegrationAttention attention = mock(IntegrationAttention.class);
+    private final ConnectionQueries connections = mock(ConnectionQueries.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final AccountContactQuery contacts = mock(AccountContactQuery.class);
     private final NotificationSubscriptionService subscriptions = mock(NotificationSubscriptionService.class);
@@ -50,7 +54,15 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private final Emails emails = mock(Emails.class);
     private final EmailUnsubscribeLinks links = mock(EmailUnsubscribeLinks.class);
     private final WorkspaceAlertEmailListener listener = new WorkspaceAlertEmailListener(
-            attention, memberships, contacts, subscriptions, renderer, emails, links, Clock.fixed(NOW, ZoneOffset.UTC));
+            attention,
+            connections,
+            memberships,
+            contacts,
+            subscriptions,
+            renderer,
+            emails,
+            links,
+            Clock.fixed(NOW, ZoneOffset.UTC));
     private final IntegrationAttentionChangedEvent change = new IntegrationAttentionChangedEvent(
             3L, 7L, IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, false, 1L, NOW);
 
@@ -185,6 +197,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     @Test
     void shouldSayWhichSlackDataWasErased() {
+        slackConnection(IntegrationState.UNINSTALLED);
+
         assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, false)
                         .text())
                 .contains(
@@ -194,9 +208,35 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldSayThatSlackChannelsNeedToBeAddedAndActivatedAgain(boolean recovered) {
+        slackConnection(recovered ? IntegrationState.ACTIVE : IntegrationState.UNINSTALLED);
+
         assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, recovered)
                         .text())
                 .contains("add each channel that you want, then select Activate monitoring");
+    }
+
+    @Test
+    void shouldNotSayThatDataWasErasedBeforeTheSlackConnectionEnds() {
+        slackConnection(IntegrationState.ACTIVE);
+
+        assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, false)
+                        .text())
+                .contains("Slack refuses the token", "connect it again")
+                .doesNotContain("deleted", "add each channel");
+    }
+
+    @Test
+    void shouldAskForANewOutlineKeyAndNotForANewConnection() {
+        assertThat(alert(IntegrationKind.OUTLINE, Problem.CREDENTIAL_REVOKED, false)
+                        .text())
+                .contains("suspended its owner", "Replace the key")
+                .doesNotContain("connect it again");
+    }
+
+    private void slackConnection(IntegrationState state) {
+        when(connections.findByWorkspaceId(7L))
+                .thenReturn(List.of(new ConnectionQueries.ConnectionView(
+                        3L, IntegrationKind.SLACK, state, new SlackConfig("T1", "Acme", null), "T1", "Acme")));
     }
 
     private EmailMessage alert(IntegrationKind kind, Problem problem, boolean recovered) {

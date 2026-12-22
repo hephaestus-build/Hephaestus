@@ -191,6 +191,19 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<Connection> findByWorkspaceIdAndStateAndKindIn(
             long workspaceId, IntegrationState state, Collection<IntegrationKind> kinds);
 
+    record WaitingConnection(long workspaceId, IntegrationKind kind, Problem problem) {}
+
+    @WorkspaceAgnostic(
+            "An operator counts the problems of all workspaces; only the count per tool and problem is shown")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$WaitingConnection(
+               c.workspaceId, c.kind, c.attentionProblem)
+        FROM Connection c
+        WHERE c.attentionProblem IS NOT NULL
+          AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
+        """)
+    List<WaitingConnection> findActiveWithProblem();
+
     @NativeQuery("""
             SELECT id FROM connection
              WHERE workspace_id = :workspaceId AND id = :connectionId AND state = 'ACTIVE'

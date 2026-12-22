@@ -58,6 +58,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
         messages = new SlackMessageService(
                 SlackSendFence.client(config),
                 credentials,
+                (_, _, _) -> {},
                 rateLimits,
                 EgressGuards.of(() -> silent, () -> barrierUp),
                 new SlackMetrics(new SimpleMeterRegistry()),

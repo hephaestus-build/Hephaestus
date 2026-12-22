@@ -9,15 +9,16 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -67,6 +70,9 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
     @Mock
     private ConnectionCommands connectionCommands;
+
+    @Mock
+    private RestoreBarrierHistory restore;
 
     @Mock
     private CredentialReader credentials;
@@ -101,6 +107,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
                 connectionService,
                 connectionLifecycle,
                 connectionCommands,
+                restore,
                 credentials,
                 tokens,
                 erasures,
@@ -127,7 +134,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
         assertThat(cause.getValue().eventType()).isEqualTo(eventType);
         assertThat(cause.getValue().correlationId()).isEqualTo(correlationId);
         verify(erasures).erase(REF);
-        verify(attention).report(7L, WORKSPACE, Problem.CREDENTIAL_REVOKED, false);
+        verify(attention).reportEnded(7L, WORKSPACE);
     }
 
     @Test
@@ -234,6 +241,84 @@ class SlackUninstallServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.onUninstall(TEAM, "app_uninstalled", "EvNoWorkspace"))
                 .isInstanceOf(IllegalStateException.class);
+
+        verifyNoInteractions(tokens);
+        assertNothingEnded();
+    }
+
+    @Test
+    void shouldEndTheConnectionWithoutANoticeWhenSlackConfirmsThatTheRefusedTokenEnded() {
+        when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        when(connection.getInstanceKey()).thenReturn(TEAM);
+        when(connection.getCredentialsGeneration()).thenReturn(3L);
+        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
+        when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED)))
+                .thenReturn(true);
+
+        service().onEndedToken(WORKSPACE, TOKEN);
+
+        var cause = ArgumentCaptor.forClass(ConnectionLifecycle.Cause.class);
+        verify(connectionLifecycle).uninstallFromProvider(eq(connection), cause.capture(), eq(CHECKED));
+        assertThat(cause.getValue().eventType()).isEqualTo("TOKENS_REVOKED");
+        assertThat(cause.getValue().correlationId()).isEqualTo("slack-token-ended-7-3");
+        verify(erasures).erase(REF);
+        verify(attention).reportEnded(7L, WORKSPACE);
+    }
+
+    /** Also after the hold ended: the stored token stays the one that the restore brought back. */
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0})
+    void shouldOnlyWarnAboutAnEndedTokenFromBeforeARestore(long connectedAfterTheHold) {
+        when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
+        when(connection.getActivatedAt())
+                .thenReturn(NOW.plusSeconds(connectedAfterTheHold))
+                .thenReturn(null);
+
+        service().onEndedToken(WORKSPACE, TOKEN);
+        service().onEndedToken(WORKSPACE, TOKEN);
+
+        verify(attention, times(2)).observeCredential(IntegrationKind.SLACK, WORKSPACE, TOKEN.token(), true);
+        verifyNoMoreInteractions(attention);
+        verifyNoInteractions(tokens);
+        verify(connectionLifecycle, never()).uninstallFromProvider(any(), any(), any());
+        verifyNoInteractions(erasures);
+    }
+
+    @Test
+    void shouldEndAConnectionThatAnAdminMadeAfterTheRestore() {
+        when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        when(connection.getInstanceKey()).thenReturn(TEAM);
+        when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
+        when(connection.getActivatedAt()).thenReturn(NOW.plusSeconds(1));
+        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
+        when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED)))
+                .thenReturn(true);
+
+        service().onEndedToken(WORKSPACE, TOKEN);
+
+        verify(erasures).erase(REF);
+    }
+
+    @Test
+    void shouldKeepTheConnectionWhenSlackAcceptsTheTokenThatACallCalledEnded() {
+        when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        when(connection.getInstanceKey()).thenReturn(TEAM);
+        when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(false);
+
+        service().onEndedToken(WORKSPACE, TOKEN);
+
+        verifyNoInteractions(connectionCommands);
+        assertNothingEnded();
+    }
+
+    @Test
+    void shouldAskSlackNothingWhenAnotherTokenReplacedTheRefusedOne() {
+        when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        // Not called while the stored token is compared first. Without it, the missing team would end the check.
+        lenient().when(connection.getInstanceKey()).thenReturn(TEAM);
+
+        service().onEndedToken(WORKSPACE, new BearerToken("xoxb-earlier", null));
 
         verifyNoInteractions(tokens);
         assertNothingEnded();

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.util.Locale;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,16 @@ public class IntegrationAttentionService implements IntegrationAttention {
     public void report(
             long connectionId, long workspaceId, IntegrationAttentionChangedEvent.Problem problem, boolean recovered) {
         recordChange(connectionId, workspaceId, problem, recovered);
+    }
+
+    @Override
+    @Transactional
+    public void reportEnded(long connectionId, long workspaceId) {
+        connections.acquireLifecycleLock(connectionId, workspaceId);
+        connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .ifPresent(connection -> change(
+                        connection, workspaceId, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED, false));
     }
 
     @Override
@@ -85,32 +96,45 @@ public class IntegrationAttentionService implements IntegrationAttention {
             if (recovered ? connection.getAttentionProblem() != problem : connection.getAttentionProblem() == problem) {
                 return;
             }
-            connection.changeAttention(recovered ? null : problem);
-            if (problem == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED) {
-                if (recovered) {
-                    log.info(
-                            "Integration credential accepted again: workspaceId={}, connectionId={}, kind={}",
-                            workspaceId,
-                            connectionId,
-                            connection.getKind());
-                } else {
-                    log.warn(
-                            "Integration credential refused, its sync waits for a reconnect: workspaceId={},"
-                                    + " connectionId={}, kind={}",
-                            workspaceId,
-                            connectionId,
-                            connection.getKind());
-                }
-            }
-            events.publishEvent(new IntegrationAttentionChangedEvent(
-                    connectionId,
-                    workspaceId,
-                    connection.getKind(),
-                    problem,
-                    recovered,
-                    connection.getAttentionRevision(),
-                    clock.instant()));
+            change(connection, workspaceId, problem, recovered);
         });
+    }
+
+    private void change(
+            Connection connection,
+            long workspaceId,
+            IntegrationAttentionChangedEvent.Problem problem,
+            boolean recovered) {
+        long connectionId = connection.getId();
+        connection.changeAttention(recovered ? null : problem);
+        if (problem == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED) {
+            if (recovered) {
+                log.info(
+                        "Integration credential accepted again: workspaceId={}, connectionId={}, kind={}",
+                        workspaceId,
+                        connectionId,
+                        connection.getKind());
+            } else {
+                log.atWarn()
+                        .addKeyValue("event.name", "integration.credential.refused")
+                        .addKeyValue(
+                                "integration.kind", connection.getKind().name().toLowerCase(Locale.ROOT))
+                        .addKeyValue("workspace.id", workspaceId)
+                        .log(
+                                "Integration credential refused: workspaceId={}, connectionId={}, kind={}",
+                                workspaceId,
+                                connectionId,
+                                connection.getKind());
+            }
+        }
+        events.publishEvent(new IntegrationAttentionChangedEvent(
+                connectionId,
+                workspaceId,
+                connection.getKind(),
+                problem,
+                recovered,
+                connection.getAttentionRevision(),
+                clock.instant()));
     }
 
     // This state change must join activation before notification fan-out registers its before-commit callback.

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.metrics;
 
 public final class ConnectionMetrics {
 
+    public static final String CONNECTION_ATTENTION = "integration.connection.attention";
     public static final String CREDENTIAL_ROTATION_FAILURES = "integration.credential.rotation.failures";
     public static final String INTEGRATION_CONSUMER_BACKLOG = "integration.consumer.backlog";
     public static final String INTEGRATION_CONSUMER_BACKLOG_SAMPLER_FAILURES =

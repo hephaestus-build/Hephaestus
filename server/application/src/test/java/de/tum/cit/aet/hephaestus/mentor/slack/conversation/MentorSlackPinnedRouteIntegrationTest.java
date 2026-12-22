@@ -228,6 +228,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         try (MockWebServer slackApi = slackApi(team, posts);
                 var slack = new SlackMessageService(
                         new SlackCredentialProvider(connectionService, credentialReader, bots),
+                        (_, _, _) -> {},
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
                         EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),
@@ -322,6 +323,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         try (MockWebServer slackApi = slackApi(team, writes);
                 var slack = new SlackMessageService(
                         new SlackCredentialProvider(connectionService, credentialReader, bots),
+                        (_, _, _) -> {},
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
                         EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),
@@ -399,6 +401,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         try (MockWebServer slackApi = slackApi(team, dm, asker, posts);
                 var slack = new SlackMessageService(
                         new SlackCredentialProvider(connectionService, credentialReader, bots),
+                        (_, _, _) -> {},
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
                         EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),

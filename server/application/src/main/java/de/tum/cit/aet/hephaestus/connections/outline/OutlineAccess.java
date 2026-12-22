@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictEx
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.io.Serial;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -36,6 +37,9 @@ public interface OutlineAccess {
      */
     Optional<Grant> forDelivery(String subscriptionId, @Nullable String route);
 
+    /** Outline accepted or refused the key of this grant. */
+    void observeKey(Grant grant, String key, boolean refused);
+
     default Install require(long workspaceId) {
         return findActive(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
@@ -47,18 +51,26 @@ public interface OutlineAccess {
      */
     @NamedInterface(name = "api", propagate = false)
     record Grant(long workspaceId, String teamId, String serverUrl, ConnectionGrant connection) {
-        // Paging and resilience retries are synchronous. Bind only the check for this call,
+        // Paging and resilience retries are synchronous. Bind only the check and the observer for this call,
         // never the credential or a transaction spanning the network.
         private static final ScopedValue<Runnable> ATTEMPT_CHECK = ScopedValue.newInstance();
+        private static final ScopedValue<BiConsumer<String, Boolean>> KEY_OBSERVER = ScopedValue.newInstance();
 
         public <T extends @Nullable Object> T call(OutlineAccess access, Supplier<T> request) {
             Runnable check = () -> requireCurrent(access);
             check.run();
-            return ScopedValue.where(ATTEMPT_CHECK, check).call(request::get);
+            return ScopedValue.where(ATTEMPT_CHECK, check)
+                    .where(KEY_OBSERVER, (key, refused) -> access.observeKey(this, key, refused))
+                    .call(request::get);
         }
 
         static void checkAttempt() {
             if (ATTEMPT_CHECK.isBound()) ATTEMPT_CHECK.get().run();
+        }
+
+        /** Without a grant the key is not the one that a connection uses, such as a new key before it is stored. */
+        static void observeKey(String key, boolean refused) {
+            if (KEY_OBSERVER.isBound()) KEY_OBSERVER.get().accept(key, refused);
         }
 
         public void requireCurrent(OutlineAccess access) {

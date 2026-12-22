@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
@@ -134,7 +135,8 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 credentials,
                 workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                WorkspaceSummaryFixtures.active(WORKSPACE));
+                WorkspaceSummaryFixtures.active(WORKSPACE),
+                mock(IntegrationAttention.class));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(

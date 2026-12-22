@@ -134,7 +134,9 @@ status when available. They stay at debug level and do not include raw transport
 
 A fault of Hephaestus during a provider removal is the warning `integration.provider_repair.failed`, with `provider_repair.id`, `provider_repair.attempt`, `integration.kind` and `error.type`. It never contains the exception message.
 
-When GitLab already refused a connection's credential, each initialization logs `integration.credential.refused` as a warning, with `integration.kind` and `workspace.id`.
+When a provider first refuses the token or API key of a connection, the server logs `integration.credential.refused` as a warning, with `integration.kind` and `workspace.id`.
+It logs the same record when Slack ended the token and Hephaestus disconnects Slack.
+While GitLab refuses the token, each initialization logs it again.
 Initialization still inspects the token, because that call can see the credential accepted again.
 It does not discover projects until then.
 The admin sees the same state as an attention problem on the connection.

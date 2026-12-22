@@ -185,8 +185,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("refused its credential");
         assertThat(paused() - pausedBefore).isEqualTo(3);
-        String refused =
-                "Integration credential refused, its sync waits for a reconnect: workspaceId=" + workspace + ",";
+        String refused = "Integration credential refused: workspaceId=" + workspace + ",";
         assertThat(output.getOut().split(Pattern.quote(refused), -1)).hasSize(2);
 
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace, IntegrationKind.GITLAB, "replacement");

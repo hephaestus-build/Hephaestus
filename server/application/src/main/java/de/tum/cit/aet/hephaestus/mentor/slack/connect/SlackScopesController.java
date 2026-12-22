@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswer;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -39,10 +41,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class SlackScopesController {
 
     private final SlackCredentialProvider credentials;
+    private final SlackTokenAnswers answers;
     private final SlackOAuthClient slack;
 
-    public SlackScopesController(SlackCredentialProvider credentials, SlackOAuthClient slack) {
+    public SlackScopesController(
+            SlackCredentialProvider credentials, SlackTokenAnswers answers, SlackOAuthClient slack) {
         this.credentials = credentials;
+        this.answers = answers;
         this.slack = slack;
     }
 
@@ -71,7 +76,9 @@ public class SlackScopesController {
         Set<String> granted;
         try {
             granted = slack.grantedScopes(token);
+            answers.answered(workspace.id(), token, SlackTokenAnswer.ACCEPTED);
         } catch (SlackOAuthException e) {
+            answers.answered(workspace.id(), token, SlackTokenAnswer.of(e.error()));
             // The Slack routes share one problem shape: SlackChannelControllerAdvice maps SlackSendException.
             throw new SlackSendException(workspace.id(), "", String.valueOf(e.getMessage()), e);
         }

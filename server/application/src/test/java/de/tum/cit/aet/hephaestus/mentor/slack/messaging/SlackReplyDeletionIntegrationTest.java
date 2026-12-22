@@ -72,6 +72,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
         try (MockWebServer slackApi = slackApi(deletes);
                 var messages = new SlackMessageService(
                         new SlackCredentialProvider(connectionService, credentialReader, bots),
+                        (_, _, _) -> {},
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
                         EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),

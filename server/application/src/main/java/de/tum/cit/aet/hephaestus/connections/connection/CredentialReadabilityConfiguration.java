@@ -8,7 +8,7 @@ import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
-/** The executor that records whether a stored credential can be read. */
+/** The executor that records whether a stored credential can be read, and whether Slack accepts it. */
 @Configuration(proxyBeanMethods = false)
 @Profile("!test")
 public class CredentialReadabilityConfiguration {

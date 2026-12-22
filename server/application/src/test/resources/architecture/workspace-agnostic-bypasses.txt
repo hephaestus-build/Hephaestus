@@ -305,6 +305,7 @@ de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository.scrub
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRetentionJob.sweep()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookRepository.findHolders(java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.api.IntegrationState)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveWithProblem()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndInstanceKeyAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.api.IntegrationState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderTeardownRequestedAtBeforeOrderByProviderTeardownRequestedAtAsc(de.tum.cit.aet.hephaestus.connections.api.IntegrationState, java.time.Instant)

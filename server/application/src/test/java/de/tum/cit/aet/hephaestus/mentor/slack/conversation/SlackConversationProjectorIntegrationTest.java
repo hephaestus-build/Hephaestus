@@ -1037,6 +1037,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             slackApi.enqueue(acceptedPost());
             try (var gateway = new SlackMessageService(
                     credentials,
+                    (_, _, _) -> {},
                     throttles,
                     EgressGuards.open(),
                     new SlackMetrics(metrics),
@@ -1340,6 +1341,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var metrics = new SimpleMeterRegistry();
         return new SlackMessageService(
                 credentials,
+                (_, _, _) -> {},
                 new SlackRateLimitTracker(metrics),
                 guard,
                 new SlackMetrics(metrics),

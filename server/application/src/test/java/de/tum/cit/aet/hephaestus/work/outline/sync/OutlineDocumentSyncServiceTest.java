@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -165,7 +166,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 credentials,
                 workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                WorkspaceSummaryFixtures.active(WORKSPACE));
+                WorkspaceSummaryFixtures.active(WORKSPACE),
+                mock(IntegrationAttention.class));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
@@ -349,7 +351,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         credentials,
                         workspaces,
                         new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                        WorkspaceSummaryFixtures.active(WORKSPACE)),
+                        WorkspaceSummaryFixtures.active(WORKSPACE),
+                        mock(IntegrationAttention.class)),
                 service(10),
                 collectionRepository,
                 mock(SyncJobService.class));
