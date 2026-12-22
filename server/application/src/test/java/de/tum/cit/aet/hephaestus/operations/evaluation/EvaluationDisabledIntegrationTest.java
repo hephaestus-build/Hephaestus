@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationClockStep;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
+import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationProperties;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
