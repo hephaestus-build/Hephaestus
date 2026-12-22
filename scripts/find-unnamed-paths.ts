@@ -11,11 +11,16 @@ import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 const qualityLegs = ["webapp", "extension", "server", "tooling"];
 
-const undotted = (value: string) => value.replaceAll(/(?<=^|\/)\./gu, "");
+/** How many unnamed paths the log lists. */
+const LISTED_PATHS = 20;
+
+// `matchesGlob` gives a leading dot a special meaning, so a control character stands in for it. The dot is not just
+// removed: `.github/**` does not select `github/`.
+const plainDots = (value: string) => value.replaceAll(/(?<=^|\/)\./gu, "\u0001");
 
 /** Whether a glob selects the file. As for the formatter and CI's path filters, `*` also matches a leading dot. */
 export const matchesAny = (file: string, globs: readonly string[]): boolean =>
-	globs.some((glob) => path.posix.matchesGlob(undotted(file), undotted(glob)));
+	globs.some((glob) => path.posix.matchesGlob(plainDots(file), plainDots(glob)));
 
 /** The globs of each path filter in `cicd.yml`: a name with 12 spaces, then one quoted glob a line with 14. */
 export function filterLines(workflow: string): Record<string, string[]> {
@@ -75,8 +80,11 @@ function main(): void {
 		changed.split("\0").filter(Boolean),
 		filterLines(readFileSync(".github/workflows/cicd.yml", "utf8")),
 	);
-	for (const file of unnamed) {
+	for (const file of unnamed.slice(0, LISTED_PATHS)) {
 		console.log(`No quality leg names ${JSON.stringify(file)}, so this run selects every leg.`);
+	}
+	if (unnamed.length > LISTED_PATHS) {
+		console.log(`No quality leg names ${unnamed.length - LISTED_PATHS} more paths.`);
 	}
 	if (process.env.GITHUB_OUTPUT !== undefined) {
 		appendFileSync(process.env.GITHUB_OUTPUT, `found=${unnamed.length > 0}\n`);

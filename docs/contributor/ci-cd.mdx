@@ -285,6 +285,7 @@ The Figma plugin's `tsc` gate already includes its client.
 
 The job keeps one Git patch for all these files in the `generated-files` artifact for seven days.
 The artifact also names the changed paths and records their original state.
+If `db:check-drift` also fails, first run `vp run db:draft-changelog`, which writes the diagrams again.
 
 1. From the repository root, download the artifact from the failed run to an empty scratch directory.
    `gh run download` does not replace a file that exists, so remove the files of an earlier download first.

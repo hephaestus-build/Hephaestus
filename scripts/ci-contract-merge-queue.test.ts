@@ -1269,6 +1269,21 @@ void describe("ci-contract: merge-queue", () => {
 			String(workflow.getIn(["jobs", "detect-changes", "outputs", "unfiltered"])),
 			/^\$\{\{ github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch' \|\| steps\.unnamed_paths\.outputs\.found == 'true' \}\}$/u,
 		);
+		const detectSteps = workflow.getIn(["jobs", "detect-changes", "steps"]);
+		assert.ok(isSeq(detectSteps));
+		const unnamed = detectSteps.items.find(
+			(item) => isMap(item) && item.get("id") === "unnamed_paths",
+		);
+		assert.ok(isMap(unnamed));
+		assert.deepEqual(unnamed.toJSON(), {
+			name: "Find changed paths that no quality leg names",
+			id: "unnamed_paths",
+			if: "github.event_name == 'pull_request' || github.event_name == 'merge_group'",
+			env: {
+				BASE_SHA: `\${{ github.event.pull_request.base.sha || steps.group_base.outputs.sha }}`,
+			},
+			run: 'node scripts/find-unnamed-paths.ts --from "$BASE_SHA"',
+		});
 
 		// Asserted on the condition, not the whole job: a `with:` input the condition never reads
 		// must not satisfy it.

@@ -35,6 +35,21 @@ void test("a path that every matching leg excludes is unnamed, as is one that no
 	);
 });
 
+void test("a dot at the start of a folder name makes it another folder", () => {
+	const twins = [
+		".docs/a.mdx",
+		"github/ci.yml",
+		".webapp/src/main.tsx",
+		".server/A.java",
+		"changeset/a.md",
+	];
+	assert.deepEqual(unnamedPaths(twins, filterLines(source)), twins);
+	assert.deepEqual(
+		unnamedPaths(["docs/a.mdx", ".github/ci.yml", ".gitignore", "docs/.x/.y"], filterLines(source)),
+		[],
+	);
+});
+
 void test("a diff with a new top-level folder selects every leg, and one without it does not", (t) => {
 	const repo = mkdtempSync(path.join(tmpdir(), "unnamed-paths-"));
 	t.after(() => {
