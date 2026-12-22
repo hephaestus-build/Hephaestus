@@ -8,7 +8,14 @@ import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { snapshot as sourceSnapshot } from "./vertical-trees.ts";
 import { canExpose, movedUses } from "./verticals/moved-uses.ts";
 import { repositoryPath } from "./verticals/paths.ts";
-import { main, packageName, placed, type Sources } from "./verticals/plan.ts";
+import {
+	main,
+	packageName,
+	placed,
+	renamed,
+	type Sources,
+	withNestedNames,
+} from "./verticals/plan.ts";
 import {
 	acceptsNewReasons,
 	BASELINE_DIRECTORY,
@@ -149,7 +156,7 @@ export function baselineCount(
 }
 
 // Compare both sides in the checkout's namespace. Only an old source that
-// disappeared and a new source at its mapped destination establish a rename.
+// disappeared and a new source at its mapped destination, with its new name, establish a rename.
 function movedSources(cwd: string, revision: string) {
 	const deleted = git(
 		["diff", "--no-renames", "--diff-filter=D", "--name-only", "-z", revision, "--", main],
@@ -161,7 +168,7 @@ function movedSources(cwd: string, revision: string) {
 			continue;
 		}
 		const relative = file.slice(main.length);
-		const target = main + placed("java", relative);
+		const target = main + renamed(placed("java", relative));
 		const current = path.join(cwd, target);
 		if (
 			!existsSync(path.join(cwd, file)) &&
@@ -188,7 +195,8 @@ function movedSources(cwd: string, revision: string) {
 }
 
 function project(cwd: string, { files, moved }: ReturnType<typeof movedSources>) {
-	return projectStores(files, moved, (file) => readFileSync(path.join(cwd, file), "utf8"));
+	const lists = projectStores(files, moved, (file) => readFileSync(path.join(cwd, file), "utf8"));
+	return new Map([...lists].map(([file, list]) => [file, withNestedNames(list)]));
 }
 
 export function projectedBaselines(cwd: string, revision: string) {

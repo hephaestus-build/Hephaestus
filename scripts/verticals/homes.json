@@ -692,5 +692,6 @@
 		"work.outline.webhook.OutlineSubjectKeyDeriverTest": "connections.outline",
 		"work.outline.webhook.OutlineSubjectParserTest": "connections.outline",
 		"work.outline.webhook.OutlineWebhookSignatureVerifierTest": "connections.outline"
-	}
+	},
+	"names": {}
 }

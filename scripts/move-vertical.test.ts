@@ -14,10 +14,12 @@ import {
 	packageName,
 	placed,
 	plan,
+	renamed,
 	root,
 	type Sources,
 	typeName,
 	unmatchedHomes,
+	withNestedNames,
 } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 import { javadocLinks } from "./verticals/references.ts";
@@ -154,6 +156,22 @@ void test("a class that moved twice follows each step to its last place", () => 
 	assert.equal(home("integration/core/framework/IntegrationFrameworkBootstrap"), "work/registry");
 	assert.equal(home("integration/core/spi/ConnectionStrategy"), "connections/provider");
 	assert.equal(home("integration/core/consumer/DeliveryInbox"), "connections/inbox");
+});
+
+void test("a debt list follows a class, and a type inside it, to the new name that homes.json gives", () => {
+	const names = new Map([
+		["billing.invoice.Bill", "Invoice"],
+		["billing.invoice.Bill$Row", "Line"],
+	]);
+	assert.equal(renamed("billing/invoice/Bill.java", names), "billing/invoice/Invoice.java");
+	assert.equal(renamed("billing/invoice/Billing.java", names), "billing/invoice/Billing.java");
+	assert.equal(
+		withNestedNames(
+			`${root}.billing.invoice.Bill$Row x1\n${root}.billing.invoice.Bill$Rows x2`,
+			names,
+		),
+		`${root}.billing.invoice.Bill$Line x1\n${root}.billing.invoice.Bill$Rows x2`,
+	);
 });
 
 void test("every home leads to a last place", () => {

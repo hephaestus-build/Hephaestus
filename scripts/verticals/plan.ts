@@ -161,6 +161,29 @@ export function placed(space: "java" | "test", path: string) {
 	return home ?? first;
 }
 
+const names: ReadonlyMap<string, string> = new Map(Object.entries<string>(homes.names));
+
+/** The path of a production source that arrived at its place, with the new name that homes.json gives the class there. */
+export function renamed(path: string, given: ReadonlyMap<string, string> = names) {
+	const name = given.get(path.replace(/\.java$/u, "").replaceAll("/", "."));
+	return name === undefined ? path : `${nodePath.posix.dirname(path)}/${name}.java`;
+}
+
+/** A debt list with the new names of nested types. A nested type has no file, so its class gives its place. */
+export function withNestedNames(list: string, given: ReadonlyMap<string, string> = names) {
+	let result = list;
+	for (const [type, name] of given) {
+		const [outer = "", nested] = type.split("$");
+		if (nested !== undefined) {
+			result = result.replaceAll(
+				new RegExp(String.raw`\b${RegExp.escape(`${root}.${type}`)}\b`, "gu"),
+				() => `${root}.${outer}$${name}`,
+			);
+		}
+	}
+	return result;
+}
+
 // Each class needs an owner, the platform, the application root or a home of its own in homes.json.
 function destinationOf(file: string) {
 	const dir = file.startsWith(main) ? main : testRoot;

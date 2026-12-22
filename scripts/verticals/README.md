@@ -69,6 +69,8 @@ A home can lead to a package that has a home of its own. The plan follows each s
 adds only the homes for the names of today.
 The `interfaces` of homes.json name the interface that a folder publishes after the move, where two interfaces meet
 or the folder has a new name. A module then keeps one grant for it.
+The `names` of homes.json give a class at its last place, or a type inside it, a new name.
+Only `gate:architecture-debt` reads them. The move tool moves a class and never renames it.
 A class without a home, a tie or a destination collision stops the plan.
 The migration classes in `src/migrations/java` keep their names, because applied changelogs name them.
 
@@ -216,8 +218,8 @@ When you close a module, remove its name from `open-modules.txt`.
 If the module still belongs to a cycle, move its name to `moved-cycle-modules.txt` in the same change.
 
 The gate rejects each new use in `hidden-types.txt`, even when you close a module.
-A new name of a listed type also changes its entry, so the gate refuses the rename.
-Remove the listed use first, or ask the maintainers.
+A new name of a listed type also changes its entry.
+Add the name to `names` in `homes.json`, so the gate follows the entry. Without that line the gate refuses the rename.
 
 ## Remove the tooling
 
