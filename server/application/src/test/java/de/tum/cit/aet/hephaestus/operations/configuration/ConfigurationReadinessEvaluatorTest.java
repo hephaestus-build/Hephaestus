@@ -236,8 +236,8 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
         assertThatThrownBy(() -> new ProductionConfigurationEnvironmentPostProcessor()
                         .postProcessEnvironment(environment, new SpringApplication(Object.class)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("[runtime.roles] The server role must be enabled."
-                        + " Set hephaestus.runtime.server.enabled.");
+                .hasMessageContaining(
+                        "[runtime.roles] The server role must be enabled. Set hephaestus.runtime.server.enabled.");
     }
 
     @Test
