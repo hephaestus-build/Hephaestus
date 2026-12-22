@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.browserfaults;
 
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultRecorder;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.PayloadSizeFilter;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -24,15 +22,11 @@ public class BrowserFaultsHttpConfiguration {
 
     /** The filter answers before the HTTP observation starts, so it counts its own refusals. */
     @Bean
-    FilterRegistrationBean<PayloadSizeFilter> browserFaultsPayloadSizeFilter(MeterRegistry registry) {
+    FilterRegistrationBean<PayloadSizeFilter> browserFaultsPayloadSizeFilter(BrowserFaultRecorder recorder) {
         PayloadSizeFilter filter = new PayloadSizeFilter(MAX_REPORT_BYTES) {
             @Override
             protected void refused(HttpServletRequest request, String reason) {
-                Counter.builder(CoreMetrics.BROWSER_FAULTS_REFUSED)
-                        .description("Browser fault reports refused before they were read")
-                        .tag("reason", reason)
-                        .register(registry)
-                        .increment();
+                recorder.refused(reason);
             }
         };
         FilterRegistrationBean<PayloadSizeFilter> registration = new FilterRegistrationBean<>(filter);

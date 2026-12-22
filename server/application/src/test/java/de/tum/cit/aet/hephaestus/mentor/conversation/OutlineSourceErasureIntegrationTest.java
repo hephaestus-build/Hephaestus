@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy;
@@ -78,6 +79,9 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private OutlineDocumentRepository documents;
 
     @Autowired
+    private OutlineAccess outlineAccess;
+
+    @Autowired
     private OutlineMirrorRetentionService retention;
 
     @Autowired
@@ -122,7 +126,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered read = answerReadingArchive(List.of(document), readCall(FILE), "The handbook says to pin versions.");
         UUID later = answer("And why?", "Because the handbook says so.");
 
-        retention.tombstone(ws, connection.getId(), document.getDocumentId(), Instant.now(), null);
+        retention.tombstone(outlineAccess.require(ws).grant(), document.getDocumentId(), Instant.now(), null, null);
 
         assertThat(redacted(read.answer(), read.toolResult(), later)).containsExactly(true, true, true);
         assertThat(redacted(read.question())).containsExactly(false);
@@ -167,7 +171,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered other = answerReadingArchive(
                 List.of(document), readCall("inputs/context/results_history.json"), "From your results.");
 
-        retention.tombstone(ws, connection.getId(), document.getDocumentId(), Instant.now(), null);
+        retention.tombstone(outlineAccess.require(ws).grant(), document.getDocumentId(), Instant.now(), null, null);
 
         assertThat(redacted(other.answer(), other.toolResult())).containsExactly(false, false);
     }
@@ -193,7 +197,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         if (parts.length == 2) arguments.put("path", parts[1]);
         Answered read = answerReadingArchive(List.of(document), call(parts[0], arguments), "It said so.");
 
-        retention.tombstone(ws, connection.getId(), document.getDocumentId(), Instant.now(), null);
+        retention.tombstone(outlineAccess.require(ws).grant(), document.getDocumentId(), Instant.now(), null, null);
 
         assertThat(redacted(read.answer())).containsExactly(true);
     }
@@ -206,7 +210,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered readOther = answerReadingArchive(List.of(other), readCall(FILE), "From the other document.");
         Answered readErased = answerReadingArchive(List.of(erased), readCall(FILE), "From the erased document.");
 
-        retention.tombstone(ws, connection.getId(), erased.getDocumentId(), Instant.now(), null);
+        retention.tombstone(outlineAccess.require(ws).grant(), erased.getDocumentId(), Instant.now(), null, null);
 
         assertThat(redacted(readErased.answer(), readOther.answer(), readOther.toolResult()))
                 .containsExactly(true, false, false);
@@ -243,7 +247,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                         List.of(new ConversationBasis.Source(
                                 BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, document.getId(), FILE))))
                 .isTrue());
-        retention.tombstone(ws, connection.getId(), document.getDocumentId(), Instant.now(), null);
+        retention.tombstone(outlineAccess.require(ws).grant(), document.getDocumentId(), Instant.now(), null, null);
 
         turns.end(
                 ws,

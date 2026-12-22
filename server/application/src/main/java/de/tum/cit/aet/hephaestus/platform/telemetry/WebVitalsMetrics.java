@@ -1,10 +1,10 @@
-package de.tum.cit.aet.hephaestus.operations.webvitals;
+package de.tum.cit.aet.hephaestus.platform.telemetry;
 
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Region;
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Vital;
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.WebVitalDTO;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Region;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Vital;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.WebVitalDTO;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -27,7 +27,7 @@ public class WebVitalsMetrics {
      * The operator's switch, `PAGE_EXPERIENCE_METRICS`, off by default. Off, neither the endpoint nor
      * the metrics exist, and the browser measures nothing.
      */
-    static final String ENABLED = "hephaestus.features.flags.page-experience-metrics";
+    public static final String ENABLED = "hephaestus.features.flags.page-experience-metrics";
 
     /**
      * The only bucket bounds. A percentile histogram would add about 70 buckets to each of the up to 102

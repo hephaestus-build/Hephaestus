@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.slack.manifest;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -35,8 +36,16 @@ public class SlackManifest implements IntegrationManifest {
     }
 
     @Override
-    public Set<Capability> declaredCapabilities() {
-        return Set.of(Capability.WEBHOOK_INGEST);
+    public Capabilities capabilities() {
+        return new Capabilities(
+                Set.of(Capability.CONNECT, Capability.WEBHOOK_INGEST, Capability.MESSAGING),
+                Map.of(
+                        Capability.TOKEN_REFRESH,
+                        "The Slack app uses a token that does not expire.",
+                        Capability.FEEDBACK_DELIVERY,
+                        "Hephaestus posts no feedback in a thread that it reviewed.",
+                        Capability.INLINE_FEEDBACK,
+                        "A Slack message has no lines to comment on."));
     }
 
     /**

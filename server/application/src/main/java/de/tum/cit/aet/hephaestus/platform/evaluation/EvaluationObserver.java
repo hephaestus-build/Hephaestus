@@ -1,8 +1,5 @@
-package de.tum.cit.aet.hephaestus.operations.evaluation;
+package de.tum.cit.aet.hephaestus.platform.evaluation;
 
-import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -30,11 +27,11 @@ import org.springframework.web.client.RestClientException;
 
 @Component
 @ConditionalOnEvaluation
-class EvaluationObserver implements EvaluationObservations, DisposableBean {
+public class EvaluationObserver implements EvaluationObservations, DisposableBean {
 
     record Observation(long sequence, Instant at, String type, Event event) {}
 
-    record Settled(
+    public record Settled(
             boolean settled, long watermark, List<EvaluationWork.Item> blocking, List<EvaluationWork.Item> future) {}
 
     private static final long FALLBACK_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
@@ -164,7 +161,7 @@ class EvaluationObserver implements EvaluationObservations, DisposableBean {
         }
     }
 
-    Settled await(EvaluationSnapshot snapshot, Duration timeout) throws InterruptedException {
+    public Settled await(EvaluationSnapshot snapshot, Duration timeout) throws InterruptedException {
         long start = System.nanoTime();
         while (true) {
             long before;
