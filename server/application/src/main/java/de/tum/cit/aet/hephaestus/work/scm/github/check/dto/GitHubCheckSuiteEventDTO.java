@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.check.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWebhookEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import org.jspecify.annotations.Nullable;
@@ -14,7 +14,6 @@ public record GitHubCheckSuiteEventDTO(
         @JsonProperty("check_suite") @Nullable CheckSuite checkSuite,
         @JsonProperty("repository") @Nullable GitHubRepositoryRefDTO repository)
         implements GitHubWebhookEvent {
-    @Override
     public GitHubEventAction.CheckSuite actionType() {
         return GitHubEventAction.CheckSuite.fromString(action);
     }

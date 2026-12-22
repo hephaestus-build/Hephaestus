@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubInstallationAction;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -14,8 +14,8 @@ public record GitHubInstallationEventDTO(
         @JsonProperty("action") String action,
         @JsonProperty("installation") @Nullable GitHubInstallationDTO installation,
         @JsonProperty("repositories") @Nullable List<GitHubInstalledRepositoryDTO> repositories) {
-    public GitHubEventAction.Installation actionType() {
-        return GitHubEventAction.Installation.fromString(action);
+    public GitHubInstallationAction.Installation actionType() {
+        return GitHubInstallationAction.Installation.fromString(action);
     }
 
     /**

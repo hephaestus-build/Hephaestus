@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubMembershipEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;

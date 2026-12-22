@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationTargetEventDTO;
@@ -62,7 +62,7 @@ public class GitHubInstallationTargetMessageHandler
     }
 
     private void handleEvent(GitHubInstallationTargetEventDTO event, Instant arrivedAt) {
-        if (event.actionType() != GitHubEventAction.InstallationTarget.RENAMED) {
+        if (event.actionType() != GitHubInstallationAction.InstallationTarget.RENAMED) {
             return;
         }
 

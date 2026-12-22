@@ -103,16 +103,17 @@ public class GitHubSubjectKeyDeriver implements SubjectKeyDeriver {
         if (target) {
             String targetType = payload.path("target_type").asString("");
             valid &= account(payload.path("account"))
-                    && GitHubEventAction.InstallationTarget.fromString(action)
-                            != GitHubEventAction.InstallationTarget.UNKNOWN
+                    && GitHubInstallationAction.InstallationTarget.fromString(action)
+                            != GitHubInstallationAction.InstallationTarget.UNKNOWN
                     && ("User".equals(targetType) || "Organization".equals(targetType));
         } else {
             valid &= account(detail.path("account")) && positiveId(detail.path("app_id"));
             if (installation) {
-                valid &= GitHubEventAction.Installation.fromString(action) != GitHubEventAction.Installation.UNKNOWN;
+                valid &= GitHubInstallationAction.Installation.fromString(action)
+                        != GitHubInstallationAction.Installation.UNKNOWN;
             } else {
-                valid &= GitHubEventAction.InstallationRepositories.fromString(action)
-                                != GitHubEventAction.InstallationRepositories.UNKNOWN
+                valid &= GitHubInstallationAction.InstallationRepositories.fromString(action)
+                                != GitHubInstallationAction.InstallationRepositories.UNKNOWN
                         && payload.path("repositories_added").isArray()
                         && payload.path("repositories_removed").isArray();
             }

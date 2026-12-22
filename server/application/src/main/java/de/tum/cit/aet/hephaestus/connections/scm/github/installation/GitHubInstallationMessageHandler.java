@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.RepositorySnapshot;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto.GitHubInstallationEventDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -78,7 +78,7 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
             log.warn("Received installation event with missing data: action={}", event.action());
             return;
         }
-        GitHubEventAction.Installation action = event.actionType();
+        GitHubInstallationAction.Installation action = event.actionType();
         ProviderStatus status = readsStatus(action) ? readStatus(installation.id()) : ProviderStatus.NOT_READ;
         handleOnce(() -> apply(event, installation, action, status, arrivedAt));
     }
@@ -96,8 +96,8 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
      * The webhook action is only a trigger: the current state comes from the API. A late event of an uninstalled
      * installation then reads GONE, so it cannot bind the installation to its closed workspace again.
      */
-    private static boolean readsStatus(GitHubEventAction.Installation action) {
-        return action != GitHubEventAction.Installation.DELETED;
+    private static boolean readsStatus(GitHubInstallationAction.Installation action) {
+        return action != GitHubInstallationAction.Installation.DELETED;
     }
 
     private ProviderStatus readStatus(long installationId) {
@@ -120,7 +120,7 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
     private void apply(
             GitHubInstallationEventDTO event,
             GitHubInstallationEventDTO.GitHubInstallationDTO installation,
-            GitHubEventAction.Installation action,
+            GitHubInstallationAction.Installation action,
             ProviderStatus status,
             Instant arrivedAt) {
         var account = installation.account();
@@ -130,15 +130,15 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
         log.debug("Received installation event: action={}, installationId={}", event.action(), installationId);
 
         // Handle deletion early - no scope provisioning needed
-        if (action == GitHubEventAction.Installation.DELETED) {
+        if (action == GitHubInstallationAction.Installation.DELETED) {
             log.info("Processed installation deletion: installationId={}", installationId);
             binding.end(installationId);
             return;
         }
 
         // A suspension changes only the status. A confirmed end of one also binds an installation without a workspace.
-        if (action == GitHubEventAction.Installation.SUSPEND
-                || (action == GitHubEventAction.Installation.UNSUSPEND && status != ProviderStatus.ACTIVE)) {
+        if (action == GitHubInstallationAction.Installation.SUSPEND
+                || (action == GitHubInstallationAction.Installation.UNSUSPEND && status != ProviderStatus.ACTIVE)) {
             applyVerifiedStatus(installationId, status);
             return;
         }
@@ -166,7 +166,7 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
         InstallationData installationData =
                 new InstallationData(installationId, accountId, accountLogin, accountType, avatarUrl, repositories);
 
-        if (action == GitHubEventAction.Installation.UNSUSPEND) {
+        if (action == GitHubInstallationAction.Installation.UNSUSPEND) {
             unsuspended(installationData, repositorySelection);
             return;
         }
@@ -195,7 +195,7 @@ public class GitHubInstallationMessageHandler extends AbstractIntegrationMessage
         provisioningListener.onInstallationReported(installationData, repositorySelection);
 
         // A failed status read must not release a pause.
-        if (action == GitHubEventAction.Installation.CREATED && status == ProviderStatus.ACTIVE) {
+        if (action == GitHubInstallationAction.Installation.CREATED && status == ProviderStatus.ACTIVE) {
             provisioningListener.onInstallationResumed(installationId);
         }
     }
