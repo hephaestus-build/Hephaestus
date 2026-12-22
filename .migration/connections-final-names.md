@@ -1,11 +1,11 @@
 #### 🔴 Stop every role before connections get their final names
 
-- **When:** before the window for your own dashboards, alert rules and scripts. In the window for the rest.
+- **When:** before the window, in the window
 - **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
 
 The migration Job changes the tables, the columns and the saved events by itself. You run no SQL.
 
-If you have your own dashboards, alert rules or scripts, change these names in them:
+Before the window, change these names in your own dashboards, alert rules and scripts:
 
 | Before                                                                    | Now                                                                                |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
