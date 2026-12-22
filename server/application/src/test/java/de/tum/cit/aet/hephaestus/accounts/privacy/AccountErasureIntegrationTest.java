@@ -1598,7 +1598,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldStopBeforeTheFirstStepForAFrozenCopyThatWasPostedAfterTheAdmission() {
-        var fixture = externalInspectionFixture(null);
+        var fixture = plannedCopyFixture();
         UUID request = admitWithAPlannedCopy(fixture);
         post(fixture);
 
@@ -1613,7 +1613,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     /** A Resume before the second selection lists the posted copy, so its confirmation covers it: no second stop. */
     @Test
     void shouldFinishWhenAResumeListedTheFrozenCopyThatWasPostedAfterTheAdmission() {
-        var fixture = externalInspectionFixture(null);
+        var fixture = plannedCopyFixture();
         UUID request = admitWithAPlannedCopy(fixture);
         jdbc.update(
                 "UPDATE person_data_request SET state='FAILED',failure_code='OPEN_WRITES_NOT_ENDED' WHERE id=?",
@@ -1629,7 +1629,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     /** An earlier release recorded no confirmed copies, so the administrator confirms a listed copy once more. */
     @Test
     void shouldAskOnceMoreForTheCopiesOfARequestThatAnEarlierReleaseAdmitted() {
-        var fixture = externalInspectionFixture(null);
+        var fixture = plannedCopyFixture();
         post(fixture);
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
@@ -1646,9 +1646,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID admitWithAPlannedCopy(ExternalInspectionFixture fixture) {
-        jdbc.update(
-                "UPDATE feedback_copy SET state='PLANNED',write_started_at=NULL WHERE feedback_id=?",
-                fixture.feedbackId());
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         assertThat(preview.copies()).isEmpty();
@@ -1658,9 +1655,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void post(ExternalInspectionFixture fixture) {
+        assertThat(jdbc.update(
+                        "UPDATE feedback_copy SET state='WRITE_STARTED',write_started_at=CURRENT_TIMESTAMP"
+                                + " WHERE feedback_id=? AND state='PLANNED'",
+                        fixture.feedbackId()))
+                .isOne();
         jdbc.update(
-                "UPDATE feedback_copy SET state='POSTED',write_started_at=CURRENT_TIMESTAMP,"
-                        + "posted_at=CURRENT_TIMESTAMP,external_ref='note-19' WHERE feedback_id=?",
+                "UPDATE feedback_copy SET state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-19'"
+                        + " WHERE feedback_id=?",
                 fixture.feedbackId());
     }
 
@@ -1981,6 +1983,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private ExternalInspectionFixture externalInspectionFixture(@Nullable String reviewedWorkUrl) {
+        return externalInspectionFixture(FeedbackCopyState.WRITE_STARTED, reviewedWorkUrl);
+    }
+
+    /** The fixture's copy before its send: nothing is outside Hephaestus. */
+    private ExternalInspectionFixture plannedCopyFixture() {
+        return externalInspectionFixture(FeedbackCopyState.PLANNED, null);
+    }
+
+    private ExternalInspectionFixture externalInspectionFixture(
+            FeedbackCopyState state, @Nullable String reviewedWorkUrl) {
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://privacy-gitlab.example.com"));
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "display-only", provider));
@@ -2006,13 +2018,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 """
                 INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,body,write_key,write_marker,write_started_at,external_url,created_at)
-                VALUES (?,?,?,'SUMMARY',0,'WRITE_STARTED',NULL,?,?,CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP)
+                VALUES (?,?,?,'SUMMARY',0,?,NULL,?,?,CASE WHEN ? THEN CURRENT_TIMESTAMP END,?,CURRENT_TIMESTAMP)
                 """,
                 copyId,
                 workspace.getId(),
                 feedback.getId(),
+                state.name(),
                 copyId.toString(),
                 FeedbackTestMarkers.copyMarker(copyId),
+                state == FeedbackCopyState.WRITE_STARTED,
                 reviewedWorkUrl);
         return new ExternalInspectionFixture(
                 Objects.requireNonNull(administrator.getId()),

@@ -83,6 +83,10 @@ final class ListedCopies {
      * another person's erasure. While the answer was there, the listing named its Slack reply. Now nothing can name the
      * reply, so a stop would give the administrator nothing to remove.
      *
+     * <p>Once the reply step has passed, a line of unconfirmed answers is not one either, as in a pass: that step waited for
+     * every send and for the administrator, and a later step can have dropped the proof that Slack refused an answer. Only
+     * a request that an earlier release admitted can have passed it before this selection.
+     *
      * <p>A request that an earlier release admitted has no record. It then stops once for every copy listed now, also
      * for one that was confirmed: the administrator confirms again, and no copy is passed over.
      */
@@ -96,11 +100,23 @@ final class ListedCopies {
         String json = request.getListedCopiesJson();
         List<PersonDataContributor.ExternalDelivery> recorded =
                 json == null ? List.of() : mapper.readValue(json, new TypeReference<>() {});
-        var now = listed(registry, replies, selected, request.getId(), scope, refusal -> refusal.copies().stream()
-                .filter(copy -> !refusal.withoutAnswer().contains(copy))
-                .toList());
+        var now = listed(
+                registry,
+                replies,
+                selected,
+                request.getId(),
+                scope,
+                refusal -> refusal.copies().stream()
+                        .filter(copy -> !refusal.withoutAnswer().contains(copy))
+                        .toList());
+        var replyRows = selected.get(SlackReplyDeletion.STORE);
+        // The rebuild takes the receipt of a step whose selection grew, and then names the added rows as unerased.
+        boolean repliesPassed =
+                PersonDataStoreReceipt.read(mapper, request.getCompletedJson()).containsKey(SlackReplyDeletion.STORE)
+                        || (replyRows != null && !replyRows.unerased().isEmpty());
         return PersonDataService.Snapshot.deliveries(now).stream()
                 .filter(copy -> !recorded.contains(copy))
+                .filter(copy -> !repliesPassed || SlackReplyDeletion.unconfirmedDm(copy.locator()) == null)
                 .toList();
     }
 

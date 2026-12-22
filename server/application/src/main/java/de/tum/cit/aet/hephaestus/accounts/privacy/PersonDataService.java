@@ -235,8 +235,7 @@ public class PersonDataService implements AccountErasure {
                 requireExternalRemoval(selections(r), id, scope(r), resolved);
                 // The confirmation of this Resume covers what it lists now, for a selection that has not run again yet.
                 if (r.getSelectedAgainAt() == null)
-                    r.setListedCopiesJson(
-                            ListedCopies.record(mapper, registry, replies, selections(r), id, scope(r)));
+                    r.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selections(r), id, scope(r)));
             } catch (PersonDataCopyUnresolved unresolved) {
                 // The erasure keeps waiting with its hold. Resume rebuilds the selection and names the copy again.
                 r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
@@ -391,8 +390,8 @@ public class PersonDataService implements AccountErasure {
         var id = request.getId();
         boolean waited = runSteps(id, null);
         var current = Objects.requireNonNull(tx.execute(status -> require(id)));
-        // A request that waits, for example for Slack to delete its replies, continues on the erasure runner's passes. One
-        // of them can already have ended this pass's wait for open writes, and work on the request now.
+        // A request that waits, for example for Slack to delete its replies, continues on the erasure runner's passes.
+        // One of them can already have ended this pass's wait for open writes, and work on the request now.
         if (current.getState() == PersonDataRequest.State.ERASING && (waited || current.getWaitingFor() != null))
             return;
         if (current.getState() != PersonDataRequest.State.COMPLETE) {
@@ -817,8 +816,7 @@ public class PersonDataService implements AccountErasure {
      *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.
      */
     List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r) {
-        var shown =
-                Snapshot.deliveries(ListedCopies.listed(registry, replies, selections(r), r.getId(), scope(r)));
+        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, selections(r), r.getId(), scope(r)));
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
         return Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r))).stream()
                 .filter(delivery -> !shown.contains(delivery))
