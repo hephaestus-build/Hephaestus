@@ -375,12 +375,27 @@ public class Connection {
     }
 
     public void setConfig(ConnectionConfig config) {
-        String next = config.sourceOrigin(kind).orElse(null);
-        if (instanceKey != null && origin != null && next != null && !origin.equals(next))
+        if (!admitsServerOf(config))
             throw new IllegalStateException(
                     "A bound connection cannot change its provider instance. Create a new connection.");
         this.config = config;
-        origin = next;
+        origin = config.sourceOrigin(kind).orElse(null);
+    }
+
+    /**
+     * Whether this connection may take the server address of {@code next}. A bound connection keeps its address. A
+     * disconnected connection whose key names an account, not a server, may take a new one: the account keeps its key
+     * when its server moves. It connects again only after everything that came from the old address is erased: such a
+     * connection never gets a later erasure date, so {@link ConnectionLifecycle#requireNothingToErase} refuses it until
+     * then.
+     */
+    public boolean admitsServerOf(ConnectionConfig next) {
+        boolean keyNamesAnAccount = config.accountLink(instanceKey)
+                .map(ConnectionConfig.AccountLink::teamId)
+                .isPresent();
+        if (instanceKey == null || (keyNamesAnAccount && state == IntegrationState.UNINSTALLED)) return true;
+        String server = next.sourceOrigin(kind).orElse(null);
+        return origin == null || server == null || origin.equals(server);
     }
 
     /** Encrypts or clears this connection's credentials. */

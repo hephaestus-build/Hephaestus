@@ -305,7 +305,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "github-first-sync",
                     "real connections, installation events and sync jobs on one monitoring thread, with only the"
                             + " provider reads of the sync controlled"),
-            Map.entry("outline-origin", "enabled Outline integration wiring with one allowed document origin"),
+            Map.entry("outline-origin", "enabled Outline integration wiring with two allowed document origins"),
             Map.entry(
                     "practice-script-live",
                     "worker role with the real LLM proxy and mocked Kubernetes orchestration, calling live models"),

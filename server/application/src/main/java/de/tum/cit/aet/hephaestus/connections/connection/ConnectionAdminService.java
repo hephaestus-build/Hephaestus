@@ -227,12 +227,16 @@ public class ConnectionAdminService {
             // The indexes decide which connect wins, also for two at once, so nothing checks for another
             // connection before the write.
             if (!DataIntegrityViolationConstraints.isDuplicateIn(violation, "connection")) throw violation;
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "This workspace already has a connection to " + providerNames.displayName(kind)
-                            + ". Disconnect it before you connect another one.",
-                    violation);
+            throw alreadyConnected(kind, violation);
         }
+    }
+
+    private ResponseStatusException alreadyConnected(IntegrationKind kind, @Nullable Throwable cause) {
+        return new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "This workspace already has a connection to " + providerNames.displayName(kind)
+                        + ". Disconnect it before you connect another one.",
+                cause);
     }
 
     private InlineConnection connectInline(
@@ -264,6 +268,15 @@ public class ConnectionAdminService {
         var previous = connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey);
         Connection connection = previous.map(existing -> {
                     Connection locked = registrations.prepareCredentialCompletion(existing, config, credentials);
+                    // The same account at another address is the same row, so no index can refuse it.
+                    if (!locked.admitsServerOf(config)) throw alreadyConnected(kind, null);
+                    if (repairs.firstAttemptPendingElsewhere(locked, config)) {
+                        throw new ResponseStatusException(
+                                HttpStatus.CONFLICT,
+                                "Hephaestus is still removing its webhook from the previous "
+                                        + providerNames.displayName(kind)
+                                        + " address. This can take up to an hour. Then connect again.");
+                    }
                     locked.setConfig(config);
                     return locked;
                 })

@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 
@@ -12,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
@@ -19,21 +23,41 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatus;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,11 +86,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 @TestPropertySource(
         properties = {
             "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com"
+            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
         })
 class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String SERVER_URL = "https://wiki.example.com";
+    private static final String NEW_SERVER_URL = "https://docs.example.com";
+    private static final String COLLECTION = "collection-1";
+    private static final String DOCUMENT = "document-1";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -90,6 +117,27 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private OutlineContentClient outlineContentClient;
 
     @Autowired
+    private OutlineWebhookClient outlineWebhookClient;
+
+    @Autowired
+    private ProviderResourceRegistrations registrations;
+
+    @Autowired
+    private ProviderResourceRepairs repairs;
+
+    @Autowired
+    private ProviderResourceRepairDispatcher repairDispatcher;
+
+    @Autowired
+    private PublicApiUrls publicApiUrls;
+
+    @Autowired
+    private OutlineCollectionRepository collectionRepository;
+
+    @Autowired
+    private OutlineDocumentRepository documentRepository;
+
+    @Autowired
     private ConnectionService connectionService;
 
     @Autowired
@@ -101,12 +149,13 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     @AfterEach
     void resetOutlineClient() {
-        reset(outlineApiClient, outlineContentClient);
+        reset(outlineApiClient, outlineContentClient, outlineWebhookClient);
     }
 
     @BeforeEach
     void setUp() {
-        reset(outlineApiClient, outlineContentClient);
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
+        reset(outlineApiClient, outlineContentClient, outlineWebhookClient);
         User owner = persistUser("outline-conn-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "outline-conn-" + System.nanoTime(),
@@ -158,9 +207,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @WithAdminUser
     void shouldReplaceTheKeyAndKeepTheConnectionWhenAnAdminEntersAKeyOfTheSameTeam() {
         ensureAdminMembership(workspace);
-        HookSet held = ConnectionHookFixtures.subscription("subscription-1", "key/route-1");
-        ConnectionHookFixtures.store(
-                transactions, connectionRepository, connectionHooks, workspace.getId(), connection.getId(), held);
+        HookSet held = holdSubscription("key/route-1");
         lenient()
                 .when(outlineApiClient.validateToken(SERVER_URL, "outline-new-token"))
                 .thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
@@ -276,9 +323,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     void shouldKeepTheSubscriptionWhenTheConnectedTeamConnectsAgainAtTheSameAddress() {
         ensureAdminMembership(workspace);
         acceptTeam("team-1");
-        HookSet held = ConnectionHookFixtures.subscription("subscription-1", "key/route-1");
-        ConnectionHookFixtures.store(
-                transactions, connectionRepository, connectionHooks, workspace.getId(), connection.getId(), held);
+        HookSet held = holdSubscription("key/route-1");
 
         connectRequest("team-1").expectStatus().isOk().expectBody(Void.class);
 
@@ -292,9 +337,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @WithAdminUser
     void shouldStoreNoKeyForAnotherAddressWhileTheTeamIsConnected() {
         ensureAdminMembership(workspace);
-        HookSet held = ConnectionHookFixtures.subscription("subscription-1", "key/route-1");
-        ConnectionHookFixtures.store(
-                transactions, connectionRepository, connectionHooks, workspace.getId(), connection.getId(), held);
+        HookSet held = holdSubscription("key/route-1");
         String otherServer = "https://other.example.com";
         lenient()
                 .when(outlineApiClient.validateToken(otherServer, "other-key"))
@@ -318,6 +361,248 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
                 .map(BearerToken::token)
                 .contains("outline-token");
+    }
+
+    /** A team keeps its ID, its collections and its documents when its server moves, so only the address tells them apart. */
+    @Test
+    @WithAdminUser
+    void shouldMirrorOnlyTheNewAddressWhenTheSameTeamConnectsThereAfterADisconnect() {
+        ensureAdminMembership(workspace);
+        mirrorOldDocument();
+        disconnectRequest();
+        assertThat(documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(
+                        workspace.getId(), connection.getId(), DOCUMENT))
+                .isEmpty();
+        acceptTeam(NEW_SERVER_URL, "team-1");
+        serveNewDocument();
+        OutlineWebhookTestFixtures.acceptsSubscriptions(outlineWebhookClient);
+        clearInvocations(outlineApiClient, outlineContentClient);
+
+        connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        registerCollection();
+
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(
+                                workspace.getId(), connection.getId(), DOCUMENT))
+                        .map(OutlineDocument::getBodyMarkdown)
+                        .contains("# New address"));
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getId()).isEqualTo(connection.getId());
+                    assertThat(row.getState()).isEqualTo(IntegrationState.ACTIVE);
+                    assertThat(row.getOrigin()).isEqualTo(NEW_SERVER_URL);
+                    assertThat(row.getConfig())
+                            .isInstanceOfSatisfying(
+                                    OutlineConfig.class,
+                                    config -> assertThat(config.serverUrl()).isEqualTo(NEW_SERVER_URL));
+                });
+        assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
+                .map(BearerToken::token)
+                .contains("team-1-key");
+        // Neither address sees the key of the other one, and no read goes to the old address.
+        verify(outlineContentClient, never()).listCollections(eq(SERVER_URL), anyString());
+        verify(outlineContentClient, never()).listCollections(anyString(), eq("outline-token"));
+        verify(outlineWebhookClient, never()).listWebhookSubscriptions(SERVER_URL, "team-1-key");
+        verify(outlineWebhookClient, never()).listWebhookSubscriptions(NEW_SERVER_URL, "outline-token");
+        assertThat(jdbc.queryForList(
+                        "SELECT event_type FROM connection_audit WHERE workspace_id = ? AND connection_id = ? ORDER BY id",
+                        String.class,
+                        workspace.getId(),
+                        connection.getId()))
+                .containsSubsequence("DISCONNECT", "DATA_ERASED", "INITIATE");
+    }
+
+    /** Outline answers the creation after the disconnect, so the subscription exists only at the old address. */
+    @Test
+    @WithAdminUser
+    void shouldRemoveALateSubscriptionAtTheOldAddressBeforeTheTeamConnectsAtTheNewOne() {
+        ensureAdminMembership(workspace);
+        acceptTeam(NEW_SERVER_URL, "team-1");
+        String url = publicApiUrls
+                .originUri("/webhooks/outline/{keyId}/{routeId}", "key-1", "late-route")
+                .toString();
+        String ownership = ProviderResourceAdapter.fingerprint(url);
+        UUID registration = registrations.beginRegistration(
+                workspace.getId(),
+                connection.getId(),
+                connection.getLifecycleGeneration(),
+                connection.getCredentialsGeneration(),
+                HookSet.NONE,
+                new Resource(
+                        IntegrationKind.OUTLINE,
+                        SERVER_URL,
+                        ResourceType.REGISTRATION,
+                        "",
+                        UUID.randomUUID().toString(),
+                        ownership));
+        disconnectRequest();
+
+        connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("Hephaestus is still removing its webhook from the previous Outline address. "
+                        + "This can take up to an hour. Then connect again.");
+
+        lenient()
+                .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-token"))
+                .thenReturn(List.of(OutlineClientModels.webhookSubscription(
+                        "late-subscription", "Hephaestus", url, true, List.of())));
+        lenient()
+                .when(outlineWebhookClient.deleteWebhookSubscription(SERVER_URL, "outline-token", "late-subscription"))
+                .thenReturn(true);
+        boolean adopted = registrations.completeRegistration(
+                workspace.getId(),
+                connection.getId(),
+                registration,
+                new Resource(
+                        IntegrationKind.OUTLINE,
+                        SERVER_URL,
+                        ResourceType.SUBSCRIPTION,
+                        "",
+                        "late-subscription",
+                        ownership),
+                hooks -> HookSet.subscription(
+                        UUID.randomUUID(),
+                        new HookSet.Hook(UUID.randomUUID(), null, "late-subscription", ownership),
+                        "key-1/late-route"));
+
+        assertThat(adopted).isFalse();
+        verify(outlineWebhookClient).deleteWebhookSubscription(SERVER_URL, "outline-token", "late-subscription");
+        assertThat(repairs.forConnection(workspace.getId(), connection.getId())).isEmpty();
+        connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        verify(outlineWebhookClient, never()).deleteWebhookSubscription(eq(NEW_SERVER_URL), anyString(), anyString());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRefuseTheNewAddressWhileTheRemovalAtTheOldOneRuns() {
+        ensureAdminMembership(workspace);
+        holdSubscription("key/route-1");
+        acceptTeam(NEW_SERVER_URL, "team-1");
+        String token = TestAuthUtils.getCurrentUserToken();
+        var duringRemoval = new AtomicReference<String>();
+        lenient()
+                .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-token"))
+                .thenAnswer(call -> {
+                    duringRemoval.set(Objects.requireNonNull(
+                            connectRequest(NEW_SERVER_URL, "team-1", request -> request.setBearerAuth(token))
+                                    .expectStatus()
+                                    .isEqualTo(HttpStatus.CONFLICT)
+                                    .expectBody(String.class)
+                                    .returnResult()
+                                    .getResponseBody()));
+                    return List.of();
+                });
+
+        disconnectRequest();
+
+        // The erasure is due too at this moment, so only the text tells which rule refused.
+        assertThat(duringRemoval.get()).contains("still removing its webhook from the previous Outline address");
+        connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    /** The old server is often gone after a move, so a removal that failed must not hold the team back. */
+    @Test
+    @WithAdminUser
+    void shouldKeepTheRemovalOpenAndNeverSendANewKeyToTheOldAddressWhenTheOldServerDoesNotAnswer() {
+        ensureAdminMembership(workspace);
+        holdSubscription("key/route-1");
+        acceptTeam(NEW_SERVER_URL, "team-1");
+        OutlineWebhookTestFixtures.acceptsSubscriptions(outlineWebhookClient);
+        lenient()
+                .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-token"))
+                .thenThrow(new OutlineApiException("unreachable"));
+        disconnectRequest();
+
+        connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        assertThat(removalsAtTheOldAddress()).containsExactly("subscription-1 AWAITING_CONFIRMATION");
+        retryRemovalsAtTheOldAddress();
+        // No key of this connection works there any more, so an admin must confirm the removal.
+        assertThat(removalsAtTheOldAddress()).containsExactly("subscription-1 NEEDS_AUTHORIZATION");
+
+        lenient()
+                .when(outlineApiClient.validateToken(NEW_SERVER_URL, "outline-new-token"))
+                .thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
+        replaceRequest("outline-new-token").expectStatus().isNoContent().expectBody(Void.class);
+        retryRemovalsAtTheOldAddress();
+
+        assertThat(removalsAtTheOldAddress()).containsExactly("subscription-1 NEEDS_AUTHORIZATION");
+        for (String newKey : List.of("team-1-key", "outline-new-token")) {
+            verify(outlineWebhookClient, never()).listWebhookSubscriptions(SERVER_URL, newKey);
+            verify(outlineWebhookClient, never()).deleteWebhookSubscription(eq(SERVER_URL), eq(newKey), anyString());
+        }
+    }
+
+    /** The address is the same, so the new key belongs to the server that still holds the webhook. */
+    @Test
+    @WithAdminUser
+    void shouldFinishAnOpenRemovalWithTheReplacedKeyWhenTheAddressIsTheSame() {
+        ensureAdminMembership(workspace);
+        String url = publicApiUrls
+                .originUri("/webhooks/outline/{keyId}/{routeId}", "key-1", "old-route")
+                .toString();
+        holdSubscription("key-1/old-route");
+        OutlineWebhookTestFixtures.acceptsSubscriptions(outlineWebhookClient);
+        lenient()
+                .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-token"))
+                .thenThrow(new OutlineApiException("no answer"));
+        disconnectRequest();
+        acceptTeam("team-1");
+        connectRequest("team-1").expectStatus().isOk().expectBody(Void.class);
+        lenient()
+                .when(outlineApiClient.validateToken(SERVER_URL, "outline-new-token"))
+                .thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
+        replaceRequest("outline-new-token").expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(removalsAtTheOldAddress()).containsExactly("subscription-1 AWAITING_CONFIRMATION");
+        lenient()
+                .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-new-token"))
+                .thenReturn(List.of(
+                        OutlineClientModels.webhookSubscription("subscription-1", "Hephaestus", url, true, List.of())));
+        lenient()
+                .when(outlineWebhookClient.deleteWebhookSubscription(SERVER_URL, "outline-new-token", "subscription-1"))
+                .thenReturn(true);
+
+        retryRemovalsAtTheOldAddress();
+
+        verify(outlineWebhookClient).deleteWebhookSubscription(SERVER_URL, "outline-new-token", "subscription-1");
+        assertThat(removalsAtTheOldAddress()).isEmpty();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRefuseANewAddressOfTheSameTeamWhileItIsConnected() {
+        ensureAdminMembership(workspace);
+        acceptTeam(NEW_SERVER_URL, "team-1");
+
+        connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo(
+                        "This workspace already has a connection to Outline. Disconnect it before you connect another one.");
+
+        Connection stored = connectionRepository.findById(connection.getId()).orElseThrow();
+        assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(stored.getConfig()).isEqualTo(new OutlineConfig(SERVER_URL));
+        assertThat(stored.getCredentialsGeneration()).isEqualTo(connection.getCredentialsGeneration());
     }
 
     /** Both requests are past the key check before either one writes, so only the database can choose. */
@@ -367,6 +652,38 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     // --- helpers ---
 
+    /** The connection holds the webhook {@code subscription-1}, which posts to {@code route}. */
+    private HookSet holdSubscription(String route) {
+        HookSet held = ConnectionHookFixtures.subscription("subscription-1", route);
+        ConnectionHookFixtures.store(
+                transactions, connectionRepository, connectionHooks, workspace.getId(), connection.getId(), held);
+        return held;
+    }
+
+    private List<String> removalsAtTheOldAddress() {
+        return jdbc.queryForList("""
+                SELECT repair.resource_id || ' ' || repair.state
+                FROM provider_resource_repair repair
+                JOIN connection_provider_repair reference ON reference.repair_id = repair.id
+                WHERE reference.connection_id = ? AND repair.origin = ? AND repair.resource_type = 'SUBSCRIPTION'
+                """, String.class, connection.getId(), SERVER_URL).stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
+    /** Does what the scheduled retry does, without the wait. */
+    private void retryRemovalsAtTheOldAddress() {
+        jdbc.queryForList("""
+                UPDATE provider_resource_repair repair SET next_attempt_at = clock_timestamp() - interval '1 minute'
+                FROM connection_provider_repair reference
+                WHERE reference.repair_id = repair.id AND reference.connection_id = ? AND repair.origin = ?
+                  AND repair.resource_type = 'SUBSCRIPTION'
+                RETURNING repair.id
+                """, UUID.class, connection.getId(), SERVER_URL).stream()
+                .map(Objects::requireNonNull)
+                .forEach(repairDispatcher::dispatch);
+    }
+
     private long formerTeam(String team) {
         var former = new Connection(workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig(SERVER_URL));
         ConnectionFixtures.reachState(former, IntegrationState.ACTIVE);
@@ -381,30 +698,118 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         connectionRepository.saveAndFlush(current);
     }
 
-    private void acceptTeam(String team) {
+    private void mirrorOldDocument() {
+        var collection = new OutlineCollection();
+        collection.setWorkspaceId(workspace.getId());
+        collection.setConnectionId(connection.getId());
+        collection.setCollectionId(COLLECTION);
+        collection.setState(MirrorState.ENABLED);
+        collection.setSyncStatus(SyncStatus.COMPLETE);
+        collectionRepository.save(collection);
+        var document = new OutlineDocument();
+        document.setWorkspaceId(workspace.getId());
+        document.setConnectionId(connection.getId());
+        document.setCollectionId(COLLECTION);
+        document.setDocumentId(DOCUMENT);
+        document.setTitle("Old");
+        document.setBodyMarkdown("# Old address");
+        documentRepository.save(document);
+    }
+
+    private void serveNewDocument() {
+        Instant changed = Instant.parse("2026-02-01T00:00:00Z");
+        var author = OutlineClientModels.user("user-1", "Ada Lovelace");
         lenient()
-                .when(outlineApiClient.validateToken(SERVER_URL, team + "-key"))
+                .when(outlineContentClient.listCollections(NEW_SERVER_URL, "team-1-key"))
+                .thenReturn(List.of(OutlineClientModels.collection(COLLECTION, "Design", "col1", null, null, null)));
+        lenient()
+                .when(outlineContentClient.listCollectionDocuments(NEW_SERVER_URL, "team-1-key", COLLECTION))
+                .thenReturn(List.of(OutlineClientModels.node(DOCUMENT, "New", "/doc/" + DOCUMENT, List.of())));
+        lenient()
+                .when(outlineContentClient.listDocuments(NEW_SERVER_URL, "team-1-key", COLLECTION))
+                .thenReturn(List.of(OutlineClientModels.document(
+                        DOCUMENT,
+                        "/doc/" + DOCUMENT,
+                        "New",
+                        changed,
+                        changed,
+                        DOCUMENT,
+                        null,
+                        COLLECTION,
+                        author,
+                        author,
+                        List.of("user-1"),
+                        null)));
+        lenient()
+                .when(outlineContentClient.exportDocument(NEW_SERVER_URL, "team-1-key", DOCUMENT))
+                .thenReturn("# New address");
+    }
+
+    private void registerCollection() {
+        webTestClient
+                .post()
+                .uri("/workspaces/{slug}/outline/collections", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("collectionId", COLLECTION))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+    }
+
+    /** The provider removal and the erasure both run before the answer. */
+    private void disconnectRequest() {
+        var read = webTestClient
+                .get()
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), connection.getId())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(ConnectionDetailDTO.class)
+                .returnResult();
+        webTestClient
+                .delete()
+                .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), connection.getId())
+                .headers(TestAuthUtils.withCurrentUser())
+                .header(
+                        HttpHeaders.IF_MATCH,
+                        Objects.requireNonNull(read.getResponseBody()).etag())
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+    }
+
+    private void acceptTeam(String team) {
+        acceptTeam(SERVER_URL, team);
+    }
+
+    private void acceptTeam(String serverUrl, String team) {
+        lenient()
+                .when(outlineApiClient.validateToken(serverUrl, team + "-key"))
                 .thenReturn(new OutlineIdentity(team, "Acme", "user-1"));
     }
 
     private WebTestClient.ResponseSpec connectRequest(String team) {
-        return connectRequest(team, TestAuthUtils.withCurrentUser());
+        return connectRequest(SERVER_URL, team, TestAuthUtils.withCurrentUser());
     }
 
     private HttpStatusCode connectStatus(String team, Consumer<HttpHeaders> headers) {
-        return connectRequest(team, headers)
+        return connectRequest(SERVER_URL, team, headers)
                 .expectBody(Void.class)
                 .returnResult()
                 .getStatus();
     }
 
-    private WebTestClient.ResponseSpec connectRequest(String team, Consumer<HttpHeaders> headers) {
+    private WebTestClient.ResponseSpec connectRequest(String serverUrl, String team, Consumer<HttpHeaders> headers) {
         return webTestClient
                 .post()
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(headers)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("kind", "OUTLINE", "serverUrl", SERVER_URL, "token", team + "-key"))
+                .bodyValue(Map.of("kind", "OUTLINE", "serverUrl", serverUrl, "token", team + "-key"))
                 .exchange();
     }
 

@@ -165,7 +165,7 @@ public class ConnectionController {
     @ApiResponse(
             responseCode = "409",
             description =
-                    "An earlier connection to the same place is not cleaned up yet, or the workspace already has a connection of this kind",
+                    "This workspace already has a connection of this kind, or an earlier connection is not cleaned up yet",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",

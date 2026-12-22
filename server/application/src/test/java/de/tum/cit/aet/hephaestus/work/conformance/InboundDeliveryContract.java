@@ -52,7 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @TestPropertySource(
         properties = {
             "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com"
+            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
         })
 abstract class InboundDeliveryContract extends BaseIntegrationTest {
     record Delivery(String path, Map<String, String> headers, String body) {}

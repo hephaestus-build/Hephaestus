@@ -88,7 +88,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean tryHold(Grant grant) {
         // The lock compares the stored generations, and this transaction may hold an older copy of the row. The read
-        // that follows still asks the database for the workspace and for another connection.
+        // that follows still asks the database for the workspace.
         return connections
                         .tryHoldGrant(
                                 grant.workspaceId(),
@@ -148,19 +148,18 @@ public class OutlineConnectionResolver implements OutlineAccess {
     }
 
     private Optional<Connection> active(long workspaceId) {
-        var rows = connections.findConnected(workspaceId, IntegrationKind.OUTLINE);
-        if (rows.size() != 1) return Optional.empty();
-        var row = rows.getFirst();
-        if (row.getState() != IntegrationState.ACTIVE
-                || row.getInstanceKey() == null
-                || row.getInstanceKey().isBlank()
-                || !(row.getConfig() instanceof OutlineConfig config)
-                || config.serverUrl() == null
-                || config.serverUrl().isBlank()
-                || workspaceStates
-                        .findState(workspaceId)
-                        .filter(WorkspaceState::active)
-                        .isEmpty()) return Optional.empty();
-        return Optional.of(row);
+        // A unique index lets a workspace hold one Outline connection that is not disconnected.
+        return connections.findConnected(workspaceId, IntegrationKind.OUTLINE).stream()
+                .findFirst()
+                .filter(row -> row.getState() == IntegrationState.ACTIVE
+                        && row.getInstanceKey() != null
+                        && !row.getInstanceKey().isBlank()
+                        && row.getConfig() instanceof OutlineConfig config
+                        && config.serverUrl() != null
+                        && !config.serverUrl().isBlank()
+                        && workspaceStates
+                                .findState(workspaceId)
+                                .filter(WorkspaceState::active)
+                                .isPresent());
     }
 }

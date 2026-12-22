@@ -266,25 +266,6 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNeitherContactOutlineNorChangeTheMirrorWhenTheBindingIsAmbiguous() {
-        var admin = service();
-        when(connections.findConnected(WS, IntegrationKind.OUTLINE))
-                .thenReturn(List.of(mock(Connection.class), connection));
-        assertThatThrownBy(() -> admin.listCandidates(WS)).isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> admin.register(WS, COLLECTION_ID)).isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> admin.delete(WS, COLLECTION_ID)).isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> admin.updateState(WS, COLLECTION_ID, MirrorState.PAUSED))
-                .isInstanceOf(EntityNotFoundException.class);
-        verifyNoInteractions(
-                credentials,
-                collectionRepository,
-                documentErasure,
-                documentRepository,
-                outlineApiClient,
-                syncScheduler);
-    }
-
-    @Test
     void register_withoutActiveConnection_isNotFound() {
         OutlineCollectionAdminService service = service();
         when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of());

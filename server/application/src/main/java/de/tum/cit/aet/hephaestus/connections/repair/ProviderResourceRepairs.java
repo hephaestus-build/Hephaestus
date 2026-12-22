@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -179,6 +180,21 @@ public class ProviderResourceRepairs {
 
     public Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {
         return adapters.stream().filter(adapter -> adapter.kind() == kind).findFirst();
+    }
+
+    /**
+     * Whether a resource of this connection at another address than {@code next} still waits for the end of its first
+     * attempt. Until then the connection must keep its old address and key: only they can remove that resource, and a
+     * registration that is still running is recorded at the address that the connection has when it returns. The caller
+     * holds the lifecycle lock of a disconnected connection, so no new registration can start.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean firstAttemptPendingElsewhere(Connection connection, ConnectionConfig next) {
+        var address = next.sourceOrigin(connection.getKind());
+        return references.findByWorkspaceIdAndConnection_Id(connection.getWorkspaceId(), connection.getId()).stream()
+                .map(ConnectionProviderRepair::getRepair)
+                .filter(repair -> !ScmOrigin.of(repair.resource().origin()).equals(address))
+                .anyMatch(repair -> !repair.firstAttemptEnded());
     }
 
     @Transactional(readOnly = true)

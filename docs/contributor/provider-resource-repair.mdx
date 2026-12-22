@@ -52,6 +52,11 @@ A stored group hook stays if GitLab refuses the hook of any monitored project, o
 GitLab answers `404` also for a group hook that it only hides, and that hook can still serve the refused project.
 A connection without an earlier hook keeps the project hooks that GitLab accepts.
 
+A disconnected Outline connection can connect at a new address, which replaces its address and its key.
+Only the old address and key can remove what is at the old address.
+Thus, the connect is refused until the first attempt of each repair at the old address has ended.
+If that attempt failed, the connect succeeds and the repair stays for an instance admin.
+
 Before the redirect, OAuth state similarly binds the active connection and its lifecycle generation.
 If no connection of that kind is active, the state binds none, also when a disconnected one exists. It then binds the sum of the generations of the workspace's connections of that kind.
 An authorization that does not finish leaves no record. It never removes anything at the provider, so it blocks nothing.

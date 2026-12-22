@@ -9,7 +9,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -92,19 +91,6 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
 
     private void storedToken(String token) {
         when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken(token, null)));
-    }
-
-    @Test
-    void shouldRefuseBothKeysBeforeContactingEitherServerWhenTheWorkspaceHasTwoBindings() {
-        var admin = service();
-        Connection other = mock(Connection.class);
-        when(connections.findConnected(WS, IntegrationKind.OUTLINE))
-                .thenReturn(List.of(connection, other))
-                .thenReturn(List.of(other, connection));
-
-        assertThatThrownBy(() -> admin.tokenStatus(WS)).isInstanceOf(EntityNotFoundException.class);
-
-        verifyNoInteractions(credentials, apiClient);
     }
 
     @ParameterizedTest

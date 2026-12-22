@@ -367,18 +367,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
-    void shouldStopBeforeAnyProviderOrMirrorActionWhenTheWorkspaceGainsASecondConnection() {
-        var sync = service(10);
-        var handle = mock(SyncExecutionHandle.class);
-        when(connections.findConnected(WORKSPACE, IntegrationKind.OUTLINE))
-                .thenReturn(List.of(connection, mock(Connection.class)));
-        sync.syncWorkspace(REF, handle, SyncJobType.RECONCILIATION);
-        sync.refreshDocument(REF, "documents.delete", "doc-1");
-        verifyNoInteractions(credentials, outlineApiClient, subscriptions, documentRepository, collectionRepository);
-        verify(handle).reportWarnings(any(SyncProgress.class));
-    }
-
-    @Test
     void shouldStopBeforeTheNextProviderReadWhenTheKeyChangesDuringEnumeration() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenAnswer(call -> {
             when(connection.grant()).thenReturn(generations(3L, 8L));

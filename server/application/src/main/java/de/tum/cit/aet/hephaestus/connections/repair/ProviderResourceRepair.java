@@ -180,6 +180,11 @@ public class ProviderResourceRepair {
         return state;
     }
 
+    /** Whether the first attempt is over, whatever its result. A second claim ends a first one that never reported. */
+    boolean firstAttemptEnded() {
+        return attemptEpoch > 1 || (attemptEpoch == 1 && state != State.CHECKING && state != State.DISPATCHING);
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }

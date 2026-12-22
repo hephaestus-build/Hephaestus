@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -46,9 +48,25 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     void shouldAllowEquivalentSourceSpellingButRejectRebindingABoundConnection() {
         var connection =
                 new Connection(1L, IntegrationKind.OUTLINE, "bound", new OutlineConfig("https://docs.example"));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setConfig(new OutlineConfig("HTTPS://DOCS.EXAMPLE:443/"));
         assertThatThrownBy(() -> connection.setConfig(new OutlineConfig("https://another.example")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("cannot change its provider instance");
+    }
+
+    @Test
+    void shouldLetOnlyADisconnectedOutlineConnectionTakeAnotherAddress() {
+        var moved = new OutlineConfig("https://another.example");
+        var outline = new Connection(1L, IntegrationKind.OUTLINE, "team", new OutlineConfig("https://docs.example"));
+        ConnectionFixtures.reachState(outline, IntegrationState.UNINSTALLED);
+        outline.setConfig(moved);
+        assertThat(outline.getConfig()).isEqualTo(moved);
+
+        String url = "https://gitlab.example";
+        var gitlab = new Connection(1L, IntegrationKind.GITLAB, url, new GitLabConfig(url, 42L, null));
+        ConnectionFixtures.reachState(gitlab, IntegrationState.UNINSTALLED);
+        assertThatThrownBy(() -> gitlab.setConfig(new GitLabConfig("https://another.example", 42L, null)))
+                .isInstanceOf(IllegalStateException.class);
     }
 }
