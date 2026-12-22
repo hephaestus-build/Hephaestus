@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -26,6 +27,8 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorSe
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceSyncTargetProvider;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,7 +41,10 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -51,6 +57,15 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubWorkspaceProvisioningAdapter provisioning;
+
+    @Autowired
+    private WorkspaceSyncTargetProvider syncTargets;
+
+    @Autowired
+    private RestoredRepositoryRemovals recovery;
+
+    @Autowired
+    private ApplicationEventPublisher events;
 
     @Autowired
     private ScmWorkspaceContentEraser eraser;
@@ -179,6 +194,37 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         remove(keeping, mirror);
 
         assertErased(mirror);
+    }
+
+    /** A removal that looked for the repository by its old path would leave the index item of the workspace. */
+    @ParameterizedTest
+    @EnumSource
+    void shouldUnindexAMovedRepositoryInEachWayThatAMonitorIsRemoved(MonitorRemoval way) {
+        Mirror mirror = mirror();
+        Tenant tenant = tenantMonitoring(mirror);
+        transactions.executeWithoutResult(status ->
+                events.publishEvent(new RepositoryMonitoringChangedEvent(tenant.workspaceId(), List.of(mirror.id()))));
+        assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isTrue();
+        var moved = monitors.findOneByWorkspaceIdAndNativeId(
+                        tenant.workspaceId(), mirror.repository().getNativeId())
+                .orElseThrow();
+        moved.setNameWithOwner("new-org/" + mirror.repository().getName());
+        monitors.saveAndFlush(moved);
+
+        switch (way) {
+            case PROVIDER_REPORT -> remove(tenant, mirror);
+            case SYNC -> syncTargets.removeMonitor(moved.getId());
+            case RECOVERY -> recovery.removeMonitorAgain(tenant.workspaceId(), moved.getId());
+        }
+
+        assertThat(monitors.findByWorkspaceId(tenant.workspaceId())).isEmpty();
+        assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isFalse();
+    }
+
+    private enum MonitorRemoval {
+        PROVIDER_REPORT,
+        SYNC,
+        RECOVERY
     }
 
     /**
