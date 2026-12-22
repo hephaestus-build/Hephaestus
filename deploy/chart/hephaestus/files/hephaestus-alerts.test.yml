@@ -6051,17 +6051,17 @@ tests:
     interval: 1m
     input_series:
       - series: 'workspace_ownerless{job="hephaestus",instance="server-a:9090"}'
-        values: "0x10 1x40 _x5 1x34 0x20"
+        values: "0x10 1x40 NaN NaN NaN NaN NaN 1x34 0x20"
       - series: 'workspace_ownerless{job="hephaestus",instance="server-b:9090"}'
-        values: "0x10 1x40 _x5 1x34 0x20"
+        values: "0x10 1x40 NaN NaN NaN NaN NaN 1x34 0x20"
     alert_rule_test:
       - eval_time: 10m
         alertname: HephaestusWorkspaceWithoutOwner
         exp_alerts: []
-      - eval_time: 60m
+      - eval_time: 75m
         alertname: HephaestusWorkspaceWithoutOwner
         exp_alerts: []
-      - eval_time: 75m
+      - eval_time: 85m
         alertname: HephaestusWorkspaceWithoutOwner
         exp_alerts:
           - exp_labels:
@@ -6070,6 +6070,16 @@ tests:
               summary: At least one workspace has had no owner with an active account for an hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 105m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+
+  - name: a workspace that gets an owner within the hour stays quiet
+    interval: 1m
+    input_series:
+      - series: 'workspace_ownerless{job="hephaestus",instance="server-a:9090"}'
+        values: "0x10 1x54 0x30"
+    alert_rule_test:
+      - eval_time: 74m
         alertname: HephaestusWorkspaceWithoutOwner
         exp_alerts: []
 

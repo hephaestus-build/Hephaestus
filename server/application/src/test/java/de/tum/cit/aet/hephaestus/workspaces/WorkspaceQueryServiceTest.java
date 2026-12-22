@@ -112,7 +112,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldCountAWorkspaceWithoutAnActiveOwnerOnce() {
-        when(workspaceRepository.findOwnersOfTeamWorkspacesToKeep())
+        when(workspaceRepository.findOwnersOfOpenTeamWorkspaces())
                 .thenReturn(List.of(
                         new WorkspaceOwner(1L, 10L),
                         new WorkspaceOwner(1L, 11L),

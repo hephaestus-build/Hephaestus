@@ -327,8 +327,6 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(before + 1.0);
 
         closeWorkspace();
-        assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before + 1);
-        jdbc.update("UPDATE workspace SET erase_after = now() + interval '30 days' WHERE id = ?", workspace.getId());
         assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before);
     }
 

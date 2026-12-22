@@ -130,7 +130,7 @@ public class WorkspaceQueryService {
 
     /** How many team workspaces no active account owns. One that has an erasure date does not count. */
     public long countWithoutActiveOwner() {
-        var owners = workspaceRepository.findOwnersOfTeamWorkspacesToKeep();
+        var owners = workspaceRepository.findOwnersOfOpenTeamWorkspaces();
         var owned = withActiveOwner(owners);
         return owners.stream()
                 .map(WorkspaceOwner::workspaceId)

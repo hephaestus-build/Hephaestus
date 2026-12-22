@@ -362,8 +362,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     List<DueErasure> findDueForErasure(@Param("now") Instant now);
 
     /**
-     * The owners of each team workspace that has no erasure date, whatever the state of their accounts: one row for each owner, and
-     * one row without an owner where there is none. Only a closed workspace can have the date, and it needs no owner after that.
+     * The owners of each team workspace that is not closed, whatever the state of their accounts: one row for each owner,
+     * and one row without an owner where there is none.
      */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceOwner(w.id, m.id.accountId)
@@ -372,9 +372,9 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
           AND m.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
         WHERE w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
           AND w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
-          AND w.eraseAfter IS NULL
+          AND w.closingAt IS NULL
         """)
-    List<WorkspaceOwner> findOwnersOfTeamWorkspacesToKeep();
+    List<WorkspaceOwner> findOwnersOfOpenTeamWorkspaces();
 
     /** The earliest erasure date of a closed workspace, passed or not. */
     @Query("""

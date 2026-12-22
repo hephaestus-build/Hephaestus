@@ -152,8 +152,8 @@ See the [elevated-access audit policy](/contributor/instance-admin#elevated-work
 
 A workspace can lose its last owner when that person deletes their account or when their person data is erased.
 Hephaestus never stops a deletion or an erasure because of ownership.
-If every signed-in user can [create workspaces](./github-integration#who-creates-the-workspace-of-an-installation), a new installation on a GitHub organization also creates a workspace without an owner.
 It asks an only owner to hand the workspace over before they delete their account, but they can skip that.
+If every signed-in user can [create workspaces](./github-integration#who-creates-the-workspace-of-an-installation), a new installation on a GitHub organization also creates a workspace without an owner.
 An owner whose account is blocked, or who never signed in, does not count, because that person cannot act.
 Without an owner, nobody can delete the workspace, change owner-only settings, or make a member an owner.
 
