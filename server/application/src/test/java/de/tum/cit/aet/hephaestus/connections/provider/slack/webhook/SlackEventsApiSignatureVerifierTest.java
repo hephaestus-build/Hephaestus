@@ -58,6 +58,27 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         assertThat(result).isInstanceOf(VerificationResult.Verified.class);
     }
 
+    /** HTTP header names have no case, and a proxy can send them in lower case. */
+    @Test
+    void shouldReadTheSignatureHeadersInAnyCase() {
+        byte[] body = "{\"type\":\"event_callback\"}".getBytes(StandardCharsets.UTF_8);
+        long now = Instant.now().getEpochSecond();
+
+        VerificationResult result = verifier.verify(new WebhookRequest(
+                body,
+                Map.of("x-slack-request-timestamp", String.valueOf(now), "x-slack-signature", signature(body, now))));
+
+        assertThat(result).isInstanceOf(VerificationResult.Verified.class);
+    }
+
+    @Test
+    void shouldReportAMissingSignatureWhenTheHeadersAreAbsent() {
+        byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+
+        assertThat(verifier.verify(new WebhookRequest(body, Map.of("Content-Type", "application/json"))))
+                .isInstanceOf(VerificationResult.MissingSignature.class);
+    }
+
     @Test
     void invalidSignatureIsRejected() {
         byte[] body = "{\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"
