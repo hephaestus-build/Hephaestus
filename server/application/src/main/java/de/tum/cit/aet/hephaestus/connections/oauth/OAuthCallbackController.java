@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService.StateBinding;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;

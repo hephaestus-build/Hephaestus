@@ -8,8 +8,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
+import de.tum.cit.aet.hephaestus.connections.api.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;

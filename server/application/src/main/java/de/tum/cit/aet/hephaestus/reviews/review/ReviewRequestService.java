@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;

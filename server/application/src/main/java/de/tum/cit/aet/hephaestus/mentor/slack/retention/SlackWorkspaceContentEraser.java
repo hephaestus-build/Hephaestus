@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
-import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -45,7 +45,6 @@ public class SlackWorkspaceContentEraser {
     /** Idempotent: an already-erased (or never-populated) workspace deletes 0 rows. */
     @Transactional
     public void eraseWorkspace(long workspaceId) {
-        events.deleteHandledByHeader(workspaceId, "slack", ProviderEvent.PRODUCER, Producer.MENTOR.name());
         actions.eraseKinds(
                 workspaceId,
                 List.of(
@@ -53,9 +52,10 @@ public class SlackWorkspaceContentEraser {
                         ActionKind.SLACK_JOIN,
                         ActionKind.SLACK_CONSENT,
                         ActionKind.MENTOR_EFFECT));
-        // A channel erasure locks its channel row, then the fence: this erasure keeps that order.
+        // A channel erasure locks its channel row, then the fence, then its events: this erasure keeps that order.
         slackMonitoredChannelRepository.lockByWorkspaceId(workspaceId);
         contextFence.exclude(List.of(workspaceId));
+        events.deleteQueuedAndHandledByHeader(workspaceId, "slack", ProviderEvent.PRODUCER, Producer.MENTOR.name());
         conversationFeedbackErasure.eraseAllConversationForWorkspace(workspaceId);
         slackMessageRepository.deleteByWorkspaceId(workspaceId);
         slackThreadRepository.deleteByWorkspaceId(workspaceId);

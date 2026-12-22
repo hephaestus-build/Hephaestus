@@ -40,8 +40,9 @@ UPDATE event_publication p
  WHERE changes.id = p.id;`;
 }
 
-// A replay of the move on a feature branch must produce the same path and ID.
-const timestamp = Date.UTC(2026, 11, 20, 9, 0, 1);
+// A replay of the move on a feature branch must produce the same path and ID. Each move has its own.
+const name = "connections-folders";
+const timestamp = Date.UTC(2026, 11, 22, 9, 0, 1);
 const stamp = new Date(timestamp).toISOString().replaceAll(/\D/gu, "").slice(0, 14);
 
 export function migration(pairs: Sources, fixed: ReadonlySet<string>) {
@@ -52,7 +53,7 @@ export function migration(pairs: Sources, fixed: ReadonlySet<string>) {
 	if (reverse.size !== pairs.size || [...pairs.keys()].some((from) => reverse.has(from))) {
 		throw new Error("Ambiguous event_publication class mapping");
 	}
-	const file = `${application}src/main/resources/db/changelog/next/${stamp}-move-twelve-owners.xml`;
+	const file = `${application}src/main/resources/db/changelog/next/${stamp}-move-${name}.xml`;
 	const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="${timestamp}-1" author="hephaestus">

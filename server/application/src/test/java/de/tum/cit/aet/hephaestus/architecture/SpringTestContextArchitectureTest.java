@@ -88,15 +88,15 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("workspaces.project.mcp.McpTeamProjectToolIntegrationTest", "dev-login"),
             assignment("accounts.auth.webauthn.PasskeyLifecycleIntegrationTest", "required-passkeys"),
             assignment("accounts.auth.webauthn.TestInstanceAssuranceIntegrationTest", "test-instance-assurance"),
-            assignment("connections.consumer.ProviderEventContentionIntegrationTest", "outline-enabled"),
+            assignment("connections.inbox.ProviderEventContentionIntegrationTest", "outline-enabled"),
             assignment("connections.oauth.SlackOAuthCallbackConflictIntegrationTest", "slack-signed"),
             assignment("work.sync.api.SyncControllerIntegrationTest", "sync-controller-focused"),
             assignment("practices.repository.PracticeRepositorySyncIntegrationTest", "practice-repository-checkout"),
-            assignment("delivery.framework.DeclaredWebhookRoutesIntegrationTest", "outline-enabled"),
+            assignment("work.registry.DeclaredWebhookRoutesIntegrationTest", "outline-enabled"),
+            assignment("work.conformance.InboundDeliveryContract", "outline-enabled"),
             assignment("work.outline.OutlineFrameworkRegistrationIntegrationTest", "outline-enabled"),
             assignment("work.outline.collection.OutlineCollectionAdminControllerIntegrationTest", "outline-enabled"),
-            assignment(
-                    "connections.outline.connect.OutlineConnectionAdminControllerIntegrationTest", "outline-enabled"),
+            assignment("connections.outline.OutlineConnectionAdminControllerIntegrationTest", "outline-origin"),
             assignment("work.outline.item.DocumentItemSourceIntegrationTest", "outline-origin"),
             assignment("mentor.conversation.host.TurnContextOutlineSourceIntegrationTest", "outline-origin"),
             assignment("work.outline.sync.OutlineDocumentSyncIntegrationTest", "outline-enabled"),
@@ -108,9 +108,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "work.scm.github.installation.adoption.GitHubInstallationAdoptionIntegrationTest",
                     "github-installation-adoption"),
             assignment("work.scm.gitlab.credentials.GitLabTokenLifecycleIntegrationTest", "gitlab-token-lifecycle"),
-            assignment(
-                    "connections.scm.gitlab.webhook.GitLabWebhookIngressIntegrationTest",
-                    "provider-event-receiver-spy"),
+            assignment("connections.scm.gitlab.GitLabWebhookIngressIntegrationTest", "provider-event-receiver-spy"),
             assignment("work.scm.gitlab.workspace.GitLabWorkspaceEventRoutingIntegrationTest", "gitlab-event-routing"),
             assignment(
                     "work.scm.workspace.gitlab.GitLabStoppedProjectServiceIntegrationTest", "gitlab-stopped-project"),
@@ -411,8 +409,8 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> JSON_TESTS = names(
             "connections.MultiVersionFixtureTest",
-            "connections.outline.client.OutlineApiFixtureDeserializationTest",
-            "connections.outline.client.OutlineDeserializationToleranceTest");
+            "connections.outline.OutlineApiFixtureDeserializationTest",
+            "connections.outline.OutlineDeserializationToleranceTest");
 
     private static final Set<String> DATA_JPA_TESTS = names(
             "accounts.auth.clientsession.ClientSessionMigratedSchemaTest",
@@ -438,7 +436,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "testconfig.RealAuthIntegrationTest");
 
     private static final Set<String> PROPERTY_SOURCE_TESTS = names(
-            "delivery.framework.DeclaredWebhookRoutesIntegrationTest",
+            "work.registry.DeclaredWebhookRoutesIntegrationTest",
             "work.scm.github.installation.adoption.GitHubInstallationAdoptionIntegrationTest",
             "accounts.auth.webauthn.TestInstanceAssuranceIntegrationTest",
             "accounts.auth.webauthn.PasskeyLifecycleIntegrationTest",
@@ -465,11 +463,12 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "practices.mcp.McpPracticeToolsIntegrationTest",
             "workspaces.mcp.McpWriteToolsIntegrationTest",
             "workspaces.project.mcp.McpTeamProjectToolIntegrationTest",
-            "connections.consumer.ProviderEventContentionIntegrationTest",
+            "connections.inbox.ProviderEventContentionIntegrationTest",
             "connections.oauth.SlackOAuthCallbackConflictIntegrationTest",
+            "work.conformance.InboundDeliveryContract",
             "work.outline.OutlineFrameworkRegistrationIntegrationTest",
             "work.outline.collection.OutlineCollectionAdminControllerIntegrationTest",
-            "connections.outline.connect.OutlineConnectionAdminControllerIntegrationTest",
+            "connections.outline.OutlineConnectionAdminControllerIntegrationTest",
             "work.outline.item.DocumentItemSourceIntegrationTest",
             "mentor.conversation.host.TurnContextOutlineSourceIntegrationTest",
             "work.outline.sync.OutlineDocumentSyncIntegrationTest",

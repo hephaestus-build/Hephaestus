@@ -2,11 +2,15 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewBoundResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import java.time.Instant;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -37,5 +41,22 @@ class FeedbackViewsService implements FeedbackViews {
         return views.views(workspaceId, facts).stream()
                 .map(results::currentness)
                 .toList();
+    }
+
+    @Override
+    public Map<UUID, WorkResolution> opportunities(
+            long workspaceId, Collection<ResultFacts> allowed, List<OpportunityRequest> requests) {
+        var opportunities = views.viewsOnDemand(workspaceId, allowed);
+        Map<UUID, WorkResolution> resolved = new LinkedHashMap<>();
+        for (OpportunityRequest request : requests) {
+            var current = opportunities.stream()
+                    .filter(view -> view.result().practiceId() == request.practiceId())
+                    .filter(view -> Objects.equals(view.result().developerId(), request.developerId()))
+                    .toList();
+            resolved.put(
+                    request.feedbackId(),
+                    WorkResolution.Opportunities.of(current, Instant.EPOCH).resolve(request.preparedAt()));
+        }
+        return resolved;
     }
 }

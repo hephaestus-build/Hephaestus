@@ -7,10 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.identity.GitLabWorkspaceInstance;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -152,7 +151,7 @@ public class PatWorkspaceService {
         if (Objects.requireNonNull(request.kind(), "kind is required") == IntegrationKind.GITLAB) {
             var origin = ScmOrigin.of(gitLabWorkspaceInstance.require(request.serverUrl()));
             long links = currentAccountUsers.providerLinks(IdentityProviderType.GITLAB.name()).stream()
-                    .filter(serverUrl -> ScmOrigin.of(serverUrl).equals(origin))
+                    .filter(serverUrl -> ScmOrigin.serverUrl(serverUrl).equals(origin))
                     .count();
             if (links != 1)
                 throw new ResponseStatusException(

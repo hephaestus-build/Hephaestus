@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.LoginProviderRows;
@@ -163,6 +164,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveAStoresLockTimeoutToALaterPassWithoutAFailure() throws Exception {
         UUID request = admitErasure();
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
         double deferrals = deferrals();
         var holder = HeldTransaction.holdIn(
                 transactions,
@@ -216,6 +218,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndThePassWithoutAFailureWhenTheRowsHolderWaitsForTheCopyFence() throws Exception {
         UUID request = admitErasure();
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
         var locked = new CountDownLatch(1);
         var takeFence = new CountDownLatch(1);
         var holderPid = new AtomicInteger();

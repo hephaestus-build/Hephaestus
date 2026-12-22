@@ -23,10 +23,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.consumer.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -132,7 +132,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     @Autowired
     private SlackWorkspaceContentEraser contentEraser;
 
-    private SlackWorkspaceResolver workspaceResolver;
+    private SlackBindings workspaceResolver;
     private SlackRosterIdentityResolver identityResolver;
     private SlackIngestService ingestService;
     private long workspaceId;
@@ -157,7 +157,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         monitoredChannelRepository.save(channel);
 
         // The two resolvers are pure lookups — mocked so the test exercises the REAL gates + REAL persistence.
-        workspaceResolver = mock(SlackWorkspaceResolver.class);
+        workspaceResolver = mock(SlackBindings.class);
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         identityResolver = mock(SlackRosterIdentityResolver.class);
         humanAccountId = Objects.requireNonNull(
@@ -249,7 +249,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         threadRepository,
                         conversationFeedbackErasure,
                         mock(AgentActions.class),
-                        mock(ConnectionService.class),
+                        workspaceResolver,
                         mock(GitProviderRegistry.class),
                         contextFence,
                         event -> {},

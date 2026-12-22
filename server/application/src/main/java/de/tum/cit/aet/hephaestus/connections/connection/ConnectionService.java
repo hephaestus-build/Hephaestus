@@ -3,16 +3,16 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs;
-import de.tum.cit.aet.hephaestus.connections.events.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.events.ConnectionResourcesChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.ActiveSyncJobFence;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionResourcesChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -176,15 +176,6 @@ public class ConnectionService {
                 .map(Connection::getConfig)
                 .filter(c -> c instanceof ConnectionConfig.GitLabConfig)
                 .map(c -> (ConnectionConfig.GitLabConfig) c);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.SlackConfig> findSlackConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.SLACK)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.SlackConfig)
-                .map(c -> (ConnectionConfig.SlackConfig) c);
     }
 
     /**
@@ -405,24 +396,33 @@ public class ConnectionService {
      * Upsert the workspace's GitHub App binding to {@code installationId}. Retires
      * any non-matching SCM-side row first (clearing its credentials via the
      * {@link IntegrationState#UNINSTALLED} transition), then activates the
-     * {@code (workspace, GITHUB, installationId)} row. Idempotent on
-     * {@code correlationId}.
+     * {@code (workspace, GITHUB, installationId)} row. An active binding keeps its state and
+     * generation. A row that an admin suspended follows the account's name, but it stays suspended and retires nothing.
+     *
+     * @return whether the row is active
+     * @throws IllegalStateException if an admin disconnected the row, or ended it after it was read
+     * @throws org.springframework.web.server.ResponseStatusException if the removal of the installation at GitHub is
+     *     still unresolved
      */
     @Transactional
-    public Connection upsertGitHubAppConnection(
+    public boolean upsertGitHubAppConnection(
             Workspace workspace, long appId, long installationId, @Nullable String accountLogin, String correlationId) {
         String instanceKey = Long.toString(installationId);
         // It may retire one connection and then activate this one, which registers its namespace.
         sourceNamespaces.holdBeforeConnection();
+        var ref = new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), instanceKey);
         resourceRepairs.requireAdoptable(
-                new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), instanceKey),
-                new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()),
-                null);
+                ref, new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()), null);
+
+        boolean suspended = connectionRepository
+                .findByWorkspaceIdAndKindAndInstanceKey(ref.workspaceId(), ref.kind(), instanceKey)
+                .filter(row -> row.getState() == IntegrationState.SUSPENDED)
+                .isPresent();
 
         // Invariant: one ACTIVE GitHub Connection per workspace.
         for (Connection existing : connectionRepository.findByWorkspaceIdAndStateAndKindIn(
                 workspace.getId(), IntegrationState.ACTIVE, List.of(IntegrationKind.GITHUB))) {
-            if (instanceKey.equals(existing.getInstanceKey())) {
+            if (suspended || instanceKey.equals(existing.getInstanceKey())) {
                 continue;
             }
             applyTransition(
@@ -459,13 +459,14 @@ public class ConnectionService {
             connection.setDisplayName(accountLogin);
             connection = connectionRepository.save(connection);
         }
+        if (suspended) return false;
 
         if (connection.getState() != IntegrationState.ACTIVE) {
             connection = applyTransition(
                     connection,
                     new TransitionRequest(
                             IntegrationState.ACTIVE,
-                            "INSTALL_BIND",
+                            Connection.AUTOMATIC_BIND,
                             "GITHUB_WEBHOOK",
                             "github-install-" + installationId,
                             correlationId,
@@ -473,9 +474,13 @@ public class ConnectionService {
                     null,
                     /* fenceOnActiveSyncJob */ false, /* retainForTeardown */
                     false);
+            // An admin can end the connection after the caller looked. A bind that the history already holds then
+            // changes nothing, so roll back what the caller wrote for it.
+            if (connection.getState() != IntegrationState.ACTIVE)
+                throw new IllegalStateException("Only a person can connect installation " + installationId + " again");
         }
 
-        return connection;
+        return true;
     }
 
     /**
@@ -578,8 +583,10 @@ public class ConnectionService {
      * the admin's next click succeeds.
      *
      * <p>Once the fence and the state-machine check have passed, and while the row lock is still held,
-     * the strategy erases the integration's local data in this transaction. An erase failure propagates
-     * and rolls everything back, leaving the connection ACTIVE with its credentials so the admin can
+     * the strategy erases the integration's local data in this transaction. A connection that is still
+     * pending was never active and has no local data, so its end erases nothing and records no erasure:
+     * the workspace's data belongs to its other connections. An erase failure propagates and rolls
+     * everything back, leaving the connection ACTIVE with its credentials so the admin can
      * retry. Provider teardown is prepared from the stored credentials before they are cleared, but runs
      * only after the transition commits, so a rolled-back disconnect never touches the provider. It is
      * best effort: an unreachable provider must not keep an erased workspace connected.
@@ -604,6 +611,8 @@ public class ConnectionService {
                 strategy == null
                         ? null
                         : locked -> {
+                            // No transition leads back to PENDING, so this connection was never active.
+                            if (locked.getState() == IntegrationState.PENDING) return;
                             var ref = new IntegrationRef(
                                     locked.getKind(),
                                     locked.getWorkspace().getId(),

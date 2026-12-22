@@ -3,9 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -54,7 +53,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
     private final ThreadCaptureSource capture;
     private final GitProviderRegistry providers;
     private final ObjectMapper mapper;
-    private final ConnectionService connections;
+    private final SlackBindings connections;
 
     public ThreadItemSource(
             SlackThreadRepository threads,
@@ -63,7 +62,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
             ThreadCaptureSource capture,
             GitProviderRegistry providers,
             ObjectMapper mapper,
-            ConnectionService connections) {
+            SlackBindings connections) {
         this.threads = threads;
         this.messages = messages;
         this.projection = projection;
@@ -194,7 +193,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
         return new ItemSnapshot(
                 item,
                 ThreadEvents.version(mapper.writeValueAsBytes(payload), thread.getLastTs()),
-                new IntegrationRef(IntegrationKind.SLACK, item.workspaceId(), active.getInstanceKey(), active.getId()),
+                active,
                 Map.of(),
                 roles,
                 new ItemLabel(
@@ -212,10 +211,15 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
         return new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread is not available");
     }
 
-    private Optional<Connection> connectionFor(long workspaceId, SlackThreadRepository.SettledCandidateRow thread) {
-        return connections.findActiveConnections(workspaceId, IntegrationKind.SLACK).stream()
-                .filter(connection -> Objects.equals(thread.getSlackTeamId(), connection.getInstanceKey()))
-                .findFirst();
+    private Optional<IntegrationRef> connectionFor(long workspaceId, SlackThreadRepository.SettledCandidateRow thread) {
+        var teamId = thread.getSlackTeamId();
+        if (teamId.isBlank()) return Optional.empty();
+        var matches = connections.findActiveRefs(workspaceId).stream()
+                .filter(connection -> teamId.equals(connection.instanceKey()))
+                .toList();
+        return matches.size() == 1 && matches.getFirst().connectionId() != null
+                ? Optional.of(matches.getFirst())
+                : Optional.empty();
     }
 
     @Override

@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.delivery.notification;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -26,15 +29,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEmailRequested> {
     static final Duration EXPIRES_AFTER = Duration.ofHours(24);
-
-    private static final String RECONNECT =
-            "The provider revoked this integration’s credentials. Reconnect it in workspace settings.";
-
-    // Slack reports it only after the connection ended, and its data is erased with it.
-    private static final String REMOVED_AND_ERASED =
-            "Someone removed the Hephaestus app in Slack, or Slack revoked its access. Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. To use Slack again, connect it under Administration → Integrations.";
-
-    private record Tool(String name, String credentialRevoked) {}
 
     private final IntegrationAttention attention;
     private final AccountMembershipQuery memberships;
@@ -91,34 +85,23 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         if (recipient.isEmpty() || workspace.isEmpty()) {
             return Prepared.withhold(Outcome.NO_RECIPIENT);
         }
-        Tool tool = switch (change.kind()) {
-            case GITHUB -> new Tool("GitHub", RECONNECT);
-            case GITLAB -> new Tool("GitLab", RECONNECT);
-            case SLACK -> new Tool("Slack", REMOVED_AND_ERASED);
-            case OUTLINE -> new Tool("Outline", RECONNECT);
-            case FIGMA -> new Tool("Figma", RECONNECT);
-        };
-        String description = change.recovered()
-                ? "The integration is connected again."
-                : switch (change.problem()) {
-                    case CREDENTIAL_EXPIRING ->
-                        "The GitLab token expires soon and Hephaestus could not rotate it. Replace it in workspace settings before it expires.";
-                    case CREDENTIAL_REVOKED -> tool.credentialRevoked();
-                    case PROVIDER_SUSPENDED ->
-                        "The provider suspended this integration. Restore it at the provider to start the sync again.";
-                    case WEBHOOK_UNAVAILABLE ->
-                        "GitLab accepted no webhook from Hephaestus, so changes show only after each scheduled sync. Give the token the Owner role on the group, or the Maintainer role on its projects.";
-                };
         if (!emails.configured()) {
             return Prepared.withhold(Outcome.NOT_CONFIGURED);
         }
+        var tool = Tool.of(change.kind());
         var rendered = renderer.render(
                 EmailKind.WORKSPACE_ALERT,
                 Map.of(
+                        "alert",
+                        change.problem().name() + (change.recovered() ? ".RECOVERED" : ""),
                         "integration",
                         tool.name(),
                         "description",
-                        description,
+                        description(change, tool),
+                        "path",
+                        path(change, tool),
+                        "providerUrl",
+                        providerUrl(change),
                         "workspaceSlug",
                         workspace.get().workspaceSlug(),
                         "workspaceName",
@@ -132,5 +115,76 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 rendered.text(),
                 rendered.html(),
                 unsubscribeLinks.url(token.get())));
+    }
+
+    private static String description(IntegrationAttentionChangedEvent change, Tool tool) {
+        String text = change.recovered() ? closed(change.problem(), tool) : problem(change.problem(), tool);
+        return text.formatted(tool.name());
+    }
+
+    private static String problem(Problem problem, Tool tool) {
+        return switch (problem) {
+            case CREDENTIAL_EXPIRING -> "Hephaestus has no new token for %s. Replace the token now.";
+            case CREDENTIAL_REVOKED -> tool.refused() + tool.afterReconnect();
+            case PROVIDER_SUSPENDED ->
+                "The workspace is suspended too, so nothing syncs and members cannot open it. First unsuspend the app in %s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
+            case WEBHOOK_UNAVAILABLE ->
+                "Hephaestus could not confirm a webhook in %s, so some changes may show only after a sync. Give the token the Owner role on the group, or the Maintainer role on its projects.";
+        };
+    }
+
+    // An alert closes when the provider answers, but also when an admin activates the connection again. So no text
+    // claims that the provider confirmed the repair. It can also be the first email that someone gets.
+    private static String closed(Problem problem, Tool tool) {
+        return switch (problem) {
+            case CREDENTIAL_EXPIRING -> "This alert about the %s token is closed.";
+            case CREDENTIAL_REVOKED -> "This alert about the connection to %s is closed." + tool.afterReconnect();
+            case PROVIDER_SUSPENDED ->
+                "If an admin also suspended the workspace, select Resume workspace in its settings.";
+            case WEBHOOK_UNAVAILABLE ->
+                "If %s still refuses a webhook for a project, changes in that project may show only after a sync.";
+        };
+    }
+
+    /** The page with the control that fixes the problem, below the workspace address. */
+    private static String path(IntegrationAttentionChangedEvent change, Tool tool) {
+        // A suspended app suspends the workspace, and a suspended workspace opens only its settings.
+        return suspended(change) ? "/admin/settings" : "/admin/integrations" + tool.page();
+    }
+
+    /** Where someone unsuspends the app. Until then, Hephaestus refuses to resume the workspace. */
+    private static String providerUrl(IntegrationAttentionChangedEvent change) {
+        return suspended(change) ? "https://github.com/settings/installations" : "";
+    }
+
+    private static boolean suspended(IntegrationAttentionChangedEvent change) {
+        return !change.recovered() && change.problem() == Problem.PROVIDER_SUSPENDED;
+    }
+
+    /**
+     * @param refused what a refused credential stops, and what the admin does about it
+     * @param afterReconnect what a new connection does not bring back, or empty
+     */
+    private record Tool(String name, String page, String refused, String afterReconnect) {
+        private static final String REPLACE_TOKEN =
+                "Nothing syncs from %s while it refuses the token. Replace the token.";
+        private static final String CONNECT_AGAIN = "Hephaestus cannot use %s until you connect it again.";
+
+        static Tool of(IntegrationKind kind) {
+            return switch (kind) {
+                case GITHUB -> new Tool("GitHub", "/scm", REPLACE_TOKEN, "");
+                case GITLAB -> new Tool("GitLab", "/scm", REPLACE_TOKEN, "");
+                case SLACK ->
+                    new Tool(
+                            "Slack",
+                            "/slack",
+                            // Slack reports it only after the connection ended, and its data is erased with it.
+                            "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. "
+                                    + CONNECT_AGAIN,
+                            " A new connection has no channels: add each channel that you want, then select Activate monitoring in its menu.");
+                case OUTLINE -> new Tool("Outline", "/outline", CONNECT_AGAIN, "");
+                case FIGMA -> new Tool("Figma", "", CONNECT_AGAIN, "");
+            };
+        }
     }
 }

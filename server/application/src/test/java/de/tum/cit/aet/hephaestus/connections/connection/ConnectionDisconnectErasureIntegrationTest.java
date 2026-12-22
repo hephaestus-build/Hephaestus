@@ -8,17 +8,17 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
-import de.tum.cit.aet.hephaestus.connections.connection.api.ProviderResourceRepairAdminService;
-import de.tum.cit.aet.hephaestus.connections.connection.api.ReleaseProviderResourceRepairRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ConnectionProviderRepairRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairDispatcher;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.InstallationCredential;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairAdminService;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairRepository;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.connections.repair.ReleaseProviderResourceRepairRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -203,12 +203,17 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .orElseThrow()
                 .resource();
         long freshInstallation = System.nanoTime();
-        Connection fresh = connectionService.upsertGitHubAppConnection(
-                workspace,
-                1L,
-                freshInstallation,
-                workspace.getAccountLogin(),
-                UUID.randomUUID().toString());
+        assertThat(connectionService.upsertGitHubAppConnection(
+                        workspace,
+                        1L,
+                        freshInstallation,
+                        workspace.getAccountLogin(),
+                        UUID.randomUUID().toString()))
+                .isTrue();
+        Connection fresh = connectionRepository
+                .findByWorkspaceIdAndKindAndInstanceKey(
+                        workspace.getId(), IntegrationKind.GITHUB, Long.toString(freshInstallation))
+                .orElseThrow();
         assertThat(fresh.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(((ConnectionConfig.GitHubAppConfig) fresh.getConfig()).installationId())
                 .isEqualTo(freshInstallation);

@@ -1,9 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationReports;
+import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -11,14 +17,60 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class GitHubInstallationUsage {
+class GitHubInstallationUsage implements GitHubInstallationReports {
     static final String PROVIDER_UNINSTALLED = "PROVIDER_UNINSTALLED";
 
-    private final ConnectionQueries.SourceRemoval connections;
+    private final ConnectionQueries connections;
+    private final ConnectionQueries.SourceRemoval removals;
 
     boolean endsWorkspace(long workspaceId, long installationId) {
-        return connections.endsWorkspaceSource(
+        return removals.endsWorkspaceSource(
                 ref(workspaceId, installationId), PROVIDER_UNINSTALLED, correlation(installationId));
+    }
+
+    /** Whether the connection of the installation is active or can become active without a person. */
+    boolean bindsAutomatically(long workspaceId, long installationId) {
+        return connections
+                .findReferenced(ref(workspaceId, installationId))
+                .filter(connection -> connection.state().admitsAutomaticBind())
+                .isPresent();
+    }
+
+    @Override
+    public boolean appliesTo(long workspaceId, long installationId) {
+        var rows = connections.findByWorkspaceId(workspaceId);
+        return own(rows, installationId)
+                .filter(own -> own.state() != IntegrationState.UNINSTALLED)
+                .filter(own -> rows.stream()
+                        .filter(other -> other.id() != own.id())
+                        .filter(other -> other.kind().family() == IntegrationFamily.SCM)
+                        .noneMatch(other -> other.state() == IntegrationState.ACTIVE))
+                .isPresent();
+    }
+
+    /**
+     * Whether GitHub's release of the installation ends the workspace's pause. A disconnected installation can have
+     * caused it earlier, so it releases the pause while no other connection can have one. GitHub is the only provider
+     * that pauses a workspace, so only its other connections count.
+     */
+    boolean releasesPause(long workspaceId, long installationId) {
+        var rows = connections.findByWorkspaceId(workspaceId);
+        return own(rows, installationId)
+                .filter(own -> rows.stream()
+                        .filter(other -> other.id() != own.id())
+                        .filter(other -> other.kind() == IntegrationKind.GITHUB)
+                        .noneMatch(other -> other.state() == IntegrationState.ACTIVE
+                                || (own.state() == IntegrationState.UNINSTALLED
+                                        && other.state() == IntegrationState.SUSPENDED)))
+                .isPresent();
+    }
+
+    /** From one read of all connections: if an admin resumes this one meanwhile, it must not look like another. */
+    private static Optional<ConnectionView> own(List<ConnectionView> rows, long installationId) {
+        return rows.stream()
+                .filter(row -> row.kind() == IntegrationKind.GITHUB)
+                .filter(row -> Long.toString(installationId).equals(row.instanceKey()))
+                .findFirst();
     }
 
     static IntegrationRef ref(long workspaceId, long installationId) {

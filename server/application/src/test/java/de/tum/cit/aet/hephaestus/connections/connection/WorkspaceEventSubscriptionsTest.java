@@ -5,10 +5,10 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventSubscriptions.Subscription;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions.Subscription;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
@@ -110,6 +110,17 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
         assertThat(subscriptions.subscribers("slack.T1.C1.message")).containsExactly(new Subscription(WS, 42L));
         assertThat(subscriptions.subscribers("slack.T2.C1.message")).isEmpty();
+    }
+
+    @Test
+    void shouldReachAPausedWorkspaceWithARemovalNoticeAlone() {
+        connection(IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", null, null, Set.of()));
+        when(workspaces.admitted(WS)).thenReturn(Optional.empty());
+        when(workspaces.admittedForRemoval(WS)).thenReturn(Optional.of(new Admitted(WS, "acme")));
+
+        assertThat(subscriptions.subscribers("slack.T1.workspace.app_uninstalled"))
+                .containsExactly(new Subscription(WS, 42L));
+        assertThat(subscriptions.subscribers("slack.T1.C1.message")).isEmpty();
     }
 
     private void connection(IntegrationKind kind, ConnectionConfig config) {

@@ -92,8 +92,8 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -1013,7 +1013,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .list(ws, ResultQueryFilter.ALL, ResultSort.NEWEST, PageRequest.of(0, 20))
                 .getContent();
         var detail = staffReads.detail(ws, card.id());
-        assertThat(detail.resultCount()).isEqualTo(3);
+        assertThat(detail.resultCount()).as("staff read no personal result").isZero();
+        assertThat(detail.basis()).isEmpty();
         var filter = new FeedbackQueryFilter(
                 card.reviewId(), null, null, null, null, null, null, null, null, null, null, null, null, null);
         var output = mapper.createObjectNode();

@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.domain.common.DateTimeUtils.uri
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWebhookEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestDTO;

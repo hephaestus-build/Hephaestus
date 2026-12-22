@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.WebhookPublishGate;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookPublishGate;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -27,12 +25,12 @@ public class SlackChannelMessagePublishGate implements WebhookPublishGate {
 
     private static final Pattern SLACK_ID = Pattern.compile("[A-Z0-9]{1,32}");
 
-    private final ConnectionService connections;
+    private final SlackBindings connections;
     private final SlackMonitoredChannelRepository channels;
     private final boolean conversationIngestEnabled;
 
     public SlackChannelMessagePublishGate(
-            ConnectionService connections,
+            SlackBindings connections,
             SlackMonitoredChannelRepository channels,
             @Value("${hephaestus.integration.slack.conversation-ingest.enabled:true}")
                     boolean conversationIngestEnabled) {
@@ -79,15 +77,11 @@ public class SlackChannelMessagePublishGate implements WebhookPublishGate {
 
     /** Throws when consent cannot be read, so nothing is stored. */
     private boolean isActive(String teamId, String channelId) {
-        return connections.findWorkspaceIdsWithConnection(IntegrationKind.SLACK, IntegrationState.ACTIVE).stream()
-                .filter(workspaceId -> connections
-                        .findSlackConfig(workspaceId)
-                        .map(ConnectionConfig.SlackConfig::teamId)
-                        .filter(teamId::equals)
-                        .isPresent())
-                .anyMatch(workspaceId -> channels.findConsentState(workspaceId, channelId)
-                        .filter(ConsentState.ACTIVE::equals)
-                        .isPresent());
+        return connections
+                .resolveChannelWorkspaceId(teamId)
+                .flatMap(workspaceId -> channels.findConsentState(workspaceId, teamId, channelId))
+                .filter(ConsentState.ACTIVE::equals)
+                .isPresent();
     }
 
     private static boolean isChannelMessage(JsonNode event) {

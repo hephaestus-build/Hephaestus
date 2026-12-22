@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStor
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -392,6 +393,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         FROM jsonb_each(selections_json::jsonb))::text
                 WHERE id=?
                 """, request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
         service.run(request);
         var stopped = service.get(request).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -417,6 +419,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 UPDATE person_data_request SET selections_json=jsonb_set(
                     selections_json::jsonb,'{outline_document}','{"rows":[]}'::jsonb)::text WHERE id=?
                 """, request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
         service.run(request);
         var stopped = service.get(request).request();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -548,15 +551,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 example.document().getWorkspaceId()));
     }
 
-    /** The document vanished in Outline when its connection was the only live one: with two, nothing is mirrored. */
     private void tombstone(OutlineDocument document) {
-        long workspaceId = document.getWorkspaceId();
-        String others = "UPDATE connection SET state = ? WHERE workspace_id = ? AND id <> ?";
-        jdbc.update(others, "UNINSTALLED", workspaceId, document.getConnectionId());
-        var grant = outlineAccess.require(workspaceId).grant();
+        var grant = outlineAccess.require(document.getWorkspaceId()).grant();
         assertThat(retention.tombstone(grant, document.getDocumentId(), Instant.now(), null, null))
                 .isTrue();
-        jdbc.update(others, "ACTIVE", workspaceId, document.getConnectionId());
     }
 
     /** A later turn of the same conversation, whose basis reads the example's answer, and the answer it stores. */
@@ -696,32 +694,39 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         identities.saveAndFlush(link);
         long colleagueId = Objects.requireNonNull(colleague.getId());
         String subject = UUID.randomUUID().toString();
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("outline-" + UUID.randomUUID()));
-        var membership = new Membership();
-        membership.setWorkspace(workspace);
-        membership.setId(new Membership.Id(workspace.getId(), colleagueId));
-        memberships.saveAndFlush(membership);
+        // A workspace holds one Outline connection, so each example has a workspace of its own.
+        var first = workspaceOf(colleagueId);
+        var second = workspaceOf(colleagueId);
+        var control = workspaceOf(colleagueId);
 
         return new Fixture(
                 Objects.requireNonNull(provider.getId()),
                 subject,
                 adminId,
-                example(workspace, ORIGIN + "/", TEAM_ONE, subject, colleagueId, copies),
-                // A basis reads its conversation's history, so bound attempts keep apart in their own conversations.
+                example(first, ORIGIN + "/", TEAM_ONE, subject, colleagueId, copies),
                 example(
-                        workspace,
+                        second,
                         ORIGIN,
                         TEAM_TWO,
                         subject,
-                        reader(workspace, otherProviderId, copies, colleagueId),
+                        reader(second, otherProviderId, copies, colleagueId),
                         copies),
                 example(
-                        workspace,
+                        control,
                         OTHER_ORIGIN,
                         "team-control",
                         subject,
-                        reader(workspace, otherProviderId, copies, colleagueId),
+                        reader(control, otherProviderId, copies, colleagueId),
                         copies));
+    }
+
+    private Workspace workspaceOf(long memberId) {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("outline-" + UUID.randomUUID()));
+        var membership = new Membership();
+        membership.setWorkspace(workspace);
+        membership.setId(new Membership.Id(workspace.getId(), memberId));
+        memberships.saveAndFlush(membership);
+        return workspace;
     }
 
     /** A colleague of its own, with an identity: the person-data write fence admits no account without one. */

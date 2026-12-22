@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -57,7 +58,7 @@ public class SlackConversationService {
     static final String SLACK_MEMBERSHIP_UNAVAILABLE =
             "Hephaestus couldn’t verify your Slack workspace membership. Ask an admin to check the Slack connection.";
 
-    private final SlackWorkspaceResolver workspaceResolver;
+    private final SlackBindings workspaceResolver;
     private final SlackMessageService slack;
     private final SlackInteractiveReplyAdapter interactiveReplies;
     private final SlackNoticeActions notices;
@@ -71,7 +72,7 @@ public class SlackConversationService {
     private final ConversationTimeline timeline;
 
     public SlackConversationService(
-            SlackWorkspaceResolver workspaceResolver,
+            SlackBindings workspaceResolver,
             SlackMessageService slack,
             SlackInteractiveReplyAdapter interactiveReplies,
             SlackNoticeActions notices,

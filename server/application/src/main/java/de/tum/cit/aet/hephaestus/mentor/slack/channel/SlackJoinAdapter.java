@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -71,7 +71,7 @@ class SlackJoinAdapter implements ActionAdapter {
     private final ObjectProvider<SlackMessageService> clients;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository events;
-    private final ConnectionService connections;
+    private final SlackBindings connections;
     private final ObjectMapper mapper;
 
     @Override
@@ -162,8 +162,8 @@ class SlackJoinAdapter implements ActionAdapter {
                         .isPresent()
                 && (revision == null ? 0L : revision) == join.setupRevision()
                 && connections
-                        .findSlackConfig(workspace)
-                        .filter(config -> join.teamId().equals(config.teamId()))
+                        .findActiveTeamId(workspace)
+                        .filter(join.teamId()::equals)
                         .isPresent();
     }
 }

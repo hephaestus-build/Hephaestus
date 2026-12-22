@@ -20,10 +20,9 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.identity.GitLabWorkspaceInstance;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -252,6 +251,17 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                         List.of(
                                 new MonitoredRepository(5L, "my-group/five"),
                                 new MonitoredRepository(6L, "my-group/six"))));
+    }
+
+    @Test
+    void shouldWriteNothingWhenGitLabCannotConfirmAGroup() {
+        when(gitLabVerifier.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(gitLabVerifier.resolveAccountId("glpat-test", GITLAB, "my-group"))
+                .thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT));
+
+        assertThatThrownBy(() -> service.createWorkspace(gitLab(null, null)))
+                .isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(transactionManager, workspaceCreation, connectionService, eventPublisher);
     }
 
     /** #6184: the request's type made a verified group a personal namespace. */

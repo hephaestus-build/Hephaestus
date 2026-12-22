@@ -16,15 +16,15 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs;
-import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.ActiveSyncJobFence;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -399,6 +399,18 @@ class ConnectionServiceTest extends BaseUnitTest {
                         PrivacyJournalKind.CONNECTION_ERASED, Map.of("workspaceId", 7L, "connectionId", 55L)));
         // Running Hephaestus turns may hold what the connection made readable.
         verify(eventPublisher).publishEvent(new AgentContextChangedEvent(7L));
+    }
+
+    @Test
+    void shouldEraseNothingWhenTheConnectionWasNeverActive() {
+        Connection connection = pendingConnection();
+        ConnectionStrategy strategy = mock(ConnectionStrategy.class);
+
+        service.disconnect(connection, disconnectRequest(), strategy);
+
+        assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        verify(strategy, never()).eraseLocalData(any());
+        assertThat(journal.facts()).isEmpty();
     }
 
     /** A suspended connection keeps its stored content, so a turn that started after the suspension can hold it. */

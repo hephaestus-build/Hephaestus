@@ -9,15 +9,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
-import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
@@ -101,8 +101,17 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldBuildNoClientForAScopeThatIsConnectedToAnotherTool() {
+        when(tokenProvider.access(42L, IntegrationKind.GITHUB))
+                .thenReturn(new InstallationTokenProvider.ScmAccess(true, ScmConnection.NONE, null));
+
+        assertThatThrownBy(() -> provider.forScope(42L)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(clientFactory, appTokens);
+    }
+
+    @Test
     void shouldReturnGuardedClientWhenPersonalAccessTokenScopeIsActive() {
-        when(tokenProvider.access(42L))
+        when(tokenProvider.access(42L, IntegrationKind.GITHUB))
                 .thenReturn(new InstallationTokenProvider.ScmAccess(
                         true, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), "github-token"));
         HttpGraphQlClient guardedClient = mock(HttpGraphQlClient.class);

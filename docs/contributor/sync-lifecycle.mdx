@@ -218,6 +218,30 @@ The sync-job pruner keeps the newest runs of each connection.
 The replay guard reads the audit rows. After 365 days, the audit loses the actor and detail of each row.
 Both operations keep the global identity rows (`user`, `organization`, `identity_provider`) that workspaces share.
 
+### A disconnected GitHub installation waits for a person
+
+GitHub can still list an installation after an admin disconnected or suspended its connection.
+The state of the connection decides what the next server start or installation event does.
+Only a pending or active connection binds automatically. The other states wait for a person to connect again.
+`IntegrationState#admitsAutomaticBind` owns this rule. The audit rows record what happened and do not decide it.
+
+An admin's suspension keeps the installation with the workspace.
+GitHub can still suspend, release or rename it, change its repository selection, remove a repository or uninstall it.
+These reports change the workspace, but they do not activate the connection.
+If GitHub suspends the installation too, the workspace stays paused until GitHub releases it.
+If GitHub reports an uninstall, the connection ends. If no other source control connection is active, the workspace closes.
+
+GitHub's rename and selection events skip a paused workspace.
+The next server start reads both from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
+
+A disconnected installation no longer changes the workspace. A suspended one does not either while another source control connection is active.
+Two reports still apply:
+
+- GitHub's unsuspend event releases a pause that GitHub caused before the disconnect.
+  A server start that checks the installation and finds it active does the same.
+  Neither applies while another GitHub connection of the workspace is active or suspended.
+- A repository that GitHub removed from the installation leaves the workspace, unless the workspace is paused.
+
 ### A redelivered or older payload changes nothing
 
 A provider can deliver a webhook again, even hours later.
@@ -668,4 +692,4 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
 | Slack / Outline erasure | `SlackWorkspaceContentEraser`, `OutlineConnectionStrategy#eraseLocalData`, `OutlineWorkspacePurgeAdapter` |
 | Monitor identity healing | `BackfillStateProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
-| Subject grammar | `…webhook.*SubjectKeyDeriver`, `connections.consumer.ConsumerSubjectMath` |
+| Subject grammar | The `*SubjectKeyDeriver` of each provider, `connections.inbox.ConsumerSubjectMath` |

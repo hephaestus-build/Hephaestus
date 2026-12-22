@@ -84,8 +84,8 @@ const moved = {
 	tests: new Map(Object.entries(homes.tests)),
 };
 
-// The place of a source below the application package once only the owners and the platform remain at its top.
-function settled(space: "java" | "test", path: string) {
+// One step from a former name to the place that homes.json gives. A class without a home has no step.
+function step(space: "java" | "test", path: string) {
 	const name = path.replace(/\.java$/u, "").replaceAll("/", ".");
 	const simple = name.slice(name.lastIndexOf(".") + 1);
 	const test = space === "test";
@@ -105,6 +105,25 @@ function settled(space: "java" | "test", path: string) {
 	}
 	const target = exact === undefined ? home + tail : home;
 	return `${(target === "" ? simple : `${target}.${simple}`).replaceAll(".", "/")}.java`;
+}
+
+// The place of a source below the application package once only the owners and the platform remain at its top.
+// A later move can move a class again, so an earlier name follows each step to the last place.
+function settled(space: "java" | "test", path: string) {
+	const seen = new Set<string>();
+	let home = step(space, path);
+	while (home !== undefined) {
+		const next = step(space, home);
+		if (next === undefined || next === home) {
+			return home;
+		}
+		if (seen.has(next)) {
+			throw new Error(`circular home: ${path}`);
+		}
+		seen.add(next);
+		home = next;
+	}
+	return home;
 }
 
 function place(space: "java" | "test", path: string) {
