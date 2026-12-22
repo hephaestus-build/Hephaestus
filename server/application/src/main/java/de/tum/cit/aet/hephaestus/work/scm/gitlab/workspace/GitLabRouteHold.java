@@ -55,6 +55,10 @@ class GitLabRouteHold {
         return null;
     }
 
+    boolean allows(long workspaceId, String repositoryPath) {
+        return workspaceScopeFilter.isRepositoryAllowed(workspace(workspaceId), repositoryPath);
+    }
+
     Workspace workspace(long workspaceId) {
         return workspaces.find(workspaceId).orElseThrow();
     }

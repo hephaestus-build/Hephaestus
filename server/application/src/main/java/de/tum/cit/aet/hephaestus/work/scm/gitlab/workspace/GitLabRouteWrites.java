@@ -12,14 +12,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotF
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.AdmittedRoute;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
@@ -57,7 +56,6 @@ public class GitLabRouteWrites {
 
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceRepositoryMonitors monitors;
-    private final WorkspaceScopeFilter workspaceScopeFilter;
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final GitLabProjectSyncService projectSyncService;
     private final SyncTargetProvider syncTargetProvider;
@@ -72,7 +70,6 @@ public class GitLabRouteWrites {
             HookDeliveryAuthority hookAuthority,
             RepositoryRepository repositoryRepository,
             WorkspaceRepositoryMonitors monitors,
-            WorkspaceScopeFilter workspaceScopeFilter,
             GitLabRepositoryMonitors repositoryMonitors,
             GitLabProjectSyncService projectSyncService,
             SyncTargetProvider syncTargetProvider,
@@ -86,7 +83,6 @@ public class GitLabRouteWrites {
 
         this.repositoryRepository = repositoryRepository;
         this.monitors = monitors;
-        this.workspaceScopeFilter = workspaceScopeFilter;
         this.repositoryMonitors = repositoryMonitors;
         this.projectSyncService = projectSyncService;
         this.syncTargetProvider = syncTargetProvider;
@@ -151,7 +147,7 @@ public class GitLabRouteWrites {
         return project != null
                 && project.repositoryId() == repository.getId()
                 && projectAdmission.hold(project)
-                && workspaceScopeFilter.isRepositoryAllowed(workspace(route), path);
+                && routeHold.allows(route.workspaceId(), path);
     }
 
     /**

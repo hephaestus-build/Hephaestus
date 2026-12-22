@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -270,7 +270,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         long stored = Objects.requireNonNull(
                 repository(ensureGitHubProvider(), OLD_ID).getId());
         long installation = randomInstallation();
-        publicMonitor("deleted-waiting", installation);
+        publicMonitor("deleted-waiting", installation, NAME);
 
         try (var executor = Executors.newSingleThreadExecutor()) {
             var removal = HeldTransaction.holdIn(
@@ -346,14 +346,14 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     /** A monitor of {@link #OLD_ID} in a new GitHub workspace, which GitHub last showed public. */
     private long publicMonitor(String slug) {
-        return publicMonitor(slug, randomInstallation());
+        return publicMonitor(slug, randomInstallation(), slug + "/" + NAME);
     }
 
-    private long publicMonitor(String slug, long installation) {
+    private long publicMonitor(String slug, long installation, String nameWithOwner) {
         Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.installationWorkspace(installation, slug), installation);
         long id = Objects.requireNonNull(
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, slug + "/" + NAME, OLD_ID))
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, nameWithOwner, OLD_ID))
                         .getId());
         confirm(
                 observations,
