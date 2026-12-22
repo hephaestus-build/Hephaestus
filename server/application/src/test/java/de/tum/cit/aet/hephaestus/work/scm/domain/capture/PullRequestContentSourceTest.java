@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;

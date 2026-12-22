@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanAvailabilityDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanRepositoryVisibility;
-import de.tum.cit.aet.hephaestus.work.framework.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.StoredRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryVisibilityConfirmations;
 import java.util.List;

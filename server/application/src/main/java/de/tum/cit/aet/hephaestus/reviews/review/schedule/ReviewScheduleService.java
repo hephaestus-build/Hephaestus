@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewScheduleDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewScheduleInputDTO;
-import de.tum.cit.aet.hephaestus.work.framework.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.math.BigDecimal;
 import java.time.Clock;

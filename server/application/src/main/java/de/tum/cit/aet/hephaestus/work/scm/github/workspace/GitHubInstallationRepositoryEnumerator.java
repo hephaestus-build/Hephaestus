@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationRepositoryEnumerator;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService;
 import java.util.List;
 import org.springframework.core.annotation.Order;

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;

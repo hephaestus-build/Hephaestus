@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
-import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
+import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;

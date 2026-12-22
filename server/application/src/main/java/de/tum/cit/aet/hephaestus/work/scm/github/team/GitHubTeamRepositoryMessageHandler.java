@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;

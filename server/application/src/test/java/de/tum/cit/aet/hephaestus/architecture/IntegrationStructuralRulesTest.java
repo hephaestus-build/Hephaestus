@@ -66,18 +66,18 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void coreConsumerHasNoVendorLiteralIdentifiers() {
         ArchRule classRule = classes()
                 .that()
-                .resideInAPackage("..connections.consumer..")
+                .resideInAPackage("..connections.inbox..")
                 .should(hasNoVendorLiteralIn("simple class name", JavaClass::getSimpleName))
                 .because("Consumer wiring must be vendor-neutral.");
         ArchRule fieldRule = fields().that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..connections.consumer..")
+                .resideInAPackage("..connections.inbox..")
                 .should(hasNoVendorLiteralIn("field name", JavaField::getName))
                 .because("Vendor-literal field names re-pin the consumer to a specific provider.");
         ArchRule methodRule = methods()
                 .that()
                 .areDeclaredInClassesThat()
-                .resideInAPackage("..connections.consumer..")
+                .resideInAPackage("..connections.inbox..")
                 .should(hasNoVendorLiteralIn("method name", JavaMethod::getName))
                 .because("Vendor-literal method names re-pin the consumer to a specific provider.");
         classRule.check(classes);

@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;

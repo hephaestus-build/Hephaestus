@@ -20,6 +20,7 @@ import {
 	SessionReads,
 	claimsAbsence,
 	claimWithHits,
+	scanAbsenceQuestion,
 	unreadCheckoutClaim,
 	unsearchedClaim,
 } from "../../../main/resources/agent/pi-session-reads.ts";
@@ -1545,4 +1546,27 @@ void test("inapplicability matches need an explicit account", () => {
 		},
 	};
 	assert.equal(unreadCheckoutClaim(blank, found, ASK)?.kind, "hits");
+});
+
+void test("a scan is not asked about a next step, which claims nothing", () => {
+	const problem = {
+		summary: "The key is in the source.",
+		explanation: "Line 1 assigns it.",
+		basis: { explanation: "The practice names keys." },
+	};
+	const submission = {
+		outcome: "NOT_MET",
+		summary: "A key is in the source.",
+		explanation: "Line 1 assigns a live key.",
+		evidence: {},
+	};
+	const nextStep = "Never store a secret in the repository.";
+	assert.equal(
+		scanAbsenceQuestion({ ...submission, problems: [{ ...problem, nextStep }] }),
+		undefined,
+	);
+	assert.match(
+		scanAbsenceQuestion({ ...submission, problems: [{ ...problem, explanation: nextStep }] }) ?? "",
+		/"Never store a secret in the repository\."/u,
+	);
 });

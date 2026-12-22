@@ -125,6 +125,7 @@
 	"docs/admin/first-steps.mdx",
 	"docs/admin/github-app-permissions.mdx",
 	"docs/admin/github-integration.mdx",
+	"docs/admin/go-live-checklist.mdx",
 	"docs/admin/helm-chart.mdx",
 	"docs/admin/instance-admin.mdx",
 	"docs/admin/intended-purpose.mdx",

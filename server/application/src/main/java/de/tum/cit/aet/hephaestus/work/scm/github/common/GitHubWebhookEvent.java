@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
-import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventAction;
-import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import org.jspecify.annotations.Nullable;
 

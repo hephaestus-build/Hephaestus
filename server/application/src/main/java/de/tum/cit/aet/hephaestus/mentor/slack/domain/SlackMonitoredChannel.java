@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
-import de.tum.cit.aet.hephaestus.workspaces.framework.ResourceReaders;
+import de.tum.cit.aet.hephaestus.workspaces.resource.ResourceReaders;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
