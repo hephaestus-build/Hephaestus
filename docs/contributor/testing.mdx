@@ -235,7 +235,13 @@ An adapter that declares incoming events implements two contracts.
 | Contract | What the adapter supplies | What the contract proves |
 | --- | --- | --- |
 | `InboundDeliveryContract` | A connection, and synthetic deliveries that it signs as its tool does | A valid signature is accepted and a missing or wrong one is refused. The same delivery twice stores one event. An unhandled event is counted and not stored. Only an active connection stores an event. |
-| `ListingContract` | Its own removal sweep, and a provider script for each answer | Only a complete list removes a copy. A slow answer, a rate limit and an incomplete list remove nothing. |
+| `ListingContract` | Its own removal sweep, and a provider script for each answer | Only a complete list removes a copy, and only the copy that the list does not contain. If the sweep learns of a slow answer, a rate limit or an incomplete list, it removes nothing. |
+
+`ListingContract` starts at a different point for each adapter.
+Outline runs its real client, so the contract also proves that the client recognizes a rate limit and a page without its list.
+GitHub and GitLab meet a real deadline, and the sweep compares the list with the count that the tool reports.
+For these two, the test supplies the decision that an answer is a rate limit.
+For Slack, the test supplies each refusal of the client. `SlackMessageServiceTest` proves that the client refuses a cut page.
 
 If a tool cannot do a part of a contract, the adapter says why, and the contract checks that this is still true.
 For example, GitLab signs no body, so `GitLabInboundDeliveryIntegrationTest` returns that reason.

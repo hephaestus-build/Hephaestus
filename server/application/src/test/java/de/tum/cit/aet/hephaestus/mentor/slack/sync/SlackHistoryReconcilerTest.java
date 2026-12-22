@@ -34,9 +34,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -187,20 +188,25 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
     }
 
     @Override
-    public boolean removesTheUnlistedCopy(Answer answer) {
-        AtomicBoolean removed = new AtomicBoolean();
+    public String unlistedCopy() {
+        return AFTER_WATERMARK_2;
+    }
+
+    @Override
+    public Set<String> removedCopies(Answer answer) {
+        Set<String> removed = new HashSet<>();
         lenient()
                 .doAnswer(call -> {
-                    removed.set(true);
+                    removed.add(call.getArgument(2));
                     return null;
                 })
                 .when(ingest)
-                .tombstoneMessage(TEAM, CHANNEL, AFTER_WATERMARK_2);
+                .tombstoneMessage(eq(TEAM), eq(CHANNEL), anyString());
         storedInWindow(row(AFTER_WATERMARK), row(AFTER_WATERMARK_2));
         Message kept = inSlack(AFTER_WATERMARK);
         when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(kept), "next"))
-                // SlackMessageService reports each of these answers as a refused page.
+                // SlackMessageService refuses each of these answers; SlackMessageServiceTest owns that it does.
                 .thenAnswer(call -> switch (answer) {
                     case COMPLETE -> new HistoryPage(List.of(), null);
                     case INCOMPLETE -> throw new SlackSendException(WS, CHANNEL, "history_truncated");
@@ -210,7 +216,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         service.syncWorkspace(WS);
 
-        return removed.get();
+        return removed;
     }
 
     @Test

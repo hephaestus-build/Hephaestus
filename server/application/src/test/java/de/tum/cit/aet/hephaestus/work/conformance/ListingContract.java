@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.util.Set;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -25,16 +26,19 @@ public interface ListingContract {
         LIMITED
     }
 
+    /** The one stored copy that the tool no longer lists. */
+    String unlistedCopy();
+
     /**
-     * Runs the sweep over copies of which the tool lists all but one.
+     * Runs the sweep over {@link #unlistedCopy()} and at least one copy that the tool lists in the first part.
      *
-     * @return whether the sweep removed a copy
+     * @return every copy that the sweep removed, also when it stopped later
      */
-    boolean removesTheUnlistedCopy(Answer answer);
+    Set<String> removedCopies(Answer answer);
 
     @ParameterizedTest
     @EnumSource(Answer.class)
     default void shouldRemoveAnUnlistedCopyOnlyWhenTheListIsComplete(Answer answer) {
-        assertThat(removesTheUnlistedCopy(answer)).isEqualTo(answer == Answer.COMPLETE);
+        assertThat(removedCopies(answer)).isEqualTo(answer == Answer.COMPLETE ? Set.of(unlistedCopy()) : Set.of());
     }
 }

@@ -68,6 +68,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -273,9 +274,15 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Override
-    public boolean removesTheUnlistedCopy(Answer answer) {
-        OutlineDocument unlisted = mirrored("doc-unlisted");
-        inMirror(unlisted);
+    public String unlistedCopy() {
+        return "doc-unlisted";
+    }
+
+    @Override
+    public Set<String> removedCopies(Answer answer) {
+        OutlineDocument listed = mirrored("doc-0");
+        OutlineDocument unlisted = mirrored(unlistedCopy());
+        inMirror(listed, unlisted);
         String document = """
                 {"id":"doc-%d","title":"Design","collectionId":"col-1","updatedAt":"2026-02-01T00:00:00.000Z"}""";
         String firstPage = IntStream.range(0, 100).mapToObj(document::formatted).collect(Collectors.joining(","));
@@ -303,7 +310,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         service(200).syncWorkspace(REF);
 
-        return unlisted.isDeleted();
+        return Stream.of(listed, unlisted)
+                .filter(OutlineDocument::isDeleted)
+                .map(OutlineDocument::getDocumentId)
+                .collect(Collectors.toSet());
     }
 
     private static Mono<ClientResponse> answer(HttpStatus status, String body) {

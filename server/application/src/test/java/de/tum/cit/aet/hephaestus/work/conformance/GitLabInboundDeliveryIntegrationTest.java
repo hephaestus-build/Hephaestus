@@ -45,7 +45,15 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 connectionId, Objects.requireNonNull(workspace.getId()), ORIGIN, GROUP, workspace.getAccountLogin()));
         return new Delivery(
                 "/webhooks/gitlab/connections/" + connectionId + "/" + issued.keyId() + "/" + issued.routeId(),
-                Map.of(signatureHeader(), issued.token(), "X-Gitlab-Event", "Push Hook", "X-Gitlab-Webhook-UUID", id),
+                Map.of(
+                        signatureHeader(),
+                        issued.token(),
+                        "X-Gitlab-Event",
+                        "tag_push".equals(event) ? "Tag Push Hook" : "Push Hook",
+                        "X-Gitlab-Event-UUID",
+                        id,
+                        "X-Gitlab-Webhook-UUID",
+                        id),
                 """
                 {"object_kind":"%s","private":"%s"}
                 """.formatted(event, id));

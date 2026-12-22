@@ -50,10 +50,13 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -132,31 +135,10 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     void setUp() {
         // The handle's checkpoint is the code under test, over the stubbed request flag.
         lenient().doCallRealMethod().when(handle).stopsHere();
-        GitLabProperties properties = new GitLabProperties(
-                "https://gitlab.com",
-                Duration.ofSeconds(30),
-                Duration.ofSeconds(60),
-                Duration.ZERO,
-                Duration.ofMinutes(5));
-
         lenient()
                 .when(noteReconciliation.reconcileRepository(anyLong(), any(), any(), any()))
                 .thenReturn(new GitLabNoteReconciliationService.Outcome(0, false, 0));
-        PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
-        lenient().when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        service = new GitLabDeletionSweepService(
-                issueRepository,
-                repositoryRepository,
-                graphQlClientProvider,
-                responseHandler,
-                properties,
-                actorSelector,
-                workspaceLinkService,
-                new TransactionTemplate(transactionManager),
-                noteReconciliation,
-                mock(SyncTargetProvider.class),
-                projectAdmission,
-                meters);
+        service = serviceWithDeadline(Duration.ofSeconds(60));
         // Default: the scope is connected to the repository's instance and may still write it.
         lenient().when(actorSelector.connectedProviderId(SCOPE_ID)).thenReturn(Optional.of(PROVIDER_ID));
         lenient()
@@ -174,6 +156,30 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(responseHandler.handle(any(), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
+    }
+
+    private GitLabDeletionSweepService serviceWithDeadline(Duration extendedGraphqlTimeout) {
+        GitLabProperties properties = new GitLabProperties(
+                "https://gitlab.com",
+                Duration.ofSeconds(30),
+                extendedGraphqlTimeout,
+                Duration.ZERO,
+                Duration.ofMinutes(5));
+        PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+        lenient().when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        return new GitLabDeletionSweepService(
+                issueRepository,
+                repositoryRepository,
+                graphQlClientProvider,
+                responseHandler,
+                properties,
+                actorSelector,
+                workspaceLinkService,
+                new TransactionTemplate(transactionManager),
+                noteReconciliation,
+                mock(SyncTargetProvider.class),
+                projectAdmission,
+                meters);
     }
 
     private Repository repository() {
@@ -285,38 +291,48 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Override
-    public boolean removesTheUnlistedCopy(Answer answer) {
+    public String unlistedCopy() {
+        return "2";
+    }
+
+    @Override
+    public Set<String> removedCopies(Answer answer) {
         stubLocalNumbers(List.of(1, 2, 3), List.of());
+        Set<String> removed = new HashSet<>();
+        lenient()
+                .when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
+                .thenAnswer(call -> {
+                    Collection<Integer> numbers = call.getArgument(1);
+                    numbers.forEach(number -> removed.add(number.toString()));
+                    return numbers.size();
+                });
         ClientGraphQlResponse refused = mock(ClientGraphQlResponse.class);
         lenient()
                 .when(responseHandler.handle(eq(refused), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.RETRY, null));
-        lenient()
-                .when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
-                .thenReturn(1);
+        Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
         Mono<ClientGraphQlResponse> second = switch (answer) {
             case COMPLETE -> Mono.just(issuePage(List.of(3), false, 2));
             case INCOMPLETE -> Mono.just(issuePage(List.of(), false, 2));
-            case SLOW -> Mono.error(new IllegalStateException("Timeout on blocking read"));
+            case SLOW -> Mono.never();
             case LIMITED -> Mono.just(refused);
         };
-        Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
         Mono<ClientGraphQlResponse> mergeRequests = Mono.just(mergeRequestPage(List.of(), false, 0));
         // GitLab's sweep asks a limited page again, so the refusal must outlast its attempts.
         AtomicInteger calls = new AtomicInteger();
-        lenient()
-                .when(client.documentName("GetProjectIssueNumbers"))
-                .thenAnswer(call -> answering(calls.getAndIncrement() == 0 ? first : second));
-        lenient()
-                .when(client.documentName("GetProjectMergeRequestNumbers"))
-                .thenAnswer(call -> answering(mergeRequests));
-        return service.sweepRepository(SCOPE_ID, repository(), handle).total() > 0;
+        var issueRequest = answering(() -> calls.getAndIncrement() == 0 ? first : second);
+        var mergeRequestRequest = answering(() -> mergeRequests);
+        lenient().when(client.documentName("GetProjectIssueNumbers")).thenReturn(issueRequest);
+        lenient().when(client.documentName("GetProjectMergeRequestNumbers")).thenReturn(mergeRequestRequest);
+        serviceWithDeadline(answer == Answer.SLOW ? Duration.ofMillis(100) : Duration.ofSeconds(60))
+                .sweepRepository(SCOPE_ID, repository(), handle);
+        return removed;
     }
 
-    private static GraphQlClient.RequestSpec answering(Mono<ClientGraphQlResponse> response) {
+    private static GraphQlClient.RequestSpec answering(Supplier<Mono<ClientGraphQlResponse>> response) {
         GraphQlClient.RequestSpec request = mock(GraphQlClient.RequestSpec.class);
         lenient().when(request.variable(anyString(), any())).thenReturn(request);
-        lenient().when(request.execute()).thenReturn(response);
+        lenient().when(request.execute()).thenAnswer(call -> response.get());
         return request;
     }
 

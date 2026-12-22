@@ -107,10 +107,8 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     void shouldStoreNothingWhenTheSignatureIsMissingOrWrong() {
         var connection = connect(IntegrationState.ACTIVE);
         var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());
-        var unsigned = new LinkedHashMap<>(signed.headers());
-        assertThat(unsigned.remove(signatureHeader())).isNotNull();
 
-        assertThat(post(new Delivery(signed.path(), unsigned, signed.body()))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(post(unsigned(signed))).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(post(forged(signed))).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(storedPayloads(connection)).isEmpty();
 
@@ -144,11 +142,17 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                     .isEqualTo(HttpStatus.UNAUTHORIZED);
             var unhandled = meters.counter(
                     IntegrationCoreMetrics.WEBHOOK_UNHANDLED, "provider", provider(), "event_type", label);
+            var published =
+                    meters.counter(IntegrationCoreMetrics.WEBHOOK_PUBLISH, "stream", provider(), "outcome", "success");
             double before = unhandled.count();
+            double publishedBefore = published.count();
 
             assertThat(post(delivery)).as(event).isEqualTo(HttpStatus.ACCEPTED);
 
             assertThat(unhandled.count()).as(event).isEqualTo(before + 1);
+            assertThat(published.count())
+                    .as("%s is not counted as stored", event)
+                    .isEqualTo(publishedBefore);
             assertThat(storedPayloads(connection)).as(event).isEmpty();
         });
     }
@@ -161,6 +165,12 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var connection = connect(inactive);
         var delivery = delivery(connection, handledEvent(), UUID.randomUUID().toString());
         double before = rejected("connection-not-active");
+
+        assertThat(post(unsigned(delivery))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(post(forged(delivery))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(rejected("connection-not-active"))
+                .as("the state of the connection is checked only after the signature")
+                .isEqualTo(before);
 
         assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
 
@@ -225,6 +235,12 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     private String provider() {
         return kind().name().toLowerCase(Locale.ROOT);
+    }
+
+    private Delivery unsigned(Delivery signed) {
+        var headers = new LinkedHashMap<>(signed.headers());
+        assertThat(headers.remove(signatureHeader())).isNotNull();
+        return new Delivery(signed.path(), headers, signed.body());
     }
 
     /** The delivery with one character of its signature changed. */
