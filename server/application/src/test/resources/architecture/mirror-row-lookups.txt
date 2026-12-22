@@ -1,0 +1,126 @@
+# Every lookup of a shared provider row that takes no workspace, outside the provider adapters (MirrorRowLookupArchTest).
+# Resolve an id from a request with WorkspaceMirror instead of a line here.
+# Format: <class>#<method> -> <repository>#<method> | <origin of the key> <reason>. Origins:
+# HELD: the caller holds a row of the workspace, or a result of its own scope, that names the key.
+# CHECKED: the method checks the row against the workspace before it uses it.
+# NO_REQUEST: a provider event, a sync, a job or an erasure names the key. No request does.
+delivery.scm.feedback.ScmFeedbackTargetResolver#work -> IssueRepository#findByIdWithAuthorAndRepository | CHECKED the resolver checks that the workspace monitors the repository of the row before it returns a target
+delivery.scm.feedback.ScmFeedbackTargetResolver#work -> PullRequestRepository#findByIdWithAuthorAndRepository | CHECKED the resolver checks that the workspace monitors the repository of the row before it returns a target
+delivery.scm.feedback.ScmFeedbackTargetResolver#work -> PullRequestReviewRepository#findById | CHECKED the resolver checks that the workspace monitors the repository of the row before it returns a target
+delivery.scm.feedback.ScmFeedbackThreadStateListener#changed -> ScmFeedbackThreadStateRepository#find | NO_REQUEST a provider event names the thread; each row carries its own workspace
+mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler#publishReviewCommand -> PullRequestRepository#findByRepositoryIdAndNumber | NO_REQUEST the webhook names the repository and number; only the receiving workspace's item goes on
+work.activity.overview.ActivityWorkAssembler#assemble -> WorkItemQueryRepository#findAllByIdIn | HELD the ids come from the activity events of the workspace
+work.activity.overview.OpenWorkService#requestedTeams -> WorkItemQueryRepository#findRequestedTeams | HELD the pull requests come from a query over the workspace's readable repositories
+work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findRequestedReviewers | HELD the pull requests come from a query over the workspace's readable repositories
+work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findStandingReviews | HELD the pull requests come from a query over the workspace's readable repositories
+work.scm.activity.ActivityScmFactsAdapter#organizationTeams -> TeamRepository#findAllByOrganizationIgnoreCaseAndProviderId | HELD the caller passes the organization and provider of the workspace's own team scope
+work.scm.activity.ActivityScmFactsAdapter#reviewThread -> PullRequestReviewThreadRepository#findById | NO_REQUEST a provider event names the thread
+work.scm.context.IssueDetailSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
+work.scm.context.MergeReadinessContentSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
+work.scm.context.MergeReadinessContentSource#describe -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the conversation query over the workspace returned the work
+work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.GeneralReviewCommentContentSource#collect -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#countChildrenByParentIssueId | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#findByIdWithRepository | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.IssueContentSource#commentsComplete -> IssueCommentRepository#countByIssueId | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.LinkedWorkItemContentSource#capture -> PullRequestRepository#findByIdWithAllForGate | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.LinkedWorkItemContentSource#capture -> PullRequestRepository#findClosingIssuesById | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.LinkedWorkItemContentSource#firstNonBlank -> IssueRepository#findByRepositoryIdAndNumber | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.LinkedWorkItemContentSource#toItem -> IssueRepository#countChildrenByParentIssueId | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.PullRequestContentSource#capture -> PullRequestRepository#findByIdForReviewContext | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.PullRequestContentSource#loadComments -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.ReviewRepositoryPreparer#access -> PullRequestRepository#findReviewRepository | CHECKED the preparer checks that the workspace monitors the repository of the work
+work.scm.domain.capture.ReviewThreadContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.ReviewThreadContentSource#collect -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.ReviewThreadContentSource#collect -> PullRequestReviewThreadRepository#findAllByIdWithResolvedBy | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.ReviewThreadContentSource#collect -> PullRequestReviewThreadRepository#findRecentIdsByPullRequestId | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.ScmContextLoader#index -> PullRequestRepository#findNumbersByRepositoryIdAndState | HELD the repository is one that the audience of the workspace may read
+work.scm.domain.capture.ScmRepositoryCheckouts#reviewHead -> PullRequestRepository#findByRepositoryIdAndNumber | HELD the checkout's repository is one that the audience of the workspace may read
+work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.commit.CommitDetailsPersister#fit -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.commit.CommitDetailsPersister#fit -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.commit.CommitObservation#store -> CommitRepository#upsertCommit | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.commit.CommitObservation#storePush -> CommitRepository#upsertPushedCommit | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.commit.ErasedCommitActors#erased -> CommitRepository#nativeUserErased | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.commit.ErasedCommitActors#holdNoneErased -> CommitRepository#providerIdOfCommit | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.commit.identity.CommitIdentityResolutionJob#<init> -> CommitIdentityResolutionRepository#countPending | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionJob#defer -> CommitIdentityResolutionRepository#defer | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionJob#pendingEmails -> CommitIdentityResolutionRepository#findPendingEmails | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionJob#run -> CommitIdentityResolutionRepository#countPending | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionJob#run -> CommitIdentityResolutionRepository#findPendingRepositories | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionService#apply -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionService#finish -> CommitIdentityResolutionRepository#finish | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.issue.IssueWriter#write -> IssueRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.issue.IssueWriter#write -> IssueRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#countChildrenByParentIssueId | HELD the version is of an item that the source access admitted
+work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#findByIdWithRepository | HELD the version is of an item that the source access admitted
+work.scm.domain.item.IssueEvidenceVersion#reviewedComments -> IssueCommentRepository#findStoredByIssueId | HELD the version is of an item that the source access admitted
+work.scm.domain.item.PullRequestChecksSource#checks -> PullRequestRepository#findById | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#diffContributors | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#issueCommentAuthors | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#reviewAuthors | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#reviewCommentAuthors | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#threadResolvers | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.item.ScmItemEventRecorder#audience -> ScmItemSourceQuery#monitoredWorkspaces | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#claim -> RepositoryRepository#claimForIndex | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#claim -> RepositoryRepository#findById | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#onDeleted -> IssueRepository#findByIdWithRepository | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#onDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#onIssue -> IssueRepository#findByIdWithRepository | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#onReviewDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemMergeTimeQuery#mergedAt -> RepositoryRepository#findAllById | HELD the repositories are the containers of items that the workspace holds
+work.scm.domain.item.ScmItemService#captureTree -> RepositoryRepository#findById | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmItemService#currentVersion -> RepositoryRepository#findById | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmItemService#file -> RepositoryRepository#findById | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmItemService#repository -> RepositoryRepository#findById | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmItemSourceAccess#Read -> RepositoryRepository#findAllById | CHECKED the access authorizes the workspace for the repository of the item's source
+work.scm.domain.item.ScmItemSourceAccess#permitsItem -> PullRequestReviewRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
+work.scm.domain.item.ScmItemSourceAccess#repository -> RepositoryRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
+work.scm.domain.item.ScmRepositoryAccess#remote -> RepositoryRepository#findById | CHECKED the access checks that the workspace monitors the repository
+work.scm.domain.item.ScmRepositoryItemLifecycle#onMonitoringChanged -> RepositoryRepository#claimForIndex | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
+work.scm.domain.item.ScmRepositoryItemLifecycle#onMonitoringChanged -> RepositoryRepository#findById | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
+work.scm.domain.item.ScmWorkLookup#find -> IssueRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmWorkLookup#find -> PullRequestRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmWorkLookup#review -> PullRequestReviewRepository#findById | HELD the source id comes from an item of the workspace
+work.scm.domain.pullrequest.HeadCheckRunsRecorder#store -> PullRequestRepository#findAllForUpdateByRepositoryIdAndHeadRefOid | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.pullrequest.PullRequestDiffBase#fillMissing -> PullRequestRepository#findForUpdateByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.pullrequest.PullRequestWriter#sanitize -> PullRequestRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.pullrequest.PullRequestWriter#write -> PullRequestRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.pullrequestreview.ErasedGitLabReviews#among -> PullRequestReviewRepository#findAuthorlessIds | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.repository.RepositoryObservationStore#apply -> RepositoryObservationQueries#applyObservation | NO_REQUEST a sync or webhook records what the provider reported about the repository
+work.scm.domain.repository.RepositoryObservationStore#databaseTime -> RepositoryObservationQueries#databaseTime | NO_REQUEST a sync or webhook records what the provider reported about the repository
+work.scm.domain.repository.RepositoryObservationStore#invalidateReaderListings -> RepositoryObservationQueries#invalidateReaderListings | NO_REQUEST a sync or webhook records what the provider reported about the repository
+work.scm.domain.repository.RepositoryObservationStore#readersListed -> RepositoryObservationQueries#markReadersListed | NO_REQUEST a sync or webhook records what the provider reported about the repository
+work.scm.domain.repository.RepositoryObservationStore#readersUnlisted -> RepositoryObservationQueries#clearReadersListed | NO_REQUEST a sync or webhook records what the provider reported about the repository
+work.scm.domain.repository.RepositoryObservationStore#restrictPublicAccess -> RepositoryObservationQueries#restrictPublicAccess | NO_REQUEST a sync or webhook records what the provider reported about the repository
+work.scm.domain.repository.RepositoryObservationStore#x -> EntityManager#find | NO_REQUEST a sync or webhook records what the provider reported about the repository
+work.scm.domain.repository.ScmStoredRepositoryVisibility#stored -> RepositoryRepository#findById | HELD the scan holds the repository item of the workspace; the answer is its visibility only
+work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> CommitRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
+work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> IssueCommentRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
+work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> IssueRepository#countIssuesGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
+work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> IssueRepository#countPullRequestsGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
+work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> PullRequestReviewCommentRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
+work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> PullRequestReviewRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
+work.scm.workspace.ExcludedRepositoryWithdrawalService#withdrawHoldings -> RepositoryRepository#findGitHubIdsByNameIgnoringCase | NO_REQUEST an instance exclusion names the repository for every workspace
+work.scm.workspace.ManualRepositoryMonitorService#add -> RepositoryRepository#findByNameWithOwnerAndProviderId | CHECKED the row must have the native id that the provider reported to the workspace's own token
+work.scm.workspace.ScmWorkspaceContentEraser#eraseOrgTierIfLastWorkspace -> OrganizationMembershipRepository#deleteByOrganizationId | HELD the erasure of the workspace holds its organization and its indexed repositories
+work.scm.workspace.ScmWorkspaceContentEraser#eraseOrgTierIfLastWorkspace -> TeamRepository#findByOrganizationIgnoreCaseAndProviderId | HELD the erasure of the workspace holds its organization and its indexed repositories
+work.scm.workspace.ScmWorkspaceContentEraser#eraseWorkspaceScmMirror -> RepositoryRepository#existsById | HELD the erasure of the workspace holds its organization and its indexed repositories
+work.scm.workspace.WorkspaceRepositoryMonitorService#deleteRepositoryIfOrphaned -> RepositoryRepository#acquireDeletionClaim | HELD the workspace has just stopped to monitor the repository; a row that another workspace keeps stays
+work.scm.workspace.WorkspaceRepositoryMonitorService#deleteRepositoryIfOrphaned -> RepositoryRepository#findById | HELD the workspace has just stopped to monitor the repository; a row that another workspace keeps stays
+work.scm.workspace.WorkspaceRepositoryMonitorService#deleteRepositoryIfOrphaned -> RepositoryRepository#isIndexedByAnyWorkspace | HELD the workspace has just stopped to monitor the repository; a row that another workspace keeps stays
+work.scm.workspace.adapter.RepositoryReadAccessAdapter#collaboratingAll -> RepositoryCollaboratorRepository#findReadByAll | HELD the repositories come from the monitors of the workspace
+work.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#removeStoppedProjectAgain -> RepositoryRepository#findById | NO_REQUEST the recovery after a restore replays a removal that the privacy journal recorded
+work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#desiredRoles -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
+work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#grantedUsers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
+work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#reconcileWorkspaceMembers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
+work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#rosterRole -> OrganizationMembershipRepository#findByOrganizationIdAndUserId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
+work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#teamMembers -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
+work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter#onTeamMembershipsSynced -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
+work.scm.workspace.gitlab.GitLabPendingItemVersion#on -> PullRequestRepository#findByIdWithRepository | HELD the source id comes from an item of the workspace
+work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithMembershipsByOrganizationIgnoreCaseAndProviderId | HELD the organization and provider come from the workspace's own team scope
+work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithRepoPermissionsByOrganizationIgnoreCaseAndProviderId | HELD the organization and provider come from the workspace's own team scope
+work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithMembershipsById | HELD WorkspaceMirror resolved the team
+work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithRepoPermissionsById | HELD WorkspaceMirror resolved the team

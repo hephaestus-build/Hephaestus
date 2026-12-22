@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
@@ -29,7 +28,7 @@ public class WorkspaceTeamLabelService {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceTeamLabelService.class);
 
     private final WorkspaceLookup workspaceLookup;
-    private final TeamRepository teamRepository;
+    private final WorkspaceMirror mirror;
     private final ScmMemberRepository workspaceMembershipRepository;
     private final WorkspaceTeamSettingsService workspaceTeamSettingsService;
     private final WorkspaceTeamScopeResolver workspaceTeamScopeResolver;
@@ -37,13 +36,13 @@ public class WorkspaceTeamLabelService {
 
     public WorkspaceTeamLabelService(
             WorkspaceLookup workspaceLookup,
-            TeamRepository teamRepository,
+            WorkspaceMirror mirror,
             ScmMemberRepository workspaceMembershipRepository,
             WorkspaceTeamSettingsService workspaceTeamSettingsService,
             WorkspaceTeamScopeResolver workspaceTeamScopeResolver,
             TeamService teamService) {
         this.workspaceLookup = workspaceLookup;
-        this.teamRepository = teamRepository;
+        this.mirror = mirror;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.workspaceTeamSettingsService = workspaceTeamSettingsService;
         this.workspaceTeamScopeResolver = workspaceTeamScopeResolver;
@@ -96,7 +95,7 @@ public class WorkspaceTeamLabelService {
         log.debug(
                 "Removing label from team: labelId={}, teamId={}, workspaceId={}", labelId, teamId, workspace.getId());
 
-        if (teamRepository.findById(teamId).filter(inScope(workspace)).isEmpty()) {
+        if (mirror.team(workspace, teamId).isEmpty()) {
             return Optional.empty();
         }
         workspaceTeamSettingsService.removeLabelFilter(workspace, teamId, labelId);

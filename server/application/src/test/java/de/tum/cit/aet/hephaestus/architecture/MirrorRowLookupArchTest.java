@@ -1,0 +1,220 @@
+package de.tum.cit.aet.hephaestus.architecture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceScopedTables;
+import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Table;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.repository.core.support.AbstractRepositoryMetadata;
+
+/**
+ * Workspaces share the provider's rows ({@link WorkspaceScopedTables#MIRROR_TABLES}), so the id of such a row proves
+ * nothing about the workspace that names it. {@link WorkspaceMirror} resolves an id from a request (ADR 0084 rule 6).
+ * Every other lookup that takes no workspace is listed in {@code mirror-row-lookups.txt} with the origin of its key.
+ *
+ * <p>A lookup is a call or a method reference to a repository of a mirror entity, or {@code find} and
+ * {@code getReference} of the {@code EntityManager} with a mirror entity. A repository method that takes the workspace
+ * is not one: {@code WorkspaceStatementInspector} checks that its query binds it. A write of an entity that the caller
+ * already holds is not one either.
+ *
+ * <p>The rule passes over the provider adapters, which key on what the provider sent. They hold no workspace endpoint.
+ * A mirror row that the repository of another entity reads carries {@code @WorkspaceAgnostic}, which
+ * {@link WorkspaceAgnosticRatchetTest} lists.
+ */
+class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
+    private static final Path LIST = Path.of("src/test/resources/architecture/mirror-row-lookups.txt");
+    private static final Set<String> KEY_ORIGINS = Set.of("HELD", "CHECKED", "NO_REQUEST");
+    private static final String BASE = ArchitectureTestConstants.BASE_PACKAGE + ".";
+    private static final List<String> ADAPTERS = List.of(BASE + "work.scm.github.", BASE + "work.scm.gitlab.");
+    private static final Set<String> ENTITY_WRITES = Set.of(
+            "save", "saveAll", "saveAndFlush", "saveAllAndFlush", "delete", "deleteAll", "deleteAllInBatch", "flush");
+    private static final Set<String> WORKSPACE_PARAMETERS = Set.of("workspace", "workspaceId");
+
+    @Test
+    void shouldResolveASharedRowThroughTheWorkspaceOrNameTheOriginOfItsKey() {
+        var lookups = new TreeSet<String>();
+        for (JavaClass caller : classes)
+            if (!caller.isEquivalentTo(WorkspaceMirror.class) && !inAdapter(caller)) lookups.addAll(lookups(caller));
+
+        var listed = listed();
+        var unlisted = new TreeSet<>(lookups);
+        unlisted.removeAll(listed);
+        var stale = new TreeSet<>(listed);
+        stale.removeAll(lookups);
+        assertThat(Map.of("unlisted", unlisted, "stale", stale))
+                .as(
+                        "Lookups of shared provider rows without a workspace against %s. Resolve an id from a request"
+                                + " with WorkspaceMirror. List another lookup with %s and the origin of its key",
+                        LIST, KEY_ORIGINS)
+                .isEqualTo(Map.of("unlisted", Set.of(), "stale", Set.of()));
+    }
+
+    @Test
+    void shouldHoldNoWorkspaceEndpointInAnAdapter() {
+        assertThat(classes.stream()
+                        .filter(MirrorRowLookupArchTest::inAdapter)
+                        .filter(type -> type.isAnnotatedWith(WorkspaceScopedController.class))
+                        .map(JavaClass::getName))
+                .as("the rule passes over the adapters, so no request may name a workspace there")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldSeeEveryFormOfALookup() {
+        JavaClasses fixtures = new ClassFileImporter().importClasses(Lookups.class);
+
+        assertThat(lookups(fixtures.get(Lookups.class)))
+                .containsExactlyInAnyOrder(
+                        "architecture.MirrorRowLookupArchTest$Lookups#inherited -> TeamRepository#findById",
+                        "architecture.MirrorRowLookupArchTest$Lookups#declared -> TeamRepository#findWithMembershipsById",
+                        "architecture.MirrorRowLookupArchTest$Lookups#byParent -> LabelRepository#findAllByRepository_Id",
+                        "architecture.MirrorRowLookupArchTest$Lookups#referenced -> TeamRepository#findById",
+                        "architecture.MirrorRowLookupArchTest$Lookups#persistenceContext -> EntityManager#find");
+    }
+
+    /** The lookups of {@code caller}, as {@code <class>#<method> -> <repository>#<method>}. */
+    private static Set<String> lookups(JavaClass caller) {
+        var lookups = new TreeSet<String>();
+        if (caller.isAssignableTo(Repository.class)) return lookups;
+        Stream.<JavaCodeUnitAccess<?>>concat(
+                        caller.getMethodCallsFromSelf().stream(), caller.getMethodReferencesFromSelf().stream())
+                .filter(access -> isRepositoryLookup(access) || isEntityLookup(access))
+                .forEach(access -> lookups.add(caller.getName().substring(BASE.length()) + "#"
+                        + access.getOrigin().getName() + " -> "
+                        + access.getTargetOwner().getSimpleName() + "#"
+                        + access.getName()));
+        return lookups;
+    }
+
+    private static boolean isRepositoryLookup(JavaCodeUnitAccess<?> access) {
+        JavaClass owner = access.getTargetOwner();
+        if (!owner.isInterface() || !owner.isAssignableTo(Repository.class) || !owner.getName().startsWith(BASE))
+            return false;
+        Class<?> repository = owner.reflect();
+        if (!isMirror(AbstractRepositoryMetadata.getMetadata(repository).getDomainType())) return false;
+        var target = target(repository, access);
+        if (ENTITY_WRITES.contains(target.getName())
+                && !target.getDeclaringClass().getName().startsWith(BASE)) return false;
+        return Arrays.stream(target.getParameters())
+                .map(MirrorRowLookupArchTest::name)
+                .noneMatch(WORKSPACE_PARAMETERS::contains);
+    }
+
+    private static boolean isEntityLookup(JavaCodeUnitAccess<?> access) {
+        return access.getTargetOwner().isAssignableTo(EntityManager.class)
+                && Set.of("find", "getReference").contains(access.getName())
+                && access.getOrigin().getReferencedClassObjects().stream()
+                        .anyMatch(type -> isMirror(type.getRawType().reflect()));
+    }
+
+    private static Method target(Class<?> repository, JavaCodeUnitAccess<?> access) {
+        var parameters = access.getTarget().getRawParameterTypes().stream()
+                .map(JavaClass::getName)
+                .toList();
+        return Arrays.stream(repository.getMethods())
+                .filter(method -> method.getName().equals(access.getName()))
+                .filter(method -> Arrays.stream(method.getParameterTypes())
+                        .map(Class::getName)
+                        .toList()
+                        .equals(parameters))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No method for " + access.getDescription()));
+    }
+
+    private static String name(Parameter parameter) {
+        return Optional.ofNullable(parameter.getAnnotation(Param.class))
+                .map(Param::value)
+                .orElseGet(parameter::getName);
+    }
+
+    /** Whether {@code type} or the entity that it extends, as PullRequest extends Issue, has a mirror table. */
+    private static boolean isMirror(@Nullable Class<?> type) {
+        for (Class<?> entity = type; entity != null; entity = entity.getSuperclass()) {
+            Table table = entity.getDeclaredAnnotation(Table.class);
+            if (table != null) return WorkspaceScopedTables.MIRROR_TABLES.contains(table.name());
+        }
+        return false;
+    }
+
+    private static boolean inAdapter(JavaClass type) {
+        return ADAPTERS.stream().anyMatch(type.getName()::startsWith);
+    }
+
+    private static Set<String> listed() {
+        try {
+            var listed = new TreeSet<String>();
+            for (String line : Files.readAllLines(LIST)) {
+                if (line.isBlank() || line.startsWith("#")) continue;
+                var parts = line.split(" \\| ", 2);
+                var origin = parts[parts.length - 1].split(" ", 2);
+                assertThat(parts.length == 2 && origin.length == 2 && KEY_ORIGINS.contains(origin[0]))
+                        .as("%s: <class>#<method> -> <repository>#<method> | <%s> <reason>", line, KEY_ORIGINS)
+                        .isTrue();
+                assertThat(listed.add(parts[0])).as("listed once: %s", line).isTrue();
+            }
+            return listed;
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    /** One lookup of each form, then the calls that are none. Nothing here runs. */
+    @SuppressWarnings("unused") // Read by ArchUnit only.
+    private static final class Lookups {
+        Optional<Team> inherited(TeamRepository teams, long id) {
+            return teams.findById(id);
+        }
+
+        Optional<Team> declared(TeamRepository teams, long id) {
+            return teams.findWithMembershipsById(id);
+        }
+
+        int byParent(LabelRepository labels, long repositoryId) {
+            return labels.findAllByRepository_Id(repositoryId).size();
+        }
+
+        Stream<Optional<Team>> referenced(TeamRepository teams, Stream<Long> ids) {
+            return ids.map(teams::findById);
+        }
+
+        @Nullable
+        Team persistenceContext(EntityManager entities, long id) {
+            return entities.find(Team.class, id);
+        }
+
+        boolean scoped(RepositoryRepository repositories, long workspaceId, long id) {
+            return repositories.isMonitored(workspaceId, id);
+        }
+
+        void written(TeamRepository teams, Team team) {
+            teams.save(team);
+        }
+    }
+}

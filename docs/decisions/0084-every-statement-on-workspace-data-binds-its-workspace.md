@@ -49,8 +49,8 @@ Provider mirror rows are shared, so they cannot carry one workspace.
    Mirror reads also accept a provider ID. Commits accept a repository ID. Memberships accept an organization ID. Commit links accept a pull request ID.
    A list of bound keys and a complete composite key also pass. A join-table delete by both keys passes. An `OR` disqualifies each form. An INSERT passes.
    Enforced by: `WorkspaceStatementInspectorTest#hibernateEntityLoadByPkIsAllowed`, `#shouldAcceptALoadByTheCompleteCompositeKey`, `#pkPredicateDisjoinedWithOrStillEnforced`, and `TenancyCompositeKeyIntegrationTest`.
-6. **An id that a request supplies for a mirror object resolves through the monitored scope before any load.** An example of such a method is `RepositoryRepository.isMonitored`.
-   Not enforced. Review catches it. No pull request adds the ArchUnit rule that ADR 0077 promised.
+6. **An id that a request supplies for a mirror object resolves through the monitored scope before any load.** `WorkspaceMirror` resolves a team, a repository and a label this way.
+   Enforced by: `MirrorRowLookupArchTest#shouldResolveASharedRowThroughTheWorkspaceOrNameTheOriginOfItsKey`, within the limits of the [update of 2026-12-22](#update--2026-12-22-the-build-lists-each-mirror-lookup-without-a-workspace).
 7. **A read that crosses workspaces on purpose carries `@WorkspaceAgnostic("<reason>")` on its method.** The reason names the caller that needs every workspace. A marker on a type opens no bypass.
    Enforced by: `WorkspaceAgnosticAspectTest#shouldOpenNoBypassForAMarkerOnTheType` and `#shouldOpenTheBypassOnlyWhileAMarkedMethodRuns`. The compiler requires the reason.
 8. **SQL lives in repository methods.** Spring JDBC is allowed only in `core.database`, in configuration and at the person-data boundary.
@@ -75,7 +75,7 @@ The inspector checks the shape of the text. These shapes pass, and authorization
 - **`@TenantId` is dropped, not deferred.** ADR 0004 filed it as a follow-up. Hibernate's discriminator approach needs a tenant id on each partitioned entity, which it fills on persist. A shared mirror row has no single workspace (rule 2), so the follow-up cannot work.
 - **Row security covers selected tables.** The account and audience policies do not cover all workspace data. `SET LOCAL` has effect only inside a transaction. A session-level setting persists on a pooled connection after the request. A policy on a mirror table would need a subquery on the monitored scope for each row. Each method-level exemption needs its own bypass. Foreign-key checks bypass RLS. The application role already has no `BYPASSRLS` (`DatabaseRolesDatabaseTest#shouldHoldTheApplicationRoleToRowLevelSecurityWhenATableEnablesIt`). This keeps a later move cheap.
 - **`CrossWorkspaceIsolationTest` never existed.** ADR 0004 named it as the controller-layer counterpart. Rule 9 names the tests that exist.
-- **Rule 6 has no ArchUnit rule.** ADR 0077 promised one. It is now `Not enforced.`
+- **Rule 6 had no ArchUnit rule until 2026-12-22.** ADR 0077 promised one.
 - Rules 3, 5 and 7 fold in the four updates of ADR 0004 and the update of ADR 0077.
 
 ## Consequences
@@ -91,7 +91,7 @@ The inspector checks the shape of the text. These shapes pass, and authorization
 
 Each rule above names its test or gate.
 `DataIsolationArchitectureTest` checks entity mapping and allowlists. It does not check SQL. The runtime guard is the inspector with `RepositoryMethodsTenancyIntegrationTest`.
-Rule 6 and the endpoint sweep of rule 9 are not enforced. Code review catches them.
+The endpoint sweep of rule 9 is not enforced. Code review catches it.
 
 ## Revisit trigger
 
@@ -137,3 +137,17 @@ A column name in its target list or in an ON CONFLICT or RETURNING clause can sa
 The workspace authorization checks and the mirror's bound predicate still apply.
 
 `WorkspaceStatementInspectorTest` checks the supported forms, inserts that read a workspace table, analysis failures and the refusal counter.
+
+## Update — 2026-12-22: The build lists each mirror lookup without a workspace
+
+Rule 6 was not enforced.
+`WorkspaceMirror` now resolves an ID of a team, a repository or a label from a request.
+It answers empty for an ID outside the workspace, as for an unknown ID.
+
+`MirrorRowLookupArchTest` finds each call to a repository of a mirror entity whose method takes no workspace.
+It also finds `EntityManager.find` and `getReference` with a mirror entity.
+`mirror-row-lookups.txt` lists each such call outside `WorkspaceMirror` and the provider adapters, with the origin of its key.
+A new call fails the build until its author resolves the ID with `WorkspaceMirror` or lists the call with a reason.
+
+The test does not check that a listed reason is true. Review checks it.
+It passes over `work.scm.github` and `work.scm.gitlab`, which key on what the provider sent, and refuses a workspace endpoint there.

@@ -44,6 +44,16 @@ scope their operations to the supplied workspace.
 | `@RequireWorkspaceAdminMembership` | Requires an ADMIN or OWNER membership, not elevation    |
 | `@RequireWorkspaceOwner`           | Requires OWNER role only                                |
 
+## IDs of shared provider rows
+
+Workspaces share the provider's rows, such as teams, repositories and labels.
+Such an ID from a path, a query or a body does not prove that the workspace may use the row.
+Resolve it with `WorkspaceMirror` before any other use. If the result is empty, answer 404.
+
+`MirrorRowLookupArchTest` refuses a new lookup of a shared row that takes no workspace.
+If no request supplies the key, add the lookup to `mirror-row-lookups.txt` with the origin of the key.
+[ADR 0084](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0084-every-statement-on-workspace-data-binds-its-workspace.md) rule 6 owns this rule.
+
 ## Row security for new tables
 
 Declare the [scope of each table](./database-migration.mdx#table-scope) in `TableScope`.

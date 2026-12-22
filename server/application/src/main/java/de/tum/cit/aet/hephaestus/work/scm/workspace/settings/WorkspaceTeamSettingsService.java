@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScopeResolver;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -31,10 +29,8 @@ public class WorkspaceTeamSettingsService {
     private final WorkspaceTeamRepositorySettingsRepository repositorySettingsRepository;
     private final WorkspaceTeamLabelFilterRepository labelFilterRepository;
     private final WorkspaceLookup workspaceLookup;
-    private final TeamRepository teamRepository;
     private final RepositoryRepository repositoryRepository;
-    private final LabelRepository labelRepository;
-    private final WorkspaceTeamScopeResolver workspaceTeamScopeResolver;
+    private final WorkspaceMirror mirror;
     private final ApplicationEventPublisher eventPublisher;
 
     public WorkspaceTeamSettingsService(
@@ -42,19 +38,15 @@ public class WorkspaceTeamSettingsService {
             WorkspaceTeamRepositorySettingsRepository repositorySettingsRepository,
             WorkspaceTeamLabelFilterRepository labelFilterRepository,
             WorkspaceLookup workspaceLookup,
-            TeamRepository teamRepository,
             RepositoryRepository repositoryRepository,
-            LabelRepository labelRepository,
-            WorkspaceTeamScopeResolver workspaceTeamScopeResolver,
+            WorkspaceMirror mirror,
             ApplicationEventPublisher eventPublisher) {
         this.teamSettingsRepository = teamSettingsRepository;
         this.repositorySettingsRepository = repositorySettingsRepository;
         this.labelFilterRepository = labelFilterRepository;
         this.workspaceLookup = workspaceLookup;
-        this.teamRepository = teamRepository;
         this.repositoryRepository = repositoryRepository;
-        this.labelRepository = labelRepository;
-        this.workspaceTeamScopeResolver = workspaceTeamScopeResolver;
+        this.mirror = mirror;
         this.eventPublisher = eventPublisher;
     }
 
@@ -76,8 +68,8 @@ public class WorkspaceTeamSettingsService {
     /** Returns empty when the team does not exist in the workspace. */
     @Transactional
     public Optional<WorkspaceTeamSettings> updateTeamVisibility(Workspace workspace, Long teamId, boolean hidden) {
-        Optional<Team> teamOpt = teamRepository.findById(teamId);
-        if (teamOpt.isEmpty() || !belongsToWorkspace(teamOpt.get(), workspace)) {
+        Optional<Team> teamOpt = mirror.team(workspace, teamId);
+        if (teamOpt.isEmpty()) {
             log.warn(
                     "Skipped team visibility update: reason=teamNotFoundOrWrongWorkspace,"
                             + " teamId={}, workspaceId={}",
@@ -110,8 +102,8 @@ public class WorkspaceTeamSettingsService {
     @Transactional
     public Optional<WorkspaceTeamRepositorySettings> updateRepositoryVisibility(
             Workspace workspace, Long teamId, Long repositoryId, boolean hiddenFromContributions) {
-        Optional<Team> teamOpt = teamRepository.findById(teamId);
-        if (teamOpt.isEmpty() || !belongsToWorkspace(teamOpt.get(), workspace)) {
+        Optional<Team> teamOpt = mirror.team(workspace, teamId);
+        if (teamOpt.isEmpty()) {
             log.warn(
                     "Skipped repository visibility update: reason=teamNotFoundOrWrongWorkspace,"
                             + " teamId={}, workspaceId={}",
@@ -120,9 +112,7 @@ public class WorkspaceTeamSettingsService {
             return Optional.empty();
         }
 
-        Optional<Repository> repoOpt = repositoryRepository.isMonitored(workspace.getId(), repositoryId)
-                ? repositoryRepository.findById(repositoryId)
-                : Optional.empty();
+        Optional<Repository> repoOpt = mirror.repository(workspace.getId(), repositoryId);
         if (repoOpt.isEmpty()) {
             log.warn(
                     "Skipped repository visibility update: reason=repositoryNotMonitored, repositoryId={}",
@@ -183,8 +173,8 @@ public class WorkspaceTeamSettingsService {
 
     @Transactional
     public Optional<WorkspaceTeamLabelFilter> addLabelFilter(Workspace workspace, Long teamId, Long labelId) {
-        Optional<Team> teamOpt = teamRepository.findById(teamId);
-        if (teamOpt.isEmpty() || !belongsToWorkspace(teamOpt.get(), workspace)) {
+        Optional<Team> teamOpt = mirror.team(workspace, teamId);
+        if (teamOpt.isEmpty()) {
             log.warn(
                     "Skipped label filter addition: reason=teamNotFoundOrWrongWorkspace, teamId={},"
                             + " workspaceId={}",
@@ -193,10 +183,7 @@ public class WorkspaceTeamSettingsService {
             return Optional.empty();
         }
 
-        Optional<Label> labelOpt = labelRepository
-                .findById(labelId)
-                .filter(found -> repositoryRepository.isMonitored(
-                        workspace.getId(), found.getRepository().getId()));
+        Optional<Label> labelOpt = mirror.label(workspace.getId(), labelId);
         if (labelOpt.isEmpty()) {
             log.warn("Skipped label filter addition: reason=labelNotInMonitoredRepository, labelId={}", labelId);
             return Optional.empty();
@@ -245,13 +232,6 @@ public class WorkspaceTeamSettingsService {
     }
 
     // Utility Methods
-
-    private boolean belongsToWorkspace(Team team, Workspace workspace) {
-        return workspaceTeamScopeResolver
-                .resolve(workspace)
-                .map(scope -> scope.contains(team))
-                .orElse(false);
-    }
 
     @Transactional(readOnly = true)
     public Workspace requireWorkspace(Long workspaceId) {
