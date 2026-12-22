@@ -598,7 +598,15 @@
 		"work.integration.core.spi.ProviderReply": "connections.spi",
 		"work.integration.core.spi.SubjectKeyDeriver": "connections.spi",
 		"work.integration.core.spi.SubjectParser": "connections.spi",
-		"work.integration.core.spi.VerifiedWebhookHandoff": "connections.spi"
+		"work.integration.core.spi.VerifiedWebhookHandoff": "connections.spi",
+		"work.outline.lifecycle.OutlineResourceAdapter": "connections.outline",
+		"work.outline.lifecycle.OutlineWebhookRegistrar": "connections.outline",
+		"work.outline.webhook.OutlineRouteCredential": "connections.outline",
+		"work.outline.webhook.OutlineSubjectKeyDeriver": "connections.outline",
+		"work.outline.webhook.OutlineSubjectParser": "connections.outline",
+		"work.outline.webhook.OutlineWebhookController": "connections.outline",
+		"work.outline.webhook.OutlineWebhookEvents": "connections.outline",
+		"work.outline.webhook.OutlineWebhookSignatureVerifier": "connections.outline"
 	},
 	"interfaces": {
 		"connections.api": "api",
@@ -669,6 +677,11 @@
 		"reviews.practices.adapter.ReviewPracticeQueriesAdapterTest": "practices.adapter",
 		"reviews.practices.adapter.package-info": "practices.adapter",
 		"work.framework.CronSchedulesTest": "work.sync",
-		"work.integration.core.spi.SyncTargetTestBuilder": "work.spi"
+		"work.integration.core.spi.SyncTargetTestBuilder": "work.spi",
+		"work.outline.lifecycle.OutlineWebhookRegistrarTest": "connections.outline",
+		"work.outline.webhook.OutlineRouteCredentialTest": "connections.outline",
+		"work.outline.webhook.OutlineSubjectKeyDeriverTest": "connections.outline",
+		"work.outline.webhook.OutlineSubjectParserTest": "connections.outline",
+		"work.outline.webhook.OutlineWebhookSignatureVerifierTest": "connections.outline"
 	}
 }

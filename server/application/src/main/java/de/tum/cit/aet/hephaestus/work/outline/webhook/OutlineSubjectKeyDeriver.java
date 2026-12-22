@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.security.MessageDigest;
@@ -61,7 +62,7 @@ public class OutlineSubjectKeyDeriver implements SubjectKeyDeriver {
             subscriptionId = UNKNOWN_TOKEN;
         }
         String event = textOrEmpty(payload, "event");
-        String eventToken = OutlineWebhookEvents.hasHandler(event) ? sanitize(event) : UNKNOWN_TOKEN;
+        String eventToken = OutlineEventType.of(event).isPresent() ? sanitize(event) : UNKNOWN_TOKEN;
         return SUBJECT_PREFIX + subscriptionId + "." + eventToken;
     }
 

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
@@ -28,8 +29,8 @@ import tools.jackson.databind.ObjectMapper;
  * the delivery carries no payload id), {@code collections.*} refreshes the catalog, anything else is acked and
  * ignored.
  *
- * <p>All Outline events collapse onto a single logical key ({@link #EVENT_TYPE}); routing happens on the body's
- * event name, while the specific event still travels on the subject and dedup key for observability.
+ * <p>All Outline events collapse onto a single logical key ({@link OutlineEventType#KEY}); routing happens on the
+ * body's event name, while the specific event still travels on the subject and dedup key for observability.
  *
  * <p>The workspace is resolved from the subscription id in the (HMAC-covered) body, never from the subject. The
  * receiver verified the delivery against the route it was posted to ({@link ProviderEvent#OUTLINE_ROUTE});
@@ -41,9 +42,6 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
-
-    /** The single logical event key every Outline event resolves to. */
-    public static final String EVENT_TYPE = "document";
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookMessageHandler.class);
 
@@ -68,7 +66,7 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
 
     @Override
     public EventTypeKey key() {
-        return new EventTypeKey(IntegrationKind.OUTLINE, EVENT_TYPE);
+        return OutlineEventType.KEY;
     }
 
     @Override
@@ -94,14 +92,15 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
             return;
         }
         String event = delivery.event();
-        if (event.startsWith(OutlineWebhookEvents.DOCUMENT_PREFIX)) {
+        OutlineEventType type = OutlineEventType.of(event).orElse(null);
+        if (type == OutlineEventType.DOCUMENT) {
             if (delivery.payloadId().isBlank()) {
                 // Cannot target without a document id — fall back to the authoritative reconcile.
                 syncScheduler.syncWorkspaceNow(grant);
             } else {
                 syncScheduler.refreshDocumentNow(grant, event, delivery.payloadId(), delivery.model());
             }
-        } else if (event.startsWith(OutlineWebhookEvents.COLLECTION_PREFIX)) {
+        } else if (type == OutlineEventType.COLLECTION) {
             syncScheduler.refreshCollectionCatalogNow(
                     grant, event, delivery.payloadId().isBlank() ? null : delivery.payloadId());
         } else {
@@ -138,7 +137,7 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
      * failure or an incomplete model, so the sync path falls back to a {@code documents.info} call.
      */
     private @Nullable OutlineDocumentModel parseModel(String event, JsonNode modelNode) {
-        if (!event.startsWith(OutlineWebhookEvents.DOCUMENT_PREFIX)
+        if (OutlineEventType.of(event).orElse(null) != OutlineEventType.DOCUMENT
                 || modelNode == null
                 || modelNode.isMissingNode()
                 || modelNode.isNull()) {

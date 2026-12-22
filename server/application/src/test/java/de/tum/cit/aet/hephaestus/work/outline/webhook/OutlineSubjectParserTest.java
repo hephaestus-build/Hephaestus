@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -22,10 +22,8 @@ class OutlineSubjectParserTest extends BaseUnitTest {
 
     @Test
     void parse_collapsesEveryDocumentEventToTheHandlerKey() {
-        assertThat(parser.parse("outline.sub-1.documents~update"))
-                .isEqualTo(new EventTypeKey(IntegrationKind.OUTLINE, OutlineWebhookMessageHandler.EVENT_TYPE));
-        assertThat(parser.parse("outline.sub-1.documents~delete"))
-                .isEqualTo(new EventTypeKey(IntegrationKind.OUTLINE, OutlineWebhookMessageHandler.EVENT_TYPE));
+        assertThat(parser.parse("outline.sub-1.documents~update")).isEqualTo(OutlineEventType.KEY);
+        assertThat(parser.parse("outline.sub-1.documents~delete")).isEqualTo(OutlineEventType.KEY);
     }
 
     @Test
@@ -60,7 +58,6 @@ class OutlineSubjectParserTest extends BaseUnitTest {
                 .replace(".>", ".");
         assertThat(subject).startsWith(filterPrefix);
         // And that subject parses back to the single handler key.
-        assertThat(parser.parse(subject))
-                .isEqualTo(new EventTypeKey(IntegrationKind.OUTLINE, OutlineWebhookMessageHandler.EVENT_TYPE));
+        assertThat(parser.parse(subject)).isEqualTo(OutlineEventType.KEY);
     }
 }

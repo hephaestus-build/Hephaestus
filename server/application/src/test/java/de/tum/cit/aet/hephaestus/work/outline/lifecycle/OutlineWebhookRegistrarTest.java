@@ -25,9 +25,9 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions.Stored;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
+import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions.Stored;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
@@ -78,7 +78,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     private ConnectionQueries connectionQueries;
 
     @Mock
-    private OutlineSubscriptions subscriptions;
+    private StoredOutlineSubscriptions subscriptions;
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 

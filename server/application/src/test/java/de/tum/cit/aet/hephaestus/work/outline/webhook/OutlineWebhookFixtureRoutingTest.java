@@ -9,13 +9,13 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
@@ -138,8 +138,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         String consumerFilterPrefix = ConsumerSubjectMath.subscriptionFilter("outline", subscriptionId)
                 .replace(".>", ".");
         assertThat(subject).startsWith(consumerFilterPrefix);
-        assertThat(PARSER.parse(subject))
-                .isEqualTo(new EventTypeKey(IntegrationKind.OUTLINE, OutlineWebhookMessageHandler.EVENT_TYPE));
+        assertThat(PARSER.parse(subject)).isEqualTo(OutlineEventType.KEY);
         return subject;
     }
 

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictEx
 import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -171,7 +172,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
         resolves("sub-1", 42L);
         OutlineWebhookMessageHandler handler = handler();
         // The handler registers under the single collapsed document key the parser folds every event onto.
-        assertThat(handler.key().eventType()).isEqualTo(OutlineWebhookMessageHandler.EVENT_TYPE);
+        assertThat(handler.key()).isEqualTo(OutlineEventType.KEY);
 
         handler.onMessage(message("sub-1", "documents.update", "doc-9"));
 

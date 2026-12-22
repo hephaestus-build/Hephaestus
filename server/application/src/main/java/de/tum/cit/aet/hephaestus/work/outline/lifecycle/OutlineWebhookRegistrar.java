@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
@@ -44,7 +45,7 @@ import org.springframework.util.Assert;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-public class OutlineWebhookRegistrar {
+public class OutlineWebhookRegistrar implements OutlineSubscriptions {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookRegistrar.class);
 
@@ -52,7 +53,7 @@ public class OutlineWebhookRegistrar {
     private static final String SUBSCRIPTION_NAME = "Hephaestus documentation sync";
 
     private final OutlineAccess access;
-    private final OutlineSubscriptions subscriptions;
+    private final StoredOutlineSubscriptions subscriptions;
     private final OutlineWebhookClient outlineApiClient;
     private final OutlineRouteCredential credential;
     private final PublicApiUrls publicApiUrls;
@@ -69,7 +70,7 @@ public class OutlineWebhookRegistrar {
 
     public OutlineWebhookRegistrar(
             OutlineAccess access,
-            OutlineSubscriptions subscriptions,
+            StoredOutlineSubscriptions subscriptions,
             OutlineWebhookClient outlineApiClient,
             OutlineRouteCredential credential,
             PublicApiUrls publicApiUrls,
@@ -133,6 +134,7 @@ public class OutlineWebhookRegistrar {
      * sync can reach the same route-less workspace at once, on one server or on two, and two registrations would leave
      * the loser's subscription upstream. A call that cannot take the lock leaves the workspace to the next heal.
      */
+    @Override
     public void ensureSubscription(long workspaceId) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
@@ -38,15 +39,15 @@ public class OutlineConnectionStateListener {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionStateListener.class);
 
-    private final OutlineWebhookRegistrar webhookRegistrar;
+    private final OutlineSubscriptions subscriptions;
     private final OutlineDocumentSyncScheduler syncScheduler;
     private final SyncJobService syncJobService;
 
     public OutlineConnectionStateListener(
-            OutlineWebhookRegistrar webhookRegistrar,
+            OutlineSubscriptions subscriptions,
             OutlineDocumentSyncScheduler syncScheduler,
             SyncJobService syncJobService) {
-        this.webhookRegistrar = webhookRegistrar;
+        this.subscriptions = subscriptions;
         this.syncScheduler = syncScheduler;
         this.syncJobService = syncJobService;
     }
@@ -58,7 +59,7 @@ public class OutlineConnectionStateListener {
             return;
         }
         try {
-            webhookRegistrar.ensureSubscription(event.workspaceId());
+            subscriptions.ensureSubscription(event.workspaceId());
             // Initial recency sync — a harmless no-op while no collections are registered yet.
             runInitialSyncJob(event);
         } catch (RuntimeException e) {

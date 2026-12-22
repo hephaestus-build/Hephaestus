@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -12,8 +13,7 @@ import org.springframework.stereotype.Component;
  * <p>Input shape: {@code outline.<subscriptionId>.<event>} produced by
  * {@link OutlineSubjectKeyDeriver}. The subscription id is passthrough (handlers resolve the
  * workspace from the body). One handler routes document and collection events off the body's event name, so the
- * parser collapses those events onto the single logical key
- * {@code EventTypeKey(OUTLINE, }{@value OutlineWebhookMessageHandler#EVENT_TYPE}{@code )} — analogous
+ * parser collapses those events onto the single logical key {@link OutlineEventType#KEY} — analogous
  * to GitHub's parser folding domain tiers — after asserting the subject is well-formed. The specific
  * event still rides the subject/dedup key for observability.
  */
@@ -41,9 +41,9 @@ public class OutlineSubjectParser implements SubjectParser {
         }
         // The deriver replaces '.' in the event with '~'.
         String event = parts[2];
-        if (!OutlineWebhookEvents.hasHandler(event.replace('~', '.'))) {
+        if (OutlineEventType.of(event.replace('~', '.')).isEmpty()) {
             throw new IllegalArgumentException("Outline subject has no document or collection event");
         }
-        return new EventTypeKey(IntegrationKind.OUTLINE, OutlineWebhookMessageHandler.EVENT_TYPE);
+        return OutlineEventType.KEY;
     }
 }

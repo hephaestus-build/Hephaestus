@@ -1,1 +1,9 @@
-{}
+{
+	"ArchUnit de.tum.cit.aet.hephaestus.work.outline in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/OutlineApiDtoIsolationTest.java": "The rule reads both packages, and both still have classes.",
+	"ArchUnit package ..work.outline.lifecycle.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/OutlineApiDtoIsolationTest.java": "No class that stays reads a wire model. The next commit removes the package from the rule.",
+	"ArchUnit package ..work.outline.webhook.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/OutlineApiDtoIsolationTest.java": "The handler stays and reads the wire model of a document.",
+	"ArchUnit package .work in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/AgentOutlineReadPathBoundaryTest.java": "The path names the owner of the table outline_document, which stays in Work.",
+	"ArchUnit package .work.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/IdentityProviderReferenceBoundaryTest.java": "The rule is about Work. No class that moves reads an identity provider.",
+	"coverage package de.tum.cit.aet.hephaestus.work.outline.webhook in server/application/build.gradle.kts": "The floor stays for the handler and also covers connections.outline.",
+	"stored or configured name de.tum.cit.aet.hephaestus.work.outline in server/application/src/main/java/de/tum/cit/aet/hephaestus/work/outline/collection/OutlineCollectionControllerAdvice.java": "The advice names both packages, so it covers the controller before and after the move."
+}

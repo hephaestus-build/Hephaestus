@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineEnvelope;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineNavigationNode;
@@ -39,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
-import de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.IOException;
 import java.io.InputStream;
@@ -109,7 +109,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     private OutlineCollectionRepository collectionRepository;
 
     @Mock
-    private OutlineWebhookRegistrar webhookRegistrar;
+    private OutlineSubscriptions subscriptions;
 
     @Mock
     private Connection connection;
@@ -132,7 +132,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 outlineApiClient,
                 documentRepository,
                 collectionRepository,
-                webhookRegistrar,
+                subscriptions,
                 properties,
                 mirrorWriter,
                 new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties),

@@ -12,15 +12,17 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
+/** The change-notification subscription that an Outline connection stores. Each registration is recorded first. */
 @Component
 @RequiredArgsConstructor
-class StoredOutlineSubscriptions implements OutlineSubscriptions {
+public class StoredOutlineSubscriptions {
     private final ConnectionQueries connections;
     private final ProviderResourceRegistrations registrations;
 
-    @Override
+    /** What the connection stores, or empty when it is gone. */
     public Optional<Stored> find(Grant grant) {
         return connections
                 .findReferenced(grant.ref())
@@ -29,7 +31,12 @@ class StoredOutlineSubscriptions implements OutlineSubscriptions {
                         : Optional.empty());
     }
 
-    @Override
+    /**
+     * Records a registration before Outline is asked for it, so that a subscription whose answer is lost is found and
+     * removed. The caller must have no transaction that spans the request.
+     *
+     * @param marker the part of the subscription name that only this registration uses
+     */
     public UUID begin(Grant grant, String marker, String deliveryUrl) {
         return registrations.beginRegistration(
                 grant.workspaceId(),
@@ -43,7 +50,11 @@ class StoredOutlineSubscriptions implements OutlineSubscriptions {
                         ProviderResourceAdapter.fingerprint(deliveryUrl)));
     }
 
-    @Override
+    /**
+     * Stores the new subscription and closes the record.
+     *
+     * @return {@code false} when the connection or its key changed since {@link #begin}. The subscription is then removed.
+     */
     public boolean complete(Grant grant, UUID registration, String subscriptionId, String route) {
         return close(grant, registration, stored -> {
             if (!(stored instanceof OutlineConfig config)) {
@@ -53,7 +64,7 @@ class StoredOutlineSubscriptions implements OutlineSubscriptions {
         });
     }
 
-    @Override
+    /** Closes the record of a registration that was never sent. */
     public void abandon(Grant grant, UUID registration) {
         close(grant, registration, UnaryOperator.identity());
     }
@@ -62,8 +73,10 @@ class StoredOutlineSubscriptions implements OutlineSubscriptions {
         return registrations.completeRegistration(grant.workspaceId(), grant.connectionId(), registration, update);
     }
 
-    @Override
+    /** Requests the removal of the stored subscription at Outline. */
     public void retire(Grant grant) {
         registrations.retireCurrentHook(grant.workspaceId(), grant.connectionId());
     }
+
+    public record Stored(@Nullable String subscriptionId, @Nullable String route) {}
 }
