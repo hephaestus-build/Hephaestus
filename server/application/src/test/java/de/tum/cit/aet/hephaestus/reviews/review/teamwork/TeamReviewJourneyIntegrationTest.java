@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import java.io.Serial;
 import java.net.URI;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -236,19 +237,46 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         step(Step.A_WITHDRAWN_VERSION_SERVES_NOTHING, () -> {
             var removed = capture.removedByVersion2();
             // The reads serve version 1's text while it exists, so their silence after the withdrawal means something.
-            assertThat(served(product.reads(first), removed)).anyMatch(read -> read.startsWith("version 1 serves"));
+            var before = product.reads(first);
+            assertThat(served(before, removed)).anyMatch(read -> read.startsWith("version 1 serves"));
+            // Version 1's source key finds the item, and with it the newest review.
+            assertThat(before)
+                    .hasEntrySatisfying(
+                            "editor latest review",
+                            latest -> assertThat(latest.texts()).contains(review2.toString()));
             product.withdraw(first, version1);
             var member = product.reads(first);
             assertThat(served(member, removed)).isEmpty();
-            // A member still finds the version, empty, and its review reads as evidence no longer available.
-            assertThat(status(member, "version 1")).isEqualTo(200);
-            assertThat(status(member, "review of version 1")).isEqualTo(HttpStatus.GONE.value());
+            assertStatus(member, "versions", 200);
+            assertStatus(member, "reviews", 200);
+            assertStatus(member, "decisions", 200);
+            assertStatus(member, TeamReviewDriver.EDITOR_TEAMS, 200);
+            assertStatus(member, "editor team", 200);
+            // Only version 1 carried that key, so after the withdrawal the key finds no item.
+            assertThat(member).hasEntrySatisfying("editor latest review", latest -> {
+                assertThat(latest.status()).isEqualTo(200);
+                assertThat(latest.texts()).isEmpty();
+            });
+            // A member still finds the withdrawn version and its review, without the evidence.
+            for (var version : List.of("version 1", "version 2")) {
+                assertStatus(member, version, 200);
+                assertStatus(member, "detail of review of " + version, 200);
+                assertStatus(member, "coverage of review of " + version, 200);
+                assertStatus(member, "comparison of " + version, 200);
+                assertStatus(member, "editor review of " + version, 200);
+            }
+            assertStatus(member, "review of version 1", HttpStatus.GONE.value());
+            assertStatus(member, "review of version 2", 200);
             // The discussion of the review ends with the version, and a comparison with it has no baseline.
-            assertThat(status(member, "discussion of version 1")).isEqualTo(404);
+            assertStatus(member, "discussion of version 1", 404);
+            assertStatus(member, "discussion of version 2", 200);
             assertThat(product.comparison(first, review2)).isEqualTo("NOT_COMPARABLE");
             for (var person : List.of(outsider, second)) {
-                var reads = product.reads(person);
+                var reads = new HashMap<>(product.reads(person));
                 assertThat(served(reads, removed)).isEmpty();
+                // The editor's list of teams answers everyone, without this team.
+                var teams = reads.remove(TeamReviewDriver.EDITOR_TEAMS);
+                if (teams != null) assertThat(teams.texts()).doesNotContain(team.toString());
                 assertThat(reads.values())
                         .extracting(TeamReviewDriver.Answer::status)
                         .containsOnly(404);
@@ -257,8 +285,10 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         });
     }
 
-    private static int status(Map<String, TeamReviewDriver.Answer> reads, String read) {
-        return Objects.requireNonNull(reads.get(read), read).status();
+    private static void assertStatus(Map<String, TeamReviewDriver.Answer> reads, String read, int expected) {
+        assertThat(Objects.requireNonNull(reads.get(read), read).status())
+                .as(read)
+                .isEqualTo(expected);
     }
 
     /** Each read that serves a line of {@code removed}, with the line. */
