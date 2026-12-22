@@ -32,6 +32,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -198,9 +199,8 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         Long accountId = accountOf(tokens);
         UUID sid = sidOf(tokens.accessToken());
         accountFeatureRepository.save(new AccountFeature(accountId, "conversation_access"));
-        UUID request = Objects.requireNonNull(tx.execute(status ->
-                Objects.requireNonNull(personData.admitAccountErasure(accountId)).getId()));
-        ErasureFixtures.pastTheOpenWrites(jdbc, request);
+        var request = Objects.requireNonNull(tx.execute(status -> personData.admitAccountErasure(accountId)));
+        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
 
         CountDownLatch featureHeld = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -237,7 +237,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     /**
      * A purge ends its pass while a transaction that was writing at its start is open, and erases nothing yet (#6793).
-     * The account's sessions must not outlive that pass.
+     * The rows of the account's sessions stay until a later pass, but no session works after this one.
      */
     @Test
     void shouldRefuseTheRefreshWhileAPurgeWaitsForAnOpenWrite() throws Exception {
@@ -260,6 +260,11 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
             accountPurger.purge(accountId);
 
+            assertThat(jdbc.queryForObject(
+                            "SELECT waiting_for FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
+                            String.class,
+                            accountId.toString()))
+                    .isEqualTo("OPEN_WRITES");
             assertThat(sessionRepository.findById(sid)).isPresent();
             flow.assertRejected(tokens.accessToken());
             flow.assertRefreshRefused(tokens.refreshToken());
@@ -270,9 +275,11 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
             pool.shutdownNow();
         }
 
-        accountPurger.purge(accountId);
-
-        assertErased(accountId, sid);
+        // Another transaction of the shared database server can hold the wait for a moment longer.
+        Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            accountPurger.purge(accountId);
+            assertErased(accountId, sid);
+        });
     }
 
     private void assertErased(Long accountId, UUID sid) {

@@ -686,7 +686,7 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonDataReerased
         # The sweep removed data that a sync stored again for an erased person. One repair right after an erasure is
-        # expected; any other is worth a look.
+        # expected, and so is the cleanup after the upgrade that adds the item-link triggers. Any other is worth a look.
         expr: sum(increase(person_data_reerased_total{job="hephaestus"}[30m])) > 0
         labels:
           severity: warning

@@ -830,9 +830,8 @@ public class PersonDataService implements AccountErasure {
      * finds one, the record takes the copies that the rebuilt selection lists, so the next Resume can confirm them.
      * After the second selection there is no record, and it compares with what the frozen rows say now.
      *
-     * @param confirming whether a Resume calls it, by an administrator or by recovery with a replayed resolution. The
-     *     record then takes that list also when nothing is new, for a request that an earlier release admitted without
-     *     a record
+     * @param confirming whether a Resume calls it, by an administrator or by recovery. The record then takes that list
+     *     also when nothing is new, for a request that an earlier release admitted without a record
      * @return the copies outside Hephaestus that the rebuild found and the request did not list. No confirmation covers
      *     them, so the erasure must wait for an administrator. The request keeps the rebuilt selection, which lists them.
      *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.
