@@ -73,11 +73,6 @@ public class IssueItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public boolean triable() {
-        return true;
-    }
-
-    @Override
     public Set<ItemKind> memberKinds() {
         return Set.of();
     }
@@ -102,6 +97,7 @@ public class IssueItemDescriptor implements ItemDescriptor {
                 Set.of(),
                 Set.of(),
                 Set.of(),
-                Set.of());
+                Set.of(),
+                true);
     }
 }

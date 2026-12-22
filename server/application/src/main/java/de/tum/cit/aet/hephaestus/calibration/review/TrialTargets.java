@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
@@ -26,7 +26,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * What a trial may read (ADR 0118 decision 8 and its amendment of 2026-12-09): work of a kind that Work declares
- * {@link ItemDescriptor#triable}. A trial of a team's work reads what a team review reads.
+ * {@link ReviewCapabilities#triable}. A trial of a team's work reads what a team review reads.
  */
 @Service
 @ConditionalOnServerRole
@@ -52,7 +52,10 @@ class TrialTargets {
             ItemRef item,
             @Nullable UUID versionId,
             ReviewRequest.ReviewRequestBuilder trial) {
-        if (!descriptors.descriptorFor(item.kind()).map(ItemDescriptor::triable).orElse(false))
+        if (!descriptors
+                .descriptorFor(item.kind())
+                .map(descriptor -> descriptor.reviewCapabilities().triable())
+                .orElse(false))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         if (!item.kind().isTeamWork()) {

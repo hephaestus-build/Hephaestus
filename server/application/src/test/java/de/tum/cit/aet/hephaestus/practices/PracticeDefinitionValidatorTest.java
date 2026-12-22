@@ -66,7 +66,8 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         lenient().when(event.bindableForAuthoring()).thenReturn(true);
         lenient()
                 .when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of()));
+                .thenReturn(
+                        new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of(), false));
         validator = new PracticeDefinitionValidator(sources, options);
     }
 
@@ -334,8 +335,8 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         when(catalog.sourcesFor("scm.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core"), checkout));
         when(descriptor.reviewCapabilities())
-                .thenReturn(
-                        new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of(checkout)));
+                .thenReturn(new ReviewCapabilities(
+                        List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of(checkout), false));
         var readsCheckout = withReads(
                 DefinitionTestFixtures.definition(),
                 new PracticeReads(
@@ -372,7 +373,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     private void enableScan(boolean supportsComplete) {
         when(descriptor.reviewCapabilities())
                 .thenReturn(new ReviewCapabilities(
-                        List.of(), List.of(), Set.of(), Set.of(), Set.of(new ItemKind("scm.file")), Set.of()));
+                        List.of(), List.of(), Set.of(), Set.of(), Set.of(new ItemKind("scm.file")), Set.of(), false));
         lenient().when(catalog.sourcesFor("scm.file")).thenReturn(Set.of(new SourceKind("scm.repository.tree")));
         var source = mock(SourceContract.class);
         lenient()

@@ -56,11 +56,6 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public boolean triable() {
-        return true;
-    }
-
-    @Override
     public Set<ItemKind> memberKinds() {
         return Set.of();
     }
@@ -88,6 +83,7 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
                         "scm.inline-review-comments",
                         "scm.general-review-comments"),
                 Set.of(),
-                Set.of(RepositoryTreeContentSource.KIND));
+                Set.of(RepositoryTreeContentSource.KIND),
+                true);
     }
 }

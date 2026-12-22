@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.calibration.review;
+package de.tum.cit.aet.hephaestus.calibration.adapter;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
@@ -8,13 +8,13 @@ import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 
 /** Answers Practices from the trial reviews that Reviews stores. */
-@Service
+@Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class PracticeTrialHistory implements PracticeTrials {
+class PracticeTrialsAdapter implements PracticeTrials {
     private final TrialReviews trials;
 
     @Override

@@ -49,7 +49,8 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         when(descriptor.events()).thenReturn(List.of(event));
         when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of()));
+                .thenReturn(
+                        new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of(), Set.of(), false));
         when(event.name()).thenReturn(name);
         when(event.displayName()).thenReturn("Opened");
         when(event.bindableForAuthoring()).thenReturn(true);

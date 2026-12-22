@@ -137,7 +137,8 @@ final class FixtureIntegration {
                         Set.of(),
                         Set.of(),
                         Set.of(),
-                        Set.of());
+                        Set.of(),
+                        false);
             }
         };
     }

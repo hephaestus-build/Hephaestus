@@ -52,11 +52,6 @@ public class TeamBoardDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public boolean triable() {
-        return true;
-    }
-
-    @Override
     public Set<ItemKind> memberKinds() {
         return Set.of();
     }
@@ -82,6 +77,7 @@ public class TeamBoardDescriptor implements ItemDescriptor {
                 Set.of(),
                 Set.of(),
                 Set.of(),
-                Set.of());
+                Set.of(),
+                true);
     }
 }
