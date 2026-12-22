@@ -9,8 +9,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice.Prepared;
@@ -26,6 +29,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -33,6 +37,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-09-13T12:00:00Z");
     private final IntegrationAttention attention = mock(IntegrationAttention.class);
+    private final ConnectionQueries connections = mock(ConnectionQueries.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final AccountContactQuery contacts = mock(AccountContactQuery.class);
     private final NotificationSubscriptionService subscriptions = mock(NotificationSubscriptionService.class);
@@ -40,7 +45,15 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private final Emails emails = mock(Emails.class);
     private final EmailUnsubscribeLinks links = mock(EmailUnsubscribeLinks.class);
     private final WorkspaceAlertEmailListener listener = new WorkspaceAlertEmailListener(
-            attention, memberships, contacts, subscriptions, renderer, emails, links, Clock.fixed(NOW, ZoneOffset.UTC));
+            attention,
+            connections,
+            memberships,
+            contacts,
+            subscriptions,
+            renderer,
+            emails,
+            links,
+            Clock.fixed(NOW, ZoneOffset.UTC));
     private final IntegrationAttentionChangedEvent change = new IntegrationAttentionChangedEvent(
             3L, 7L, IntegrationKind.SLACK, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED, false, 1L, NOW);
 
@@ -100,6 +113,31 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
                         "https://hephaestus.example/w/owned/admin/settings");
         assertThat(message.html())
                 .contains("Slack", ">Owned</span>", "href=\"https://hephaestus.example/w/owned/admin/settings\"");
+    }
+
+    @Test
+    void shouldNotSayThatDataWasErasedWhileTheSlackConnectionIsActive() {
+        when(attention.isCurrent(change)).thenReturn(true);
+        when(connections.findByWorkspaceId(7L))
+                .thenReturn(List.of(new ConnectionQueries.ConnectionView(
+                        3L,
+                        IntegrationKind.SLACK,
+                        IntegrationState.ACTIVE,
+                        new ConnectionConfig.SlackConfig("T1", "Acme", null, Set.of()),
+                        "T1",
+                        "Acme")));
+        when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
+                .thenReturn(Optional.of("token"));
+        when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));
+        when(memberships.membershipsForAccount(42L))
+                .thenReturn(List.of(new AccountMembershipQuery.MembershipView(7L, "owned", "Owned", Role.OWNER)));
+        when(links.url("token")).thenReturn("https://example.org/unsubscribe/token");
+        when(links.confirmationUrl("token")).thenReturn("https://example.org/unsubscribe/token/confirm");
+        when(emails.configured()).thenReturn(true);
+
+        EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)));
+
+        assertThat(message.text()).contains("Connect Slack again").doesNotContain("deleted");
     }
 
     @ParameterizedTest

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
@@ -31,7 +30,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Handles a Slack notice that the app was removed or its bot token revoked. The notice names no installation: its time
+ * Handles a Slack notice that the app was removed or its bot token revoked, and a call that Slack refuses because the
+ * token has ended. The notice names no installation: its time
  * is the time of dispatch, in whole seconds, and Slack does not guarantee its order. So it only starts a check. Slack's
  * answer about the stored token decides, outside a transaction, and the erasure rechecks that token under the row lock.
  */
@@ -102,13 +102,7 @@ class SlackUninstallService implements SlackRemoval {
             return;
         }
         live.ifPresent(connection -> {
-            // One row supplies the token and its generation, so the recheck compares the token that Slack judged.
-            var checked = new ConnectionService.CredentialFence(
-                    connection.getId(), connection.getCredentialsGeneration(), connection.getLifecycleGeneration());
-            BearerToken token = credentials
-                    .credentialsOf(connection)
-                    .filter(BearerToken.class::isInstance)
-                    .map(BearerToken.class::cast)
+            BearerToken token = storedToken(connection)
                     .orElseThrow(() -> new IllegalStateException("No stored bot token to check with Slack"));
             if (tokens.isRevoked(teamId, token)) {
                 var request = new ConnectionService.TransitionRequest(
@@ -118,18 +112,47 @@ class SlackUninstallService implements SlackRemoval {
                         teamId,
                         uninstallCorrelationId(teamId, eventType, eventId),
                         "Slack " + eventType + " received");
-                remove(ref, connection, checked, request);
+                remove(ref, connection, request);
             } else {
                 keep(connection, eventType);
             }
         });
     }
 
-    private void remove(
-            IntegrationRef ref,
-            Connection connection,
-            ConnectionService.CredentialFence refused,
-            ConnectionService.TransitionRequest request) {
+    @Override
+    public void onEndedToken(long workspaceId, BearerToken refused) {
+        var active = connectionService
+                .findActive(workspaceId, IntegrationKind.SLACK)
+                .filter(connection -> storedToken(connection)
+                        .filter(token -> token.token().equals(refused.token()))
+                        .isPresent());
+        active.ifPresent(connection -> {
+            String teamId = connection.getInstanceKey();
+            if (teamId == null || !tokens.isRevoked(teamId, refused)) return;
+            var request = new ConnectionService.TransitionRequest(
+                    IntegrationState.UNINSTALLED,
+                    "TOKENS_REVOKED",
+                    "SLACK",
+                    teamId,
+                    // One credential ends once, so its generation names this removal.
+                    "slack-token-ended-" + connection.getId() + "-" + connection.getCredentialsGeneration(),
+                    "Slack refused a call because the bot token has ended");
+            remove(new IntegrationRef(IntegrationKind.SLACK, workspaceId, teamId), connection, request);
+        });
+    }
+
+    private Optional<BearerToken> storedToken(Connection connection) {
+        return credentials
+                .credentialsOf(connection)
+                .filter(BearerToken.class::isInstance)
+                .map(BearerToken.class::cast);
+    }
+
+    private void remove(IntegrationRef ref, Connection connection, ConnectionService.TransitionRequest request) {
+        // The row that supplied the token also supplies its generation, so the recheck compares the token that Slack
+        // judged.
+        var refused = new ConnectionService.CredentialFence(
+                connection.getId(), connection.getCredentialsGeneration(), connection.getLifecycleGeneration());
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.claim(STEP)) return;
             // Slack sends both notices for one removal, in any order. Only the one that ends the connection reports it.
@@ -140,7 +163,7 @@ class SlackUninstallService implements SlackRemoval {
                         requireUnambiguousErasure(ref.workspaceId(), connectionId);
                         connectionStrategy.eraseLocalData(ref);
                         ConnectionErasures.record(journal, connectionId, ref.workspaceId());
-                        attention.report(connectionId, ref.workspaceId(), Problem.CREDENTIAL_REVOKED, false);
+                        attention.reportEnded(connectionId, ref.workspaceId());
                     });
         });
     }

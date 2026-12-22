@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient.Out
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -89,7 +90,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
         lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
         return new OutlineConnectionAdminService(
-                new OutlineConnectionResolver(connections, credentials, workspaces),
+                new OutlineConnectionResolver(connections, credentials, workspaces, mock(IntegrationAttention.class)),
                 connectionService,
                 connectionCommands,
                 apiClient,

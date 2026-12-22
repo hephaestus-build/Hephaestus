@@ -23,6 +23,9 @@ public interface OutlineAccess {
     /** Nonblocking final check for a transaction that has already admitted authors. */
     boolean tryHold(Grant grant);
 
+    /** Outline accepted or refused the key of this grant. */
+    void observeKey(Grant grant, String key, boolean refused);
+
     default Install require(long workspaceId) {
         return find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null))
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
@@ -30,18 +33,24 @@ public interface OutlineAccess {
 
     /** A queued operation carries the binding, never the credential or a supplier that can decrypt it. */
     record Grant(IntegrationRef ref, String serverUrl, long lifecycleGeneration, long credentialsGeneration) {
-        // Paging and resilience retries are synchronous. Bind only the check for this call,
+        // Paging and resilience retries are synchronous. Bind only the grant for this call,
         // never the credential or a transaction spanning the network.
-        private static final ScopedValue<Runnable> ATTEMPT_CHECK = ScopedValue.newInstance();
+        private static final ScopedValue<Call> CALL = ScopedValue.newInstance();
+
+        private record Call(OutlineAccess access, Grant grant) {}
 
         public <T extends @Nullable Object> T call(OutlineAccess access, Supplier<T> request) {
-            Runnable check = () -> requireCurrent(access);
-            check.run();
-            return ScopedValue.where(ATTEMPT_CHECK, check).call(request::get);
+            requireCurrent(access);
+            return ScopedValue.where(CALL, new Call(access, this)).call(request::get);
         }
 
         static void checkAttempt() {
-            if (ATTEMPT_CHECK.isBound()) ATTEMPT_CHECK.get().run();
+            if (CALL.isBound()) CALL.get().grant().requireCurrent(CALL.get().access());
+        }
+
+        /** Without a grant the key is not the one that a connection uses, such as a new key before it is stored. */
+        static void observeKey(String key, boolean refused) {
+            if (CALL.isBound()) CALL.get().access().observeKey(CALL.get().grant(), key, refused);
         }
 
         public void requireCurrent(OutlineAccess access) {

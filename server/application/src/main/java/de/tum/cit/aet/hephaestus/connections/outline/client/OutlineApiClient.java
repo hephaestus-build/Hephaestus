@@ -354,6 +354,18 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
                 && wire.getStatusCode().value() == 404);
     }
 
+    /**
+     * Outline answers 401 for a key that is revoked, expired or unknown, and 403 with {@code user_suspended} for each call
+     * of a suspended user. Any other 403 is about the one method or document.
+     */
+    private static boolean refusesKey(WebClientResponseException e) {
+        return switch (e.getStatusCode().value()) {
+            case 401 -> true;
+            case 403 -> e.getResponseBodyAsString().contains("\"user_suspended\"");
+            default -> false;
+        };
+    }
+
     /** Outline answers 403 both for an out-of-scope token and for a call the key's user may not make. */
     private static boolean isForbidden(OutlineApiException e) {
         return (e.getCause() instanceof WebClientResponseException wire
@@ -397,6 +409,7 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
         // One attempt only: every retry must return through the repair's ownership read and durable dispatch permit.
         var response = executeCall(
                 resolvedUrl,
+                token,
                 "/api/webhookSubscriptions.delete",
                 () -> webClient
                         .post()
@@ -444,16 +457,19 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
                 .retrieve()
                 .bodyToMono(responseType)
                 .block(REQUEST_TIMEOUT);
-        return executeCall(resolvedUrl, path, call);
+        return executeCall(resolvedUrl, token, path, call);
     }
 
-    private <T> T executeCall(String resolvedUrl, String path, Supplier<T> call) {
+    private <T> T executeCall(String resolvedUrl, String token, String path, Supplier<T> call) {
         try {
-            return circuitBreaker.executeSupplier(call);
+            T answer = circuitBreaker.executeSupplier(call);
+            OutlineAccess.Grant.observeKey(token, false);
+            return answer;
         } catch (WebClientResponseException.TooManyRequests e) {
             throw new OutlineRateLimitedException(parseRetryAfter(e), e);
         } catch (WebClientResponseException e) {
             int status = e.getStatusCode().value();
+            if (refusesKey(e)) OutlineAccess.Grant.observeKey(token, true);
             log.atDebug()
                     .addKeyValue("event.name", "integration.request.failed")
                     .addKeyValue("integration.kind", "OUTLINE")

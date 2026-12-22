@@ -130,8 +130,8 @@ GitLab webhook registration failures expose the workspace and HTTP status in
 diagnostics use `integration.request.failed` with the API operation, host, exception type, and HTTP
 status when available. They stay at debug level and do not include raw transport/decoding messages.
 
-When GitHub or GitLab first refuses a connection's token, the server logs `integration.credential.refused` as a warning, with `integration.kind` and `workspace.id`.
-It logs the same record when someone removes the Slack app and Hephaestus disconnects Slack.
+When a provider first refuses the token or API key of a connection, the server logs `integration.credential.refused` as a warning, with `integration.kind` and `workspace.id`.
+It logs the same record when Slack ended the token and Hephaestus disconnects Slack.
 While GitLab refuses the token, each initialization logs it again.
 Initialization still inspects the token, because that call can see the credential accepted again.
 It does not discover projects until then.

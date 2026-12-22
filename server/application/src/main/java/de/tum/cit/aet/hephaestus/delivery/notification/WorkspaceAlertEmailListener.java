@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.delivery.notification;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -30,13 +33,17 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     private static final String RECONNECT =
             "The provider revoked this integration’s credentials. Reconnect it in workspace settings.";
 
-    // Slack reports it only after the connection ended, and its data is erased with it.
+    private static final String SLACK_REFUSED =
+            "Slack no longer accepts the access that Hephaestus has. Connect Slack again under Administration → Integrations.";
+
+    // The data is erased when the connection ends.
     private static final String REMOVED_AND_ERASED =
             "Someone removed the Hephaestus app in Slack, or Slack revoked its access. Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. To use Slack again, connect it under Administration → Integrations.";
 
     private record Tool(String name, String credentialRevoked) {}
 
     private final IntegrationAttention attention;
+    private final ConnectionQueries connections;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
     private final NotificationSubscriptionService subscriptions;
@@ -94,7 +101,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         Tool tool = switch (change.kind()) {
             case GITHUB -> new Tool("GitHub", RECONNECT);
             case GITLAB -> new Tool("GitLab", RECONNECT);
-            case SLACK -> new Tool("Slack", REMOVED_AND_ERASED);
+            case SLACK -> new Tool("Slack", isActive(change) ? SLACK_REFUSED : REMOVED_AND_ERASED);
             case OUTLINE -> new Tool("Outline", RECONNECT);
             case FIGMA -> new Tool("Figma", RECONNECT);
         };
@@ -132,5 +139,11 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 rendered.text(),
                 rendered.html(),
                 unsubscribeLinks.url(token.get())));
+    }
+
+    private boolean isActive(IntegrationAttentionChangedEvent change) {
+        return connections.findByWorkspaceId(change.workspaceId()).stream()
+                .anyMatch(connection ->
+                        connection.id() == change.connectionId() && connection.state() == IntegrationState.ACTIVE);
     }
 }

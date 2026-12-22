@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumen
 import de.tum.cit.aet.hephaestus.connections.outline.connect.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -138,7 +139,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
-        var access = new OutlineConnectionResolver(connections, credentials, workspaces);
+        var access =
+                new OutlineConnectionResolver(connections, credentials, workspaces, mock(IntegrationAttention.class));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
@@ -259,7 +261,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
     void shouldRejectAnotherRowForTheSameTeamThroughTheManualRunner() {
         var scheduler = new OutlineDocumentSyncScheduler(
                 mock(ConnectionQueries.class),
-                new OutlineConnectionResolver(connections, credentials, workspaces),
+                new OutlineConnectionResolver(connections, credentials, workspaces, mock(IntegrationAttention.class)),
                 service(10),
                 collectionRepository,
                 mock(SyncJobService.class));

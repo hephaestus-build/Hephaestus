@@ -5,14 +5,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,6 +28,9 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private CredentialBundleConverter converter;
 
     @Autowired
     private ApplicationEventPublisher publisher;
@@ -94,15 +102,69 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(attention.isCurrent(change)).isFalse();
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"SLACK", "OUTLINE"})
+    void shouldWarnAboutTheStoredTokenOnlyAndClearWhenTheProviderAcceptsIt(IntegrationKind kind) {
+        Connection connection = active(kind);
+        long workspace = connection.getWorkspace().getId();
+
+        attention.observeCredential(kind, workspace, "earlier", true);
+        assertThat(problem(connection)).isNull();
+
+        attention.observeCredential(kind, workspace, "stored", true);
+        assertThat(problem(connection)).isEqualTo(IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED);
+
+        attention.observeCredential(kind, workspace, "stored", false);
+        assertThat(problem(connection)).isNull();
+    }
+
+    @Test
+    void shouldReportTheEndOfAConnectionThatAlreadyHadAWarning() {
+        Connection connection = active(IntegrationKind.SLACK);
+        long workspace = connection.getWorkspace().getId();
+        long id = connection.getId();
+        attention.observeCredential(IntegrationKind.SLACK, workspace, "stored", true);
+
+        attention.reportEnded(id, workspace);
+
+        var changes =
+                events.of(IntegrationAttentionChangedEvent.class, IntegrationAttentionChangedEvent::connectionId, id);
+        assertThat(changes).hasSize(2).noneMatch(IntegrationAttentionChangedEvent::recovered);
+        assertThat(attention.isCurrent(changes.getFirst())).isFalse();
+        assertThat(attention.isCurrent(changes.getLast())).isTrue();
+    }
+
+    private IntegrationAttentionChangedEvent.@Nullable Problem problem(Connection connection) {
+        return connections
+                .findByIdAndWorkspaceId(
+                        connection.getId(), connection.getWorkspace().getId())
+                .orElseThrow()
+                .getAttentionProblem();
+    }
+
+    private Connection active(IntegrationKind kind) {
+        Connection connection = connection(
+                kind,
+                kind == IntegrationKind.SLACK
+                        ? new ConnectionConfig.SlackConfig("T1", "Attention test", null, Set.of())
+                        : new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
+        connection.setCredentials(new BearerToken("stored", null), converter);
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        return connections.save(connection);
+    }
+
     private Connection connection() {
+        return connection(
+                IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", "Attention test", null, Set.of()));
+    }
+
+    private Connection connection(IntegrationKind kind, ConnectionConfig config) {
         String suffix = UUID.randomUUID().toString();
         var owner = persistUser("attention-" + suffix);
         var workspace =
                 createWorkspace("attention-" + suffix, "Attention test", "attention-org", AccountType.ORG, owner);
-        return connections.save(new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                "T" + suffix,
-                new ConnectionConfig.SlackConfig("T" + suffix, "Attention test", null, Set.of())));
+        return connections.save(new Connection(workspace, kind, "T" + suffix, config));
     }
 }

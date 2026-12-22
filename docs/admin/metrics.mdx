@@ -678,9 +678,20 @@ Each server reports the same count, so take the maximum, not the sum.
 If a read fails, the metric keeps its last values and the server logs `integration.attention.count_failed`.
 Before the first successful read, the value is `NaN`.
 
-For an active connection, the server records a refused credential only for the stored tokens of GitHub and GitLab.
-It does not record one for a GitHub App, whose tokens renew automatically, or for an Outline API key.
-When someone removes the Slack app, Hephaestus disconnects the connection, so that connection does not count.
+The server records a refused credential from the answers to its own calls:
+
+| `kind` | An answer that counts as a refusal |
+| --- | --- |
+| `github`, `gitlab` | Status `401` for a stored token. The tokens of a GitHub App renew automatically and do not count |
+| `slack` | The error `invalid_auth` or `token_expired` |
+| `outline` | Status `401`, or status `403` with the error `user_suspended` |
+
+The Slack errors `token_revoked` and `account_inactive` mean that the token has ended.
+Hephaestus then asks Slack once more, and disconnects Slack if Slack confirms it.
+A disconnected connection does not count.
+If Hephaestus cannot finish this check, the connection counts as refused, and the next refused call starts the check again.
+
+The count goes down when an admin replaces the credential, or when the provider accepts it again.
 
 `HephaestusConnectionCredentialRefused` reads `credential_revoked`.
 The [alert response](./production-operations-runbook#alert-response) states the action.

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.egress.EgressExemption;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
@@ -198,10 +199,8 @@ public class SlackOAuthClient implements SlackTokenCheck {
             identity = botIdentity(token.token());
         } catch (SlackOAuthException refused) {
             // Slack does not tie invalid_auth to a removal, so it proves none.
-            return switch (refused.error()) {
-                case "token_revoked", "account_inactive" -> true;
-                default -> throw refused;
-            };
+            if (SlackTokenAnswer.of(refused.error()) == SlackTokenAnswer.ENDED) return true;
+            throw refused;
         }
         if (!teamId.equals(identity.teamId())) throw new SlackOAuthException("token_of_another_team");
         return false;

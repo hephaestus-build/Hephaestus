@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -375,6 +376,27 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(second.getId(), CHANNEL, TS))
                 .isFalse();
+    }
+
+    @Test
+    void shouldEraseWithoutANoticeWhenSlackConfirmsThatARefusedTokenEnded() {
+        var conversation = seedConversation();
+
+        uninstallService.onEndedToken(workspaceId, new BearerToken("xoxb-erase", null));
+
+        assertErased(conversation);
+        assertThat(stored().getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(stored().getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+    }
+
+    @Test
+    void shouldKeepAReconnectedInstallationWhenACallWithTheOldTokenWasRefused() {
+        var conversation = seedConversation();
+
+        uninstallService.onEndedToken(workspaceId, new BearerToken("xoxb-before-the-reconnect", null));
+
+        assertKept(conversation);
+        verifyNoInteractions(slackOAuthClient);
     }
 
     @Test

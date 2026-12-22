@@ -66,7 +66,7 @@ tests:
               namespace: hephaestus
               kind: gitlab
             exp_annotations:
-              summary: The gitlab credential of at least one workspace is refused, so its sync is stopped
+              summary: The gitlab credential of at least one workspace is refused
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 90m
         alertname: HephaestusConnectionCredentialRefused

@@ -45,7 +45,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: The {{ $labels.kind }} credential of at least one workspace is refused, so its sync is stopped
+          summary: The {{ $labels.kind }} credential of at least one workspace is refused
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewModelsUntested
         expr: max by (scope) (llm_review_models_unforced_tool_choice{job="hephaestus",state="unknown"}) > 0

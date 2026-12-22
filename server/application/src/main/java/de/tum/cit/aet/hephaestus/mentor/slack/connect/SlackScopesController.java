@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -53,7 +54,9 @@ public class SlackScopesController {
         Set<String> granted;
         try {
             granted = slack.grantedScopes(token);
+            credentials.answered(workspace.id(), token, SlackTokenAnswer.ACCEPTED);
         } catch (SlackOAuthException e) {
+            credentials.answered(workspace.id(), token, SlackTokenAnswer.of(e.error()));
             // The Slack routes share one problem shape: SlackChannelControllerAdvice maps SlackSendException.
             throw new SlackSendException(workspace.id(), "", String.valueOf(e.getMessage()), e);
         }

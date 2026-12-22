@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -107,6 +108,10 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isEqualTo("Reconnect Slack for this workspace, then try again.")
                 .jsonPath("$.slackError")
                 .isEqualTo("invalid_auth");
+        assertThat(connections.findActive(workspace.getId(), IntegrationKind.SLACK))
+                .get()
+                .extracting(Connection::getAttentionProblem)
+                .isEqualTo(Problem.CREDENTIAL_REVOKED);
     }
 
     @Test
