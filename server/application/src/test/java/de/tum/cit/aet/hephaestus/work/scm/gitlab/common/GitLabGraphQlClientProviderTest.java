@@ -168,8 +168,7 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
                                             .body("{\"data\":{\"probe\":true}}")
                                             .build()))
                     .build();
-            var factory = new SilentModeGraphQlClientFactory(
-                    new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
+            var factory = new ProviderGraphQlClientFactory();
             var clients = new GitLabGraphQlClientProvider(
                     factory.create(transport, name -> Mono.just("query Probe { probe }")),
                     tokenService,

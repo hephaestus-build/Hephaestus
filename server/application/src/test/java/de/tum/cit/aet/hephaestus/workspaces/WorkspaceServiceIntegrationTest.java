@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -225,13 +224,8 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long installation = 998894L;
         long organization = 998895L;
         String login = "installed-practices";
-        Supplier<@Nullable Workspace> event = () -> installationProvisioning.createOrUpdateFromInstallation(
-                installation,
-                organization,
-                login,
-                GitHubInstallationAccountKind.ORGANIZATION,
-                null,
-                RepositorySelection.ALL);
+        Supplier<Workspace> event = () -> installationReported(
+                installation, organization, login, ProvisioningListener.AccountType.ORGANIZATION, null);
 
         databaseTestUtils.withFailingCatalogCopy(
                 () -> assertThatThrownBy(event::get).isInstanceOf(InvalidInputException.class));
@@ -240,7 +234,6 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
 
         Workspace created = event.get();
-        assertNotNull(created);
         assertThat(created.getWorkspaceSlug()).isEqualTo(login);
         assertThat(practices(created)).isNotEmpty();
 
