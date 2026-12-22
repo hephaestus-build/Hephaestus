@@ -302,7 +302,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(original);
         String otherTeam = "other-" + UUID.randomUUID();
         var other = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 otherTeam,
                 new ConnectionConfig.SlackConfig(otherTeam, null, null, Set.of()));
@@ -687,7 +687,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = workspace.getId();
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 teamId,
                 new ConnectionConfig.SlackConfig(teamId, null, null, Set.of()));

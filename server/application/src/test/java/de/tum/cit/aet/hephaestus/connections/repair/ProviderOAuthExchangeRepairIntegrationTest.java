@@ -116,7 +116,10 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         token = "test-bot-token-" + suffix;
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("exchange-" + suffix));
         owner = connections.saveAndFlush(new Connection(
-                workspace, IntegrationKind.SLACK, null, new ConnectionConfig.SlackConfig(null, null, null, Set.of())));
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                null,
+                new ConnectionConfig.SlackConfig(null, null, null, Set.of())));
         when(client.exchangeCode(anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
@@ -254,7 +257,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 : workspace;
         Connection holder;
         if (otherWorkspace) {
-            holder = new Connection(heldWorkspace, IntegrationKind.SLACK, team, heldConfig);
+            holder = new Connection(heldWorkspace.getId(), IntegrationKind.SLACK, team, heldConfig);
         } else {
             owner.bindInstanceKey(team);
             holder = owner;
@@ -310,14 +313,16 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 .hasStackTraceContaining("value too long for type character varying(256)");
         assertThat(rows.findById(attempt).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
-        assertThat(connections.findById(owner.getId()).orElseThrow().getState()).isEqualTo(IntegrationState.PENDING);
+        assertThat(connections.findById(owner.getId()).orElseThrow().getState())
+                .isEqualTo(IntegrationState.UNINSTALLED);
     }
 
     @Test
     void shouldRetryTheSameGitHubInstallationAfterALocalAdoptionRollback() {
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
         var config = new ConnectionConfig.GitHubAppConfig(installation, 77L, "org", "https://github.com", Set.of());
-        Connection github = connections.saveAndFlush(new Connection(workspace, IntegrationKind.GITHUB, null, config));
+        Connection github =
+                connections.saveAndFlush(new Connection(workspace.getId(), IntegrationKind.GITHUB, null, config));
         String key = Long.toString(installation);
         assertThatThrownBy(() -> callbacks.completeConnection(
                         github, new ConnectFinalization.Completed(key, null, "x".repeat(300), config), actorAccountId))
@@ -380,7 +385,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         var attempt = firstAttempt(fresh);
         var completed = firstExchange(fresh, team);
         var other = new Connection(
-                fresh,
+                fresh.getId(),
                 IntegrationKind.SLACK,
                 team,
                 new ConnectionConfig.SlackConfig(team, "U-BOT", null, "Team", null, Set.of()));
@@ -440,7 +445,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-" + UUID.randomUUID()));
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
         var gitLab = new Connection(
-                fresh,
+                fresh.getId(),
                 IntegrationKind.GITLAB,
                 "https://gitlab.com",
                 new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
@@ -513,7 +518,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     private Connection disconnectedInstallation(Workspace target, long installation) {
         var connection = new Connection(
-                target, IntegrationKind.GITHUB, Long.toString(installation), installationConfig(installation));
+                target.getId(), IntegrationKind.GITHUB, Long.toString(installation), installationConfig(installation));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         return connections.saveAndFlush(connection);
@@ -627,7 +632,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
             owner = connections.saveAndFlush(owner);
             Workspace otherWorkspace =
                     workspaces.save(WorkspaceTestFixtures.activeWorkspace("second-owner-" + UUID.randomUUID()));
-            Connection other = new Connection(otherWorkspace, IntegrationKind.SLACK, team, owner.getConfig());
+            Connection other = new Connection(otherWorkspace.getId(), IntegrationKind.SLACK, team, owner.getConfig());
             ConnectionFixtures.reachState(other, IntegrationState.UNINSTALLED);
             other = connections.saveAndFlush(other);
             var target = new ProviderResourceAdapter.Resource(

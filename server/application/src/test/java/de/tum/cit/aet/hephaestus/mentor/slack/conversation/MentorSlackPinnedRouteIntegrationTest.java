@@ -364,7 +364,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
         long connection = Objects.requireNonNull(connections
                 .saveAndFlush(new Connection(
-                        workspace,
+                        workspace.getId(),
                         IntegrationKind.SLACK,
                         null,
                         new ConnectionConfig.SlackConfig(null, null, null, Set.of())))
@@ -385,13 +385,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
             case "disconnected" -> {
                 connectionLifecycle.disconnect(
                         connections.findById(connection).orElseThrow(),
-                        new ConnectionLifecycle.TransitionRequest(
-                                IntegrationState.UNINSTALLED,
-                                "DISCONNECT",
-                                "SYSTEM",
-                                null,
-                                UUID.randomUUID().toString(),
-                                "Pinned route"),
+                        new ConnectionLifecycle.Cause(
+                                "DISCONNECT", "SYSTEM", null, UUID.randomUUID().toString(), "Pinned route"),
                         strategy);
                 assertThat(owner.queryForObject("SELECT count(*) FROM agent_action WHERE id = ?", Long.class, action))
                         .as("the disconnect erased the queued receipt")
@@ -457,7 +452,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     private Connection slackConnection(Workspace workspace, String team, String token) {
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 team,
                 new ConnectionConfig.SlackConfig(team, "UBOT", null, null, null, Set.of()));
@@ -520,10 +515,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         when(oauth.botIdentity(token)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
         Connection current = connections.findById(connection).orElseThrow();
         var ref = new IntegrationRef(
-                IntegrationKind.SLACK,
-                Objects.requireNonNull(current.getWorkspace().getId()),
-                current.getInstanceKey(),
-                connection);
+                IntegrationKind.SLACK, current.getWorkspaceId(), current.getInstanceKey(), connection);
         var completed = strategy.finalizeConnect(ref, Map.of("code", "code-" + token));
         assertThat(completed).isInstanceOf(ConnectFinalization.Completed.class);
         callbacks.completeConnection(current, (ConnectFinalization.Completed) completed, account);

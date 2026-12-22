@@ -7,7 +7,6 @@ import { type ConnectionHealth, connectionHealthLabel } from "./sync-format";
 type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
 
 const HEALTH_VARIANT: Record<ConnectionHealth, BadgeVariant> = {
-	PENDING: "secondary",
 	HEALTHY: "success",
 	DEGRADED: "warning",
 	FAILED: "destructive",

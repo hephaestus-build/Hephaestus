@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -17,8 +19,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * A workspace's one active GitHub or GitLab connection, read in one query. Hephaestus supports one SCM provider per
- * workspace, so two active SCM rows are corrupt data and every read fails loud.
+ * A workspace's one active GitHub or GitLab connection. Hephaestus supports one SCM provider per workspace, so two
+ * active SCM rows are corrupt data and every read fails loud.
  */
 @Component
 public class ActiveScmConnections implements ActiveScmCredentials {
@@ -27,10 +29,13 @@ public class ActiveScmConnections implements ActiveScmCredentials {
 
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
+    private final WorkspaceSummaryQuery workspaces;
 
-    public ActiveScmConnections(ConnectionRepository connections, CredentialReader credentials) {
+    public ActiveScmConnections(
+            ConnectionRepository connections, CredentialReader credentials, WorkspaceSummaryQuery workspaces) {
         this.connections = connections;
         this.credentials = credentials;
+        this.workspaces = workspaces;
     }
 
     @Transactional(readOnly = true)
@@ -95,16 +100,18 @@ public class ActiveScmConnections implements ActiveScmCredentials {
         });
     }
 
+    /** Reads the connection, then the workspace, so a workspace that stops between the two reads is refused. */
     private Optional<Connection> activeForRequests(long workspaceId) {
-        return oneActive(connections.findActiveForRequests(workspaceId, SCM_KINDS));
+        return active(workspaceId)
+                .filter(connection -> workspaces
+                        .findState(workspaceId)
+                        .filter(WorkspaceState::active)
+                        .isPresent());
     }
 
     private Optional<Connection> active(long workspaceId) {
-        return oneActive(
-                connections.findByWorkspaceIdAndStateAndKindIn(workspaceId, IntegrationState.ACTIVE, SCM_KINDS));
-    }
-
-    private static Optional<Connection> oneActive(List<Connection> active) {
+        List<Connection> active =
+                connections.findByWorkspaceIdAndStateAndKindIn(workspaceId, IntegrationState.ACTIVE, SCM_KINDS);
         if (active.size() > 1) {
             throw new IllegalStateException(
                     "This workspace has active GitHub and GitLab connections, which Hephaestus does not support. Ask your instance operator to fix it.");

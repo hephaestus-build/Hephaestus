@@ -176,7 +176,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("signed-mentor-ingress"));
         workspaceId = Objects.requireNonNull(workspace.getId());
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 TEAM,
                 new ConnectionConfig.SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null, Set.of()));
@@ -347,7 +347,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldAdmitNothingWhenTheQuestionIsOlderThanTheLatestActivation() throws Exception {
         String beforeReconnect = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        audit.saveAndFlush(new ConnectionAudit(
+        audit.save(new ConnectionAudit(
                 connections.findById(connectionId).orElseThrow(),
                 "connection.state",
                 IntegrationState.UNINSTALLED,
@@ -369,7 +369,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldAdmitAQuestionWhenTheConnectionOnlyStayedActive() throws Exception {
         String beforeTheChange = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        audit.saveAndFlush(new ConnectionAudit(
+        audit.save(new ConnectionAudit(
                 connections.findById(connectionId).orElseThrow(),
                 "connection.state",
                 IntegrationState.ACTIVE,

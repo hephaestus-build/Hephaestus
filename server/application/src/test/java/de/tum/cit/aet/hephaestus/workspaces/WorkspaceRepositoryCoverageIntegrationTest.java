@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
@@ -548,26 +549,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                     connection.getId()))
                             .isEqualTo(connection.getId());
                 });
-                connectionLifecycle.transition(
-                        connection,
-                        new ConnectionLifecycle.TransitionRequest(
-                                IntegrationState.UNINSTALLED,
-                                "DISCONNECT",
-                                "SYSTEM",
-                                "test",
-                                UUID.randomUUID().toString(),
-                                "Disconnected"));
+                ConnectionFixtures.end(connectionLifecycle, connection);
                 Connection disconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
-                connectionLifecycle.transition(
-                        disconnected,
-                        new ConnectionLifecycle.TransitionRequest(
-                                IntegrationState.ACTIVE,
-                                "INITIATE",
-                                "SYSTEM",
-                                "test",
-                                UUID.randomUUID().toString(),
-                                "Connected again"));
+                ConnectionFixtures.connect(connectionLifecycle, disconnected);
                 gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
                 Connection reconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
@@ -1006,21 +991,15 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private void disconnect(Connection connection) {
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
         doAnswer(invocation -> {
-                    scmWorkspaceContentEraser.eraseWorkspaceScmMirror(
-                            connection.getWorkspace().getId());
+                    scmWorkspaceContentEraser.eraseWorkspaceScmMirror(connection.getWorkspaceId());
                     return null;
                 })
                 .when(strategy)
                 .eraseLocalData(any());
         connectionLifecycle.disconnect(
                 connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "DISCONNECT",
-                        "SYSTEM",
-                        "test",
-                        UUID.randomUUID().toString(),
-                        null),
+                new ConnectionLifecycle.Cause(
+                        "DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
                 strategy);
     }
 
@@ -1088,7 +1067,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private Workspace persistGitHubTokenWorkspace() {
         Workspace saved = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("ws-github-token"));
         Connection connection = new Connection(
-                saved,
+                saved.getId(),
                 IntegrationKind.GITHUB,
                 null,
                 new ConnectionConfig.GitHubPatConfig(saved.getAccountLogin(), null, Set.of()));

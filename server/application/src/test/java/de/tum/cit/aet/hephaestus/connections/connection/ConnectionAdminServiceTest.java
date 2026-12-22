@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
@@ -34,7 +33,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -306,10 +304,11 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void findInWorkspaceOrThrow_matchingWorkspace_returns() {
         long workspaceId = 7L;
-        Workspace ws = new Workspace();
-        ws.setId(workspaceId);
         Connection c = new Connection(
-                ws, IntegrationKind.GITHUB, "100", new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+                workspaceId,
+                IntegrationKind.GITHUB,
+                "100",
+                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
         when(connectionRepository.findById(42L)).thenReturn(Optional.of(c));
 
         assertThat(service.findInWorkspaceOrThrow(workspaceId, 42L)).isSameAs(c);
@@ -323,10 +322,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void findInWorkspaceOrThrow_wrongWorkspace_throws() {
-        Workspace ws = new Workspace();
-        ws.setId(1L);
         Connection c = new Connection(
-                ws, IntegrationKind.GITHUB, "100", new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+                1L, IntegrationKind.GITHUB, "100", new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
         when(connectionRepository.findById(42L)).thenReturn(Optional.of(c));
 
         // requested workspace 999 != actual 1
@@ -336,31 +333,25 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void createInlineConnection_happyPath() {
         long workspaceId = 17L;
-        Workspace workspace = new Workspace();
-        workspace.setId(workspaceId);
         when(workspaces.findState(workspaceId))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(workspaceId, "test", "ACTIVE", true)));
-        when(entityManager.getReference(Workspace.class, workspaceId)).thenReturn(workspace);
         when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> {
             Connection saved = inv.getArgument(0);
             setId(saved, 99L);
             return saved;
         });
-        when(connectionLifecycle.transition(any(Connection.class), any(TransitionRequest.class)))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectInitiation.Inline.class), any()))
                 .thenAnswer(inv -> {
                     Connection conn = inv.getArgument(0);
                     ConnectionFixtures.reachState(conn, IntegrationState.ACTIVE);
                     return conn;
                 });
 
-        var inline = service.createInlineConnection(
-                workspaceId,
-                IntegrationKind.OUTLINE,
-                new ConnectInitiation.Install(
-                        new BearerToken("ol-test", null),
-                        "200",
-                        new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of())),
-                42L);
+        var checked = new ConnectInitiation.Install(
+                new BearerToken("ol-test", null),
+                "200",
+                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
+        var inline = service.createInlineConnection(workspaceId, IntegrationKind.OUTLINE, checked, 42L);
 
         assertThat(inline.created()).isTrue();
         Connection result = inline.connection();
@@ -376,13 +367,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         // Round-trip the freshly-encrypted blob to prove it's not a placeholder.
         assertThat(CredentialReaders.forTests(credentialConverter).credentialsOf(result))
                 .contains(new BearerToken("ol-test", null));
-
-        ArgumentCaptor<TransitionRequest> req = ArgumentCaptor.forClass(TransitionRequest.class);
-        verify(connectionLifecycle).transition(any(Connection.class), req.capture());
-        assertThat(req.getValue().next()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(req.getValue().eventType()).isEqualTo("INITIATE");
-        assertThat(req.getValue().actorAccountId()).isEqualTo(42L);
-        assertThat(req.getValue().correlationId()).startsWith("initiate-99-");
+        verify(connectionLifecycle).connect(result, checked, 42L);
     }
 
     @Test
@@ -432,7 +417,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         var config = new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of(), null);
         var workspace = new Workspace();
         workspace.setId(17L);
-        var previous = new Connection(workspace, IntegrationKind.GITLAB, origin, config);
+        var previous = new Connection(workspace.getId(), IntegrationKind.GITLAB, origin, config);
         setId(previous, 99L);
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long generation = previous.getCredentialsGeneration();

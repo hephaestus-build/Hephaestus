@@ -1,4 +1,4 @@
-import { CircleDashedIcon, KeyRoundIcon, PlugZapIcon, WebhookOffIcon } from "lucide-react";
+import { KeyRoundIcon, PlugZapIcon, WebhookOffIcon } from "lucide-react";
 import type * as React from "react";
 
 import type { ConnectionDetail } from "@/api/types.gen";
@@ -20,7 +20,6 @@ interface StateCopy {
 	title: string;
 	/** Written per state, and phrased around what the reader does next rather than what the enum is. */
 	describe: (displayName: string) => string;
-	variant: "default" | "warning";
 }
 
 /**
@@ -32,19 +31,11 @@ interface StateCopy {
  * render nothing for the steady state.
  */
 const STATE_COPY: Readonly<Record<string, StateCopy>> = {
-	PENDING: {
-		icon: <CircleDashedIcon />,
-		title: "Finishing setup",
-		describe: (name) => `${name} is not live yet. Sync controls unlock once setup completes.`,
-		// Benign and self-resolving — no action is owed, so this must not shout.
-		variant: "default",
-	},
 	UNINSTALLED: {
 		icon: <PlugZapIcon />,
 		title: "The app was removed",
 		describe: (name) =>
 			`${name} was uninstalled from this workspace, so nothing is syncing. Reconnect to resume.`,
-		variant: "warning",
 	},
 };
 
@@ -75,8 +66,7 @@ export interface WorkspaceConnectionStateNoticeProps {
 
 /**
  * The one place a non-ACTIVE connection state is explained to an admin. Every integration renders it,
- * so a removed Slack and a removed Outline read identically. Severity tracks consequence:
- * UNINSTALLED means sync is stopped, so it warns; PENDING resolves on its own and stays quiet.
+ * so a removed Slack and a removed Outline read identically. Sync is stopped, so it warns.
  *
  * A credential the server's key cannot read is explained here too, on top of whatever state the
  * connection is in: it is the one condition that leaves a connection ACTIVE while everything that
@@ -111,7 +101,7 @@ export function WorkspaceConnectionStateNotice({
 				</Alert>
 			)}
 			{copy && (
-				<Alert variant={copy.variant} className={credentialsUnreadableSince ? "mt-3" : undefined}>
+				<Alert variant="warning" className={credentialsUnreadableSince ? "mt-3" : undefined}>
 					{copy.icon}
 					<AlertTitle>{copy.title}</AlertTitle>
 					<AlertDescription>{copy.describe(displayName)}</AlertDescription>

@@ -198,7 +198,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         ConnectionConfig config = kind == IntegrationKind.GITHUB
                 ? new ConnectionConfig.GitHubAppConfig(1L, "example", serverUrl, Set.of())
                 : new ConnectionConfig.GitLabConfig(serverUrl, 42L, null, Set.of(), null);
-        var connection = new Connection(workspace, kind, serverUrl, config);
+        var connection = new Connection(workspace.getId(), kind, serverUrl, config);
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }

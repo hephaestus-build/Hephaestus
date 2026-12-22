@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher;
@@ -126,7 +126,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                 .untilAsserted(() -> assertThat(repairStates(connection)).containsExactly("NEEDS_AUTHORIZATION"));
 
         dispatcher.on(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspace().getId(), IntegrationKind.GITLAB));
+                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB));
 
         assertThat(repairStates(connection))
                 .as("a token that is still unreadable authorizes nothing")
@@ -139,13 +139,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     private void disconnect(Connection connection) {
         connectionLifecycle.disconnect(
                 current(connection),
-                TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
-                        "DISCONNECT",
-                        "ADMIN",
-                        null,
-                        UUID.randomUUID().toString(),
-                        null),
+                Cause.byAccount("DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null),
                 mock(ConnectionStrategy.class));
     }
 
@@ -154,7 +148,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                 "group-hook-" + UUID.randomUUID().toString().substring(0, 8)));
         var config = new ConnectionConfig.GitLabConfig(ORIGIN, group, hook, Set.of(), null)
                 .withWebhookOwnership(hook, HASH, MARKER);
-        var connection = new Connection(workspace, IntegrationKind.GITLAB, Long.toString(group), config);
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, Long.toString(group), config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken(TOKEN, null), writer);
         gitlab.put(group, new ConcurrentHashMap<>(Map.of(hook, URL)));
@@ -167,8 +161,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     private Connection current(Connection connection) {
         return connections
-                .findByIdAndWorkspaceId(
-                        connection.getId(), connection.getWorkspace().getId())
+                .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
                 .orElseThrow();
     }
 
@@ -177,7 +170,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                 "SELECT r.state FROM provider_resource_repair r JOIN connection_provider_repair c ON c.repair_id = r.id"
                         + " WHERE c.workspace_id = ? AND c.connection_id = ?",
                 String.class,
-                connection.getWorkspace().getId(),
+                connection.getWorkspaceId(),
                 connection.getId());
     }
 }

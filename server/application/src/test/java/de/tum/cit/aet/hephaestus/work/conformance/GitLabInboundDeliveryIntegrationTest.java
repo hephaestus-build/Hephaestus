@@ -40,7 +40,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Delivery delivery(Connection connection, String event, String id) {
         long connectionId = Objects.requireNonNull(connection.getId());
-        var workspace = connection.getWorkspace();
+        var workspace = workspace(connection);
         var issued = routes.issue(new GitLabRouteCredential.Route(
                 connectionId, Objects.requireNonNull(workspace.getId()), ORIGIN, GROUP, workspace.getAccountLogin()));
         return new Delivery(

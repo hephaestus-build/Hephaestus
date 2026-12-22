@@ -21,12 +21,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReplyTest;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReplyTest.ReplyCase;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -221,16 +221,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     private void connect(
             Workspace workspace, IntegrationKind kind, String instanceKey, ConnectionConfig config, String token) {
-        var connection = connectionRows.saveAndFlush(new Connection(workspace, kind, instanceKey, config));
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        "identity-fixture",
-                        UUID.randomUUID().toString(),
-                        "Source connected"));
+        var connection = connectionRows.saveAndFlush(new Connection(workspace.getId(), kind, instanceKey, config));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
         assertThat(tokenReplacement.replace(workspace.getId(), kind, new BearerToken(token, null), null))
                 .isPresent();
     }
@@ -732,10 +724,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     .isPresent();
         } else {
             var previous = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
-            connectionLifecycle.transition(
-                    previous,
-                    new ConnectionLifecycle.TransitionRequest(
-                            IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, null, null));
+            ConnectionFixtures.end(connectionLifecycle, previous);
             provisionPat(workspaces.findById(scope).orElseThrow(), "other-connection", "new-test-token");
         }
         var replacement = activeScm.withToken(scope).orElseThrow();
@@ -1422,10 +1411,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private void connectGitLab(String server) {
         var workspace = workspaces.findById(scope).orElseThrow();
         var original = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
-        connectionLifecycle.transition(
-                original,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, null, null));
+        ConnectionFixtures.end(connectionLifecycle, original);
         connect(
                 workspace,
                 IntegrationKind.GITLAB,

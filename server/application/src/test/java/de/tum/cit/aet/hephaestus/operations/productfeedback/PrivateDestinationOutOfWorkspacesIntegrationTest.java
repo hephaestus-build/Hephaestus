@@ -652,7 +652,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         Workspace manual = workspaces.save(WorkspaceTestFixtures.activeWorkspace("manual-private"));
         long manualId = Objects.requireNonNull(manual.getId());
         var connection = new Connection(
-                manual,
+                manual.getId(),
                 IntegrationKind.GITHUB,
                 "manual-private",
                 new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
@@ -719,7 +719,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void anUninstalledGitLabConnectionDoesNotKeepAGitHubMonitor() {
         var leftover = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.org",
                 new ConnectionConfig.GitLabConfig("https://gitlab.example.org", 42L, null, Set.of(), null));

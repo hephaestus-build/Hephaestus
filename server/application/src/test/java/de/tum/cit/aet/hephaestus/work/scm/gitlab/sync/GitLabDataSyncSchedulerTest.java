@@ -69,7 +69,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
@@ -193,10 +192,8 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     }
 
     private Connection activeGitLabConnection() {
-        Workspace workspace = new Workspace();
-        ReflectionTestUtils.setField(workspace, "id", WORKSPACE_ID);
         Connection connection = new Connection(
-                workspace,
+                WORKSPACE_ID,
                 IntegrationKind.GITLAB,
                 "gitlab.com:1",
                 new ConnectionConfig.GitLabConfig("https://gitlab.com", 1L, null, Set.of(), null));
@@ -1135,7 +1132,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
     private SyncJob existingActiveJob(Connection connection) {
         SyncJob job = new SyncJob(
-                connection.getWorkspace().getId(),
+                connection.getWorkspaceId(),
                 connection.getId(),
                 IntegrationKind.GITLAB,
                 SyncJobType.RECONCILIATION,

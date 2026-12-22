@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Credentia
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
@@ -17,7 +16,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -26,7 +24,6 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -156,14 +153,11 @@ public class ConnectionAdminService {
         Connection connection = connectionRepository
                 .findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Connection not found: id=" + id));
-        Long actualWorkspaceId = connection.getWorkspace() == null
-                ? null
-                : connection.getWorkspace().getId();
-        if (!Objects.equals(actualWorkspaceId, workspaceId)) {
+        if (connection.getWorkspaceId() != workspaceId) {
             log.info(
                     "Cross-workspace read attempt: connection={} actualWorkspace={} requestedWorkspace={}",
                     id,
-                    actualWorkspaceId,
+                    connection.getWorkspaceId(),
                     workspaceId);
             throw new NoSuchElementException("Connection not found in workspace " + workspaceId + ": id=" + id);
         }
@@ -217,32 +211,18 @@ public class ConnectionAdminService {
         repairs.requireAdoptable(new IntegrationRef(kind, workspaceId, instanceKey), config, credentials);
         // Reconnect-friendly upsert: (workspace, kind, instance_key) is unique, so a previous
         // UNINSTALLED install of the same vendor instance is revived with fresh config +
-        // credentials instead of colliding — the guarded INITIATE reconnect in
-        // ConnectionLifecycle allows the UNINSTALLED → ACTIVE revival.
+        // credentials instead of colliding. The check that made `inline` allows the lifecycle to do so.
         var previous = connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey);
         Connection connection = previous.map(existing -> {
                     Connection locked = registrations.prepareCredentialCompletion(existing, config, credentials);
                     locked.setConfig(config);
                     return locked;
                 })
-                .orElseGet(() -> connectionRepository.save(new Connection(
-                        Objects.requireNonNull(entityManager).getReference(Workspace.class, workspace.id()),
-                        kind,
-                        instanceKey,
-                        config)));
+                .orElseGet(() -> connectionRepository.save(new Connection(workspaceId, kind, instanceKey, config)));
 
         persistCredentials(connection, credentials);
 
-        String correlationId = "initiate-" + connection.getId() + "-" + UUID.randomUUID();
-        connection = connectionLifecycle.transition(
-                connection,
-                TransitionRequest.byAccount(
-                        IntegrationState.ACTIVE,
-                        "INITIATE",
-                        "ADMIN",
-                        actorAccountId,
-                        correlationId,
-                        "Inline credentials accepted"));
+        connection = connectionLifecycle.connect(connection, inline, actorAccountId);
         log.info("Initiated inline Connection id={} workspace={} kind={}", connection.getId(), workspaceId, kind);
         return new InlineConnection(connection, previous.isEmpty());
     }
@@ -253,7 +233,7 @@ public class ConnectionAdminService {
     private void persistCredentials(Connection connection, CredentialBundle bundle) {
         connection.setCredentials(bundle, credentialConverter);
         events.publishEvent(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspace().getId(), connection.getKind()));
+                connection.getId(), connection.getWorkspaceId(), connection.getKind()));
         log.debug(
                 "Encrypted credentials for connection={} kind={} (bundle type={})",
                 connection.getId(),

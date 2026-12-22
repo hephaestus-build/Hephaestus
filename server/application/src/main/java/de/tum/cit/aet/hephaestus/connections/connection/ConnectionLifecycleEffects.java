@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -12,20 +11,18 @@ final class ConnectionLifecycleEffects {
         this.eventPublisher = eventPublisher;
     }
 
-    /**
-     * Publishes an ACTIVE-boundary crossing to provider adapters inside the transition transaction.
-     * A rollback drops the event, and the state machine calls this only after an actual state change.
-     */
-    void publishLifecycleEvent(Connection connection, IntegrationState previous, IntegrationState next) {
-        long workspaceId = connection.getWorkspace().getId();
-        if (next == IntegrationState.ACTIVE) {
-            eventPublisher.publishEvent(
-                    new ConnectionLifecycleEvent.Activated(connection.getId(), workspaceId, connection.getKind()));
-        } else if (previous == IntegrationState.ACTIVE) {
-            eventPublisher.publishEvent(
-                    new ConnectionLifecycleEvent.Deactivated(connection.getId(), workspaceId, connection.getKind()));
-            // GitHub, GitLab, Slack or Outline: a running Hephaestus turn may hold what the connection made readable.
-            eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
-        }
+    /** Tells the provider adapters inside the transaction of the change, so a rollback drops the event. */
+    void activated(Connection connection) {
+        eventPublisher.publishEvent(new ConnectionLifecycleEvent.Activated(
+                connection.getId(), connection.getWorkspaceId(), connection.getKind()));
+    }
+
+    /** As {@link #activated}. */
+    void deactivated(Connection connection) {
+        long workspaceId = connection.getWorkspaceId();
+        eventPublisher.publishEvent(
+                new ConnectionLifecycleEvent.Deactivated(connection.getId(), workspaceId, connection.getKind()));
+        // GitHub, GitLab, Slack or Outline: a running Hephaestus turn may hold what the connection made readable.
+        eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
     }
 }

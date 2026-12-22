@@ -11,10 +11,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
@@ -33,11 +32,16 @@ import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubIns
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationEventDTO.GitHubInstallationDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
+import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationReconciler;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -54,12 +58,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 
 /**
  * An admin disconnected GitHub and connects it again. GitHub reports the new installation twice, in any order: as the
@@ -108,6 +118,18 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private GitHubInstallationRequests installationRequests;
+
+    @Autowired
+    private GitHubInstallationLifecycle installationLifecycle;
+
+    @Autowired
+    private GitHubInstallationProvisioning provisioning;
+
+    @Autowired
+    private WorkspaceService workspaceService;
+
+    @Autowired
+    private WorkspaceScopeFilter scopeFilter;
 
     @Autowired
     private PersonDataCopyFence copies;
@@ -174,6 +196,57 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                     .map(Workspace::getOrganizationId)
                     .isPresent();
         }
+    }
+
+    private enum FirstReport {
+        WEBHOOK,
+        CALLBACK
+    }
+
+    /** The history goes before each report, so a decision that needs it fails here. */
+    @ParameterizedTest
+    @EnumSource(FirstReport.class)
+    void shouldEndTheSameWithoutTheHistoryWhicheverReportArrivesFirst(FirstReport first) {
+        var admin = admin();
+        var account = account("Organization", admin);
+        var workspace = disconnectedWorkspace(admin, account);
+        long earlier = Long.parseLong(Objects.requireNonNull(
+                connections.findByWorkspaceId(workspace.getId()).getFirst().getInstanceKey()));
+        long installation = newId();
+        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
+                .value();
+
+        forgetHistory(workspace);
+        if (first == FirstReport.WEBHOOK) deliver(created(installation, account));
+        forgetHistory(workspace);
+        URI landing = callback(state, installation, account);
+        forgetHistory(workspace);
+        if (first == FirstReport.CALLBACK) deliver(created(installation, account));
+        assertConnected(workspace, installation, account, landing);
+
+        forgetHistory(workspace);
+        provisioningListener.onInstallationDeleted(earlier);
+        deliver(created(installation, account));
+        restart(installation, account);
+
+        assertConnected(workspace, installation, account, landing);
+        assertThat(workspaces.findById(workspace.getId()))
+                .map(Workspace::getStatus)
+                .contains(Workspace.WorkspaceStatus.ACTIVE);
+
+        forgetHistory(workspace);
+        provisioningListener.onInstallationDeleted(installation);
+        forgetHistory(workspace);
+        deliver(created(installation, account));
+
+        assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
+                .isEmpty();
+        var closed = workspaces.findById(workspace.getId()).orElseThrow();
+        assertThat(closed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(closed.getClosingAt()).isNotNull();
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(account.login()))
+                .extracting(Workspace::getId)
+                .containsExactly(workspace.getId());
     }
 
     @Test
@@ -381,15 +454,40 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 .orElseThrow();
         connectionLifecycle.disconnect(
                 connection,
-                TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
-                        "DISCONNECT",
-                        "ADMIN",
-                        null,
-                        UUID.randomUUID().toString(),
-                        null),
+                Cause.byAccount("DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null),
                 strategy);
         return workspace;
+    }
+
+    private void forgetHistory(Workspace workspace) {
+        jdbc.update("DELETE FROM connection_audit WHERE workspace_id = ?", workspace.getId());
+    }
+
+    /** The server start, which reads the installations of the app from GitHub. */
+    private void restart(long installation, GitHubAccount account) {
+        var appTokens = mock(GitHubAppTokenService.class);
+        when(appTokens.isConfigured()).thenReturn(true);
+        when(appTokens.generateAppJWT()).thenReturn("app-jwt");
+        String installations = """
+                [{"id":%d,"repository_selection":"selected","account":{"id":%d,"login":"%s","type":"%s"}}]
+                """.formatted(installation, account.id(), account.login(), account.type());
+        var github = WebClient.builder()
+                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                        .body(
+                                request.url().getPath().endsWith("/installations")
+                                        ? installations
+                                        : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
+                        .build()));
+        new GitHubInstallationReconciler(
+                        appTokens,
+                        installationLifecycle,
+                        provisioning,
+                        workspaceService,
+                        scopeFilter,
+                        installationRequests,
+                        github)
+                .reconcile();
     }
 
     private Optional<GitHubInstallationRequestStatus> status(long installation) {

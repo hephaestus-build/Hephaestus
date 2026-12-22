@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Installat
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials.BearerConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -23,7 +22,7 @@ class SourceCredentialReaderTest extends BaseUnitTest {
     private final SourceCredentialReader reader = new SourceCredentialReader(connections, credentials);
 
     private Connection active(IntegrationKind kind, ConnectionConfig config) {
-        var connection = new Connection(TestEntities.workspace(17L), kind, "instance", config);
+        var connection = new Connection(17L, kind, "instance", config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         when(connections.findActive(17L, kind)).thenReturn(Optional.of(connection));
         return connection;

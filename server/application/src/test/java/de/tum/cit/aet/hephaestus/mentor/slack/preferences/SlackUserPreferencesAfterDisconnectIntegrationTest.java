@@ -126,7 +126,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         otherAccount = accountId(other);
         team = "TPREFS" + TEAMS.incrementAndGet();
         var slack = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 team,
                 new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null, Set.of()));

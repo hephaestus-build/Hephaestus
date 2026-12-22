@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -21,17 +21,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * The end of a connection erases the workspace's source-control data only if that connection was active. The two cases
- * share their rows, so the disconnect of the active connection proves that an erasure reaches each of them.
- */
+/** The end of a connection erases the source-control data of its workspace and records the erasure once. */
 class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private static final String GITLAB = "https://gitlab.example.com";
 
@@ -77,27 +73,6 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheDataOfTheActiveConnectionWhenAConnectionThatWasNeverActiveEnds() {
-        // An earlier release stored a connection when someone only started to connect. This release stores none.
-        var attempt = connections.save(new Connection(
-                workspace, IntegrationKind.GITHUB, null, new ConnectionConfig.GitHubPatConfig(null, null, Set.of())));
-        assertThat(attempt.getState()).isEqualTo(IntegrationState.PENDING);
-
-        disconnect(attempt);
-
-        assertThat(connection(IntegrationKind.GITHUB).getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        assertThat(connection(IntegrationKind.GITLAB).getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);
-        assertThat(repositories.findById(repository)).isPresent();
-        assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isOne();
-        assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
-                .isOne();
-        assertThat(erasuresOf(attempt))
-                .as("a recovery must not repeat an erasure that did not happen")
-                .isZero();
-    }
-
-    @Test
     void shouldEraseTheDataWhenTheActiveConnectionEnds() {
         var active = connection(IntegrationKind.GITLAB);
 
@@ -115,13 +90,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private void disconnect(Connection connection) {
         service.disconnect(
                 connection,
-                new TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "DISCONNECT",
-                        "SYSTEM",
-                        "test",
-                        UUID.randomUUID().toString(),
-                        null),
+                new Cause("DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
                 strategies.stream()
                         .filter(strategy -> strategy.kind() == connection.getKind())
                         .findFirst()

@@ -92,7 +92,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-join-restore-" + System.nanoTime()))
                 .getId());
         var connection = new Connection(
-                workspaces.findById(workspace).orElseThrow(),
+                workspace,
                 IntegrationKind.SLACK,
                 team,
                 new ConnectionConfig.SlackConfig(team, "Slack", null, Set.of()));

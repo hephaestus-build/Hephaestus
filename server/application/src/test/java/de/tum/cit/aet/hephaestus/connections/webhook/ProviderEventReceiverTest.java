@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
@@ -403,9 +402,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     private static Connection connection(
             long id, IntegrationKind kind, ConnectionConfig config, IntegrationState state) {
-        var workspace = new Workspace();
-        workspace.setId(WORKSPACE);
-        var connection = new Connection(workspace, kind, "17", config);
+        var connection = new Connection(WORKSPACE, kind, "17", config);
         ReflectionTestUtils.setField(connection, "id", id);
         ConnectionFixtures.reachState(connection, state);
         return connection;

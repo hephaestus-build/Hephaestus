@@ -83,11 +83,10 @@ public class ProviderResourceRegistrations {
         long expectedGeneration = expected.getLifecycleGeneration();
         Long expectedVersion = expected.getVersion();
         Connection current = connections
-                .findByIdAndWorkspaceId(
-                        expected.getId(), expected.getWorkspace().getId())
+                .findByIdAndWorkspaceId(expected.getId(), expected.getWorkspaceId())
                 .orElseThrow();
         coordination.lockAdoptableChange(current, config, credential, exchangeAttempt);
-        connections.acquireLifecycleLock(current.getId(), current.getWorkspace().getId());
+        connections.acquireLifecycleLock(current.getId(), current.getWorkspaceId());
         Objects.requireNonNull(entityManager).refresh(current);
         if (current.getLifecycleGeneration() != expectedGeneration
                 || !Objects.equals(current.getVersion(), expectedVersion)) {
@@ -123,7 +122,7 @@ public class ProviderResourceRegistrations {
                                     : new ProviderResourceRepair(target, clock.instant())));
             if (references
                     .findByWorkspaceIdAndConnection_IdAndRepair_Id(
-                            connection.getWorkspace().getId(), connection.getId(), repair.getId())
+                            connection.getWorkspaceId(), connection.getId(), repair.getId())
                     .isEmpty()) {
                 references.save(new ConnectionProviderRepair(connection, repair));
             }
@@ -310,8 +309,7 @@ public class ProviderResourceRegistrations {
         ProviderResourceRepair repair = repairs.findByIdentityHash(resource.identity())
                 .orElseGet(() -> repairs.save(new ProviderResourceRepair(resource, clock.instant())));
         if (references
-                .findByWorkspaceIdAndConnection_IdAndRepair_Id(
-                        owner.getWorkspace().getId(), owner.getId(), repair.getId())
+                .findByWorkspaceIdAndConnection_IdAndRepair_Id(owner.getWorkspaceId(), owner.getId(), repair.getId())
                 .isEmpty()) {
             references.save(new ConnectionProviderRepair(owner, repair));
         }

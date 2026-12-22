@@ -55,7 +55,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         var mine = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("query-" + suffix));
         var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("foreign-" + suffix));
         var active = new Connection(
-                mine,
+                mine.getId(),
                 IntegrationKind.SLACK,
                 "T-" + suffix,
                 new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", 12, Set.of()));
@@ -67,7 +67,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         assertThat(slack.findActiveTeamId(other.getId())).isEmpty();
         assertThat(slack.retentionDays(other.getId())).isEqualTo(ConnectionConfig.SlackConfig.DEFAULT_RETENTION_DAYS);
         var former = new Connection(
-                mine,
+                mine.getId(),
                 IntegrationKind.OUTLINE,
                 "team-" + suffix,
                 new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
@@ -75,7 +75,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         former.setDisplayName("Former docs");
         former = connections.saveAndFlush(former);
         var foreign = new Connection(
-                other,
+                other.getId(),
                 IntegrationKind.SLACK,
                 "foreign-" + suffix,
                 new ConnectionConfig.SlackConfig("foreign-" + suffix, "Other", null, Set.of()));
@@ -170,19 +170,19 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         var converter = new CredentialBundleConverter("x".repeat(32));
         // A row from an older version stores the identity of the installation in the credential column.
         var app = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "100",
                 new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of()));
         app.setCredentials(new BearerToken("installation", null), converter);
         app = connections.saveAndFlush(app);
         var withoutCredential = connections.saveAndFlush(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 "T-" + suffix,
                 new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", null, Set.of())));
         var unreadable = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "team-" + suffix,
                 new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));

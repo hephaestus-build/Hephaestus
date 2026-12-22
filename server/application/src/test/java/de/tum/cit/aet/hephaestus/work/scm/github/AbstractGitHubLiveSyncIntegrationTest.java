@@ -167,7 +167,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         ConnectionConfig.GitHubAppConfig cfg = new ConnectionConfig.GitHubAppConfig(
                 githubInstallationId(), saved.getAccountLogin(), /* serverUrl */ null, Set.of());
         Connection connection =
-                new Connection(saved, IntegrationKind.GITHUB, Long.toString(githubInstallationId()), cfg);
+                new Connection(saved.getId(), IntegrationKind.GITHUB, Long.toString(githubInstallationId()), cfg);
         connection.setDisplayName(saved.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connectionRepository.save(connection);

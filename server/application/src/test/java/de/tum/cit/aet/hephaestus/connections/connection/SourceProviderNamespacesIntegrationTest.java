@@ -97,7 +97,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         String aliasUrl = "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/";
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("namespace-fence"));
         var source = connections.saveAndFlush(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "bound",
                 new ConnectionConfig.OutlineConfig(aliasUrl, null, null, Set.of())));
@@ -108,15 +108,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 writer = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
                     writerPid.set(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
-                    return connectionLifecycle.transition(
-                            source,
-                            new ConnectionLifecycle.TransitionRequest(
-                                    IntegrationState.ACTIVE,
-                                    "SOURCE_REGISTERED",
-                                    "SYSTEM",
-                                    "integration",
-                                    UUID.randomUUID().toString(),
-                                    "Source connected"));
+                    return ConnectionFixtures.connect(connectionLifecycle, source);
                 }));
                 await().atMost(Duration.ofSeconds(10))
                         .until(() -> writerPid.get() != 0
@@ -163,7 +155,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         String host = UUID.randomUUID() + ".example.test";
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("activation-fence"));
         var source = connections.saveAndFlush(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "outline-team",
                 new ConnectionConfig.OutlineConfig("https://" + host, null, null, Set.of())));
@@ -180,7 +172,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var source = activate(
                 IntegrationKind.OUTLINE,
                 new ConnectionConfig.OutlineConfig("HTTPS://" + host.toUpperCase(Locale.ROOT), null, null, Set.of()));
-        long workspaceId = Objects.requireNonNull(source.getWorkspace().getId());
+        long workspaceId = source.getWorkspaceId();
         String moved = "https://" + host;
         assertNoConnectionRowWhileTheWriterWaits(
                 Objects.requireNonNull(source.getId()),
@@ -255,11 +247,11 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                     "repository_to_monitor",
                     Map.of(
                             "id",
-                            812510L + Objects.requireNonNull(c.getWorkspace().getId()),
+                            812510L + c.getWorkspaceId(),
                             "native_id",
                             812501L,
                             "workspace_id",
-                            c.getWorkspace().getId(),
+                            c.getWorkspaceId(),
                             "generated_paths",
                             "[]"));
         seed.insert(
@@ -282,9 +274,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         "state",
                         "OPEN"));
         databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), "42", "");
-        assertThat(suppression.isSourceSuppressed(first.getWorkspace().getId(), "scm.issue", 812502L))
+        assertThat(suppression.isSourceSuppressed(first.getWorkspaceId(), "scm.issue", 812502L))
                 .isTrue();
-        assertThat(suppression.isSourceSuppressed(second.getWorkspace().getId(), "scm.issue", 812502L))
+        assertThat(suppression.isSourceSuppressed(second.getWorkspaceId(), "scm.issue", 812502L))
                 .isFalse();
     }
 
@@ -332,7 +324,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.OUTLINE, new ConnectionConfig.OutlineConfig("https://" + host, null, null, Set.of()));
         var mirrored = document(second, "native-42", "needle needle needle");
         var other = document(second, "native-84", "needle");
-        long workspaceId = Objects.requireNonNull(second.getWorkspace().getId());
+        long workspaceId = second.getWorkspaceId();
         assertThat(suppression.isSourceSuppressed(workspaceId, "docs.document", mirrored.getId()))
                 .isTrue();
         assertThat(suppression.isSourceSuppressed(workspaceId, "docs.document", other.getId()))
@@ -373,7 +365,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     void storedFigmaConnectionCannotBecomeAnActiveSource() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("source-" + UUID.randomUUID()));
         var row = connections.saveAndFlush(
-                new Connection(workspace, IntegrationKind.FIGMA, "figma", new ConnectionConfig.FigmaConfig()));
+                new Connection(workspace.getId(), IntegrationKind.FIGMA, "figma", new ConnectionConfig.FigmaConfig()));
         assertThatThrownBy(() -> activate(row))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("exact provider instance");
@@ -381,7 +373,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         .findByIdAndWorkspaceId(row.getId(), workspace.getId())
                         .orElseThrow()
                         .getState())
-                .isEqualTo(IntegrationState.PENDING);
+                .isEqualTo(IntegrationState.UNINSTALLED);
     }
 
     private Connection activate(IntegrationKind kind, ConnectionConfig config) {
@@ -391,25 +383,17 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
             case ConnectionConfig.SlackConfig slack -> Objects.requireNonNull(slack.teamId());
             default -> UUID.randomUUID().toString();
         };
-        var connection = connections.saveAndFlush(new Connection(workspace, kind, instanceKey, config));
+        var connection = connections.saveAndFlush(new Connection(workspace.getId(), kind, instanceKey, config));
         return activate(connection);
     }
 
     private Connection activate(Connection connection) {
-        return connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "SOURCE_REGISTERED",
-                        "SYSTEM",
-                        "integration",
-                        UUID.randomUUID().toString(),
-                        "Source connected"));
+        return ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 
     private OutlineDocument document(Connection connection, String nativeSubject, String body) {
         var doc = new OutlineDocument();
-        doc.setWorkspaceId(Objects.requireNonNull(connection.getWorkspace().getId()));
+        doc.setWorkspaceId(connection.getWorkspaceId());
         doc.setConnectionId(Objects.requireNonNull(connection.getId()));
         doc.setDocumentId(UUID.randomUUID().toString());
         doc.setCollectionId(UUID.randomUUID().toString());

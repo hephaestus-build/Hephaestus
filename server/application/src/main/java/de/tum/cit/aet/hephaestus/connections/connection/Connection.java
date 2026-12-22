@@ -8,20 +8,17 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEven
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
@@ -54,16 +51,12 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"id", "workspace_id"}),
         })
 public class Connection {
-    /** The event of a bind that no person's return from GitHub proves. */
-    static final String AUTOMATIC_BIND = "INSTALL_BIND";
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private @Nullable Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "workspace_id", nullable = false)
-    private Workspace workspace;
+    @Column(name = "workspace_id", nullable = false)
+    private long workspaceId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 48)
@@ -83,8 +76,11 @@ public class Connection {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
-    @ColumnDefault("'PENDING'")
-    private IntegrationState state = IntegrationState.PENDING;
+    private IntegrationState state = IntegrationState.UNINSTALLED;
+
+    /** Only this object, and never its stored row, says so: the transaction that creates a connection activates it. */
+    @Transient
+    private boolean neverConnected;
 
     @Column(name = "state_reason", length = 512)
     @Nullable
@@ -109,20 +105,21 @@ public class Connection {
     @Nullable
     private Instant credentialsRotationFailedAt;
 
-    // Changes whenever the stored credential value changes, never on key rotation, so a pending provider teardown
-    // can tell its own credential from one that a reconnect stored later.
+    // Changes whenever the connection starts or ends.
     @Column(name = "lifecycle_generation", nullable = false)
     @ColumnDefault("0")
     private long lifecycleGeneration;
 
+    // Changes whenever the stored credential value changes, never on key rotation.
     @Column(name = "credentials_generation", nullable = false)
     @ColumnDefault("0")
     private long credentialsGeneration;
 
-    // Set by a disconnect that left a credential, an installation or a webhook at the provider; cleared once removed.
+    // The lifecycle generation whose provider resources were captured for removal.
     @Column(name = "provider_repair_capture_generation")
     private @Nullable Long providerRepairCaptureGeneration;
 
+    // Set by a disconnect that left a credential, an installation or a webhook at the provider; cleared once removed.
     @Column(name = "provider_teardown_requested_at")
     private @Nullable Instant providerTeardownRequestedAt;
 
@@ -169,19 +166,17 @@ public class Connection {
 
     protected Connection() {}
 
-    public Connection(
-            Workspace workspace, IntegrationKind kind, @Nullable String instanceKey, ConnectionConfig config) {
-        this.workspace = workspace;
+    public Connection(long workspaceId, IntegrationKind kind, @Nullable String instanceKey, ConnectionConfig config) {
+        this.workspaceId = workspaceId;
         this.kind = kind;
         this.instanceKey = instanceKey;
         this.config = config;
         this.outlineOrigin = configuredOutlineOrigin(config);
+        this.neverConnected = true;
     }
 
     /**
-     * Bind a vendor-supplied {@code instance_key} on a row that didn't have one yet
-     * (the typical OAuth-finalize path: create PENDING with null key, vendor returns
-     * the installation/team/workspace id, we stamp it). Throws if the row already
+     * Bind a vendor-supplied {@code instance_key} on a row that didn't have one yet. Throws if the row already
      * carries a different key — reconnecting an installation must reuse the existing
      * row to preserve audit history, not fork.
      */
@@ -200,15 +195,15 @@ public class Connection {
     }
 
     public IntegrationRef toRef() {
-        return new IntegrationRef(kind, workspace.getId(), instanceKey);
+        return new IntegrationRef(kind, workspaceId, instanceKey);
     }
 
     public Long getId() {
         return Objects.requireNonNull(id, "Connection has not been persisted");
     }
 
-    public Workspace getWorkspace() {
-        return workspace;
+    public long getWorkspaceId() {
+        return workspaceId;
     }
 
     public IntegrationKind getKind() {
@@ -232,6 +227,11 @@ public class Connection {
 
     public IntegrationState getState() {
         return state;
+    }
+
+    /** Whether this object is a new connection that the current transaction still has to activate. */
+    boolean isNeverConnected() {
+        return neverConnected;
     }
 
     @Nullable
@@ -290,24 +290,30 @@ public class Connection {
     }
 
     /**
-     * Checks the transition before the application service performs local erasure or audit writes.
-     * A reconnect reuses the vendor natural key and row. INITIATE means the strategy verified fresh credentials;
-     * OAUTH_COMPLETE proves a team or installation only for Slack and GitHub. Other events cannot revive the row.
+     * A new connection needs no authority. A reconnect reuses the provider's key and the row, so one that ended needs a
+     * new check at the provider.
      */
-    void requireTransitionTo(IntegrationState next, String eventType) {
-        if (state == next) return;
-        var transition = state.transitionTo(next);
-        boolean verifiedReconnect = "INITIATE".equals(eventType)
-                || ((kind == IntegrationKind.SLACK || kind == IntegrationKind.GITHUB)
-                        && "OAUTH_COMPLETE".equals(eventType));
-        if (transition.isEmpty() || (transition.get() == IntegrationState.Transition.RECONNECT && !verifiedReconnect))
-            throw new IllegalStateException("Connection " + id + " cannot change from " + state + " to " + next + ".");
+    void requireConnectable(ConnectAuthority authority) {
+        if (state == IntegrationState.ACTIVE
+                || (!neverConnected && authority != ConnectAuthority.CHECKED_AT_PROVIDER)) {
+            throw new IllegalStateException("Connection " + id + " cannot change from " + state + " to ACTIVE.");
+        }
     }
 
-    /** Applies one legal transition atomically. A repeated state preserves its reason and generation. */
-    void transitionTo(IntegrationState next, String eventType, @Nullable String reason) {
-        requireTransitionTo(next, eventType);
-        if (state == next) return;
+    void connect(ConnectAuthority authority, @Nullable String reason) {
+        requireConnectable(authority);
+        changeState(IntegrationState.ACTIVE, reason);
+        neverConnected = false;
+    }
+
+    void end(@Nullable String reason) {
+        if (state == IntegrationState.UNINSTALLED) {
+            throw new IllegalStateException("Connection " + id + " is not active.");
+        }
+        changeState(IntegrationState.UNINSTALLED, reason);
+    }
+
+    private void changeState(IntegrationState next, @Nullable String reason) {
         state = next;
         stateReason = reason;
         lifecycleGeneration++;
@@ -357,8 +363,6 @@ public class Connection {
     /** Keeps the credential and the provider ids until {@link ProviderTeardown} has removed them at the provider. */
     void requestProviderTeardown(Instant requestedAt) {
         this.providerTeardownRequestedAt = requestedAt;
-        // Each disconnect is its own generation, also for a connection whose credential never changes.
-        this.credentialsGeneration++;
     }
 
     void finishProviderCredentialRetention() {
@@ -366,17 +370,15 @@ public class Connection {
     }
 
     public void markProviderRepairCaptured() {
-        this.providerRepairCaptureGeneration = credentialsGeneration;
+        this.providerRepairCaptureGeneration = lifecycleGeneration;
     }
 
     public boolean providerRepairWasCaptured() {
-        return Objects.equals(providerRepairCaptureGeneration, credentialsGeneration);
+        return Objects.equals(providerRepairCaptureGeneration, lifecycleGeneration);
     }
 
     public void detachProviderWebhook() {
-        if (config instanceof ConnectionConfig.GitLabConfig gitlab) setConfig(gitlab.withoutWebhooks());
-        else if (config instanceof ConnectionConfig.OutlineConfig outline)
-            setConfig(outline.withWebhookSubscription(null, null));
+        setConfig(config.withoutRegistrations());
     }
 
     public @Nullable Instant getProviderTeardownRequestedAt() {
@@ -434,7 +436,7 @@ public class Connection {
     }
 
     private EncryptionContext encryptionContext() {
-        return EncryptionContext.forConnectionCredentials(workspace.getId(), kind, instanceKey);
+        return EncryptionContext.forConnectionCredentials(workspaceId, kind, instanceKey);
     }
 
     /**

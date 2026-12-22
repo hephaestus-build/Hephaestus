@@ -922,7 +922,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private ItemRef privateRecoveryWork() {
         var now = Instant.now();
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "17",
                 new ConnectionConfig.GitHubAppConfig(17L, "private-recovery", null, Set.of()));

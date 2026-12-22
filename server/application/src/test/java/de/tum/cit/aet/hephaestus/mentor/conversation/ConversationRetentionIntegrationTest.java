@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
@@ -137,19 +137,11 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private void connectSlack(Workspace connected) {
         Connection connection = connections.saveAndFlush(new Connection(
-                connected,
+                connected.getId(),
                 IntegrationKind.SLACK,
                 "T-" + connected.getId(),
                 new ConnectionConfig.SlackConfig("T-" + connected.getId(), null, null, Set.of())));
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        "T-" + connected.getId(),
-                        UUID.randomUUID().toString(),
-                        "Slack connected"));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 
     /** A summary of the conversation over its entries so far, written now. */

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797936300417-1" author="hephaestus">
+        <comment>A connection exists once its provider confirmed it, so it is active or uninstalled. A pending row is a request that nobody finished. It is deleted if no other record names it. Its open requests go with it, and the person starts again. A row that the history, a sync, stored documents or an unfinished token at the provider still names ends instead, so no record is lost. The new check comes first and locks the table, so no server can add a pending row meanwhile. The history in connection_audit keeps the old state and its checks.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE connection
+    ALTER COLUMN state DROP DEFAULT,
+    DROP CONSTRAINT IF EXISTS ck_connection_state,
+    ADD CONSTRAINT ck_connection_state CHECK (state IN ('ACTIVE', 'UNINSTALLED')) NOT VALID;
+DELETE FROM connection c
+WHERE c.state = 'PENDING'
+  AND NOT EXISTS (SELECT 1 FROM connection_audit WHERE connection_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM connection_provider_repair WHERE connection_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM sync_job WHERE connection_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM outline_collection WHERE connection_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM outline_document WHERE connection_id = c.id);
+UPDATE connection
+SET state = 'UNINSTALLED',
+    state_reason = 'The connection was never finished',
+    credentials_encrypted = NULL,
+    credentials_alg = NULL,
+    credentials_key_version = NULL,
+    credentials_rotation_failed_at = NULL,
+    credentials_generation = credentials_generation + 1,
+    lifecycle_generation = lifecycle_generation + 1,
+    version = version + 1,
+    updated_at = now()
+WHERE state = 'PENDING';
+        ]]></sql>
+        <!-- The unfinished requests stay removed. The previous release starts a new one when the person tries again. -->
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE connection
+    ALTER COLUMN state SET DEFAULT 'PENDING',
+    DROP CONSTRAINT IF EXISTS ck_connection_state,
+    ADD CONSTRAINT ck_connection_state CHECK (state IN ('PENDING', 'ACTIVE', 'UNINSTALLED'));
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797936300417-2" author="hephaestus">
+        <comment>Validation reads every row without blocking reads or writes, and validating a valid check again does nothing.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE connection VALIDATE CONSTRAINT ck_connection_state</sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE connection
+    DROP CONSTRAINT ck_connection_state,
+    ADD CONSTRAINT ck_connection_state CHECK (state IN ('ACTIVE', 'UNINSTALLED')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797936300417-3" author="hephaestus">
+        <comment>The marker of a captured removal named the credential generation and now names the lifecycle generation. Only an ended connection with a pending removal reads it. There, a removal without a marker was requested before the marker existed, and each other marker is of the disconnect that ended the connection. A second run changes nothing.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+UPDATE connection
+SET provider_repair_capture_generation = lifecycle_generation
+WHERE state = 'UNINSTALLED'
+  AND provider_teardown_requested_at IS NOT NULL
+  AND provider_repair_capture_generation IS NOT NULL
+        </sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+UPDATE connection
+SET provider_repair_capture_generation = credentials_generation
+WHERE state = 'UNINSTALLED'
+  AND provider_teardown_requested_at IS NOT NULL
+  AND provider_repair_capture_generation IS NOT NULL
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

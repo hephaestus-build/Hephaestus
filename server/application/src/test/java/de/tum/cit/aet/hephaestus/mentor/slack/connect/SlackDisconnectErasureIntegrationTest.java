@@ -169,7 +169,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, memberId, Membership.WorkspaceRole.ADMIN);
         practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "disconnect-erase");
         Connection slack = new Connection(
-                workspace, IntegrationKind.SLACK, TEAM, new ConnectionConfig.SlackConfig(TEAM, null, null, Set.of()));
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                TEAM,
+                new ConnectionConfig.SlackConfig(TEAM, null, null, Set.of()));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
@@ -187,13 +190,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         connectionLifecycle.disconnect(
                 connection,
-                ConnectionLifecycle.TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
-                        "DISCONNECT",
-                        "ADMIN",
-                        memberId,
-                        UUID.randomUUID().toString(),
-                        null),
+                ConnectionLifecycle.Cause.byAccount(
+                        "DISCONNECT", "ADMIN", memberId, UUID.randomUUID().toString(), null),
                 slackStrategy);
 
         assertErased(conversation);
@@ -212,13 +210,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         connectionLifecycle.disconnect(
                 connection,
-                ConnectionLifecycle.TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
-                        "DISCONNECT",
-                        "ADMIN",
-                        memberId,
-                        UUID.randomUUID().toString(),
-                        null),
+                ConnectionLifecycle.Cause.byAccount(
+                        "DISCONNECT", "ADMIN", memberId, UUID.randomUUID().toString(), null),
                 slackStrategy);
 
         assertThat(connectionRepository.findById(connectionId))
@@ -258,7 +251,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         BoundConversation conversation = seedConversation();
         Workspace neighbour = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-neighbour"));
         var other = new Connection(
-                neighbour,
+                neighbour.getId(),
                 IntegrationKind.SLACK,
                 "TOTHER",
                 new ConnectionConfig.SlackConfig("TOTHER", null, null, Set.of()));
@@ -376,10 +369,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         uninstall(TEAM, "app_uninstalled", "EvRepeated");
         var removed = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(removed.getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        connectionLifecycle.transition(
-                removed,
-                ConnectionLifecycle.TransitionRequest.byAccount(
-                        IntegrationState.ACTIVE, "OAUTH_COMPLETE", "USER", memberId, "oauth-reconnected", null));
+        ConnectionFixtures.connect(connectionLifecycle, removed);
         var reconnected = stored();
         reconnected.setCredentials(new BearerToken("xoxb-reconnected", null), credentialConverter);
         connectionRepository.saveAndFlush(reconnected);

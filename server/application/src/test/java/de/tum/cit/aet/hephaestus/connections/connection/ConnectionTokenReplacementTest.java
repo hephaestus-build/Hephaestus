@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ReplacementTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionTokenReplacement.TokenSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
@@ -85,7 +84,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
 
     /** The connection with ID 11 in workspace 7. */
     private Connection stored(IntegrationKind kind, ConnectionConfig config, IntegrationState state) {
-        Connection connection = new Connection(TestEntities.workspace(7L, "acme"), kind, "acme", config);
+        Connection connection = new Connection(7L, kind, "acme", config);
         ReflectionTestUtils.setField(connection, "id", 11L);
         ReflectionTestUtils.setField(connection, "state", state);
         when(connections.findByIdAndWorkspaceId(11L, 7L)).thenReturn(Optional.of(connection));

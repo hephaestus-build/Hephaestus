@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineTok
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.IOException;
 import java.time.Duration;
@@ -78,7 +79,12 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
         return new OutlineConnectionAdminService(
                 new OutlineConnectionResolver(
-                        connections, grants, credentials, workspaces, new OutlineOriginPolicy(Set.of(SERVER_URL))),
+                        connections,
+                        grants,
+                        credentials,
+                        workspaces,
+                        new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                        WorkspaceSummaryFixtures.active(WS)),
                 apiClient);
     }
 

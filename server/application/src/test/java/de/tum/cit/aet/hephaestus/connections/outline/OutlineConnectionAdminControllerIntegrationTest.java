@@ -308,7 +308,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     private long formerTeam(String team) {
         var former = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 team,
                 new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
@@ -374,7 +374,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     private Connection seedActiveOutlineConnection(Workspace ws) {
         Connection seeded = new Connection(
-                ws,
+                ws.getId(),
                 IntegrationKind.OUTLINE,
                 "team-1",
                 new ConnectionConfig.OutlineConfig(SERVER_URL, "subscription-1", "route-1", Set.of()));

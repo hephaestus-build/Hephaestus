@@ -3013,7 +3013,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()) inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, server));
         Workspace workspace = workspace("recovery-team-wiki");
         var outline = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 team,
                 new ConnectionConfig.OutlineConfig(server, null, null, Set.of()));

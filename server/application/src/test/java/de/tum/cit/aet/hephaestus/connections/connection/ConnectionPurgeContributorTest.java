@@ -169,15 +169,12 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
 
     private static IntegrationRef erasureRef(Connection connection) {
         return new IntegrationRef(
-                connection.getKind(),
-                connection.getWorkspace().getId(),
-                connection.getInstanceKey(),
-                connection.getId());
+                connection.getKind(), connection.getWorkspaceId(), connection.getInstanceKey(), connection.getId());
     }
 
     private Connection activeConnectionWithCredentials() throws Exception {
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "100",
                 new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));

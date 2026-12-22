@@ -283,7 +283,7 @@ class GitHubSubIssuesMessageHandlerIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
         var config = new ConnectionConfig.GitHubAppConfig(installation, workspace.getAccountLogin(), null, Set.of());
-        var connection = new Connection(workspace, IntegrationKind.GITHUB, Long.toString(installation), config);
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installation), config);
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

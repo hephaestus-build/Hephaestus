@@ -91,7 +91,7 @@ final class ConversationTurnFixtures {
     /** Connects Slack to the workspace and links the developer's Slack account, as a verified direct message needs. */
     static void connectSlack(ApplicationContext beans, Workspace workspace, long account, String team) {
         var slack = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 team,
                 new ConnectionConfig.SlackConfig(team, "UHEPHAESTUS", null, "Slack", null, Set.of()));

@@ -154,7 +154,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         var workspace = scenario.workspace();
         long nativeId = Objects.requireNonNull(scenario.item().getSourceId());
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(workspace.getId()),
                 new ConnectionConfig.GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), null, Set.of()));

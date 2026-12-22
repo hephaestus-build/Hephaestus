@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Out
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
 import java.util.Set;
@@ -49,7 +50,12 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
 
     private OutlineConnectionResolver resolver() {
         return new OutlineConnectionResolver(
-                connections, grants, credentials, workspaces, new OutlineOriginPolicy(Set.of(SERVER_URL, OTHER_SERVER_URL)));
+                connections,
+                grants,
+                credentials,
+                workspaces,
+                new OutlineOriginPolicy(Set.of(SERVER_URL, OTHER_SERVER_URL)),
+                WorkspaceSummaryFixtures.active(WORKSPACE_ID));
     }
 
     private void registered(String subscriptionId, OutlineSubscriptionProjection... rows) {

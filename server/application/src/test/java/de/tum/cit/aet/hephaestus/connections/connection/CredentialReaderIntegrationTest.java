@@ -191,7 +191,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Connection writtenUnderAnotherKey(Workspace workspace, String instanceKey) {
         Connection connection = connectionRepository.save(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 instanceKey,
                 new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of())));
@@ -201,7 +201,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void activeGitLabConnection(Workspace workspace, BearerToken token, CredentialBundleConverter converter) {
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "gitlab-" + System.nanoTime(),
                 new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 42L, null, Set.of(), null));

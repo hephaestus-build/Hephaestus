@@ -316,7 +316,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("doc-source-" + UUID.randomUUID()));
         String team = UUID.randomUUID().toString();
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 team,
                 new ConnectionConfig.OutlineConfig(serverUrl, null, null, Set.of()));
@@ -408,7 +408,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(connection);
         var approved = new Connection(
-                connection.getWorkspace(),
+                connection.getWorkspaceId(),
                 IntegrationKind.OUTLINE,
                 "approved-" + fixture.teamId(),
                 new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));

@@ -90,11 +90,11 @@ public class ProviderResourceRepairs {
     }
 
     /**
-     * As {@link #coordinate(List)}, for a disconnect that erases local data. The erasure of GitHub or GitLab data can
-     * lock the workspace row, and a sync start locks that row before the connection. So this locks it first.
+     * As {@link #coordinate(List)}, for the end of a connection. The erasure of GitHub or GitLab data can lock the
+     * workspace row, and a sync start locks that row before the connection. So every ending locks it first.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void coordinateErasure(long workspaceId, List<Resource> resources) {
+    public void coordinateEnding(long workspaceId, List<Resource> resources) {
         if (workspaces.findStateForUpdate(workspaceId).isEmpty()) {
             throw new EntityNotFoundException("Workspace", workspaceId);
         }
@@ -316,10 +316,7 @@ public class ProviderResourceRepairs {
 
     public static IntegrationRef ref(Connection connection) {
         return new IntegrationRef(
-                connection.getKind(),
-                connection.getWorkspace().getId(),
-                connection.getInstanceKey(),
-                connection.getId());
+                connection.getKind(), connection.getWorkspaceId(), connection.getInstanceKey(), connection.getId());
     }
 
     public Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {

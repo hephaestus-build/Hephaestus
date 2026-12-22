@@ -138,7 +138,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
         ConnectionConfig config = type == IdentityProviderType.GITHUB
                 ? new ConnectionConfig.GitHubAppConfig(123L, "pilot", null, Set.of())
                 : new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of(), null);
-        var connection = new Connection(scenario.workspace(), provider.kind(), "pilot", config);
+        var connection = new Connection(scenario.workspace().getId(), provider.kind(), "pilot", config);
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var repository = new Repository();

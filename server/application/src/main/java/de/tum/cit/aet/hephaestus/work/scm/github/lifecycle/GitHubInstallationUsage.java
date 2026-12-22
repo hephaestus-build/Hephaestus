@@ -13,20 +13,12 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** The last holder can be a disconnected workspace. Only a source still in use or its own redelivery can end it. */
+/** What GitHub's reports on an installation may change. The last holder can be a disconnected workspace. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class GitHubInstallationUsage {
-    static final String PROVIDER_UNINSTALLED = "PROVIDER_UNINSTALLED";
-
     private final ConnectionQueries connections;
-    private final ConnectionQueries.SourceRemoval removals;
-
-    boolean endsWorkspace(long workspaceId, long installationId) {
-        return removals.endsWorkspaceSource(
-                ref(workspaceId, installationId), PROVIDER_UNINSTALLED, correlation(installationId));
-    }
 
     /** Whether the connection of the installation is active or can become active without a person. */
     boolean bindsAutomatically(long workspaceId, long installationId) {
@@ -80,9 +72,5 @@ class GitHubInstallationUsage {
 
     static IntegrationRef ref(long workspaceId, long installationId) {
         return new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId));
-    }
-
-    static String correlation(long installationId) {
-        return "provider-uninstall-github-" + installationId;
     }
 }

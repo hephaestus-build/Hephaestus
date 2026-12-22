@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
@@ -37,7 +37,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -400,20 +399,12 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         identity.setProviderUserKey("123");
         identities.saveAndFlush(identity);
         var connection = connections.saveAndFlush(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "eligibility",
                 new ConnectionConfig.GitHubAppConfig(
                         workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl(), Set.of())));
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        "eligibility",
-                        UUID.randomUUID().toString(),
-                        "Source connected"));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
         List<Long> ids = List.of(Objects.requireNonNull(linked.getId()), Objects.requireNonNull(unlinked.getId()));
         assertThat(selections.eligibleAccountIds(workspace.getId(), ids)).containsExactly(linked.getId());
         assertThat(coverage.eligibleAccountIds(workspace.getId())).containsExactly(linked.getId());

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -55,10 +54,8 @@ class CredentialReaderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        Workspace workspace = new Workspace();
-        workspace.setId(7L);
         connection = new Connection(
-                workspace,
+                7L,
                 IntegrationKind.SLACK,
                 TEAM_ID,
                 new ConnectionConfig.SlackConfig(TEAM_ID, "hephaestus-test", null, Set.of()));

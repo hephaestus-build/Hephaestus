@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Installat
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.outline.ConnectOutlineRequestDTO;
@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import jakarta.servlet.http.Cookie;
@@ -237,9 +236,8 @@ class ConnectionControllerTest extends BaseUnitTest {
                 ctx(42L), 7L, ConnectionSummaryDTO.from(c).etag());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-        ArgumentCaptor<TransitionRequest> req = ArgumentCaptor.forClass(TransitionRequest.class);
+        ArgumentCaptor<Cause> req = ArgumentCaptor.forClass(Cause.class);
         verify(connectionLifecycle).disconnect(same(c), req.capture(), same(githubStrategy), any());
-        assertThat(req.getValue().next()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(req.getValue().eventType()).isEqualTo("DISCONNECT");
         assertThat(req.getValue().actorKind()).isEqualTo("ADMIN");
     }
@@ -283,8 +281,6 @@ class ConnectionControllerTest extends BaseUnitTest {
 
     private Connection newConnection(
             long id, long workspaceId, IntegrationKind kind, String instanceKey, IntegrationState state) {
-        Workspace ws = new Workspace();
-        ws.setId(workspaceId);
         ConnectionConfig cfg = switch (kind) {
             case GITHUB -> new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of());
             case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 200L, null, Set.of(), null);
@@ -292,7 +288,7 @@ class ConnectionControllerTest extends BaseUnitTest {
             case FIGMA -> new ConnectionConfig.FigmaConfig();
             case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of());
         };
-        Connection c = new Connection(ws, kind, instanceKey, cfg);
+        Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
         ConnectionFixtures.reachState(c, state);
         setIdAndTimestamps(c, id);
         return c;

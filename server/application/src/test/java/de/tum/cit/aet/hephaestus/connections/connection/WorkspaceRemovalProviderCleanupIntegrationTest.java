@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderRemoval;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -164,8 +165,8 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         long firstProject = projectId();
         long secondProject = projectId();
         Connection first = gitLabConnection(workspace, Map.of(firstProject, 41L));
-        // A workspace has one active source connection; a pending one is removed all the same.
-        Connection second = gitLabConnection(workspace, Map.of(secondProject, 42L), IntegrationState.PENDING);
+        // A workspace has one active source connection. An earlier one can still wait for its removal at GitLab.
+        Connection second = gitLabConnection(workspace, Map.of(secondProject, 42L), IntegrationState.UNINSTALLED);
         var asked = new AtomicInteger();
 
         // The reason holds for the first connection the removal reaches, and then ends, as a reopening ends it.
@@ -174,7 +175,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         assertThat(asked).hasValue(2);
         boolean firstKept = !"UNINSTALLED".equals(stateOf(first));
         assertThat(stateOf(firstKept ? second : first)).isEqualTo("UNINSTALLED");
-        assertThat(stateOf(firstKept ? first : second)).isEqualTo(firstKept ? "ACTIVE" : "PENDING");
+        assertThat(stateOf(firstKept ? first : second)).isEqualTo(firstKept ? "ACTIVE" : "UNINSTALLED");
         Connection kept = firstKept ? first : second;
         long keptProject = firstKept ? firstProject : secondProject;
         assertThat(credentialKept(kept)).isTrue();
@@ -187,7 +188,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT state FROM connection WHERE workspace_id = ? AND id = ?",
                 String.class,
-                connection.getWorkspace().getId(),
+                connection.getWorkspaceId(),
                 connection.getId()));
     }
 
@@ -216,9 +217,11 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         }
         var stored = config;
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-            Connection connection = new Connection(workspace, IntegrationKind.GITLAB, Long.toString(groupId), stored);
+            Connection connection =
+                    new Connection(workspace.getId(), IntegrationKind.GITLAB, Long.toString(groupId), stored);
             connection.setCredentials(new BearerToken("removal-token", null), converter);
             ConnectionFixtures.reachState(connection, state);
+            if (state == IntegrationState.UNINSTALLED) connection.requestProviderTeardown(Instant.now());
             return connections.saveAndFlush(connection);
         }));
     }
@@ -228,7 +231,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
                 "SELECT r.state FROM provider_resource_repair r JOIN connection_provider_repair c ON c.repair_id = r.id"
                         + " WHERE c.workspace_id = ? AND c.connection_id = ?",
                 String.class,
-                connection.getWorkspace().getId(),
+                connection.getWorkspaceId(),
                 connection.getId());
     }
 
@@ -236,7 +239,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT credentials_encrypted IS NOT NULL FROM connection WHERE workspace_id = ? AND id = ?",
                 Boolean.class,
-                connection.getWorkspace().getId(),
+                connection.getWorkspaceId(),
                 connection.getId()));
     }
 

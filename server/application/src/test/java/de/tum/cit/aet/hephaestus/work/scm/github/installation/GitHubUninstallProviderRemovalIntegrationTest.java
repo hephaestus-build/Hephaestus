@@ -277,10 +277,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
                 .as("the erasure of the mirror would unlink the organization")
                 .isTrue();
 
-        connectionLifecycle.transition(
-                gitlab,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, "end-gitlab", null));
+        ConnectionFixtures.end(connectionLifecycle, gitlab);
         installations.handleEvent(installationEvent("installation.deleted", installationId));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
@@ -468,13 +465,8 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
                 .orElseThrow();
         connectionLifecycle.disconnect(
                 github,
-                ConnectionLifecycle.TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
-                        "DISCONNECT",
-                        "ADMIN",
-                        null,
-                        "disconnect-" + UUID.randomUUID(),
-                        null),
+                ConnectionLifecycle.Cause.byAccount(
+                        "DISCONNECT", "ADMIN", null, "disconnect-" + UUID.randomUUID(), null),
                 gitHubStrategy);
     }
 
@@ -482,7 +474,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
             var config = new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 31L, null, Set.of(), null);
             Connection connection =
-                    new Connection(workspace, IntegrationKind.GITLAB, "gitlab-" + UUID.randomUUID(), config);
+                    new Connection(workspace.getId(), IntegrationKind.GITLAB, "gitlab-" + UUID.randomUUID(), config);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
             return connections.saveAndFlush(connection);
         }));
@@ -496,7 +488,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
         return jdbc.queryForObject(
                 "SELECT state FROM connection WHERE workspace_id = ? AND id = ?",
                 String.class,
-                connection.getWorkspace().getId(),
+                connection.getWorkspaceId(),
                 connection.getId());
     }
 
@@ -521,7 +513,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
         outline.put(subscription, OutlineDeliveryUrl.of(urls, key + "/" + route).value());
         var config = new ConnectionConfig.OutlineConfig(OUTLINE, subscription, key + "/" + route, Set.of());
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
-            Connection connection = new Connection(workspace, IntegrationKind.OUTLINE, OUTLINE, config);
+            Connection connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, OUTLINE, config);
             connection.setCredentials(new BearerToken("outline-token", null), converter);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
             return connections.saveAndFlush(connection);

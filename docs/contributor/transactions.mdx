@@ -49,10 +49,11 @@ Spring: "self-invocation (in effect, a method within the target object calling a
   The earlier answer cannot restore a repository whose removal committed during the call.
 - `ConnectionGrant` names the connection, its lifecycle generation and its credential generation at the time of the read.
   Take it with `Connection#grant` from the row that supplies the credential.
-  A disconnect or a reconnect raises the lifecycle generation. A disconnect or a new credential raises the credential generation.
-  In the write transaction, `ConnectionGrants#hold` locks the connection until that transaction ends and returns the connection version.
+  A disconnect or a reconnect raises the lifecycle generation. A new or a deleted credential raises the credential generation.
+  In the write transaction, `ConnectionGrants#hold` shares the workspace row and then locks the connection, until that transaction ends.
+  It returns the connection version.
   It returns nothing if the connection is not active or if a generation changed. Then discard the answer of the provider.
-  It does not lock the workspace, so a caller that also locks the workspace locks it first.
+  A caller that changes the workspace row locks it for the change before it calls `hold`.
   A grant does not change with the configuration or with a repository event.
   A write that depends on one of them also compares the version or the configuration.
 - Provider removal uses the separate capture, dispatch and settle transactions in [ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md).
@@ -206,7 +207,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   An admin connect or reconnect, an OAuth completion, a GitHub installation and the bootstrap of a default workspace take it before their first row.
   A GitHub installation and its OAuth completion then lock the installation ID, before any workspace or connection row.
   The OAuth completion of a first connection then locks the workspace row, so two first connections take turns.
-  A disconnect that erases local data locks the workspace row first, then the connection row.
+  Each way to end a connection locks the workspace row first, then the connection row.
   The sync admits only the people whose keys it holds.
   A departure writes without a key, but a member-removed event still holds its person's key first.
   To end the membership of a person that it does not hold, it share-locks the account row with `SKIP LOCKED`.

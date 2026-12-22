@@ -2,20 +2,7 @@
 # legacy-entity-uses: main's module-boundary violations before ADR 0138, with the count of their sites. Fix one and remove or lower its line.
 de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
 de.tum.cit.aet.hephaestus.work.activity.overview.ActivityAutomationService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.connections.connection.Connection -> de.tum.cit.aet.hephaestus.workspaces.Workspace x5
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEffects -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.connections.connection.CredentialReader -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
-de.tum.cit.aet.hephaestus.connections.connection.CredentialRotationService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardown -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
-de.tum.cit.aet.hephaestus.connections.connection.WorkspaceConnector -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1 | Moved from ConnectionService, which creates no connection any more.
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
-de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepair -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations -> de.tum.cit.aet.hephaestus.workspaces.Workspace x4
-de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x8
 de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAdoptionService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x4
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x6
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.Workspace x20

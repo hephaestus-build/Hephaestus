@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
     private final CredentialReader credentials;
     private final WorkspaceLocks workspaces;
     private final OutlineOriginPolicy originPolicy;
+    private final WorkspaceSummaryQuery workspaceStates;
 
     @Override
     public Optional<Install> find(IntegrationRef ref) {
@@ -112,8 +115,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
             return Optional.empty();
         }
         long workspaceId = subscription.getWorkspaceId();
-        var grant = find(new IntegrationRef(
-                        IntegrationKind.OUTLINE, workspaceId, null, subscription.getConnectionId()))
+        var grant = find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null, subscription.getConnectionId()))
                 .map(Install::grant)
                 // A reconnect at another address keeps the row. Its new server must not receive work of the old one.
                 .filter(current -> current.serverUrl().equals(subscription.getServerUrl())
@@ -133,7 +135,11 @@ public class OutlineConnectionResolver implements OutlineAccess {
                 || row.getInstanceKey().isBlank()
                 || !(row.getConfig() instanceof ConnectionConfig.OutlineConfig config)
                 || config.serverUrl() == null
-                || config.serverUrl().isBlank()) return Optional.empty();
+                || config.serverUrl().isBlank()
+                || workspaceStates
+                        .findState(workspaceId)
+                        .filter(WorkspaceState::active)
+                        .isEmpty()) return Optional.empty();
         return Optional.of(row);
     }
 }

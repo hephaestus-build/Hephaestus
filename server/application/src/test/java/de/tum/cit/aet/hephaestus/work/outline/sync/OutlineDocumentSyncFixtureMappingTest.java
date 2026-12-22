@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.IOException;
 import java.io.InputStream;
@@ -126,7 +127,12 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
         var access = new OutlineConnectionResolver(
-                connections, grants, credentials, workspaces, new OutlineOriginPolicy(Set.of(SERVER_URL)));
+                connections,
+                grants,
+                credentials,
+                workspaces,
+                new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                WorkspaceSummaryFixtures.active(WORKSPACE));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(

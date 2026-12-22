@@ -307,7 +307,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private Connection connectInstallation(Workspace workspace, IntegrationState state) {
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
                 new ConnectionConfig.GitHubAppConfig(installationId, "acme", null, Set.of()));

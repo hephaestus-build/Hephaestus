@@ -236,7 +236,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         for (Workspace each : List.of(workspace, otherWorkspace)) {
             String team = each.getId().equals(workspace.getId()) ? TEAM : OTHER_TEAM;
             Connection slackConnection = new Connection(
-                    each, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, "Slack", null, Set.of()));
+                    each.getId(),
+                    IntegrationKind.SLACK,
+                    team,
+                    new ConnectionConfig.SlackConfig(team, "Slack", null, Set.of()));
             ConnectionFixtures.reachState(slackConnection, IntegrationState.ACTIVE);
             connectionRepository.save(slackConnection);
             when(credentials.resolve(new IntegrationRef(IntegrationKind.SLACK, each.getId(), null)))

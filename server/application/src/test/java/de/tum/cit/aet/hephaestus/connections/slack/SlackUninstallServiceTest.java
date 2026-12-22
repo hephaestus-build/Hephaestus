@@ -133,15 +133,14 @@ class SlackUninstallServiceTest extends BaseUnitTest {
             String slackEvent, String eventType, String correlationId) {
         when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
         when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED)))
-                .thenReturn(Optional.of(connection));
+                .thenReturn(true);
 
         uninstall(service(), slackEvent, "Ev1");
 
-        var request = ArgumentCaptor.forClass(ConnectionLifecycle.TransitionRequest.class);
-        verify(connectionLifecycle).uninstallFromProvider(eq(connection), request.capture(), eq(CHECKED));
-        assertThat(request.getValue().next()).isEqualTo(IntegrationState.UNINSTALLED);
-        assertThat(request.getValue().eventType()).isEqualTo(eventType);
-        assertThat(request.getValue().correlationId()).isEqualTo(correlationId);
+        var cause = ArgumentCaptor.forClass(ConnectionLifecycle.Cause.class);
+        verify(connectionLifecycle).uninstallFromProvider(eq(connection), cause.capture(), eq(CHECKED));
+        assertThat(cause.getValue().eventType()).isEqualTo(eventType);
+        assertThat(cause.getValue().correlationId()).isEqualTo(correlationId);
         verify(connectionStrategy).eraseLocalData(REF);
         verify(attention).report(7L, WORKSPACE, Problem.CREDENTIAL_REVOKED, false);
         assertThat(journal.facts())
@@ -205,7 +204,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     void shouldReportAndEraseNothingWhenTheOtherNoticeAlreadyEndedTheConnection() {
         when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
         when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED)))
-                .thenReturn(Optional.empty());
+                .thenReturn(false);
 
         uninstall(service(), "tokens_revoked", "EvSecond");
 
@@ -218,7 +217,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     void shouldPropagateFailedErasureToTheTransaction() {
         when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
         when(connectionLifecycle.uninstallFromProvider(eq(connection), any(), eq(CHECKED)))
-                .thenReturn(Optional.of(connection));
+                .thenReturn(true);
         doThrow(new IllegalStateException("erase failed"))
                 .when(connectionStrategy)
                 .eraseLocalData(REF);

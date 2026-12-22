@@ -126,18 +126,15 @@ public class GitHubInstallationLifecycle {
     /**
      * Disconnects the installation's connection; a connection already disconnected stays.
      *
-     * @return whether the workspace ends with the installation, as the records stand after the disconnect: an admin's
-     *     disconnect that committed first is seen
+     * @return whether this ended the workspace's source control. A workspace has at most one active source control
+     *     connection, so none is left. An admin's disconnect that committed first already ended it
      */
     private boolean recordUninstall(long workspaceId, long installationId) {
-        boolean ends = usage.endsWorkspace(workspaceId, installationId);
-        uninstalls.record(
+        return uninstalls.record(
                 GitHubInstallationUsage.ref(workspaceId, installationId),
-                // Only the uninstall that closed the workspace may close it again on redelivery.
-                ends ? GitHubInstallationUsage.PROVIDER_UNINSTALLED : "UNUSED_INSTALLATION_REMOVED",
-                GitHubInstallationUsage.correlation(installationId),
+                "PROVIDER_UNINSTALLED",
+                "provider-uninstall-github-" + installationId,
                 "GitHub reported the installation was deleted");
-        return usage.endsWorkspace(workspaceId, installationId);
     }
 
     /**

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -17,7 +16,7 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     void shouldRejectAGitLabPathBeforeBindingOrReplacingAConnection() {
         String url = "https://gitlab.example";
         var original = new ConnectionConfig.GitLabConfig(url, 42L, null, Set.of(), null);
-        var connection = new Connection(new Workspace(), IntegrationKind.GITLAB, url, original);
+        var connection = new Connection(1L, IntegrationKind.GITLAB, url, original);
         var equivalent = new ConnectionConfig.GitLabConfig("HTTPS://GitLab.example:443/", 42L, null, Set.of(), null);
         connection.setConfig(equivalent);
 
@@ -47,7 +46,7 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     @Test
     void shouldAllowEquivalentSourceSpellingButRejectRebindingABoundConnection() {
         var connection = new Connection(
-                new Workspace(),
+                1L,
                 IntegrationKind.OUTLINE,
                 "bound",
                 new ConnectionConfig.OutlineConfig("https://docs.example", null, null, Set.of()));

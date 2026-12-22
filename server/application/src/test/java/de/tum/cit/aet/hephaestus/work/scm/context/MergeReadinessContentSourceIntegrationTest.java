@@ -827,7 +827,10 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         User author = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gh-dev", github));
         Workspace team = createWorkspace("gh-course", "GH course", "gh-course", AccountType.ORG, author);
         Connection connection = new Connection(
-                team, IntegrationKind.GITHUB, "pat", new ConnectionConfig.GitHubPatConfig("gh-course", null, Set.of()));
+                team.getId(),
+                IntegrationKind.GITHUB,
+                "pat",
+                new ConnectionConfig.GitHubPatConfig("gh-course", null, Set.of()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
         Repository app = repository(github, "gh-course/app");
@@ -1035,7 +1038,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
     private void connect(Workspace target, String serverUrl) {
         Connection connection = new Connection(
-                target,
+                target.getId(),
                 IntegrationKind.GITLAB,
                 "GITLAB",
                 new ConnectionConfig.GitLabConfig(serverUrl, 42L, null, Set.of(), null));

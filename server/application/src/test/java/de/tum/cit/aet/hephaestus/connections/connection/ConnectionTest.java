@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -48,16 +47,10 @@ class ConnectionTest extends BaseUnitTest {
     void shouldReportTheMarkOnlyForAConnectionThatRunsOnItsStoredCredential() {
         Instant failedAt = Instant.parse("2026-09-05T08:00:00Z");
         Connection pat = new Connection(
-                new Workspace(),
-                IntegrationKind.GITHUB,
-                "acme",
-                new ConnectionConfig.GitHubPatConfig("x", "x", Set.of()));
+                1L, IntegrationKind.GITHUB, "acme", new ConnectionConfig.GitHubPatConfig("x", "x", Set.of()));
         pat.markCredentialRotationFailed(failedAt);
         Connection app = new Connection(
-                new Workspace(),
-                IntegrationKind.GITHUB,
-                "acme",
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+                1L, IntegrationKind.GITHUB, "acme", new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
         app.markCredentialRotationFailed(failedAt);
 
         assertThat(pat.credentialsUnreadableSince()).isEqualTo(failedAt);
@@ -67,12 +60,7 @@ class ConnectionTest extends BaseUnitTest {
     }
 
     private static Connection connection() {
-        Workspace workspace = new Workspace();
-        workspace.setId(7L);
         return new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
+                7L, IntegrationKind.GITHUB, "100", new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
     }
 }

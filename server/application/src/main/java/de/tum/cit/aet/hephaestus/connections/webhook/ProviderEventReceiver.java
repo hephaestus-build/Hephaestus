@@ -186,8 +186,7 @@ public class ProviderEventReceiver {
                 var entry = remaining.next();
                 Connection connection = entry.getValue();
                 if (connections
-                        .findAndLockLifecycleConnection(
-                                entry.getKey(), connection.getWorkspace().getId())
+                        .findAndLockLifecycleConnection(entry.getKey(), connection.getWorkspaceId())
                         .isEmpty()) {
                     remaining.remove();
                     continue;

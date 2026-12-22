@@ -187,12 +187,10 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
         assertThat(adapter.activeInstance(WORKSPACE)).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationState.class,
-            names = {"PENDING", "ACTIVE"})
-    void aGitLabConnectionThatIsNotUninstalledSyncsMembers(IntegrationState state) {
-        when(connectionQueries.findByWorkspaceId(WORKSPACE)).thenReturn(List.of(view(IntegrationKind.GITLAB, state)));
+    @Test
+    void anActiveGitLabConnectionSyncsMembers() {
+        when(connectionQueries.findByWorkspaceId(WORKSPACE))
+                .thenReturn(List.of(view(IntegrationKind.GITLAB, IntegrationState.ACTIVE)));
 
         assertThat(adapter.syncsMembers(WORKSPACE)).isTrue();
     }

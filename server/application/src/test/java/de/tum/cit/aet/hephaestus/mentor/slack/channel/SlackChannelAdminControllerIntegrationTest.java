@@ -135,7 +135,10 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         workspace = createWorkspace(
                 "slack-chan-" + System.nanoTime(), "Slack Channel Test", "slack-chan-org", AccountType.ORG, owner);
         var connection = new Connection(
-                workspace, IntegrationKind.SLACK, "T1", new ConnectionConfig.SlackConfig("T1", null, null, Set.of()));
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                "T1",
+                new ConnectionConfig.SlackConfig("T1", null, null, Set.of()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }

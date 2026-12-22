@@ -283,7 +283,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         ConnectionConfig config = isGitLab
                 ? new ConnectionConfig.GitLabConfig(origin, (long) number, null, Set.of(), null)
                 : new ConnectionConfig.GitHubPatConfig(owner, origin, Set.of());
-        var connection = new Connection(workspace, kind, null, config);
+        var connection = new Connection(workspace.getId(), kind, null, config);
         connection.setCredentials(new BearerToken("restore-test-token", null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

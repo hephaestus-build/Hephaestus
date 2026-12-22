@@ -307,7 +307,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
         var config = new ConnectionConfig.GitHubPatConfig(LOGIN, serverUrl, Set.of());
         var connection = new de.tum.cit.aet.hephaestus.connections.connection.Connection(
-                workspace, IntegrationKind.GITHUB, "pat", config);
+                workspace.getId(), IntegrationKind.GITHUB, "pat", config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, LOGIN + "/app", nativeId));

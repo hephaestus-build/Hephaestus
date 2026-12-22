@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
@@ -403,7 +403,6 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldNotRecreateAReleasedFenceOnAnOldWakeOrCredentialExpiry() {
         disconnect();
         var current = connectionRepository.findById(connection.getId()).orElseThrow();
-        long generation = current.getCredentialsGeneration();
         var ref = repairReferences
                 .findByWorkspaceIdAndConnection_Id(workspace.getId(), current.getId())
                 .getFirst();
@@ -417,7 +416,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 repair.getId(),
                 new ReleaseProviderResourceRepairRequestDTO(true, repair.getIdentityHash()));
         ProviderTeardown expiry = Objects.requireNonNull(teardowns.getIfAvailable());
-        expiry.on(new ProviderTeardownRequested(current.getId(), workspace.getId(), generation));
+        expiry.on(new ProviderTeardownRequested(current.getId(), workspace.getId()));
         assertThat(ownedRepairCount()).isZero();
         jdbcTemplate.update(
                 "UPDATE connection SET provider_teardown_requested_at = ? WHERE workspace_id = ? AND id = ?",
@@ -426,7 +425,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 current.getId());
         ScheduledLocks.free(jdbcTemplate, ProviderTeardown.class, "expire");
         expiry.expire();
-        expiry.on(new ProviderTeardownRequested(current.getId(), workspace.getId(), generation));
+        expiry.on(new ProviderTeardownRequested(current.getId(), workspace.getId()));
         assertThat(ownedRepairCount()).isZero();
         assertThat(connectionRepository.findById(current.getId()).orElseThrow().getCredentialsEncrypted())
                 .isNull();
@@ -569,20 +568,15 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         var actor = persistAccount("disconnect administrator " + UUID.randomUUID());
         connectionLifecycle.disconnect(
                 target,
-                TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
-                        "DISCONNECT",
-                        "ADMIN",
-                        actor.getId(),
-                        UUID.randomUUID().toString(),
-                        null),
+                Cause.byAccount(
+                        "DISCONNECT", "ADMIN", actor.getId(), UUID.randomUUID().toString(), null),
                 strategy(IntegrationKind.GITHUB));
     }
 
     private Connection activeGitHubConnection(Workspace owner) {
         long installationId = System.nanoTime();
         Connection github = new Connection(
-                owner,
+                owner.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
                 new ConnectionConfig.GitHubAppConfig(installationId, owner.getAccountLogin(), null, Set.of()));
@@ -595,7 +589,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         jdbcTemplate.update(
                 "UPDATE connection SET provider_teardown_requested_at = ? WHERE workspace_id = ? AND id = ?",
                 Timestamp.from(Instant.now().minus(age)),
-                target.getWorkspace().getId(),
+                target.getWorkspaceId(),
                 target.getId());
     }
 

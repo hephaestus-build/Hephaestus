@@ -41,7 +41,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldDeduplicateProblemsAndRecoverOnlyAnExistingIncident() {
         Connection connection = connection();
-        long workspace = connection.getWorkspace().getId();
+        long workspace = connection.getWorkspaceId();
         long id = connection.getId();
         var problem = IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED;
         attention.report(id, workspace, problem, true);
@@ -67,7 +67,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldNotReadAnotherWorkspaceOrPersistARolledBackIncident() {
         Connection connection = connection();
-        long workspace = connection.getWorkspace().getId();
+        long workspace = connection.getWorkspaceId();
         long id = connection.getId();
         assertThat(attention.isCurrent(new IntegrationAttentionChangedEvent(
                         id,
@@ -185,7 +185,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         var workspace =
                 createWorkspace("attention-" + suffix, "Attention test", "attention-org", AccountType.ORG, owner);
         return connections.save(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 "T" + suffix,
                 new ConnectionConfig.SlackConfig("T" + suffix, "Attention test", null, Set.of())));

@@ -128,7 +128,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private void connect(Workspace workspace, IntegrationKind kind, ConnectionConfig config) {
-        Connection connection = new Connection(workspace, kind, kind.name(), config);
+        Connection connection = new Connection(workspace.getId(), kind, kind.name(), config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }

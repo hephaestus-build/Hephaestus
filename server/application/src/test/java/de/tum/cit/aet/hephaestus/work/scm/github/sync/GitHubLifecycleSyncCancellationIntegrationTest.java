@@ -312,7 +312,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         ConnectionConfig config = app
                 ? new ConnectionConfig.GitHubAppConfig(123L, workspace.getAccountLogin(), null, Set.of())
                 : new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of());
-        Connection connection = new Connection(workspace, IntegrationKind.GITHUB, "initial-group", config);
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, "initial-group", config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
         assertThat(syncTargets.getSyncTargetsForScope(workspace.getId())).hasSize(2);

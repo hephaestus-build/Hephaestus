@@ -22,13 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ConnectionQuery
         implements ConnectionQueries,
-                ConnectionQueries.SourceRemoval,
                 ConnectionQueries.Activity,
                 ConnectionQueries.ActiveSources,
                 SyncConnections,
                 IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
-    private final ConnectionAuditRepository audit;
     private final ActiveScmConnections activeScm;
 
     @Override
@@ -102,21 +100,6 @@ public class ConnectionQuery
         return !connections
                 .findViewsInState(workspaceId, kind, state, Limit.of(1))
                 .isEmpty();
-    }
-
-    @Override
-    public boolean endsWorkspaceSource(IntegrationRef ref, String eventType, String correlationId) {
-        var connection = referenced(ref).orElse(null);
-        if (connection == null || connection.state() == IntegrationState.PENDING) return false;
-        boolean readsThroughAnother = connections
-                .findByWorkspaceIdAndStateAndKindIn(
-                        ref.workspaceId(), IntegrationState.ACTIVE, ActiveScmConnections.SCM_KINDS)
-                .stream()
-                .anyMatch(active -> active.getId() != connection.id());
-        if (readsThroughAnother) return false;
-        return connection.state() != IntegrationState.UNINSTALLED
-                || audit.canResumeSourceRemoval(
-                        connection.id(), ref.workspaceId(), eventType, correlationId, ActiveScmConnections.SCM_KINDS);
     }
 
     @Override

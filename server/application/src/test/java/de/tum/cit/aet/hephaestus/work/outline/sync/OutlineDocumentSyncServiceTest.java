@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
@@ -158,7 +159,12 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
         var access = new OutlineConnectionResolver(
-                connections, grants, credentials, workspaces, new OutlineOriginPolicy(Set.of(SERVER_URL)));
+                connections,
+                grants,
+                credentials,
+                workspaces,
+                new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                WorkspaceSummaryFixtures.active(WORKSPACE));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
@@ -338,7 +344,12 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var scheduler = new OutlineDocumentSyncScheduler(
                 mock(ConnectionQueries.class),
                 new OutlineConnectionResolver(
-                        connections, grants, credentials, workspaces, new OutlineOriginPolicy(Set.of(SERVER_URL))),
+                        connections,
+                        grants,
+                        credentials,
+                        workspaces,
+                        new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                        WorkspaceSummaryFixtures.active(WORKSPACE)),
                 service(10),
                 collectionRepository,
                 mock(SyncJobService.class));

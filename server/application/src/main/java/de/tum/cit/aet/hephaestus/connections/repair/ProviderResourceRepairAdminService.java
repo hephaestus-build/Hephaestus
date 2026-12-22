@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.HashSet;
@@ -33,6 +34,7 @@ public class ProviderResourceRepairAdminService {
     private final ProviderResourceRepairs coordination;
     private final ProviderResourceRegistrations registrations;
     private final ConfigAuditPort audit;
+    private final WorkspaceSummaryQuery workspaces;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -42,12 +44,14 @@ public class ProviderResourceRepairAdminService {
             ConnectionProviderRepairRepository references,
             ProviderResourceRepairs coordination,
             ProviderResourceRegistrations registrations,
-            ConfigAuditPort audit) {
+            ConfigAuditPort audit,
+            WorkspaceSummaryQuery workspaces) {
         this.repairs = repairs;
         this.references = references;
         this.coordination = coordination;
         this.registrations = registrations;
         this.audit = audit;
+        this.workspaces = workspaces;
     }
 
     @Transactional(readOnly = true)
@@ -73,6 +77,8 @@ public class ProviderResourceRepairAdminService {
         var repairsPage = repairs.readPage(PageRequest.of(page, size, Sort.by("createdAt", "id")));
         var owners =
                 references.readOwners(repairsPage.stream().map(row -> row.id()).toList());
+        var owningWorkspaces = workspaces.findAllByIds(
+                owners.stream().map(owner -> owner.workspaceId()).toList());
         var replacements = references.readReplacementCandidates(
                 repairsPage.stream().map(row -> row.id()).toList());
         return OffsetPageDTO.from(repairsPage.map(row -> {
@@ -82,8 +88,10 @@ public class ProviderResourceRepairAdminService {
             return ProviderResourceRepairDTO.from(
                     row,
                     holding.stream()
-                            .map(owner ->
-                                    new ProviderResourceRepairDTO.OwnerDTO(owner.connectionId(), owner.workspaceSlug()))
+                            .map(owner -> new ProviderResourceRepairDTO.OwnerDTO(
+                                    owner.connectionId(),
+                                    Objects.requireNonNull(owningWorkspaces.get(owner.workspaceId()))
+                                            .slug()))
                             .toList(),
                     replacements.stream()
                             .filter(owner -> owner.repairId().equals(row.id()))

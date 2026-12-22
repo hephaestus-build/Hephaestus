@@ -219,7 +219,7 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 | `ConversationTurnCompletion.billTakenBack` | Each model call already has its ledger row, so a repeat bills nothing twice; the cost metric can repeat. |
 | `ConversationTurnCompletion.settle` | Settles the remaining conversation-copy claims by their persisted receipt identity. |
 | `SlackThreadEventScheduler.onReviewCompleted` | A version check advances the reviewed watermark to the same thread timestamp. |
-| `ProviderTeardown.on` | Connection lock, credentials generation and pending teardown state fence the work. Provider teardown calls retain their external-effect limitation. |
+| `ProviderTeardown.on` | The connection lock, the ended state and the pending removal on the row fence the work. Provider teardown calls retain their external-effect limitation. |
 | `ExportGenerationWorker.on` | Locks the export row and assembles only a pending export; bundle and ready state commit together. |
 | `AccountHardDeleteSweeper.on` | The erasure locks the account and its request and skips each store that it already erased. A purge that does not finish stays `DELETING` for the hourly sweep. |
 | `AccountSecurityEmailListener.on` | Resolves the security-event recipient and sends SMTP outside a transaction; delivery can repeat after a crash. |

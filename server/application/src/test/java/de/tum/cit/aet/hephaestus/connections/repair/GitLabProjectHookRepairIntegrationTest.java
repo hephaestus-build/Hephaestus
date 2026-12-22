@@ -171,7 +171,8 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactions.execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "project-hooks-" + UUID.randomUUID().toString().substring(0, 8)));
-            Connection connection = new Connection(workspace, IntegrationKind.GITLAB, Long.toString(groupId), stored);
+            Connection connection =
+                    new Connection(workspace.getId(), IntegrationKind.GITLAB, Long.toString(groupId), stored);
             connection.setCredentials(new BearerToken("project-hook-token", null), converter);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
             return connections.saveAndFlush(connection);
@@ -182,10 +183,8 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
     private record Captured(UUID id, Resource resource) {}
 
     private List<Captured> repairsOf(Connection owner) {
-        var found = Objects.requireNonNull(transactions.execute(status ->
-                references
-                        .findByWorkspaceIdAndConnection_Id(owner.getWorkspace().getId(), owner.getId())
-                        .stream()
+        var found = Objects.requireNonNull(transactions.execute(
+                status -> references.findByWorkspaceIdAndConnection_Id(owner.getWorkspaceId(), owner.getId()).stream()
                         .map(ConnectionProviderRepair::getRepair)
                         .map(repair -> new Captured(repair.getId(), repair.resource()))
                         .toList()));
@@ -199,7 +198,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "group-hook-" + UUID.randomUUID().toString().substring(0, 8)));
             Connection connection = new Connection(
-                    workspace,
+                    workspace.getId(),
                     IntegrationKind.GITLAB,
                     Long.toString(groupId),
                     new ConnectionConfig.GitLabConfig(ORIGIN, groupId, 77L, Set.of(), null));
@@ -211,21 +210,21 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 .createNativeQuery(
                         "UPDATE connection SET config = " + config + " WHERE id = :id AND workspace_id = :workspaceId")
                 .setParameter("id", owner.getId())
-                .setParameter("workspaceId", owner.getWorkspace().getId())
+                .setParameter("workspaceId", owner.getWorkspaceId())
                 .executeUpdate());
         return owner;
     }
 
     private @Nullable Long versionOf(Connection owner) {
         return connections
-                .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
+                .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                 .orElseThrow()
                 .getVersion();
     }
 
     private ConnectionConfig.GitLabConfig configOf(Connection owner) {
         return (ConnectionConfig.GitLabConfig) connections
-                .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
+                .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                 .orElseThrow()
                 .getConfig();
     }
@@ -245,7 +244,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(Map.of(7L, 40L, 8L, 41L));
 
         transactions.executeWithoutResult(status -> registrations.requestRemoval(connections
-                .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
+                .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                 .orElseThrow()));
         List<Captured> pending = repairsOf(owner);
         pending.forEach(repair -> dispatcher.dispatch(repair.id()));
@@ -264,7 +263,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(Map.of(7L, 40L, 8L, 41L));
 
         registrations.releaseHooks(
-                owner.getWorkspace().getId(),
+                owner.getWorkspaceId(),
                 owner.getId(),
                 List.of(projectHook(7L, 40L)),
                 config -> ((ConnectionConfig.GitLabConfig) config).withoutProjectHooks(Set.of(7L)));
@@ -293,8 +292,8 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         long repairs = rows.count();
 
         try (var _ = RunningMigration.start(dataSource)) {
-            assertThatThrownBy(() ->
-                            registrations.beginRegistration(owner.getWorkspace().getId(), owner.getId(), registration))
+            assertThatThrownBy(
+                            () -> registrations.beginRegistration(owner.getWorkspaceId(), owner.getId(), registration))
                     .isInstanceOf(MaintenanceInProgressException.class);
         }
 
@@ -312,13 +311,13 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 ProviderResourceAdapter.gitLabProjectParent(groupId, 8L),
                 MARKER,
                 HASH);
-        UUID intent = registrations.beginRegistration(owner.getWorkspace().getId(), owner.getId(), registration);
+        UUID intent = registrations.beginRegistration(owner.getWorkspaceId(), owner.getId(), registration);
         created.add(intent);
         gitlab.computeIfAbsent(8L, ignored -> new ConcurrentHashMap<>()).put(51L, URL);
         // A concurrent change to the connection supersedes the registration.
         transactions.executeWithoutResult(status -> {
             Connection current = connections
-                    .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
+                    .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                     .orElseThrow();
             current.setConfig(((ConnectionConfig.GitLabConfig) current.getConfig())
                     .withProjectExclusions(new ConnectionConfig.GitLabProjectExclusions(Set.of(999L), Map.of())));
@@ -326,7 +325,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         });
 
         boolean adopted = registrations.completeRegistration(
-                owner.getWorkspace().getId(),
+                owner.getWorkspaceId(),
                 owner.getId(),
                 intent,
                 config -> ((ConnectionConfig.GitLabConfig) config).withProjectHook(8L, 51L, HASH, MARKER));
@@ -351,7 +350,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         Long version = versionOf(owner);
 
         boolean recorded = registrations.recordOwnership(
-                owner.getWorkspace().getId(),
+                owner.getWorkspaceId(),
                 owner.getId(),
                 version,
                 stored -> ((ConnectionConfig.GitLabConfig) stored).withWebhookOwnership(77L, HASH, null));
@@ -362,7 +361,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         assertThat(repairsOf(owner)).isEmpty();
         // A reconcile that read the connection before the first one recorded it records nothing.
         assertThat(registrations.recordOwnership(
-                        owner.getWorkspace().getId(),
+                        owner.getWorkspaceId(),
                         owner.getId(),
                         version,
                         stored -> ((ConnectionConfig.GitLabConfig) stored).withWebhookOwnership(77L, "other", null)))
@@ -375,14 +374,14 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         Connection owner = releaseCandidateGroupHook("config - 'webhookOwnershipHash'");
         transactions.executeWithoutResult(status -> {
             Connection stored = connections
-                    .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
+                    .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                     .orElseThrow();
             ConnectionFixtures.reachState(stored, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(stored);
         });
 
         assertThat(registrations.recordOwnership(
-                        owner.getWorkspace().getId(),
+                        owner.getWorkspaceId(),
                         owner.getId(),
                         versionOf(owner),
                         stored -> ((ConnectionConfig.GitLabConfig) stored).withWebhookOwnership(77L, HASH, null)))
@@ -395,7 +394,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         Connection owner = releaseCandidateGroupHook("config - 'webhookOwnershipHash'");
 
         assertThatThrownBy(() -> registrations.recordOwnership(
-                        owner.getWorkspace().getId(),
+                        owner.getWorkspaceId(),
                         owner.getId(),
                         versionOf(owner),
                         stored -> ((ConnectionConfig.GitLabConfig) stored).withWebhookOwnership(78L, HASH, null)))

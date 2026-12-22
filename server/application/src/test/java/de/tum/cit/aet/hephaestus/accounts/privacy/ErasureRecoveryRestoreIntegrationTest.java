@@ -255,7 +255,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         ownerAccount = accountId(owner);
         long installationId = System.nanoTime();
         var github = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
                 new ConnectionConfig.GitHubAppConfig(installationId, workspace.getAccountLogin(), null, Set.of()));
@@ -274,8 +274,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var backup = Backup.of(jdbc, workspace.getId());
         connectionLifecycle.disconnect(
                 connection,
-                ConnectionLifecycle.TransitionRequest.byAccount(
-                        IntegrationState.UNINSTALLED,
+                ConnectionLifecycle.Cause.byAccount(
                         "DISCONNECT",
                         "ADMIN",
                         persistAccount("restore administrator " + UUID.randomUUID())
@@ -1691,7 +1690,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private long outlineConnection() {
         var outline = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "team-" + workspace.getId(),
                 new ConnectionConfig.OutlineConfig("https://outline.example.test", null, null, Set.of()));

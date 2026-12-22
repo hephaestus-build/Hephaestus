@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -46,7 +47,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -392,17 +392,10 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     /** Disconnects the connection and connects it again on its own row, with the same token. */
     private void reconnect(long connectionId, Workspace workspace, IntegrationKind kind) {
-        for (IntegrationState state : List.of(IntegrationState.UNINSTALLED, IntegrationState.ACTIVE)) {
-            connectionLifecycle.transition(
-                    connections.findById(connectionId).orElseThrow(),
-                    new ConnectionLifecycle.TransitionRequest(
-                            state,
-                            "INITIATE",
-                            "SYSTEM",
-                            "manual-authority-test",
-                            UUID.randomUUID().toString(),
-                            "Reconnected while a lookup was answered"));
-        }
+        ConnectionFixtures.end(
+                connectionLifecycle, connections.findById(connectionId).orElseThrow());
+        ConnectionFixtures.connect(
+                connectionLifecycle, connections.findById(connectionId).orElseThrow());
         tokenReplacement.replace(workspace.getId(), kind, new BearerToken(tokenOf(workspace), null), null);
     }
 
@@ -479,21 +472,13 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace = workspaces.saveAndFlush(workspace);
         Connection unsaved = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 source.getServerUrl(),
                 new ConnectionConfig.GitLabConfig(source.getServerUrl(), 42L, null, Set.of(), null));
         unsaved.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         Connection connection = connections.saveAndFlush(unsaved);
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        "manual-authority-test",
-                        UUID.randomUUID().toString(),
-                        "Source connected"));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
         return workspace;
     }
 
@@ -505,7 +490,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     private Workspace gitHubTokenWorkspace(String slug, @Nullable String serverUrl) {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 null,
                 new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), serverUrl, Set.of()));

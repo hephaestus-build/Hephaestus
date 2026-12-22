@@ -44,7 +44,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -160,10 +159,8 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
     }
 
     private static Connection activeGithubConnection() {
-        Workspace workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
         Connection connection = new Connection(
-                workspace,
+                WORKSPACE_ID,
                 IntegrationKind.GITHUB,
                 "100",
                 new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of()));

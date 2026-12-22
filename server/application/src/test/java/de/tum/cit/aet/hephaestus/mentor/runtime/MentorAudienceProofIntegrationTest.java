@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
@@ -206,15 +206,8 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
         RequestRef opened = Objects.requireNonNull(ask(connection, team, "U3" + suffix, account));
         ScopeStamp admitted = storedStamp(opened);
 
-        connectionLifecycle.transition(
-                connections.findById(connection).orElseThrow(),
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "SLACK_APP_UNINSTALLED",
-                        "SYSTEM",
-                        null,
-                        UUID.randomUUID().toString(),
-                        "Audience proof"));
+        ConnectionFixtures.end(
+                connectionLifecycle, connections.findById(connection).orElseThrow());
 
         assertThat(currentIn(admitted, connection)).isFalse();
         assertThat(ask(connection, team, "U3" + suffix, account)).isNull();
@@ -311,19 +304,11 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
 
     private long slackConnection(String team) {
         var created = connections.saveAndFlush(new Connection(
-                home,
+                home.getId(),
                 IntegrationKind.SLACK,
                 team,
                 new ConnectionConfig.SlackConfig(team, "Engineering", null, Set.of())));
-        connectionLifecycle.transition(
-                created,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_CONNECTED",
-                        "SYSTEM",
-                        null,
-                        UUID.randomUUID().toString(),
-                        "Audience proof"));
+        ConnectionFixtures.connect(connectionLifecycle, created);
         return Objects.requireNonNull(created.getId());
     }
 

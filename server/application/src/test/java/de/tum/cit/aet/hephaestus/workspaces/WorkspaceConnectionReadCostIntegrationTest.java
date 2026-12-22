@@ -65,7 +65,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
     void shouldReadConnectionMetadataOnceWhenBuildingWorkspaceDetails() {
         var workspace = workspace(owner, 0);
         var slack = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 "TREADCOST",
                 new ConnectionConfig.SlackConfig("TREADCOST", "Read cost", null, Set.of()));
@@ -90,7 +90,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         ConnectionFixtures.reachState(github, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(github);
         var gitlab = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "read-group",
                 new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, 7L, Set.of(), null));
@@ -198,7 +198,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var workspace = workspace(owner, 0);
         long installation = workspace.getId() + 20000;
         var recent = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
                 new ConnectionConfig.GitHubAppConfig(
@@ -269,7 +269,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 workspace, Objects.requireNonNull(account.getId()), Membership.WorkspaceRole.OWNER);
         long installation = workspace.getId() + 10000;
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
                 new ConnectionConfig.GitHubAppConfig(

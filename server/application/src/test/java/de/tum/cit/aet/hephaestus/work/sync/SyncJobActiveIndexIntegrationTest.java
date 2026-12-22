@@ -95,7 +95,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 AccountType.ORG,
                 owner);
         connection = connectionRepository.save(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "200",
                 new ConnectionConfig.GitHubAppConfig(200L, "sync-index-org", null, Set.of())));
@@ -466,13 +466,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThatThrownBy(() -> connectionLifecycle.disconnect(
                         connection,
-                        ConnectionLifecycle.TransitionRequest.byAccount(
-                                IntegrationState.UNINSTALLED,
-                                "DISCONNECT",
-                                "ADMIN",
-                                null,
-                                "disconnect-race-test",
-                                "disconnect"),
+                        ConnectionLifecycle.Cause.byAccount(
+                                "DISCONNECT", "ADMIN", null, "disconnect-race-test", "disconnect"),
                         mock(ConnectionStrategy.class)))
                 .isInstanceOf(ConnectionBusyException.class)
                 .hasMessageContaining("active sync job");
@@ -497,15 +492,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         // which is deliberately unfenced.
         SyncJob active = activeJob();
 
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "WORKSPACE_PURGED",
-                        "SYSTEM",
-                        "workspace-purge",
-                        "purge-with-active-job",
-                        "Cascade from workspace PURGE"));
+        ConnectionFixtures.end(connectionLifecycle, connection);
 
         assertThat(connectionRepository
                         .findById(connection.getId())

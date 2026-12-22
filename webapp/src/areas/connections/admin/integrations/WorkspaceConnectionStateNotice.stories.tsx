@@ -11,23 +11,13 @@ import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice
  * explained.
  *
  * Every integration shares this component, so the states read identically wherever they appear.
- * Severity is graded on consequence, not on enum: UNINSTALLED means *nothing is syncing* and warrants
- * a warning; PENDING resolves on its own and stays plain.
+ * UNINSTALLED means *nothing is syncing*, so it warrants a warning.
  */
 const meta = preview.meta({
 	component: WorkspaceConnectionStateNotice,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { displayName: "Slack" },
-});
-
-/** Setup is still finishing. Nothing is owed, so this states the fact and doesn't shout. */
-export const Pending = meta.story({
-	args: { connectionState: "PENDING" },
-	play: async ({ canvas }) => {
-		canvas.getByText(/finishing setup/iu);
-		await expect(canvas.queryByText(/slack is pending/iu)).not.toBeInTheDocument();
-	},
 });
 
 /** The app was removed — a warning, because sync has stopped. */
@@ -114,14 +104,14 @@ export const CredentialUnreadable = meta.story({
 });
 
 /** Both conditions at once: the state notice follows the credential notice, each in its own words. */
-export const CredentialUnreadableWhilePending = meta.story({
+export const CredentialUnreadableWhileUninstalled = meta.story({
 	args: {
-		connectionState: "PENDING",
+		connectionState: "UNINSTALLED",
 		credentialsUnreadableSince: daysBefore(2),
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/the stored token cannot be read/iu);
-		await expect(canvas.getByText(/finishing setup/iu)).toBeVisible();
+		await expect(canvas.getByText(/the app was removed/iu)).toBeVisible();
 	},
 });
 

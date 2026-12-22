@@ -26,11 +26,8 @@ import java.util.Objects;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
@@ -158,12 +155,9 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         });
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationState.class,
-            names = {"PENDING", "UNINSTALLED"})
-    void shouldStoreADeliveryOnlyWhenItsConnectionIsActive(IntegrationState inactive) {
-        var connection = connect(inactive);
+    @Test
+    void shouldStoreADeliveryOnlyWhenItsConnectionIsActive() {
+        var connection = connect(IntegrationState.UNINSTALLED);
         var delivery = delivery(connection, handledEvent(), UUID.randomUUID().toString());
         double before = rejected("connection-not-active");
 
@@ -180,7 +174,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
         transactions.executeWithoutResult(status -> {
             long id = Objects.requireNonNull(connection.getId());
-            long workspaceId = Objects.requireNonNull(connection.getWorkspace().getId());
+            long workspaceId = connection.getWorkspaceId();
             connections.acquireLifecycleLock(id, workspaceId);
             var resumed = connections.findByIdAndWorkspaceId(id, workspaceId).orElseThrow();
             ConnectionFixtures.reachState(resumed, IntegrationState.ACTIVE);
@@ -198,16 +192,15 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         workspace.setAccountLogin("inbound-" + workspace.getId());
         var connection = connection(workspaces.save(workspace));
         ConnectionFixtures.reachState(connection, state);
-        // The save returns a copy whose workspace is not loaded, and a delivery can name the workspace's account.
-        return Objects.requireNonNull(transactions.execute(status -> {
-            var saved = connections.saveAndFlush(connection);
-            Hibernate.initialize(saved.getWorkspace());
-            return saved;
-        }));
+        return connections.saveAndFlush(connection);
+    }
+
+    protected final Workspace workspace(Connection connection) {
+        return workspaces.findById(connection.getWorkspaceId()).orElseThrow();
     }
 
     protected final Connection connection(Workspace workspace, String instanceKey, ConnectionConfig config) {
-        return new Connection(workspace, kind(), instanceKey, config);
+        return new Connection(workspace.getId(), kind(), instanceKey, config);
     }
 
     protected final HttpStatus post(Delivery delivery) {
@@ -228,7 +221,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                 .queryForList(
                         "SELECT payload FROM provider_event WHERE workspace_id = ?",
                         byte[].class,
-                        connection.getWorkspace().getId())
+                        connection.getWorkspaceId())
                 .stream()
                 .map(payload -> new String(payload, StandardCharsets.UTF_8))
                 .toList();

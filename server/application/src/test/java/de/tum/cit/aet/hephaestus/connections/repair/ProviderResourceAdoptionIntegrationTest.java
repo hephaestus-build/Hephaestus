@@ -163,8 +163,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(provider.live).containsExactly(provider.freshRemoteKey());
         assertThat(provider.accepted).containsExactly(provider.oldRemoteKey());
         assertThat(connections
-                        .findByIdAndWorkspaceId(
-                                fresh.getId(), fresh.getWorkspace().getId())
+                        .findByIdAndWorkspaceId(fresh.getId(), fresh.getWorkspaceId())
                         .orElseThrow()
                         .getState())
                 .isEqualTo(IntegrationState.ACTIVE);
@@ -189,8 +188,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(request(context, old)).isEmpty();
         assertThat(provider.accepted).isEmpty();
         assertThat(connections
-                        .findByIdAndWorkspaceId(
-                                holder.getId(), holder.getWorkspace().getId())
+                        .findByIdAndWorkspaceId(holder.getId(), holder.getWorkspaceId())
                         .orElseThrow()
                         .getState())
                 .isEqualTo(IntegrationState.ACTIVE);
@@ -214,26 +212,24 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 ProviderResourceAdapter.fingerprint(provider.hookUrl(false)));
         UUID intent = Objects.requireNonNull(context.transactions()
                 .execute(status -> context.registrations()
-                        .beginRegistration(owner.getWorkspace().getId(), owner.getId(), registration)));
+                        .beginRegistration(owner.getWorkspaceId(), owner.getId(), registration)));
         created.add(intent);
         context.transactions().executeWithoutResult(status -> {
             Connection current = connections
-                    .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
+                    .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                     .orElseThrow();
             ConnectionFixtures.reachState(current, IntegrationState.UNINSTALLED);
         });
         Boolean adopted = context.transactions()
                 .execute(status -> context.registrations()
                         .completeRegistration(
-                                owner.getWorkspace().getId(),
+                                owner.getWorkspaceId(),
                                 owner.getId(),
                                 intent,
                                 ignored -> provider.config(false, false)));
         assertThat(adopted).isFalse();
         List<UUID> cleanup =
-                references
-                        .findByWorkspaceIdAndConnection_Id(owner.getWorkspace().getId(), owner.getId())
-                        .stream()
+                references.findByWorkspaceIdAndConnection_Id(owner.getWorkspaceId(), owner.getId()).stream()
                         .map(ref -> ref.getRepair().getId())
                         .toList();
         created.addAll(cleanup);
@@ -243,8 +239,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         cleanup.forEach(context.dispatcher()::dispatch);
         assertThat(provider.live).doesNotContain(provider.oldRemoteKey());
         assertThat(connections
-                        .findByIdAndWorkspaceId(
-                                owner.getId(), owner.getWorkspace().getId())
+                        .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                         .orElseThrow()
                         .getState())
                 .isEqualTo(IntegrationState.UNINSTALLED);
@@ -363,7 +358,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                         .coordinate(
                                 context.repairs().resources(ProviderResourceRepairs.ref(old), old.getConfig(), null)));
         var reconnect = CompletableFuture.supplyAsync(() -> connectionAdmin.createInlineConnection(
-                old.getWorkspace().getId(),
+                old.getWorkspaceId(),
                 IntegrationKind.GITLAB,
                 provider.inline(old, "fresh-credential-" + old.getId()),
                 null));
@@ -373,7 +368,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                         .executeWithoutResult(status -> assertThat(jdbc.queryForObject(
                                         "SELECT id FROM connection WHERE workspace_id = ? AND id = ? FOR UPDATE NOWAIT",
                                         Long.class,
-                                        old.getWorkspace().getId(),
+                                        old.getWorkspaceId(),
                                         old.getId()))
                                 .isEqualTo(old.getId())));
         assertThat(reconnect.get(20, TimeUnit.SECONDS).connection().getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -428,8 +423,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Instant delayed = rows.findById(other).orElseThrow().getNextAttemptAt();
         context.dispatcher().dispatch(id);
         assertThat(provider.accepted).isEmpty();
-        var restored = new ConnectionCredentialsReplacedEvent(
-                old.getId(), old.getWorkspace().getId(), old.getKind());
+        var restored = new ConnectionCredentialsReplacedEvent(old.getId(), old.getWorkspaceId(), old.getKind());
         context.transactions()
                 .executeWithoutResult(status -> rows.findById(id)
                         .orElseThrow()
@@ -463,7 +457,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection old = Objects.requireNonNull(context.transactions().execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("inline-wake-" + UUID.randomUUID()));
             String instance = kind == IntegrationKind.GITLAB ? "99" : provider.origin();
-            var owner = new Connection(workspace, kind, instance, provider.config(false, false));
+            var owner = new Connection(workspace.getId(), kind, instance, provider.config(false, false));
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
             owner.setCredentials(provider.credential(false), converter);
             return connections.saveAndFlush(owner);
@@ -477,7 +471,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         long lifecycle = old.getLifecycleGeneration();
 
         var result = connectionAdmin.createInlineConnection(
-                old.getWorkspace().getId(), kind, provider.inline(old, "restored-" + UUID.randomUUID()), null);
+                old.getWorkspaceId(), kind, provider.inline(old, "restored-" + UUID.randomUUID()), null);
         Connection reconnected = result.connection();
 
         assertThat(result.created()).isFalse();
@@ -498,7 +492,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider.adapter);
         Connection owner = owner(provider, false, false, IntegrationState.ACTIVE);
-        long workspace = owner.getWorkspace().getId();
+        long workspace = owner.getWorkspaceId();
         attention.observeCredential(IntegrationKind.GITLAB, workspace, provider.oldRemoteKey(), true);
         assertThat(current(owner).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
 
@@ -563,8 +557,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         });
 
         context.dispatcher()
-                .on(new ConnectionCredentialsReplacedEvent(
-                        old.getId(), old.getWorkspace().getId(), old.getKind()));
+                .on(new ConnectionCredentialsReplacedEvent(old.getId(), old.getWorkspaceId(), old.getKind()));
 
         assertThat(rows.existsById(id)).isFalse();
         assertThat(rows.findById(registration).orElseThrow().getState())
@@ -577,26 +570,23 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 "UPDATE connection SET provider_teardown_requested_at = CASE WHEN ? THEN now() END"
                         + " WHERE workspace_id = ? AND id = ?",
                 requested,
-                connection.getWorkspace().getId(),
+                connection.getWorkspaceId(),
                 connection.getId());
     }
 
     private Connection current(Connection connection) {
         return connections
-                .findByIdAndWorkspaceId(
-                        connection.getId(), connection.getWorkspace().getId())
+                .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
                 .orElseThrow();
     }
 
     private List<UUID> request(Context context, Connection owner) {
         List<UUID> ids = context.transactions().execute(status -> {
             Connection current = connections
-                    .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
+                    .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                     .orElseThrow();
             context.registrations().requestRemoval(current);
-            return references
-                    .findByWorkspaceIdAndConnection_Id(owner.getWorkspace().getId(), owner.getId())
-                    .stream()
+            return references.findByWorkspaceIdAndConnection_Id(owner.getWorkspaceId(), owner.getId()).stream()
                     .map(reference -> reference.getRepair().getId())
                     .toList();
         });
@@ -615,7 +605,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                             new IntegrationRef(provider.kind, workspace.getId(), provider.instanceKey(fresh)),
                             config,
                             credential);
-            Connection connection = new Connection(workspace, provider.kind, provider.instanceKey(fresh), config);
+            Connection connection =
+                    new Connection(workspace.getId(), provider.kind, provider.instanceKey(fresh), config);
             connection.setCredentials(credential, converter);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
             return connections.saveAndFlush(connection);
@@ -627,7 +618,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "repair-owner-" + UUID.randomUUID().toString().substring(0, 8)));
             Connection connection = new Connection(
-                    workspace, provider.kind, provider.instanceKey(fresh), provider.config(fresh, sameBot));
+                    workspace.getId(), provider.kind, provider.instanceKey(fresh), provider.config(fresh, sameBot));
             connection.setCredentials(provider.credential(fresh), converter);
             ConnectionFixtures.reachState(connection, state);
             return connections.saveAndFlush(connection);

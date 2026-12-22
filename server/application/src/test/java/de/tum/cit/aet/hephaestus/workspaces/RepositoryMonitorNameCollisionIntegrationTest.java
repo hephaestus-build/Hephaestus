@@ -42,7 +42,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         workspaces.saveAndFlush(workspace);
         long installation = workspace.getId() + 10000;
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
                 new ConnectionConfig.GitHubAppConfig(installation, "old", null, Set.of()));
@@ -74,7 +74,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspaces.saveAndFlush(workspace);
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "group",
                 new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));

@@ -354,7 +354,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
         // An Outline document of the person in another team than the copy's.
         var connection = new Connection(
-                scenario.owner().workspace(),
+                scenario.owner().workspace().getId(),
                 IntegrationKind.OUTLINE,
                 DOCUMENT_TEAM,
                 new ConnectionConfig.OutlineConfig(origin, null, null, Set.of()));

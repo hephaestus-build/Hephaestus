@@ -58,14 +58,14 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
     private PlatformTransactionManager transactions;
 
     @Test
-    void shouldReadTheCurrentCredentialForRestoreInOneQueryWithoutPrintingItsToken() {
+    void shouldReadTheCurrentCredentialForRestoreInTwoReadsWithoutPrintingItsToken() {
         var workspace = workspace("token-restore");
         var gitlab = gitLab(workspace);
 
         var read = reads.measure(
                 () -> credentials.withReadOnlyToken(workspace.getId()).orElseThrow());
 
-        assertThat(read.cost().statements()).isEqualTo(1);
+        assertThat(read.cost().statements()).isEqualTo(2);
         assertThat(read.value().connectionId()).isEqualTo(gitlab.getId());
         assertThat(read.value().bearer()).isEqualTo(new BearerToken("glpat-stored-token", null));
         assertThat(read.value().toString()).doesNotContain("glpat-stored-token");
@@ -76,7 +76,7 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
     void shouldResolveAPersonalAccessTokenScopeInTwoReads() {
         Workspace workspace = workspace("token-pat");
         Connection pat = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "pat-" + workspace.getId(),
                 new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of()));
@@ -143,7 +143,7 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
         var read = reads.measure(() -> tokens.access(workspace.getId(), IntegrationKind.GITLAB));
 
         assertThat(read.value()).isEqualTo(new ScmAccess(false, ScmConnection.NONE, null));
-        assertThat(read.cost().statements()).isEqualTo(1);
+        assertThat(read.cost().statements()).isEqualTo(3);
     }
 
     @Test
@@ -193,7 +193,7 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
 
     private Connection gitLab(Workspace workspace) {
         Connection gitlab = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "gitlab-" + workspace.getId(),
                 new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 7L, null, Set.of(), null));

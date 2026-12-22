@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261222093800-1" author="hephaestus">
+        <!-- A committed rename can outlive its Liquibase history write. Retry only skips the exact constraint. -->
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <sqlCheck expectedResult="0">
+                SELECT count(*) FROM pg_constraint c
+                WHERE c.conrelid = 'connection'::regclass AND c.conname = 'sfk_connection_workspace'
+                  AND c.contype = 'f' AND c.convalidated AND NOT c.condeferrable
+                  AND c.confrelid = 'workspace'::regclass
+                  AND c.confdeltype = 'a' AND c.confupdtype = 'a' AND c.confmatchtype = 's'
+                  AND ARRAY['workspace_id'] = ARRAY(
+                      SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY AS k(num, pos)
+                      JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.num ORDER BY k.pos)
+                  AND ARRAY['id'] = ARRAY(
+                      SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY AS k(num, pos)
+                      JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.num ORDER BY k.pos)
+            </sqlCheck>
+        </preConditions>
+        <comment>A connection stores the ID of its workspace. Rename the foreign key for this scalar column without changing its check or its delete rule.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE connection RENAME CONSTRAINT fk_connection_workspace TO sfk_connection_workspace;
+        </sql>
+        <rollback>
+            <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE connection RENAME CONSTRAINT sfk_connection_workspace TO fk_connection_workspace;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

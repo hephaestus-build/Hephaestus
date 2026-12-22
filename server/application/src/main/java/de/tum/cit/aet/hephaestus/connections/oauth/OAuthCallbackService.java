@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
@@ -19,18 +18,15 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityNotFoundException;
 import java.io.Serial;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -60,24 +56,16 @@ public class OAuthCallbackService {
     private static final Logger log = LoggerFactory.getLogger(OAuthCallbackService.class);
 
     /**
-     * The kinds whose instance one workspace holds at a time: the states in which a connection holds it, the unique
-     * index that settles a race the check here cannot, and the words that name it to the person connecting.
+     * The kinds whose instance one workspace holds at a time with an active connection: the unique index that settles a
+     * race the check here cannot, and the words that name the instance to the person connecting.
      */
-    private record ExclusiveInstance(Set<IntegrationState> holdingStates, String index, String noun, String provider) {}
+    private record ExclusiveInstance(String index, String noun, String provider) {}
 
     private static final Map<IntegrationKind, ExclusiveInstance> EXCLUSIVE_INSTANCES = Map.of(
             IntegrationKind.SLACK,
-            new ExclusiveInstance(
-                    Set.of(IntegrationState.ACTIVE),
-                    "uq_connection_one_active_slack_per_team",
-                    "Slack workspace",
-                    "Slack"),
+            new ExclusiveInstance("uq_connection_one_active_slack_per_team", "Slack workspace", "Slack"),
             IntegrationKind.GITHUB,
-            new ExclusiveInstance(
-                    EnumSet.complementOf(EnumSet.of(IntegrationState.UNINSTALLED)),
-                    "uq_connection_one_github_installation",
-                    "GitHub App installation",
-                    "GitHub"));
+            new ExclusiveInstance("uq_connection_one_github_installation", "GitHub App installation", "GitHub"));
 
     /** The unique indexes that allow a workspace one active connection. */
     private static final Set<String> ONE_FOR_EACH_WORKSPACE = Set.of(
@@ -184,25 +172,21 @@ public class OAuthCallbackService {
     private Connection firstConnection(StateBinding attempt, ConnectFinalization.Completed completed) {
         // Held first, as an automatic bind does. It refuses a removed workspace, which may have no connection to show
         // it.
-        Workspace workspace = workspaceRoots.beginConnection(attempt.workspaceId());
+        workspaceRoots.beginConnection(attempt.workspaceId());
         var sameKind = connectionsOfKind(attempt);
         String instanceKey = completed.instanceKey();
         Optional<Connection> known = sameKind.stream()
                 .filter(connection -> instanceKey.equals(connection.getInstanceKey()))
                 .findFirst();
         if (known.isEmpty() || known.get().getState() != IntegrationState.ACTIVE) requireUnchanged(attempt, sameKind);
-        // A request that an earlier version started and nobody finished left a row without an instance.
-        return known.or(() -> sameKind.stream()
-                        .filter(connection -> connection.getInstanceKey() == null)
-                        .findFirst())
-                .orElseGet(() -> {
-                    connectedElsewhere(attempt.kind(), attempt.workspaceId(), instanceKey, attempt.actorAccountId())
-                            .ifPresent(conflict -> {
-                                throw new InstanceConnectedElsewhereException(conflict, null);
-                            });
-                    return connectionRepository.save(new Connection(
-                            workspace, attempt.kind(), instanceKey, Objects.requireNonNull(completed.config())));
-                });
+        return known.orElseGet(() -> {
+            connectedElsewhere(attempt.kind(), attempt.workspaceId(), instanceKey, attempt.actorAccountId())
+                    .ifPresent(conflict -> {
+                        throw new InstanceConnectedElsewhereException(conflict, null);
+                    });
+            return connectionRepository.save(new Connection(
+                    attempt.workspaceId(), attempt.kind(), instanceKey, Objects.requireNonNull(completed.config())));
+        });
     }
 
     /**
@@ -215,8 +199,8 @@ public class OAuthCallbackService {
      * controller translates both into HTTP 409.
      */
     public Connection completeConnection(
-            Connection pending, ConnectFinalization.Completed completed, @Nullable Long actorAccountId) {
-        return complete(pending.getKind(), pending.getWorkspace().getId(), completed, actorAccountId, () -> pending);
+            Connection named, ConnectFinalization.Completed completed, @Nullable Long actorAccountId) {
+        return complete(named.getKind(), named.getWorkspaceId(), completed, actorAccountId, () -> named);
     }
 
     private Connection complete(
@@ -281,10 +265,10 @@ public class OAuthCallbackService {
         var adapters =
                 strategies.stream().filter(s -> s.kind() == target.kind()).toList();
         adapters.forEach(adapter -> adapter.holdForCompletion(target));
-        Connection pending = chosen.get();
+        Connection row = chosen.get();
         Connection current = registrations.prepareCredentialCompletion(
-                pending,
-                completed.config() == null ? pending.getConfig() : completed.config(),
+                row,
+                completed.config() == null ? row.getConfig() : completed.config(),
                 completed.credentials(),
                 completed.exchangeAttemptId());
         Connection connection = resolveCompletionTarget(current, completed, actorAccountId);
@@ -293,16 +277,7 @@ public class OAuthCallbackService {
         connection.setCredentials(completed.credentials(), credentialBundleConverter);
         connection = connectionRepository.save(connection);
 
-        String correlationId = "oauth-" + completed.instanceKey() + "-" + UUID.randomUUID();
-        connection = connectionLifecycle.transition(
-                connection,
-                TransitionRequest.byAccount(
-                        IntegrationState.ACTIVE,
-                        "OAUTH_COMPLETE",
-                        "USER",
-                        actorAccountId,
-                        correlationId,
-                        completed.displayName()));
+        connection = connectionLifecycle.connect(connection, completed, actorAccountId);
         adapters.forEach(adapter -> adapter.afterCompletion(target));
         log.info(
                 "OAuth complete: kind={} workspace={} connection={} instanceKey={} actor={}",
@@ -326,14 +301,14 @@ public class OAuthCallbackService {
     private void validateTarget(Connection connection, String instanceKey, @Nullable Long actorAccountId) {
         validateLocalTarget(connection, instanceKey);
         if (!EXCLUSIVE_INSTANCES.containsKey(connection.getKind()) || instanceKey.isBlank()) return;
-        Optional<String> conflict = connectedElsewhere(
-                connection.getKind(), connection.getWorkspace().getId(), instanceKey, actorAccountId);
+        Optional<String> conflict =
+                connectedElsewhere(connection.getKind(), connection.getWorkspaceId(), instanceKey, actorAccountId);
         if (conflict.isPresent()) throw new InstanceConnectedElsewhereException(conflict.get(), null);
     }
 
     private void validateLocalTarget(Connection connection, String instanceKey) {
         if (!EXCLUSIVE_INSTANCES.containsKey(connection.getKind()) || instanceKey.isBlank()) return;
-        long workspaceId = connection.getWorkspace().getId();
+        long workspaceId = connection.getWorkspaceId();
         var existing = connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(
                 workspaceId, connection.getKind(), instanceKey);
         if (existing.isPresent() && !Objects.equals(existing.get().getId(), connection.getId())) {
@@ -357,7 +332,7 @@ public class OAuthCallbackService {
                 || connection.getInstanceKey() == null
                 || instanceKey.equals(connection.getInstanceKey())) return connection;
         return connectionRepository.save(new Connection(
-                connection.getWorkspace(),
+                connection.getWorkspaceId(),
                 connection.getKind(),
                 instanceKey,
                 completed.config() == null ? connection.getConfig() : completed.config()));
@@ -374,25 +349,26 @@ public class OAuthCallbackService {
             return Optional.empty();
         }
         return connectionRepository
-                .findAllByKindAndInstanceKeyAndStateIn(kind, instanceKey, exclusive.holdingStates())
+                .findAllByKindAndInstanceKeyAndStateIn(kind, instanceKey, Set.of(IntegrationState.ACTIVE))
                 .stream()
-                .map(Connection::getWorkspace)
-                .filter(owner -> owner.getId() != workspaceId)
+                .map(Connection::getWorkspaceId)
+                .filter(owner -> owner != workspaceId)
                 .findFirst()
+                .flatMap(workspaces::findById)
                 .map(owner -> {
                     log.warn(
                             "Rejected {} connect: instanceKey={} is held by workspace={}, target workspace={}",
                             kind,
                             sanitizeForLog(instanceKey),
-                            owner.getId(),
+                            owner.id(),
                             workspaceId);
-                    return administers(owner.getId(), actorAccountId)
+                    return administers(owner.id(), actorAccountId)
                             ? "This "
                                     + exclusive.noun()
                                     + " is already connected to the Hephaestus workspace \""
-                                    + owner.getDisplayName()
+                                    + owner.displayName()
                                     + "\" ("
-                                    + owner.getWorkspaceSlug()
+                                    + owner.slug()
                                     + "). Disconnect "
                                     + exclusive.provider()
                                     + " there before you connect it here."
@@ -420,7 +396,7 @@ public class OAuthCallbackService {
             connection.setDisplayName(completed.displayName());
         }
         // Slack finalization can return resolved team metadata.
-        // A null config retains the pending connection metadata.
+        // A null config keeps the config of the row.
         if (completed.config() != null) {
             connection.setConfig(refreshedConfig(connection, completed.config()));
         }

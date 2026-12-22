@@ -32,7 +32,7 @@ public interface WorkspaceCreation {
 
     /**
      * The created workspace. A caller in another module refers to it by {@code id}; {@code row} is only for handing on
-     * to a service that still takes the entity, such as the one that provisions its connection.
+     * to a service that still takes the entity, such as the one that builds the response.
      */
     record Created(long id, Workspace row) {}
 

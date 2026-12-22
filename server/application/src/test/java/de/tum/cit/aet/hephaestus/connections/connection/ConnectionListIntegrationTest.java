@@ -89,7 +89,10 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private long connection(Workspace workspace, String team, IntegrationState state) {
         var connection = new Connection(
-                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, team, null, Set.of()));
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                team,
+                new ConnectionConfig.SlackConfig(team, team, null, Set.of()));
         connection.setCredentials(new BearerToken("synthetic", null), converter);
         ConnectionFixtures.reachState(connection, state);
         return connections.saveAndFlush(connection).getId();

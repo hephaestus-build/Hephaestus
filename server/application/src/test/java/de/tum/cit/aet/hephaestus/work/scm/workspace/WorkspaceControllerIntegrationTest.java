@@ -427,7 +427,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private void seedGitHubAppConnection(Workspace workspace) {
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "100",
                 new ConnectionConfig.GitHubAppConfig(100L, "app-token", null, Set.of()));
@@ -716,7 +716,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         connectActivitySource(
                 joined, source == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider());
         Connection slack = new Connection(
-                joined,
+                joined.getId(),
                 IntegrationKind.SLACK,
                 "T-answer",
                 new ConnectionConfig.SlackConfig("T-answer", "Engineering", null, Set.of()));
@@ -828,17 +828,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ensureOwnerMembership(gitHub);
         seedGitHubAppConnection(gitHub);
         Workspace disconnected = seedActiveGitLabWorkspace("selection-disconnected", 7601L);
-        connectionLifecycle.transition(
+        ConnectionFixtures.end(
+                connectionLifecycle,
                 connectionRepository
                         .findActive(disconnected.getId(), IntegrationKind.GITLAB)
-                        .orElseThrow(),
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "TEST_DISCONNECTED",
-                        "SYSTEM",
-                        "selection-test",
-                        UUID.randomUUID().toString(),
-                        "Disconnected"));
+                        .orElseThrow());
 
         for (Workspace refused : List.of(gitHub, disconnected)) {
             webTestClient
@@ -1385,7 +1379,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 createWorkspace("github-suspended", "GitHub suspended", "github-suspended", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "7001",
                 new ConnectionConfig.GitHubAppConfig(7001L, "github-suspended", null, Set.of()));

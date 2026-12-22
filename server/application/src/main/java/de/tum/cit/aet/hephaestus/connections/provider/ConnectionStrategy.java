@@ -102,8 +102,7 @@ public interface ConnectionStrategy extends CapabilityImplementation {
     sealed interface ConnectFinalization permits ConnectFinalization.Completed, ConnectFinalization.Failed {
         /**
          * Successful finalization. Nullable {@code config} lets strategies stamp vendor
-         * metadata onto the Connection row; null keeps the placeholder set by
-         * {@code findOrCreatePendingConnection}.
+         * metadata onto the Connection row; null keeps the config that the row has.
          */
         record Completed(
                 String instanceKey,

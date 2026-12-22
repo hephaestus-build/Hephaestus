@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
@@ -218,18 +218,10 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         workspace = workspaces.saveAndFlush(workspace);
         workspaceIds.add(workspace.getId());
         var config = new ConnectionConfig.GitLabConfig(fixture.server(), fixture.groupId(), null, Set.of(), null);
-        var connection = new Connection(workspace, IntegrationKind.GITLAB, fixture.server(), config);
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, fixture.server(), config);
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "CONNECT",
-                        "SYSTEM",
-                        "live-proof",
-                        UUID.randomUUID().toString(),
-                        "Identity proof"));
+        ConnectionFixtures.connect(connectionLifecycle, connection);
         Repository repository =
                 projects.syncProject(workspace.getId(), fixture.projectPath()).orElseThrow();
         repositoryIds.add(repository.getId());

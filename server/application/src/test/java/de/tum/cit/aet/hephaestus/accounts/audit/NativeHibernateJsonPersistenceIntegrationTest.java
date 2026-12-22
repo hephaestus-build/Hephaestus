@@ -51,7 +51,7 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
         var workspace = WorkspaceTestFixtures.activeWorkspace("native-json-text");
         currentEntityManager.persist(workspace);
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "text-fixture",
                 new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
@@ -113,7 +113,7 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
                 LocalDate.of(2027, 1, 1), Instant.parse("2026-10-01T12:00:00Z"));
         var config = new ConnectionConfig.GitLabConfig(
                 "https://typed.example", 42L, null, Set.of("merge_requests"), metadata);
-        var connection = new Connection(workspace, IntegrationKind.GITLAB, "typed-fixture", config);
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, "typed-fixture", config);
         currentEntityManager.persist(connection);
         var node = mapper.readTree("{\"hash\":\"sha256:abc\",\"nested\":[1,true,null,\"雪\"]}");
         var job = new ReviewJob();

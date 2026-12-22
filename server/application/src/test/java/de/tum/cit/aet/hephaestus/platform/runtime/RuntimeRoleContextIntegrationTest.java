@@ -347,7 +347,10 @@ class RuntimeRoleContextIntegrationTest {
         String actor = "UROLEACTOR";
         String otherMember = "UROLEOTHER";
         var connection = new Connection(
-                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                team,
+                new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         application.getBean(ConnectionRepository.class).saveAndFlush(connection);
         linkSlackMember(application, workspace, team, actor);

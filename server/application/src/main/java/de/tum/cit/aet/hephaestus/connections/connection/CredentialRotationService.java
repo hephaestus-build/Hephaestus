@@ -75,7 +75,7 @@ public class CredentialRotationService {
                 connection.markCredentialRotationFailed(clock.instant());
                 quarantined.add(new Quarantined(
                         connection.getId(),
-                        connection.getWorkspace().getId(),
+                        connection.getWorkspaceId(),
                         connection.getKind(),
                         undecryptable.getMessage()));
                 continue;

@@ -69,6 +69,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -151,6 +152,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRepository;
 
     @Autowired
+    private WorkspaceSummaryQuery workspaceStates;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
@@ -225,7 +229,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         workspaceId = workspace.getId();
 
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "team-1",
                 new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
@@ -282,7 +286,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     private long formerTeam() {
         var other = new Connection(
-                workspaceRepository.findById(workspaceId).orElseThrow(),
+                workspaceId,
                 IntegrationKind.OUTLINE,
                 "team-2",
                 new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
@@ -365,7 +369,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 connectionGrants,
                 credentialReader,
                 workspaceLocks,
-                new OutlineOriginPolicy(Set.of(SERVER_URL)));
+                new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                workspaceStates);
         var handler = new OutlineWebhookMessageHandler(
                 admitting, scheduler, JsonMapper.builder().build());
         var deletion = new ProviderEvent(

@@ -69,7 +69,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     private void connect(Workspace workspace) {
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 "T" + workspace.getId(),
                 new ConnectionConfig.SlackConfig("T" + workspace.getId(), null, null, Set.of()));

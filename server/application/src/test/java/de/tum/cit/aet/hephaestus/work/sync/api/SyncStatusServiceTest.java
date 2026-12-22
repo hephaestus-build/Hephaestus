@@ -125,15 +125,6 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void getStatus_pendingConnection_healthIsPending() {
-        when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
-                .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.PENDING, "100")));
-
-        assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.PENDING);
-    }
-
-    @Test
     void getStatus_disconnectedConnection_healthIsDisconnected() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(

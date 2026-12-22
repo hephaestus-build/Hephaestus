@@ -94,6 +94,15 @@ public sealed interface ConnectionConfig
         return this;
     }
 
+    /** Forgets what was registered at the provider. An activation starts from this, and an ending leaves this. */
+    default ConnectionConfig withoutRegistrations() {
+        return switch (this) {
+            case GitLabConfig gitlab -> gitlab.withoutWebhooks();
+            case OutlineConfig outline -> outline.withWebhookSubscription(null, null);
+            case GitHubAppConfig _, GitHubPatConfig _, SlackConfig _, FigmaConfig _ -> this;
+        };
+    }
+
     default ConnectionConfig updatedBy(UnaryOperator<ConnectionConfig> mutator) {
         ConnectionConfig next = Objects.requireNonNull(mutator.apply(this), "Connection config");
         if (!next.getClass().equals(getClass()))
@@ -315,10 +324,10 @@ public sealed interface ConnectionConfig
                     failure);
         }
 
-        /** The new token has no health history and must not take over a group hook pending removal. */
+        /** The new token has no health history and must not take over a hook pending removal. */
         @Override
         public GitLabConfig reconnected() {
-            return withTokenMetadata(null).withGitlabWebhookId(null);
+            return withTokenMetadata(null).withoutWebhooks();
         }
 
         public GitLabConfig withTokenMetadata(@Nullable GitLabTokenMetadata metadata) {

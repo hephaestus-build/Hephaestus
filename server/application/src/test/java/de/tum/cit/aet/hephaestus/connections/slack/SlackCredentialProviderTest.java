@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverte
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,10 +43,8 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     @Test
     void activeConnection_decryptsBotToken() {
         long workspaceId = 17L;
-        Workspace ws = new Workspace();
-        ws.setId(workspaceId);
         Connection connection = new Connection(
-                ws,
+                workspaceId,
                 IntegrationKind.SLACK,
                 "T12345",
                 new ConnectionConfig.SlackConfig("T12345", "Acme", null, Set.of()));

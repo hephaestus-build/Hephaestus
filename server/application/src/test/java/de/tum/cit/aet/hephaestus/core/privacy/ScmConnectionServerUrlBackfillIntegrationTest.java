@@ -38,7 +38,7 @@ class ScmConnectionServerUrlBackfillIntegrationTest extends BaseIntegrationTest 
     private long connection(String slug, IntegrationKind kind, ConnectionConfig config) {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(slug));
         return connections
-                .saveAndFlush(new Connection(workspace, kind, slug, config))
+                .saveAndFlush(new Connection(workspace.getId(), kind, slug, config))
                 .getId();
     }
 

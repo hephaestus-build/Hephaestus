@@ -87,7 +87,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         var replacementRoute = outlineRoutes.issue();
         String subscription = UUID.randomUUID().toString();
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "https://outline.example",
                 new ConnectionConfig.OutlineConfig(

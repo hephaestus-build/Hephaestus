@@ -157,7 +157,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         tutor = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "coach", instance));
         workspace = createWorkspace("work-context", "Work context", "work-context", AccountType.ORG, student);
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "GITLAB",
                 new ConnectionConfig.GitLabConfig(INSTANCE, 42L, null, Set.of(), null));

@@ -69,6 +69,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> NAMESPACE_WAITS = Set.of("holdBeforeConnection", "ensure");
 
+    private static final Set<String> LIFECYCLE_ACTIVATIONS = Set.of("connect", "connectNew");
+
     private static final Set<String> ACTIVATIONS = Set.of("toInstallation", "withGitHubToken", "withGitLabToken");
 
     private static final Set<String> COPY_FENCE_WAITS =
@@ -310,8 +312,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     /**
      * A wait for the copy fence, or an entry point that waits for it before it returns: a namespace registration, or a
-     * connection activation. The entry points are named because their wait sits two or three calls deep. A transition
-     * counts whatever its target state, because the rule cannot read the state.
+     * connection activation. The entry points are named because their wait sits two or three calls deep.
      */
     private static boolean copyFenceWait(JavaCodeUnitAccess<?> access) {
         JavaClass owner = access.getTargetOwner();
@@ -319,7 +320,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         return (owner.isAssignableTo(PersonDataCopyFence.class) && COPY_FENCE_WAITS.contains(name))
                 || owner.isAssignableTo(IdentityProviderLookup.Registration.class)
                 || (owner.isEquivalentTo(SourceProviderNamespaces.class) && NAMESPACE_WAITS.contains(name))
-                || (owner.isEquivalentTo(ConnectionLifecycle.class) && name.equals("transition"))
+                || (owner.isEquivalentTo(ConnectionLifecycle.class) && LIFECYCLE_ACTIVATIONS.contains(name))
                 || (owner.isEquivalentTo(ConnectWorkspace.class) && ACTIVATIONS.contains(name));
     }
 
@@ -340,6 +341,9 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static boolean workspaceLock(JavaCodeUnitAccess<?> access) {
         return rowLock(access, WorkspaceRepository.class)
                 || rowLock(access, WorkspaceSummaryQuery.class)
+                // It shares the workspace before the connection.
+                || (access.getTargetOwner().isAssignableTo(ConnectionGrants.class)
+                        && GRANT_LOCKS.contains(access.getName()))
                 || (access.getTargetOwner().isEquivalentTo(ProviderSyncLocks.class)
                         && access.getName().startsWith("lock"));
     }

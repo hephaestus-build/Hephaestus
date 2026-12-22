@@ -8,13 +8,9 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -29,9 +25,6 @@ class WorkspaceConnector implements ConnectWorkspace {
     private final SourceProviderNamespaces sourceNamespaces;
     private final ProviderResourceRepairs resourceRepairs;
     private final CredentialBundleConverter credentialConverter;
-
-    @PersistenceContext
-    private @Nullable EntityManager entityManager;
 
     @Override
     @Transactional
@@ -50,10 +43,9 @@ class WorkspaceConnector implements ConnectWorkspace {
             if (instanceKey.equals(existing.getInstanceKey())) {
                 continue;
             }
-            connectionLifecycle.transition(
+            connectionLifecycle.replace(
                     existing,
-                    new TransitionRequest(
-                            IntegrationState.UNINSTALLED,
+                    new Cause(
                             "REPLACED_BY_INSTALL",
                             "SYSTEM",
                             "github-install-" + installationId,
@@ -80,19 +72,15 @@ class WorkspaceConnector implements ConnectWorkspace {
         }
 
         if (connection.getState() != IntegrationState.ACTIVE) {
-            connection = connectionLifecycle.transition(
+            // A connection that ended is refused, and the refusal rolls back what the caller wrote for the bind.
+            connectionLifecycle.connectNew(
                     connection,
-                    new TransitionRequest(
-                            IntegrationState.ACTIVE,
-                            Connection.AUTOMATIC_BIND,
+                    new Cause(
+                            "INSTALL_BIND",
                             "GITHUB_WEBHOOK",
                             "github-install-" + installationId,
                             correlationId,
                             "Linked workspace to GitHub App installation " + installationId));
-            // An admin can end the connection after the caller looked. A bind that the history already holds then
-            // changes nothing, so roll back what the caller wrote for it.
-            if (connection.getState() != IntegrationState.ACTIVE)
-                throw new IllegalStateException("Only a person can connect installation " + installationId + " again");
         }
     }
 
@@ -137,10 +125,9 @@ class WorkspaceConnector implements ConnectWorkspace {
                 .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
                 .orElseGet(() -> create(workspaceId, kind, instanceKey, config, displayName));
         if (connection.getState() != IntegrationState.ACTIVE) {
-            connection = connectionLifecycle.transition(
+            connection = connectionLifecycle.connectNew(
                     connection,
-                    new TransitionRequest(
-                            IntegrationState.ACTIVE,
+                    new Cause(
                             "PAT_PROVISIONED",
                             "SYSTEM",
                             "scm-connection-provisioner",
@@ -159,8 +146,7 @@ class WorkspaceConnector implements ConnectWorkspace {
             String instanceKey,
             ConnectionConfig config,
             @Nullable String displayName) {
-        var workspace = Objects.requireNonNull(entityManager).getReference(Workspace.class, workspaceId);
-        Connection fresh = new Connection(workspace, kind, instanceKey, config);
+        Connection fresh = new Connection(workspaceId, kind, instanceKey, config);
         fresh.setDisplayName(displayName);
         return connectionRepository.save(fresh);
     }

@@ -105,7 +105,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         workspace = createWorkspace(
                 "sync-ws-" + System.nanoTime(), "Sync Observability Test", "sync-org", AccountType.ORG, owner);
         connection = connectionRepository.save(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "100",
                 new ConnectionConfig.GitHubAppConfig(100L, "sync-org", null, Set.of())));
@@ -121,7 +121,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         otherWorkspace = createWorkspace(
                 "sync-other-ws-" + System.nanoTime(), "Other Tenant", "other-org", AccountType.ORG, otherOwner);
         otherConnection = connectionRepository.save(new Connection(
-                otherWorkspace,
+                otherWorkspace.getId(),
                 IntegrationKind.GITHUB,
                 "200",
                 new ConnectionConfig.GitHubAppConfig(200L, "other-org", null, Set.of())));

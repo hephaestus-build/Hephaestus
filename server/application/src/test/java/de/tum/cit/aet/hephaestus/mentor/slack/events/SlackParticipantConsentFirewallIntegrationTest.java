@@ -372,7 +372,10 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     void permanentErasureControl_survivesConsentOptIn_andDoesNotSuppressAnotherTeamOrPerson() {
         Workspace workspace = workspaceRepository.findById(workspaceId).orElseThrow();
         connectionRepository.saveAndFlush(new Connection(
-                workspace, IntegrationKind.SLACK, TEAM, new ConnectionConfig.SlackConfig(TEAM, null, null, Set.of())));
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                TEAM,
+                new ConnectionConfig.SlackConfig(TEAM, null, null, Set.of())));
         IdentityProvider provider = identityProviderRepository.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         UUID suppressionId = databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), OPTED_OUT_USER, TEAM);

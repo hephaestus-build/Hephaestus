@@ -17,7 +17,7 @@ public final class OutlineTestFixtures {
 
     public static Connection connection(ConnectionRepository connections, Workspace workspace) {
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 UUID.randomUUID().toString(),
                 new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));

@@ -65,7 +65,8 @@ public final class WorkspaceTestFixtures {
         Workspace saved = workspaceRepository.save(builder.build());
         ConnectionConfig.GitHubAppConfig cfg = new ConnectionConfig.GitHubAppConfig(
                 installationId, saved.getAccountLogin(), /* serverUrl */ null, Set.of());
-        Connection connection = new Connection(saved, IntegrationKind.GITHUB, Long.toString(installationId), cfg);
+        Connection connection =
+                new Connection(saved.getId(), IntegrationKind.GITHUB, Long.toString(installationId), cfg);
         connection.setDisplayName(saved.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connectionRepository.save(connection);
@@ -90,7 +91,7 @@ public final class WorkspaceTestFixtures {
     /** Gives {@code workspace} an active GitLab connection to {@code serverUrl}. */
     public static void connectGitLab(ConnectionRepository connectionRepository, Workspace workspace, String serverUrl) {
         ConnectionConfig.GitLabConfig cfg = new ConnectionConfig.GitLabConfig(serverUrl, 42L, null, Set.of(), null);
-        Connection connection = new Connection(workspace, IntegrationKind.GITLAB, serverUrl, cfg);
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, serverUrl, cfg);
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connectionRepository.save(connection);

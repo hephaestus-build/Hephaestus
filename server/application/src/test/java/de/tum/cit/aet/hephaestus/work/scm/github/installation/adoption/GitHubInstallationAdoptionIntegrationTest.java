@@ -134,7 +134,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     void shouldKeepAnInstallationThatAWorkspaceAlreadyHas() {
         Workspace existing = createWorkspace(login, login, login, AccountType.ORG, persistUser("holder-" + accountId));
         connections.save(new Connection(
-                existing,
+                existing.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
                 new ConnectionConfig.GitHubAppConfig(installationId, login, null, Set.of())));
@@ -430,7 +430,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         Workspace workspace =
                 createWorkspace(login, login, login, AccountType.USER, persistUser("holder-" + accountId));
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(earlier),
                 new ConnectionConfig.GitHubAppConfig(earlier, login, null, Set.of()));

@@ -1379,7 +1379,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountType(type);
         workspace = workspaces.saveAndFlush(workspace);
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 slug,
                 new ConnectionConfig.GitHubAppConfig(1L, login, null, Set.of()));
@@ -2244,7 +2244,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             String team = "T" + index;
             Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-" + index));
             connections.saveAndFlush(new Connection(
-                    workspace,
+                    workspace.getId(),
                     IntegrationKind.SLACK,
                     team,
                     new ConnectionConfig.SlackConfig(team, null, null, Set.of())));
@@ -2353,7 +2353,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         String outlineSubject = "00000000-0000-4000-8000-000000000042";
         link(targetAccount, outline, outlineSubject, null);
         var outlineConnection = connections.saveAndFlush(new Connection(
-                workspaces.findById(firstWorkspace).orElseThrow(),
+                firstWorkspace,
                 IntegrationKind.OUTLINE,
                 "",
                 new ConnectionConfig.OutlineConfig(outline.getServerUrl(), null, null, Set.of())));

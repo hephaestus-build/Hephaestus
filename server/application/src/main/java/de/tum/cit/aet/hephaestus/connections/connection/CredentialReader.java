@@ -137,7 +137,7 @@ public class CredentialReader {
             Optional<CredentialBundle> credentials = connection.credentials(converter);
             if (recordReadability && ciphertext != null && connection.getCredentialsRotationFailedAt() != null) {
                 Long id = connection.getId();
-                Long workspaceId = connection.getWorkspace().getId();
+                long workspaceId = connection.getWorkspaceId();
                 record(() -> connectionRepository.markCredentialsReadable(id, workspaceId, ciphertext));
             }
             return credentials;
@@ -146,7 +146,7 @@ public class CredentialReader {
         } catch (EncryptionException undecryptable) {
             Long id = connection.getId();
             if (recordReadability && id != null && ciphertext != null) {
-                Long workspaceId = connection.getWorkspace().getId();
+                long workspaceId = connection.getWorkspaceId();
                 Instant now = clock.instant();
                 record(() -> connectionRepository.markCredentialsUnreadable(id, workspaceId, ciphertext, now));
             }

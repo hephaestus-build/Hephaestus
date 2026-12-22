@@ -28,33 +28,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
     private JdbcTemplate jdbc;
 
     @Test
-    void shouldFindAConnectionEventOnlyInItsOwnWorkspace() {
-        var owner = persistUser("audit-owner");
-        Workspace first = createWorkspace("audit-first", "First audit", "audit-first", AccountType.ORG, owner);
-        Workspace second = createWorkspace("audit-second", "Second audit", "audit-second", AccountType.ORG, owner);
-        Connection firstConnection = connection(first, "TAUDIT1");
-        audits.saveAndFlush(new ConnectionAudit(
-                firstConnection,
-                "INITIATE",
-                null,
-                IntegrationState.ACTIVE,
-                "ADMIN",
-                "audit-owner",
-                "audit-test",
-                null));
-
-        assertThat(audits.containsEvent(firstConnection.getId(), first.getId(), "INITIATE", "audit-test"))
-                .isTrue();
-        assertThat(audits.containsEvent(firstConnection.getId(), second.getId(), "INITIATE", "audit-test"))
-                .isFalse();
-    }
-
-    /**
-     * A GitHub installation binds under one key for its whole life, so the replay guard must still find a year-old
-     * bind: the row stays, without the admin who acted or the reason they gave.
-     */
-    @Test
-    void shouldRemoveTheActorOfEveryWorkspacesConnectionAuditAfterItsRetentionAndKeepTheReplayGuard() {
+    void shouldRemoveTheActorOfEveryWorkspacesConnectionAuditAfterItsRetention() {
         var owner = persistUser("retention-owner");
         Workspace first = createWorkspace("retention-first", "First", "retention-first", AccountType.ORG, owner);
         Workspace second = createWorkspace("retention-second", "Second", "retention-second", AccountType.ORG, owner);
@@ -94,23 +68,11 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
                         expired,
                         inside))
                 .containsExactly(inside);
-        assertThat(audits.containsEvent(firstConnection.getId(), first.getId(), "INSTALL_BIND", "install-bind-1"))
-                .as("a year-old bind still stops its replay")
-                .isTrue();
-        assertThat(audits.containsEvent(secondConnection.getId(), second.getId(), "DISCONNECT", "disconnect-2"))
-                .isTrue();
     }
 
     private ConnectionAudit event(Connection connection, String type, String correlationId, String detail) {
-        return audits.saveAndFlush(new ConnectionAudit(
-                connection,
-                type,
-                IntegrationState.PENDING,
-                IntegrationState.ACTIVE,
-                "ADMIN",
-                "retention-owner",
-                correlationId,
-                detail));
+        return audits.save(new ConnectionAudit(
+                connection, type, null, IntegrationState.ACTIVE, "ADMIN", "retention-owner", correlationId, detail));
     }
 
     private long recordedDaysAgo(ConnectionAudit audit, int days) {
@@ -122,7 +84,7 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
 
     private Connection connection(Workspace workspace, String teamId) {
         return connections.saveAndFlush(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 teamId,
                 new ConnectionConfig.SlackConfig(teamId, teamId, null, Set.of())));

@@ -231,10 +231,8 @@ A refused transition changes none of them.
 ```mermaid
 stateDiagram-v2
     accTitle: Provider connection lifecycle
-    accDescr: A connection starts pending, can activate or disconnect, and can reconnect with verified authority.
-    [*] --> PENDING
-    PENDING --> ACTIVE: CONNECT
-    PENDING --> UNINSTALLED: DISCONNECT
+    accDescr: A connection starts active, can disconnect, and can reconnect with verified authority.
+    [*] --> ACTIVE: provider confirmed
     ACTIVE --> UNINSTALLED: DISCONNECT
     UNINSTALLED --> ACTIVE: RECONNECT (verified)
 ```
@@ -242,22 +240,25 @@ stateDiagram-v2
 A reconnect reuses the connection row and its audit history.
 It advances the lifecycle generation so that work from an earlier connection lifetime cannot apply to it.
 Thus this lifecycle has no terminal state; it declares the reason with `@ContinuingLifecycle`.
-`INITIATE` authorizes reconnect for each provider after its strategy verified fresh credentials.
-`OAUTH_COMPLETE` authorizes reconnect only for GitHub and Slack, after their verified OAuth flow.
-GitLab and Outline do not use that OAuth authority.
-These event names are internal authority from the connection use case, not caller-supplied state changes.
+Only the result of a check at the provider authorizes a reconnect: `ConnectionLifecycle.connect` takes what the strategy returned.
+That result must name the instance of the connection.
+`connectNew` takes no such result, and it refuses a connection that ended.
+The event name in the history authorizes nothing.
 
 `ConnectionLifecycle` first coordinates provider identities, then holds the scoped connection lifecycle lock and reads the current row again.
-It skips a recorded event and refuses an illegal transition before local erasure, cancellation or state writes.
-The audit identity includes the connection, event type and correlation ID, including a null correlation ID.
-The unique database index remains the last duplicate fence.
+Each way to end a connection takes the same locks in the same order, and first the workspace row.
+It refuses an illegal transition before local erasure, cancellation or state writes.
+It also refuses a caller that read an earlier lifecycle generation, so a late request cannot end a later connection.
+No transition reads `connection_audit`: it is the history for people.
 [Provider resource removal and adoption](./provider-resource-repair.mdx) owns the resource, credential and generation fences.
 
 The OAuth flow of a first connection writes no connection row before the provider confirms.
-The completion then creates the row and activates it in one transaction, so a flow that nobody finishes leaves no `PENDING` row.
+The completion then creates the row and activates it in one transaction, so a flow that nobody finishes leaves no connection.
+A new connection needs no check at the provider, but only in the transaction that creates it.
 The completion refuses a first connection if a connection of that kind changed its state after the person started.
 There is one exception: the person authorized the instance that is active now, and the completion refreshes it.
 
 A connection has no pause. A pause belongs to the workspace ([Workspace status](#workspace-status)).
-Earlier releases could suspend a connection, so `connection_audit` can hold the state `SUSPENDED`.
-The checks on `connection_audit` accept this value. No code maps these rows to `IntegrationState`.
+Earlier releases could suspend a connection and stored a connection before the provider confirmed it.
+Thus `connection_audit` can hold the states `SUSPENDED` and `PENDING`.
+The checks on `connection_audit` accept these values. No code maps these rows to `IntegrationState`.

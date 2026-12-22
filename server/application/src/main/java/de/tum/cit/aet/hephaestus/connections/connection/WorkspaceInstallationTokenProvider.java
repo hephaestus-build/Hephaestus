@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Exposes the {@link InstallationTokenProvider} SPI on top of the connection registry: one read of the workspace's
- * lifecycle status and one of its active SCM connection, whose configuration and credential decide the rest.
+ * active SCM connection, whose configuration and credential decide the rest, and one of its lifecycle status.
  */
 @Component
 public class WorkspaceInstallationTokenProvider implements InstallationTokenProvider {
@@ -30,10 +30,6 @@ public class WorkspaceInstallationTokenProvider implements InstallationTokenProv
 
     @Override
     public ScmAccess access(Long scopeId, IntegrationKind kind) {
-        if (!workspaces.isActive(scopeId)) {
-            // An inactive scope must not call the provider, so its connection is not read.
-            return new ScmAccess(false, ScmConnection.NONE, null);
-        }
         return activeScm
                 .withToken(scopeId)
                 .filter(scm -> scm.kind() == kind)
@@ -41,7 +37,8 @@ public class WorkspaceInstallationTokenProvider implements InstallationTokenProv
                         true,
                         normalize(scm.connection()),
                         scm.bearer() == null ? null : scm.bearer().token()))
-                .orElse(new ScmAccess(true, ScmConnection.NONE, null));
+                // Only an active scope may call the provider, so an inactive one gets no connection either.
+                .orElseGet(() -> new ScmAccess(workspaces.isActive(scopeId), ScmConnection.NONE, null));
     }
 
     private static ScmConnection normalize(ScmConnection connection) {

@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -161,8 +161,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 .isNull();
         // A pending removal refuses the bind first. Without it, the state of the connection has to refuse it.
         releaseRemoval(connection);
-        assertThatThrownBy(() -> connectionLifecycle.transition(
-                        reload(connection), byAdmin(IntegrationState.ACTIVE, "INSTALL_BIND")))
+        assertThatThrownBy(() -> connectionLifecycle.connectNew(
+                        reload(connection), new Cause("INSTALL_BIND", "SYSTEM", null, null, null)))
                 .as("an admin's disconnect that commits after the check of the row")
                 .isInstanceOf(IllegalStateException.class);
         assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
@@ -179,8 +179,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         disconnect(ended);
         releaseRemoval(ended);
         var connected = current == IntegrationKind.GITHUB
-                ? connect(ended.getWorkspace(), installation())
-                : connectGitLab(ended.getWorkspace());
+                ? connect(workspace(ended), installation())
+                : connectGitLab(workspace(ended));
         var before = workspace(ended);
 
         restart(new Installation(earlier.id(), earlier.accountId(), "renamed-" + earlier.accountId()));
@@ -201,7 +201,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         disconnect(disconnected);
         releaseRemoval(disconnected);
         var current = installation();
-        var connected = connect(disconnected.getWorkspace(), current);
+        var connected = connect(workspace(disconnected), current);
 
         restart(earlier, current);
 
@@ -275,7 +275,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         var disconnected = connectedByAPerson(earlier);
         disconnect(disconnected);
         var current = installation();
-        connect(disconnected.getWorkspace(), current);
+        connect(workspace(disconnected), current);
         lifecycle.suspendForInstallation(current.id());
 
         lifecycle.resumeForInstallation(earlier.id());
@@ -291,7 +291,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         var ended = connectedByAPerson(installation);
         lifecycle.suspendForInstallation(installation.id());
         disconnect(ended);
-        connectGitLab(ended.getWorkspace());
+        connectGitLab(workspace(ended));
 
         lifecycle.resumeForInstallation(installation.id());
         assertThat(workspace(ended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
@@ -300,7 +300,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(workspace(ended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
-    /** {@code boundBefore}: the history then already holds the bind, so the transition alone would report success. */
+    /** {@code boundBefore}: the installation was once connected automatically, and the same bind arrives again. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRefuseABindWhenAnAdminDisconnectsAfterTheCheck(boolean boundBefore) {
@@ -345,7 +345,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT organization_id IS NULL FROM workspace WHERE id = ?",
                         Boolean.class,
-                        connection.getWorkspace().getId()))
+                        connection.getWorkspaceId()))
                 .as("the disconnect unlinked the organization with the data it erased")
                 .isTrue();
     }
@@ -359,7 +359,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         releaseRemoval(connection);
         restart(installation);
 
-        connectionLifecycle.transition(reload(connection), byAdmin(IntegrationState.ACTIVE, "OAUTH_COMPLETE"));
+        ConnectionFixtures.connect(connectionLifecycle, reload(connection));
         restart(installation);
 
         assertThat(state(connection)).isEqualTo(IntegrationState.ACTIVE);
@@ -374,7 +374,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         restart(installation);
         restart(installation);
 
-        assertThat(states(bound.getWorkspace())).containsExactly(IntegrationState.ACTIVE);
+        assertThat(states(workspace(bound))).containsExactly(IntegrationState.ACTIVE);
         assertThat(connection(installation).getLifecycleGeneration()).isEqualTo(bound.getLifecycleGeneration());
     }
 
@@ -384,7 +384,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
         together(() -> restart(installation), () -> restart(installation));
 
-        assertThat(states(connection(installation).getWorkspace())).containsExactly(IntegrationState.ACTIVE);
+        assertThat(states(workspace(connection(installation)))).containsExactly(IntegrationState.ACTIVE);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM workspace WHERE account_login = ?", Integer.class, installation.login()))
                 .isOne();
@@ -442,18 +442,18 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     private Connection connect(Workspace workspace, Installation installation) {
         return Objects.requireNonNull(transactions.execute(status -> {
             var pending = connections.saveAndFlush(new Connection(
-                    workspaces.findById(workspace.getId()).orElseThrow(),
+                    workspace.getId(),
                     IntegrationKind.GITHUB,
                     Long.toString(installation.id()),
                     new ConnectionConfig.GitHubAppConfig(installation.id(), 1L, installation.login(), null, Set.of())));
-            return connectionLifecycle.transition(pending, byAdmin(IntegrationState.ACTIVE, "OAUTH_COMPLETE"));
+            return ConnectionFixtures.connect(connectionLifecycle, pending);
         }));
     }
 
     private Connection connectGitLab(Workspace workspace) {
         long groupId = newId();
         var gitLab = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 Long.toString(groupId),
                 new ConnectionConfig.GitLabConfig("https://gitlab.example.com", groupId, null, Set.of(), null));
@@ -463,11 +463,11 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     private void disconnect(Connection connection) {
         connectionLifecycle.disconnect(
-                reload(connection), byAdmin(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy);
+                reload(connection), Cause.byAccount("DISCONNECT", "ADMIN", null, null, null), strategy);
     }
 
     private Workspace workspace(Connection connection) {
-        return workspaces.findById(connection.getWorkspace().getId()).orElseThrow();
+        return workspaces.findById(connection.getWorkspaceId()).orElseThrow();
     }
 
     /** An instance admin reviewed the removal at GitHub and released the installation. */
@@ -475,12 +475,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 DELETE FROM provider_resource_repair WHERE id IN (
                     SELECT repair_id FROM connection_provider_repair WHERE workspace_id = ? AND connection_id = ?)
-                """, connection.getWorkspace().getId(), connection.getId());
-    }
-
-    private static TransitionRequest byAdmin(IntegrationState next, String event) {
-        return TransitionRequest.byAccount(
-                next, event, "ADMIN", null, UUID.randomUUID().toString(), null);
+                """, connection.getWorkspaceId(), connection.getId());
     }
 
     private Connection connection(Installation installation) {
@@ -493,8 +488,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     private Connection reload(Connection connection) {
         return connections
-                .findByIdAndWorkspaceId(
-                        connection.getId(), connection.getWorkspace().getId())
+                .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
                 .orElseThrow();
     }
 

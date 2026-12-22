@@ -73,22 +73,22 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
         workspace.setAccountType(type);
         workspace = workspaces.saveAndFlush(workspace);
         long named = connection(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 slug + "-named",
                 new ConnectionConfig.GitHubAppConfig(1L, "legacy-login", null, Set.of())));
         long unnamed = connection(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 slug + "-unnamed",
                 new ConnectionConfig.GitHubAppConfig(2L, "legacy-login", null, Set.of())));
         long slack = connection(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 slug + "-slack",
                 new ConnectionConfig.SlackConfig("T1", null, null, "Team", null, Set.of())));
         long outline = connection(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 slug + "-outline",
                 new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of())));
@@ -216,7 +216,7 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldRefuseAWorkspaceWithAGitLabGroupConnection() {
         var mixed = mixedWorkspace("remedy-gitlab", true);
         var gitlab = new Connection(
-                workspaces.findById(mixed.workspace()).orElseThrow(),
+                mixed.workspace(),
                 IntegrationKind.GITLAB,
                 "remedy-gitlab-group",
                 new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 42L, null, Set.of(), null));

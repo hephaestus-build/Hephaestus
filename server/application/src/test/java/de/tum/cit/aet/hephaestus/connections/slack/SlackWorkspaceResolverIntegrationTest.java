@@ -100,7 +100,10 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
 
     private void connect(Workspace workspace, String team, IntegrationState state) {
         Connection connection = new Connection(
-                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                team,
+                new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
         ConnectionFixtures.reachState(connection, state);
         connections.saveAndFlush(connection);
     }

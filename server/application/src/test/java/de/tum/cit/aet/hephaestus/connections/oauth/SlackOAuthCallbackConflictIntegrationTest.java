@@ -162,15 +162,15 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     void shouldReportTheSameConflictWhenAConcurrentInstallCommitsFirst() throws Exception {
         User stranger = accountHolder("target-owner");
         Workspace source = workspaceOwnedBy(accountHolder("source-owner"), "Staging");
-        Connection racing = connectSlack(source, IntegrationState.PENDING);
+        Connection racing = connectSlack(source, IntegrationState.UNINSTALLED);
         Workspace target = workspaceOwnedBy(stranger, "Intro Course");
 
         try (java.sql.Connection winner = dataSource.getConnection()) {
             winner.setAutoCommit(false);
             // This fixture must retain the JDBC transaction ID for the conflict barrier below. Model the legal
-            // PENDING -> ACTIVE change, including both generation and optimistic-lock version, on that connection.
+            // UNINSTALLED -> ACTIVE change, including both generation and optimistic-lock version, on that connection.
             try (var activate = winner.prepareStatement(
-                    "UPDATE connection SET state = 'ACTIVE', lifecycle_generation = lifecycle_generation + 1, version = version + 1 WHERE id = ? AND workspace_id = ? AND state = 'PENDING'")) {
+                    "UPDATE connection SET state = 'ACTIVE', lifecycle_generation = lifecycle_generation + 1, version = version + 1 WHERE id = ? AND workspace_id = ? AND state = 'UNINSTALLED'")) {
                 activate.setLong(1, Objects.requireNonNull(racing.getId()));
                 activate.setLong(2, source.getId());
                 assertThat(activate.executeUpdate()).isEqualTo(1);
@@ -403,7 +403,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     private Connection connectSlack(
             Workspace workspace, IntegrationState state, @Nullable Integer retentionDays, Set<String> streams) {
         Connection connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.SLACK,
                 team,
                 new ConnectionConfig.SlackConfig(team, null, retentionDays, streams));

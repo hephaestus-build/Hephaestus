@@ -494,7 +494,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     private long seedActiveOutlineConnection(Workspace ws) {
         Connection connection = new Connection(
-                ws,
+                ws.getId(),
                 IntegrationKind.OUTLINE,
                 "team-1",
                 new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));

@@ -54,6 +54,6 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
                     .isFalse();
         }
         read.assertNoWrite().run();
-        assertThat(connection.getWorkspace().getId()).isEqualTo(WORKSPACE);
+        assertThat(connection.getWorkspaceId()).isEqualTo(WORKSPACE);
     }
 }

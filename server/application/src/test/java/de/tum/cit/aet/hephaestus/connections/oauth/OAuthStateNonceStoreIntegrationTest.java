@@ -139,8 +139,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         ConnectionConfig config = kind == IntegrationKind.GITHUB
                 ? new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of())
                 : new ConnectionConfig.SlackConfig(null, null, null, Set.of());
-        var connection = new Connection(
-                workspaces.findById(fixtureWorkspaceId).orElseThrow(), kind, "instance-" + fixtureWorkspaceId, config);
+        var connection = new Connection(fixtureWorkspaceId, kind, "instance-" + fixtureWorkspaceId, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
@@ -158,7 +157,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.findById(fixtureWorkspaceId).orElseThrow();
         // Without the check, an existing connection is enough to start a request that no callback can finish.
         connections.save(new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "https://gitlab.com",
                 new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null)));

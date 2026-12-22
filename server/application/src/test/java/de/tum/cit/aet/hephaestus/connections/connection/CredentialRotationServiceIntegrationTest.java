@@ -82,7 +82,7 @@ class CredentialRotationServiceIntegrationTest extends AbstractWorkspaceIntegrat
 
     private static Connection connection(Workspace workspace, String instanceKey) {
         return new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 instanceKey,
                 new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));

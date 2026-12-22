@@ -157,7 +157,7 @@ public class IntegrationAttentionService implements IntegrationAttention {
     /** Delivery asks again, because a report can also arrive after its connection stopped. */
     private boolean offersRepair(Connection connection, long workspaceId) {
         return switch (connection.getState()) {
-            case PENDING, ACTIVE -> true;
+            case ACTIVE -> true;
             // Slack reports a removed app after its connection ended. A connection to another team answers that alert.
             case UNINSTALLED ->
                 connection.getAttentionProblem() == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED

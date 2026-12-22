@@ -18,7 +18,7 @@ const meta = preview.meta({
 	argTypes: {
 		health: {
 			control: "select",
-			options: ["PENDING", "HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
+			options: ["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
 			description: "Derived connection health from the unified sync status.",
 		},
 		synced: {
@@ -56,7 +56,6 @@ export const NotSyncedYet = meta.story({
 		await expect(badge.className).not.toMatch(/\btext-success\b/u);
 	},
 });
-export const Pending = meta.story({ args: { health: "PENDING" } });
 export const Degraded = meta.story({ args: { health: "DEGRADED" } });
 export const Failed = meta.story({ args: { health: "FAILED" } });
 /** The connection was removed from the workspace, so nothing syncs. */

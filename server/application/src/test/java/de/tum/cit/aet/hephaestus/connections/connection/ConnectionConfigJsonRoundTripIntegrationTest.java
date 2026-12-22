@@ -272,7 +272,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     @Test
     void outlineSubscriptionLookup_ignoresNonActiveConnections() {
         Connection disconnected = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "https://outline.example.com/disconnected",
                 new ConnectionConfig.OutlineConfig(
@@ -299,7 +299,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         persistActiveOutline(workspace, "sub-routed", "key/route-routed");
         persistActiveOutline(unrouted, "sub-unrouted", null);
         Connection disconnected = new Connection(
-                disconnectedWorkspace,
+                disconnectedWorkspace.getId(),
                 IntegrationKind.OUTLINE,
                 "https://outline.example.com/sub-disconnected-route",
                 new ConnectionConfig.OutlineConfig(
@@ -321,7 +321,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
 
     private void persistActiveOutline(Workspace ws, String subscriptionId, @Nullable String route) {
         Connection conn = new Connection(
-                ws,
+                ws.getId(),
                 IntegrationKind.OUTLINE,
                 "https://outline.example.com/" + subscriptionId,
                 new ConnectionConfig.OutlineConfig("https://outline.example.com", subscriptionId, route, Set.of()));
@@ -332,7 +332,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     @Test
     void prePersist_rejectsKindConfigMismatch() {
         ConnectionConfig.GitHubAppConfig wrong = new ConnectionConfig.GitHubAppConfig(1L, "acme", null, Set.of());
-        Connection bad = new Connection(workspace, IntegrationKind.GITLAB, "instance-x", wrong);
+        Connection bad = new Connection(workspace.getId(), IntegrationKind.GITLAB, "instance-x", wrong);
         // Spring wraps the @PrePersist IllegalStateException in InvalidDataAccessApiUsageException.
         assertThatThrownBy(() -> {
                     connectionRepository.save(bad);
@@ -346,7 +346,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     @Test
     void version_incrementsOnUpdate() {
         Connection conn = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "v-test",
                 new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
@@ -361,7 +361,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     }
 
     private Long persistAndClear(IntegrationKind kind, String instanceKey, ConnectionConfig config) {
-        Connection conn = new Connection(workspace, kind, instanceKey, config);
+        Connection conn = new Connection(workspace.getId(), kind, instanceKey, config);
         Connection saved = connectionRepository.save(conn);
         entityManager.flush();
         entityManager.clear();

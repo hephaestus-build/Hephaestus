@@ -58,7 +58,6 @@ export function relativeTime(
 export type ConnectionHealth = ConnectionSyncStatus["health"];
 
 export const HEALTH_LABEL: Record<ConnectionHealth, string> = {
-	PENDING: "Pending",
 	HEALTHY: "Healthy",
 	DEGRADED: "Degraded",
 	FAILED: "Failed",
@@ -89,7 +88,6 @@ export type ConnectionState = NonNullable<IntegrationCatalogEntry["connectionSta
  * a blocked state at length.
  */
 export const CONNECTION_STATE_LABEL = {
-	PENDING: "finishing setup",
 	ACTIVE: "connected",
 	UNINSTALLED: "removed",
 } satisfies Record<string, string>;

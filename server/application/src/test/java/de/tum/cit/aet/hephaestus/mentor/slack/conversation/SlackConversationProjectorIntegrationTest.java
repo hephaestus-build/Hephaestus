@@ -1525,7 +1525,10 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         long workspaceId = workspace.getId();
         String team = "T" + workspaceId;
         var connection = new Connection(
-                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                team,
+                new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         return new SlackThreadTestSupport(jdbc)

@@ -43,7 +43,10 @@ class ConnectionConfigSourceTest {
                         new ConnectionConfig.GitLabTokenMetadata(null, Instant.EPOCH))
                 .withProjectExclusions(stopped);
 
-        assertThat(config.reconnected())
-                .isEqualTo(new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of("issues"), null, stopped));
+        var expected = new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of("issues"), null, stopped);
+        assertThat(config.reconnected()).isEqualTo(expected);
+        assertThat(config.withProjectHook(5L, 6L, "hash", "marker").reconnected())
+                .as("the hooks of projects wait for their removal, as a group hook does")
+                .isEqualTo(expected);
     }
 }

@@ -209,7 +209,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
         Workspace workspace = createWorkspace("pat-token-app", "App", "pat-token-app", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         Connection app = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "200",
                 new ConnectionConfig.GitHubAppConfig(200L, "pat-token-app", null, Set.of()));

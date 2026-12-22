@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
@@ -110,32 +110,28 @@ class SlackUninstallService implements SlackRemoval {
                     .map(BearerToken.class::cast)
                     .orElseThrow(() -> new IllegalStateException("No stored bot token to check with Slack"));
             if (tokens.isRevoked(teamId, token)) {
-                var request = new TransitionRequest(
-                        IntegrationState.UNINSTALLED,
+                var cause = new Cause(
                         "app_uninstalled".equalsIgnoreCase(eventType) ? "APP_UNINSTALLED" : "TOKENS_REVOKED",
                         "SLACK",
                         teamId,
                         uninstallCorrelationId(teamId, eventType, eventId),
                         "Slack " + eventType + " received");
-                remove(ref, connection, checked, request);
+                remove(ref, connection, checked, cause);
             } else {
                 keep(connection, eventType);
             }
         });
     }
 
-    private void remove(IntegrationRef ref, Connection connection, ConnectionGrant refused, TransitionRequest request) {
+    private void remove(IntegrationRef ref, Connection connection, ConnectionGrant refused, Cause cause) {
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.claim(STEP)) return;
             // Slack sends both notices for one removal, in any order. Only the one that ends the connection reports it.
-            connectionLifecycle
-                    .uninstallFromProvider(connection, request, refused)
-                    .ifPresent(ended -> {
-                        long connectionId = ended.getId();
-                        connectionStrategy.eraseLocalData(ref);
-                        ConnectionErasures.record(journal, connectionId, ref.workspaceId());
-                        attention.report(connectionId, ref.workspaceId(), Problem.CREDENTIAL_REVOKED, false);
-                    });
+            if (!connectionLifecycle.uninstallFromProvider(connection, cause, refused)) return;
+            long connectionId = connection.getId();
+            connectionStrategy.eraseLocalData(ref);
+            ConnectionErasures.record(journal, connectionId, ref.workspaceId());
+            attention.report(connectionId, ref.workspaceId(), Problem.CREDENTIAL_REVOKED, false);
         });
     }
 

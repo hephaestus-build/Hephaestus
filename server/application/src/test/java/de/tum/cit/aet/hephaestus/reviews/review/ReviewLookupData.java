@@ -59,7 +59,7 @@ public class ReviewLookupData {
     @Transactional
     public void connectOutline(Workspace workspace) {
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "https://docs.example.test",
                 new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
@@ -94,7 +94,7 @@ public class ReviewLookupData {
         ConnectionConfig config = type == IdentityProviderType.GITHUB
                 ? new ConnectionConfig.GitHubPatConfig(null, server, Set.of())
                 : new ConnectionConfig.GitLabConfig(server, 42L, null, Set.of(), null);
-        var connection = new Connection(workspace, kind, server, config);
+        var connection = new Connection(workspace.getId(), kind, server, config);
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }

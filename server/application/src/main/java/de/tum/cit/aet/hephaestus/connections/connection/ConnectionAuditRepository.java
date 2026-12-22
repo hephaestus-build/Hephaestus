@@ -1,19 +1,20 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+/**
+ * Writes the history of connections. It offers no general read on purpose: the connection row decides, never its
+ * history. {@link #latestActivation} is the one exception.
+ */
 @Repository
-public interface ConnectionAuditRepository extends JpaRepository<ConnectionAudit, Long> {
+public interface ConnectionAuditRepository
+        extends org.springframework.data.repository.Repository<ConnectionAudit, Long> {
     /** When the connection last became active; empty when no row records it. */
     @Query("""
             SELECT MAX(a.occurredAt) FROM ConnectionAudit a
@@ -23,44 +24,16 @@ public interface ConnectionAuditRepository extends JpaRepository<ConnectionAudit
     Optional<Instant> latestActivation(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
-    /** A later activation cancels a pending purge, even if the new connection has since been disconnected. */
-    @Query("""
-            SELECT COUNT(a) > 0 FROM ConnectionAudit a
-            WHERE a.workspaceId = :workspaceId AND a.connection.id = :connectionId
-              AND a.eventType = :eventType AND a.correlationId = :correlationId AND a.toState = 'UNINSTALLED'
-              AND NOT EXISTS (
-                  SELECT 1 FROM ConnectionAudit newer
-                  WHERE newer.workspaceId = :workspaceId AND newer.id > a.id
-                    AND newer.toState = 'ACTIVE' AND newer.connection.kind IN :kinds)
-            """)
-    boolean canResumeSourceRemoval(
-            @Param("connectionId") long connectionId,
-            @Param("workspaceId") long workspaceId,
-            @Param("eventType") String eventType,
-            @Param("correlationId") String correlationId,
-            @Param("kinds") List<IntegrationKind> kinds);
+    ConnectionAudit save(ConnectionAudit audit);
 
-    /** The caller holds the connection lifecycle lock, so a replay is skipped before erasure or state writes. */
-    @Query("SELECT COUNT(a) > 0 FROM ConnectionAudit a WHERE a.connection.id = :connectionId "
-            + "AND a.workspaceId = :workspaceId AND a.eventType = :eventType "
-            + "AND a.correlationId IS NOT DISTINCT FROM :correlationId")
-    boolean containsEvent(
-            @Param("connectionId") long connectionId,
-            @Param("workspaceId") long workspaceId,
-            @Param("eventType") String eventType,
-            @Param("correlationId") @Nullable String correlationId);
-
-    /**
-     * For the removal of a workspace. No later event needs {@link #containsEvent}: the connections are uninstalled, and
-     * no provider event brings a removed workspace back.
-     */
+    /** For the removal of a workspace. */
     @Modifying
     @Query("DELETE FROM ConnectionAudit a WHERE a.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     /**
      * Removes who acted and why from the rows recorded more than {@code days} ago, in every workspace, as account
-     * erasure does. The event, its states, its correlation and its time stay for {@link #containsEvent}.
+     * erasure does. The event, its states, its correlation and its time stay.
      */
     @WorkspaceAgnostic("Retention ages out rows across every workspace; there is no single tenant to scope it to")
     @Modifying

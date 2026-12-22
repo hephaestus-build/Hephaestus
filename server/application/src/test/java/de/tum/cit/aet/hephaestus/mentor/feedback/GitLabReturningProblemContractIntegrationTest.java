@@ -425,7 +425,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         identity.setProviderUserKey(Long.toString(authorNativeId));
         identities.saveAndFlush(identity);
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 null,
                 new ConnectionConfig.GitLabConfig(

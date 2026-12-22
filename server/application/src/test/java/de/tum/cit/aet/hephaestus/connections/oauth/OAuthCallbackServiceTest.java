@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
@@ -29,7 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.sql.SQLException;
@@ -42,7 +40,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -107,14 +104,14 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     }
 
     @Test
-    @DisplayName("completeConnection stamps instance_key on a fresh PENDING row + transitions ACTIVE"
-            + " with the captured actorRef")
+    @DisplayName(
+            "completeConnection stamps instance_key on a new row + transitions ACTIVE" + " with the captured actorRef")
     void complete_stampsInstanceKeyAndTransitions() {
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
         ConnectFinalization.Completed completed =
                 new ConnectFinalization.Completed("T123", new BearerToken("xoxb", null), "Acme");
         when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.transition(any(Connection.class), any(TransitionRequest.class)))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
                 .thenAnswer(inv -> {
                     Connection c = inv.getArgument(0);
                     ConnectionFixtures.reachState(c, IntegrationState.ACTIVE);
@@ -122,44 +119,35 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 });
         when(credentialBundleConverter.encrypt(any(), any())).thenReturn(new byte[] {0x02, 1, 2, 3});
 
-        Connection result = service.completeConnection(pending, completed, 42L);
+        Connection result = service.completeConnection(unconnected, completed, 42L);
 
         assertThat(result.getInstanceKey()).isEqualTo("T123");
         assertThat(result.getDisplayName()).isEqualTo("Acme");
         assertThat(result.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(result.getCredentialsAlg()).isEqualTo("aesgcm-v2");
 
-        ArgumentCaptor<TransitionRequest> req = ArgumentCaptor.forClass(TransitionRequest.class);
         // The copy fence comes before the connection row that the completion locks (ProviderSyncLocks).
         var order = inOrder(namespaces, slack, registrations, connectionLifecycle);
         order.verify(namespaces).holdBeforeConnection();
         var target = new IntegrationRef(IntegrationKind.SLACK, 42L, "T123");
         order.verify(slack).holdForCompletion(target);
         order.verify(registrations).prepareCredentialCompletion(any(), any(), any(), any());
-        order.verify(connectionLifecycle).transition(any(Connection.class), req.capture());
+        order.verify(connectionLifecycle).connect(unconnected, completed, 42L);
         order.verify(slack).afterCompletion(target);
-        assertThat(req.getValue().next()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(req.getValue().eventType()).isEqualTo("OAUTH_COMPLETE");
-        assertThat(req.getValue().actorKind()).isEqualTo("USER");
-        assertThat(req.getValue().actorAccountId()).isEqualTo(42L);
-        assertThat(req.getValue().correlationId()).startsWith("oauth-T123-");
-        assertThat(req.getValue().detail()).isEqualTo("Acme");
     }
 
     @Test
-    void shouldKeepAccountActorAbsentWhenOAuthStateHasNone() {
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
+    void shouldNameNoAccountWhenOAuthStateHasNone() {
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
         ConnectFinalization.Completed completed =
                 new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
         when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.transition(any(Connection.class), any(TransitionRequest.class)))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.completeConnection(pending, completed, null);
+        service.completeConnection(unconnected, completed, null);
 
-        ArgumentCaptor<TransitionRequest> req = ArgumentCaptor.forClass(TransitionRequest.class);
-        verify(connectionLifecycle).transition(any(Connection.class), req.capture());
-        assertThat(req.getValue().actorAccountId()).isNull();
+        verify(connectionLifecycle).connect(unconnected, completed, null);
     }
 
     @Test
@@ -181,7 +169,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.SLACK, "T1"))
                 .thenReturn(Optional.of(active));
         when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.transition(any(Connection.class), any(TransitionRequest.class)))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
                 .thenAnswer(inv -> inv.getArgument(0));
         when(credentialBundleConverter.encrypt(any(), any())).thenReturn(new byte[] {0x02, 4, 5, 6});
 
@@ -192,20 +180,20 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         assertThat(active.getCredentialsAlg()).isEqualTo("aesgcm-v2");
         verify(connectionRepository).save(active);
         verify(connectionRepository, never()).delete(any(Connection.class));
-        verify(connectionLifecycle).transition(eq(active), any(TransitionRequest.class));
+        verify(connectionLifecycle).connect(active, completed, 42L);
     }
 
     @Test
     void complete_firstSlackConnect_takesTheProviderDefaults() {
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
         when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.transition(any(Connection.class), any(TransitionRequest.class)))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
                 .thenAnswer(inv -> inv.getArgument(0));
         when(credentialBundleConverter.encrypt(any(), any())).thenReturn(new byte[] {0x02, 4, 5, 6});
 
-        service.completeConnection(pending, slackCompletion(), 42L);
+        service.completeConnection(unconnected, slackCompletion(), 42L);
 
-        assertThat(pending.getConfig()).isEqualTo(new ConnectionConfig.SlackConfig("T1", "Acme", null, Set.of()));
+        assertThat(unconnected.getConfig()).isEqualTo(new ConnectionConfig.SlackConfig("T1", "Acme", null, Set.of()));
     }
 
     private static ConnectFinalization.Completed slackCompletion() {
@@ -218,7 +206,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotMoveAnAuthorizationOntoAnotherHistoricalConnection() {
-        Connection boundAttempt = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
+        Connection boundAttempt = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
         Connection another = newConnection(8L, 42L, IntegrationKind.SLACK, "T1", IntegrationState.UNINSTALLED);
         var completed = new ConnectFinalization.Completed("T1", new BearerToken("new-token", null), "Acme");
         when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.SLACK, "T1"))
@@ -228,51 +216,52 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .hasMessageContaining("does not belong to that connection");
         assertThat(another.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         verify(connectionRepository, never()).save(another);
-        verify(connectionLifecycle, never()).transition(any(Connection.class), any(TransitionRequest.class));
+        verify(connectionLifecycle, never())
+                .connect(any(Connection.class), any(ConnectFinalization.Completed.class), any());
     }
 
     @Test
     void complete_transitionGuardRejects_throwsThrough() {
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
         ConnectFinalization.Completed completed =
                 new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
         when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.transition(any(Connection.class), any(TransitionRequest.class)))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
                 .thenThrow(new IllegalStateException("Connection 7 cannot change from UNINSTALLED to ACTIVE."));
 
-        assertThatThrownBy(() -> service.completeConnection(pending, completed, 42L))
+        assertThatThrownBy(() -> service.completeConnection(unconnected, completed, 42L))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("cannot change from");
     }
 
     @Test
     void complete_nullCredentials_noBlobStamped() {
-        Connection pending = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.PENDING);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
         ConnectFinalization.Completed completed = new ConnectFinalization.Completed("T1", null, null);
         when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.transition(any(Connection.class), any(TransitionRequest.class)))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        Connection result = service.completeConnection(pending, completed, 42L);
+        Connection result = service.completeConnection(unconnected, completed, 42L);
 
         assertThat(result.getCredentialsAlg()).isNull();
         assertThat(result.getCredentialsEncrypted()).isNull();
-        verify(connectionLifecycle).transition(eq(pending), any(TransitionRequest.class));
+        verify(connectionLifecycle).connect(unconnected, completed, 42L);
     }
 
     @Test
     void shouldConnectAVerifiedGitHubInstallationWithItsConfigAndNoStoredCredential() {
-        Connection pending = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.PENDING);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.UNINSTALLED);
         when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
                         IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
                 .thenReturn(List.of());
         when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.GITHUB, "4242"))
                 .thenReturn(Optional.empty());
         when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.transition(any(Connection.class), any(TransitionRequest.class)))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        Connection result = service.completeConnection(pending, verifiedInstallation(4242L), 5L);
+        Connection result = service.completeConnection(unconnected, verifiedInstallation(4242L), 5L);
 
         assertThat(result.getInstanceKey()).isEqualTo("4242");
         assertThat(result.getDisplayName()).isEqualTo("acme");
@@ -282,29 +271,32 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheHoldingWorkspaceToItsAdministratorWhenAGitHubInstallationIsConnectedElsewhere() {
-        Connection pending = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.PENDING);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.UNINSTALLED);
         when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
                         IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
         when(membershipQuery.isAdministrator(43L, 5L)).thenReturn(true);
+        when(workspaces.findById(43L))
+                .thenReturn(
+                        Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(43L, "acme-eng", "Acme Engineering")));
 
-        assertThatThrownBy(() -> service.completeConnection(pending, verifiedInstallation(4242L), 5L))
+        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
                 .hasMessage("This GitHub App installation is already connected to the Hephaestus"
                         + " workspace \"Acme Engineering\" (acme-eng). Disconnect GitHub there"
                         + " before you connect it here.");
         verify(connectionRepository, never()).save(any());
-        verify(connectionLifecycle, never()).transition(any(), any());
+        verifyNoInteractions(connectionLifecycle);
     }
 
     @Test
     void shouldNotNameTheHoldingWorkspaceToSomeoneWhoDoesNotAdministerIt() {
-        Connection pending = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.PENDING);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.UNINSTALLED);
         when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
                         IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
 
-        assertThatThrownBy(() -> service.completeConnection(pending, verifiedInstallation(4242L), 5L))
+        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
                 .hasMessage("This GitHub App installation is already connected to another Hephaestus"
                         + " workspace. A workspace admin there must disconnect GitHub first.");
@@ -312,7 +304,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAGitHubInstallationThatAConcurrentConnectBoundFirst() {
-        Connection pending = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.PENDING);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.UNINSTALLED);
         when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
                         IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
                 .thenReturn(List.of())
@@ -325,7 +317,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                         "duplicate key", new SQLException("duplicate key"), "uq_connection_one_github_installation"));
         when(connectionRepository.save(any(Connection.class))).thenThrow(violation);
 
-        assertThatThrownBy(() -> service.completeConnection(pending, verifiedInstallation(4242L), 5L))
+        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
                 .hasCause(violation)
                 .hasMessageContaining("another Hephaestus workspace");
@@ -333,7 +325,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRethrowAViolationOfAnotherConstraintWhenConnectingGitHub() {
-        Connection pending = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.PENDING);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.UNINSTALLED);
         when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
                         IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
                 .thenReturn(List.of());
@@ -345,7 +337,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                         "duplicate key", new SQLException("duplicate key"), "uq_connection_one_active_slack_per_team"));
         when(connectionRepository.save(any(Connection.class))).thenThrow(violation);
 
-        assertThatThrownBy(() -> service.completeConnection(pending, verifiedInstallation(4242L), 5L))
+        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
                 .isSameAs(violation);
     }
 
@@ -355,8 +347,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(active));
     }
 
-    private static final Set<IntegrationState> HOLDING_AN_INSTALLATION =
-            Set.of(IntegrationState.PENDING, IntegrationState.ACTIVE);
+    private static final Set<IntegrationState> HOLDING_AN_INSTALLATION = Set.of(IntegrationState.ACTIVE);
 
     private static ConnectFinalization.Completed verifiedInstallation(long installationId) {
         return new ConnectFinalization.Completed(
@@ -367,16 +358,11 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     }
 
     private static Connection heldBy(long workspaceId, IntegrationState state) {
-        Connection holder = newConnection(90L, workspaceId, IntegrationKind.GITHUB, "4242", state);
-        holder.getWorkspace().setDisplayName("Acme Engineering");
-        holder.getWorkspace().setWorkspaceSlug("acme-eng");
-        return holder;
+        return newConnection(90L, workspaceId, IntegrationKind.GITHUB, "4242", state);
     }
 
     private static Connection newConnection(
             long id, long workspaceId, IntegrationKind kind, @Nullable String instanceKey, IntegrationState state) {
-        Workspace ws = new Workspace();
-        ws.setId(workspaceId);
         ConnectionConfig cfg = switch (kind) {
             case GITHUB -> new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of());
             case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null);
@@ -384,7 +370,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
             case FIGMA -> new ConnectionConfig.FigmaConfig();
             case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of());
         };
-        Connection c = new Connection(ws, kind, instanceKey, cfg);
+        Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
         ConnectionFixtures.reachState(c, state);
         ReflectionTestUtils.setField(c, "id", id);
         return c;

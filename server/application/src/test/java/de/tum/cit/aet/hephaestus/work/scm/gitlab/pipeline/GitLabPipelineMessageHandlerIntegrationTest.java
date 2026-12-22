@@ -131,7 +131,7 @@ class GitLabPipelineMessageHandlerIntegrationTest extends BaseIntegrationTest {
         workspace = workspaceRepository.save(workspace);
         savedWorkspace = workspace;
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "pipeline-fixture",
                 new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null, Set.of(), null));

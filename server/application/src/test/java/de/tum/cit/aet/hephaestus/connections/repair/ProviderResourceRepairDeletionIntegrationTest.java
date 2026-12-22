@@ -369,7 +369,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
             ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(former);
             var replacement = new Connection(
-                    workspace,
+                    workspace.getId(),
                     IntegrationKind.OUTLINE,
                     "replacement",
                     new ConnectionConfig.OutlineConfig(
@@ -456,7 +456,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
             locked.setConfig(fresh);
             ReflectionTestUtils.setField(locked, "providerTeardownRequestedAt", null);
             return references
-                    .findByWorkspaceIdAndConnection_Id(owner.getWorkspace().getId(), connectionId)
+                    .findByWorkspaceIdAndConnection_Id(owner.getWorkspaceId(), connectionId)
                     .getFirst()
                     .getRepair()
                     .getId();
@@ -479,7 +479,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
             Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("shared-" + UUID.randomUUID()));
             var target = rows.findById(id).orElseThrow().resource();
             var owner = new Connection(
-                    other,
+                    other.getId(),
                     IntegrationKind.OUTLINE,
                     "shared",
                     new ConnectionConfig.OutlineConfig(target.origin(), target.resourceId(), "key/route", Set.of()));
@@ -550,7 +550,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         long connectionId = Objects.requireNonNull(transactions.execute(status -> {
             String team = "T-" + seed;
             var owner = new Connection(
-                    workspace,
+                    workspace.getId(),
                     IntegrationKind.SLACK,
                     team,
                     new ConnectionConfig.SlackConfig(team, "U-BOT", fingerprint, "Team", null, Set.of()));
@@ -592,7 +592,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
             String suffix = UUID.randomUUID().toString().substring(0, 8);
             Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("repair-" + suffix));
             Connection owner = new Connection(
-                    workspace,
+                    workspace.getId(),
                     IntegrationKind.OUTLINE,
                     "repair",
                     new ConnectionConfig.OutlineConfig("https://outline.example.test", suffix, "key/route", Set.of()));

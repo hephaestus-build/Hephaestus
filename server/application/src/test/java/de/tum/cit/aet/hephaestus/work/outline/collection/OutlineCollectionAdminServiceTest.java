@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
@@ -127,7 +128,12 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         });
         return new OutlineCollectionAdminService(
                 new OutlineConnectionResolver(
-                        connections, grants, credentials, workspaces, new OutlineOriginPolicy(Set.of(SERVER_URL))),
+                        connections,
+                        grants,
+                        credentials,
+                        workspaces,
+                        new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                        WorkspaceSummaryFixtures.active(WS)),
                 TransactionOperations.withoutTransaction(),
                 collectionRepository,
                 documentRepository,

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Set;
@@ -30,12 +29,10 @@ class ConnectionDetailDTOTest {
 
     @Test
     void shouldExposeGitlabExpiryOnlyThroughTypedSafeFields() {
-        Workspace workspace = new Workspace();
-        workspace.setId(7L);
         LocalDate expiry = LocalDate.of(2026, 12, 5);
         Instant checked = Instant.parse("2026-09-30T03:00:00Z");
         Connection connection = new Connection(
-                workspace,
+                7L,
                 IntegrationKind.GITLAB,
                 "group",
                 new ConnectionConfig.GitLabConfig(
@@ -55,9 +52,7 @@ class ConnectionDetailDTOTest {
     }
 
     private Connection outlineConnection(ConnectionConfig config) {
-        Workspace workspace = new Workspace();
-        workspace.setId(7L);
-        Connection connection = new Connection(workspace, IntegrationKind.OUTLINE, "https://o.test", config);
+        Connection connection = new Connection(7L, IntegrationKind.OUTLINE, "https://o.test", config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         stampPersistenceFields(connection);
         return connection;

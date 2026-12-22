@@ -57,7 +57,7 @@ class ConnectionSourcesIntegrationTest extends BaseIntegrationTest {
         var other = workspace();
         long github = save(
                         new Connection(
-                                mine,
+                                mine.getId(),
                                 IntegrationKind.GITHUB,
                                 "pat",
                                 new ConnectionConfig.GitHubPatConfig(null, null, Set.of())),
@@ -66,7 +66,7 @@ class ConnectionSourcesIntegrationTest extends BaseIntegrationTest {
         String url = "https://gitlab.example.test";
         long gitlab = save(
                         new Connection(
-                                other,
+                                other.getId(),
                                 IntegrationKind.GITLAB,
                                 "group",
                                 new ConnectionConfig.GitLabConfig(url, 41L, null, Set.of(), null)
@@ -94,7 +94,7 @@ class ConnectionSourcesIntegrationTest extends BaseIntegrationTest {
         String key = UUID.randomUUID().toString();
         var connection = save(
                 new Connection(
-                        mine,
+                        mine.getId(),
                         IntegrationKind.GITHUB,
                         key,
                         new ConnectionConfig.GitHubAppConfig(101L, "org", null, Set.of())),
@@ -116,7 +116,7 @@ class ConnectionSourcesIntegrationTest extends BaseIntegrationTest {
         String url = "https://gitlab.example.test";
         var connection = save(
                 new Connection(
-                        mine,
+                        mine.getId(),
                         IntegrationKind.GITLAB,
                         url,
                         new ConnectionConfig.GitLabConfig(url, 41L, null, Set.of(), null)),
@@ -137,7 +137,7 @@ class ConnectionSourcesIntegrationTest extends BaseIntegrationTest {
         String url = "https://wiki.example.test";
         var connection = save(
                 new Connection(
-                        mine,
+                        mine.getId(),
                         IntegrationKind.OUTLINE,
                         "team",
                         new ConnectionConfig.OutlineConfig(url, subscription, "private-route", Set.of())),
@@ -161,7 +161,7 @@ class ConnectionSourcesIntegrationTest extends BaseIntegrationTest {
         var mine = workspace();
         long id = save(
                         new Connection(
-                                mine,
+                                mine.getId(),
                                 IntegrationKind.GITHUB,
                                 "pat",
                                 new ConnectionConfig.GitHubPatConfig(null, null, Set.of())),

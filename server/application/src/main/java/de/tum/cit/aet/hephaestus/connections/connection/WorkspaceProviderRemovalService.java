@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderRemoval;
@@ -63,11 +63,9 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
                 // the purge's guards ran stops the removal with its cancellation requested, and the owner tries again.
                 connectionLifecycle.disconnect(
                         connection,
-                        // Its own event, new on each attempt: a purge that fails afterwards leaves the workspace, and a
-                        // reconnected connection must disconnect again on the next attempt. The audit's unique key
-                        // holds the connection, and its correlation column has 64 characters.
-                        new TransitionRequest(
-                                IntegrationState.UNINSTALLED,
+                        // Its own event on each attempt: a purge that fails afterwards leaves the workspace, and the
+                        // next attempt can disconnect a connection that came back.
+                        new Cause(
                                 "WORKSPACE_REMOVAL",
                                 "SYSTEM",
                                 "workspace-purge",

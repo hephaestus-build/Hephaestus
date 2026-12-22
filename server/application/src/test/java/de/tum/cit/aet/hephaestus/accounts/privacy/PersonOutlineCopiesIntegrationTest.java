@@ -750,7 +750,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     private Example example(
             Workspace workspace, String url, String team, String subject, long accountId, Copies copies) {
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
                 team,
                 new ConnectionConfig.OutlineConfig(url, null, null, Set.of()));

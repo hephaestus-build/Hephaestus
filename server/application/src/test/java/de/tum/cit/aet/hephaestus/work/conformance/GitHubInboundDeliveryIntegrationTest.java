@@ -65,10 +65,10 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Delivery delivery(Connection connection, String event, String id) {
-        String body = """
+        String body =
+                """
                 {"action":"opened","installation":{"id":%s},"repository":{"name":"app","owner":{"login":"%s"}},"private":"%s"}
-                """.formatted(
-                        connection.getInstanceKey(), connection.getWorkspace().getAccountLogin(), id);
+                """.formatted(connection.getInstanceKey(), workspace(connection).getAccountLogin(), id);
         return new Delivery(
                 "/webhooks/github",
                 Map.of(
@@ -92,7 +92,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
             IntegrationState signedState, IntegrationState headerState) {
         var connection = connect(signedState);
         long other = Long.parseLong(Objects.requireNonNull(connection.getInstanceKey())) + 1_000_000;
-        var named = installation(connection.getWorkspace(), other);
+        var named = installation(workspace(connection), other);
         ConnectionFixtures.reachState(named, headerState);
         connections.saveAndFlush(named);
         var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());

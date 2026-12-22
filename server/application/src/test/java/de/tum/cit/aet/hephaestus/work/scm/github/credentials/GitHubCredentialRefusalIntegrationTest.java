@@ -91,7 +91,7 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
     private long workspaceWithToken(String token) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("github-pat-" + UUID.randomUUID()));
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "https://github.com",
                 new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));

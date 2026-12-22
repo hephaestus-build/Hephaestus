@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
@@ -58,20 +58,19 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                 continue;
             }
             ConnectionStrategy strategy = strategies.get(c.getKind());
-            connectionLifecycle.disconnectForErasure(
-                    c,
-                    new TransitionRequest(
-                            IntegrationState.UNINSTALLED,
-                            "WORKSPACE_PURGED",
-                            "SYSTEM",
-                            "workspace-purge",
-                            "workspace-" + workspaceId + "-purge-" + c.getId(),
-                            "Cascade from workspace PURGE"),
-                    // Without a strategy, the provider's purge contributor erases the data under this purge's fact.
-                    strategy == null
-                            ? null
-                            : () -> strategy.eraseLocalDataForPurge(
-                                    new IntegrationRef(c.getKind(), workspaceId, c.getInstanceKey(), c.getId())));
+            var cause = new Cause(
+                    "WORKSPACE_PURGED",
+                    "SYSTEM",
+                    "workspace-purge",
+                    "workspace-" + workspaceId + "-purge-" + c.getId(),
+                    "Cascade from workspace PURGE");
+            if (strategy == null) {
+                // The provider's purge contributor erases the data under this purge's fact.
+                connectionLifecycle.disconnectForErasure(c, cause);
+            } else {
+                var ref = new IntegrationRef(c.getKind(), workspaceId, c.getInstanceKey(), c.getId());
+                connectionLifecycle.disconnectForErasure(c, cause, () -> strategy.eraseLocalDataForPurge(ref));
+            }
         }
         // Last, because each disconnect above writes a row.
         audits.deleteAllByWorkspaceId(workspaceId);

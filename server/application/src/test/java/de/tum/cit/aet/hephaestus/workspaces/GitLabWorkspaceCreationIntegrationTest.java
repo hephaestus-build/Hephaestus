@@ -353,7 +353,8 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace =
                 createWorkspace("reconnect-gitlab", "Reconnect GitLab", "my-group", AccountType.ORG, caller.scmUser());
         var previousConfig = new ConnectionConfig.GitLabConfig(DEFAULT_INSTANCE, 42L, 99L, Set.of(), null);
-        Connection previous = new Connection(workspace, IntegrationKind.GITLAB, DEFAULT_INSTANCE, previousConfig);
+        Connection previous =
+                new Connection(workspace.getId(), IntegrationKind.GITLAB, DEFAULT_INSTANCE, previousConfig);
         previous.setCredentials(new BearerToken("previous-test-token", null), credentialConverter);
         ConnectionFixtures.reachState(previous, IntegrationState.ACTIVE);
         Connection saved = connectionRepository.saveAndFlush(previous);
@@ -462,7 +463,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = createWorkspace(
                 "reconnect-refused", "Reconnect refused", "my-group", AccountType.ORG, caller.scmUser());
         Connection previous = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 DEFAULT_INSTANCE,
                 new ConnectionConfig.GitLabConfig(DEFAULT_INSTANCE, 99L, null, Set.of(), null));
@@ -492,7 +493,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = createWorkspace(
                 "reconnect-token-refused", "Reconnect token refused", "my-group", AccountType.ORG, caller.scmUser());
         Connection previous = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 DEFAULT_INSTANCE,
                 new ConnectionConfig.GitLabConfig(DEFAULT_INSTANCE, 42L, null, Set.of(), null));
@@ -525,14 +526,14 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = createWorkspace(
                 "reconnect-other-scm", "Reconnect other SCM", "my-group", AccountType.ORG, caller.scmUser());
         Connection previous = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 DEFAULT_INSTANCE,
                 new ConnectionConfig.GitLabConfig(DEFAULT_INSTANCE, 42L, null, Set.of(), null));
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long id = persistedId(connectionRepository.saveAndFlush(previous).getId());
         Connection github = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITHUB,
                 "12345",
                 new ConnectionConfig.GitHubAppConfig(12345L, "my-group", null, Set.of()));
@@ -564,7 +565,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = createWorkspace(
                 "reconnect-token-missing", "Reconnect token missing", "my-group", AccountType.ORG, caller.scmUser());
         Connection previous = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 DEFAULT_INSTANCE,
                 new ConnectionConfig.GitLabConfig(DEFAULT_INSTANCE, 42L, null, Set.of(), null));

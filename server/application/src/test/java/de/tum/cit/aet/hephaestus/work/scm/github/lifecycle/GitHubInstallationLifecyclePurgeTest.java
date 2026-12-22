@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -62,9 +61,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private ProviderUninstalls uninstalls;
 
     @Mock
-    private ConnectionQueries.SourceRemoval removals;
-
-    @Mock
     private ConnectionQueries connections;
 
     @Mock
@@ -97,7 +93,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 identityProviders,
                 uninstalls,
                 mock(),
-                new GitHubInstallationUsage(connections, removals),
+                new GitHubInstallationUsage(connections),
                 closing);
         provisioning = new GitHubInstallationProvisioning(
                 roots,
@@ -139,39 +135,25 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         Workspace workspace = workspace(11L, "acme");
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
-        when(removals.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(true);
+        when(uninstalls.record(eq(ref), anyString(), anyString(), anyString())).thenReturn(true);
 
         assertThat(listener.closeWorkspaceForInstallation(INSTALLATION_ID)).contains(workspace);
 
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
         assertThat(workspace.getClosingAt()).isNotNull();
-        verify(uninstalls).record(eq(ref), anyString(), anyString(), anyString());
     }
 
     @Test
-    void shouldCloseNothingWhenTheWorkspaceDoesNotUseTheInstallation() {
+    void shouldCloseNothingWhenTheUninstallEndsNoActiveConnection() {
         Workspace workspace = workspace(11L, "acme");
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
         locked(workspace);
-        when(removals.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(false);
+        when(uninstalls.record(eq(ref), anyString(), anyString(), anyString())).thenReturn(false);
 
         assertThat(listener.closeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
 
         assertThat(workspace.getClosingAt()).isNull();
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-    }
-
-    /** An admin's disconnect can commit after the first answer; the answer after the disconnect decides. */
-    @Test
-    void shouldCloseNothingWhenAnAdminDisconnectsGitHubWhileTheUninstallIsHandled() {
-        Workspace workspace = workspace(11L, "acme");
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, 11L, Long.toString(INSTALLATION_ID));
-        locked(workspace);
-        when(removals.endsWorkspaceSource(eq(ref), any(), any())).thenReturn(true, false);
-
-        assertThat(listener.closeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
-
-        assertThat(workspace.getClosingAt()).isNull();
     }
 
     @Test

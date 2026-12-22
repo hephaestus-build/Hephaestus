@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Optional;
 import java.util.Set;
@@ -51,13 +50,11 @@ class SlackMessageServiceLiveTest {
         assumeThat(channelId).as("SLACK_E2E_CHANNEL env").isNotBlank();
 
         long workspaceId = 1L;
-        Workspace workspace = new Workspace();
-        workspace.setId(workspaceId);
 
         // Real per-row AES-GCM encryption (same converter the app wires), AAD-bound to this row.
         CredentialBundleConverter converter = new CredentialBundleConverter("a".repeat(32));
         Connection connection = new Connection(
-                workspace,
+                workspaceId,
                 IntegrationKind.SLACK,
                 "T-live-e2e",
                 new ConnectionConfig.SlackConfig("T-live-e2e", "hephaestus-test", null, Set.of()));

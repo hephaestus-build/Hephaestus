@@ -18,23 +18,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Append-only audit row for Connection lifecycle events.
- *
- * <p>{@code correlation_id} unique within (connection, event_type) gives webhook
- * idempotency: a redelivered uninstall with the same {@code X-GitHub-Delivery} does
- * NOT cause a state flap. The caller checks this identity under the connection lifecycle lock
- * before it erases data or changes state. The unique index is the last database fence.
- *
- * <p><b>Uniqueness contract:</b> {@code uq_connection_audit_idempotency} over
- * (connection_id, event_type, correlation_id) is declared in Liquibase as a
- * partial unique index with {@code NULLS NOT DISTINCT} (Postgres 15+). The
- * NULLS-NOT-DISTINCT semantics close a real bug: webhook replays without a
- * correlation id (manual admin events, some install lifecycle events) would
- * otherwise duplicate under the default NULLS-DISTINCT contract. A JPA
- * {@code @UniqueConstraint} cannot express NULLS NOT DISTINCT, so the
- * contract lives in the migration ({@code 1780313973588_changelog.xml},
- * changeset {@code 1780313973588-3}) and is intentionally NOT mirrored as a
- * {@code @Table.uniqueConstraints} annotation here — see ADR 0016.
+ * Append-only history of a connection, for people. No transition reads it: a connection's state and its lifecycle
+ * generation say what may happen next, and the inbox handles a provider's delivery once.
  */
 @Entity
 @Table(name = "connection_audit")
@@ -100,7 +85,7 @@ public class ConnectionAudit {
             @Nullable String correlationId,
             @Nullable String detail) {
         this.connection = connection;
-        this.workspaceId = connection.getWorkspace().getId();
+        this.workspaceId = connection.getWorkspaceId();
         this.eventType = eventType;
         this.fromState = fromState;
         this.toState = toState;

@@ -195,26 +195,6 @@ export const CredentialUnreadable = meta.story({
 	},
 });
 
-export const ConnectionPending = meta.story({
-	args: {
-		entry: {
-			kind: "SLACK",
-			displayName: "Slack",
-			connected: true,
-			connectable: true,
-			appInstallation: false,
-			credentialsStored: false,
-			connectionId: 9,
-			connectionState: "PENDING",
-		},
-		status: undefined,
-	},
-	play: async ({ canvas }) => {
-		canvas.getByText(/finishing setup/iu);
-		await expect(canvas.queryByText(/slack is pending/iu)).not.toBeInTheDocument();
-	},
-});
-
 export const ConnectionUninstalled = meta.story({
 	args: {
 		entry: {

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import java.util.EnumMap;
 import java.util.List;
@@ -50,21 +50,16 @@ class RestoredConnectionErasure implements RestoredDisconnects {
         }
         // Without its strategy nothing can erase the connection's data, so recovery stops rather than skip it.
         if (strategy == null) throw new IllegalStateException("No strategy can erase this connection's data");
-        var disconnected = connectionLifecycle.disconnectForErasure(
+        connectionLifecycle.disconnectForErasure(
                 connection,
-                new TransitionRequest(
-                        IntegrationState.UNINSTALLED,
+                new Cause(
                         "ERASURE_RECOVERY",
                         "SYSTEM",
                         "erasure-recovery",
-                        // A connection can be reconnected on the same row and restored again later; an earlier
-                        // recovery's audit row must not make this transition look recorded already.
                         "erasure-recovery-" + connectionId + "-" + UUID.randomUUID(),
                         "Disconnected again after a database restore"),
                 () -> strategy.eraseLocalData(new IntegrationRef(
                         connection.getKind(), workspaceId, connection.getInstanceKey(), connectionId)));
-        if (disconnected.getState() != IntegrationState.UNINSTALLED)
-            throw new IllegalStateException("The connection is still connected after its erasure");
         return true;
     }
 }

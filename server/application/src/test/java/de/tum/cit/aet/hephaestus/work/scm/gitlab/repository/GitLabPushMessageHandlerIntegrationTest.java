@@ -144,7 +144,7 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.saveAndFlush(workspace);
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.GITLAB,
                 "push-fixture",
                 new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null, Set.of(), null));

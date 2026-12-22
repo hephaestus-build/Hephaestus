@@ -119,7 +119,6 @@ public class GitLabRepositorySelectionService {
                 connectionId,
                 "PROJECT_SELECTION_CHANGED",
                 actorAccountId,
-                // The idempotency index treats an absent correlation id as one value, so each change carries its own.
                 UUID.randomUUID().toString(),
                 from + " → " + to);
     }

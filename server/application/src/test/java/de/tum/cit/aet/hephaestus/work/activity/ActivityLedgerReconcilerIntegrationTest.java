@@ -200,7 +200,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         long prId = issue("PULL_REQUEST", 1, authorId);
         // Delivery rechecks the source, so the workspace needs the active connection that it reads from.
         var connection = new Connection(
-                workspaces.findById(workspaceId).orElseThrow(),
+                workspaceId,
                 IntegrationKind.GITHUB,
                 "GitHub",
                 new ConnectionConfig.GitHubPatConfig(

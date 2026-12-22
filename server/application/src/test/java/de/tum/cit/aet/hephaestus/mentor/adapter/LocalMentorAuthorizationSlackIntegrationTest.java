@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
@@ -143,7 +144,10 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("mentor-" + suffix.substring(0, 8)));
         memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
         var pending = connections.saveAndFlush(new Connection(
-                workspace, IntegrationKind.SLACK, null, new ConnectionConfig.SlackConfig(null, null, null, Set.of())));
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                null,
+                new ConnectionConfig.SlackConfig(null, null, null, Set.of())));
         connection = Objects.requireNonNull(pending.getId());
         install("first-token-" + suffix);
         dm = new Audience(Transport.SLACK, connection, "D" + suffix, null);
@@ -226,7 +230,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         long before = guardGeneration();
 
-        connectionLifecycle.transition(connection(), request(IntegrationState.UNINSTALLED, "SLACK_APP_UNINSTALLED"));
+        ConnectionFixtures.end(connectionLifecycle, connection());
 
         assertThat(guard()).containsEntry("active", false);
         assertThat(guardGeneration()).isGreaterThan(before);
@@ -263,7 +267,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     void shouldMakeAStampFromBeforeADisconnectStale() {
         ScopeStamp before = capture(actor, binding, dm).orElseThrow();
 
-        connectionLifecycle.disconnect(connection(), request(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy);
+        connectionLifecycle.disconnect(connection(), DISCONNECT, strategy);
 
         assertThat(guard()).containsEntry("active", false);
         assertThat(current(before, dm)).isFalse();
@@ -400,10 +404,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     void shouldAnswerBusyWithoutWaitingWhileARevocationHoldsTheGuard() throws Exception {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         var revoking = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> connectionLifecycle.transition(
-                        connection(), request(IntegrationState.UNINSTALLED, "SLACK_APP_UNINSTALLED")));
+                transactions, jdbc, () -> ConnectionFixtures.end(connectionLifecycle, connection()));
 
         assertThat(inTransaction(() -> authorization.recheck(stamp, dm))).isEqualTo(Recheck.BUSY);
         assertThat(inTransaction(() -> authorization.captureSlack(actor, binding, dm)))
@@ -434,8 +435,8 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         }));
         int fencePid = holder.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
 
-        var disconnect = CompletableFuture.runAsync(() -> connectionLifecycle.disconnect(
-                connection(), request(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy));
+        var disconnect =
+                CompletableFuture.runAsync(() -> connectionLifecycle.disconnect(connection(), DISCONNECT, strategy));
         try {
             Awaitility.await()
                     .atMost(PATIENCE_SECONDS, TimeUnit.SECONDS)
@@ -461,10 +462,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         storedMessage();
         var disconnecting = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> connectionLifecycle.disconnect(
-                        connection(), request(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy));
+                transactions, jdbc, () -> connectionLifecycle.disconnect(connection(), DISCONNECT, strategy));
 
         try {
             assertThat(inTransaction(() -> authorization.recheck(stamp, dm))).isEqualTo(Recheck.BUSY);
@@ -486,8 +484,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT));
 
-        var revoke = CompletableFuture.runAsync(() -> connectionLifecycle.transition(
-                connection(), request(IntegrationState.UNINSTALLED, "SLACK_APP_UNINSTALLED")));
+        var revoke = CompletableFuture.runAsync(() -> ConnectionFixtures.end(connectionLifecycle, connection()));
         recheck.commitAfter(revoke, () -> {
             assertThat(revoke).as("the revocation waits for the recheck").isNotDone();
             assertThat(guardGeneration()).isEqualTo(before);
@@ -795,10 +792,8 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         return connections.findById(connection).orElseThrow();
     }
 
-    private static ConnectionLifecycle.TransitionRequest request(IntegrationState next, String event) {
-        return new ConnectionLifecycle.TransitionRequest(
-                next, event, "SYSTEM", null, UUID.randomUUID().toString(), "Mentor authorization test");
-    }
+    private static final ConnectionLifecycle.Cause DISCONNECT =
+            new ConnectionLifecycle.Cause("DISCONNECT", "SYSTEM", null, null, "Mentor authorization test");
 
     private long workspaceId() {
         return Objects.requireNonNull(workspace.getId());

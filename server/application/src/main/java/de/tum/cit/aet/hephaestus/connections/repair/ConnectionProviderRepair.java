@@ -62,7 +62,7 @@ public class ConnectionProviderRepair {
 
     public ConnectionProviderRepair(Connection connection, ProviderResourceRepair repair) {
         this.id = UUID.randomUUID();
-        this.workspaceId = connection.getWorkspace().getId();
+        this.workspaceId = connection.getWorkspaceId();
         this.connectionId = Objects.requireNonNull(connection.getId());
         this.connection = connection;
         this.repair = repair;

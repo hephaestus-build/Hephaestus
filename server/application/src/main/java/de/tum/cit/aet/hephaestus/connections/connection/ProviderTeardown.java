@@ -75,7 +75,6 @@ public class ProviderTeardown {
                                 .isEmpty()) return;
                         Objects.requireNonNull(entityManager).refresh(connection);
                         if (connection.getState() == IntegrationState.UNINSTALLED
-                                && connection.getCredentialsGeneration() == requested.credentialsGeneration()
                                 && connection.getProviderTeardownRequestedAt() != null) captureIfNeeded(connection);
                     });
         });
@@ -98,7 +97,7 @@ public class ProviderTeardown {
     @Transactional(propagation = Propagation.MANDATORY)
     public void tearDownForErasure(Connection pending) {
         repairs.coordinate(pending);
-        connections.acquireLifecycleLock(pending.getId(), pending.getWorkspace().getId());
+        connections.acquireLifecycleLock(pending.getId(), pending.getWorkspaceId());
         Objects.requireNonNull(entityManager).refresh(pending);
         if (pending.getState() != IntegrationState.UNINSTALLED) return;
         captureIfNeeded(pending);
@@ -113,7 +112,7 @@ public class ProviderTeardown {
         for (Connection expired :
                 connections.findByStateAndProviderTeardownRequestedAtBeforeOrderByProviderTeardownRequestedAtAsc(
                         IntegrationState.UNINSTALLED, cutoff)) {
-            long workspaceId = expired.getWorkspace().getId();
+            long workspaceId = expired.getWorkspaceId();
             try {
                 transactions.executeWithoutResult(status -> {
                     repairs.coordinate(expired);

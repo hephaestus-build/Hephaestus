@@ -12,16 +12,11 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 @Component
 class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
-    /** A connection that syncs now, or syncs once its setup ends. */
-    private static final Set<IntegrationState> SYNCING_STATES =
-            Set.of(IntegrationState.PENDING, IntegrationState.ACTIVE);
-
     private final ConnectionService connections;
     private final IdentityProviderLookup identityProviders;
     private final ConnectionQueries connectionQueries;
@@ -85,7 +80,7 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     public boolean syncsMembers(long workspaceId) {
         return connectionQueries.findByWorkspaceId(workspaceId).stream()
                 .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
-                        && SYNCING_STATES.contains(connection.state()));
+                        && connection.state() == IntegrationState.ACTIVE);
     }
 
     @Override
