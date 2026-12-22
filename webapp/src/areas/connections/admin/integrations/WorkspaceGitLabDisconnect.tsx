@@ -1,49 +1,32 @@
 import { useState } from "react";
 
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import type { DisconnectEffects } from "@/api/types.gen";
+import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 
-import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { DisconnectDialog } from "./DisconnectDialog";
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { SCM_TOKEN_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
 interface WorkspaceGitLabDisconnectProps {
 	target: DisconnectTarget;
-	/** Rejects when the disconnect fails; the caller says why. */
-	onDisconnect: (target: DisconnectTarget) => Promise<void>;
+	disconnectEffects: DisconnectEffects | undefined;
+	/** The caller reports the outcome. The confirmation closes before it is known. */
+	onDisconnect: (target: DisconnectTarget) => void;
 	isDisconnecting: boolean;
 }
 
 export function WorkspaceGitLabDisconnect({
 	target,
+	disconnectEffects,
 	onDisconnect,
 	isDisconnecting,
 }: WorkspaceGitLabDisconnectProps) {
-	const [confirming, setConfirming] = useState<DisconnectTarget>();
+	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
+	// Once GitLab is disconnected, this card leaves with its button.
 	const keepFocusOnPage = useFocusOnLeave(SCM_TOKEN_HEADING_ID);
-
-	const confirm = async () => {
-		if (!confirming) {
-			return;
-		}
-		try {
-			await onDisconnect(confirming);
-			setConfirming(undefined);
-		} catch {
-			// The dialog stays open to try again; the caller has already said why it failed.
-		}
-	};
 
 	return (
 		<Card>
@@ -56,6 +39,7 @@ export function WorkspaceGitLabDisconnect({
 			</CardHeader>
 			<CardFooter className="justify-end">
 				<Button
+					ref={keepFocusOnPage}
 					variant="destructive-outline"
 					onClick={() => setConfirming(target)}
 					pending={isDisconnecting}
@@ -64,43 +48,13 @@ export function WorkspaceGitLabDisconnect({
 				</Button>
 			</CardFooter>
 
-			<AlertDialog
-				open={confirming !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setConfirming(undefined);
-					}
-				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Disconnect GitLab?</AlertDialogTitle>
-						<AlertDialogDescription>
-							This removes the GitLab connection for this workspace and asks GitLab to remove the
-							webhooks that Hephaestus set up. If GitLab does not confirm, this page shows it. It
-							also erases the repository mirror, the work synced from it, and the teams and activity
-							read from GitLab. The practice results and feedback that came from that work are
-							erased too. You cannot undo this. Projects in GitLab stay, and so does feedback that
-							Hephaestus already posted on merge requests. To use GitLab later, reconnect it with a
-							token. Hephaestus then syncs the work again. Revoke the old token in GitLab yourself.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
-						{/* Once GitLab is disconnected, this card and its dialog leave with the action. */}
-						<AlertDialogAction
-							ref={keepFocusOnPage}
-							variant="destructive"
-							pending={isDisconnecting}
-							onClick={() => {
-								void confirm();
-							}}
-						>
-							{isDisconnecting ? "Disconnecting…" : "Disconnect GitLab"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+			<DisconnectDialog
+				target={confirming}
+				tool="GITLAB"
+				effects={disconnectEffects}
+				onConfirm={onDisconnect}
+				onClose={() => setConfirming(null)}
+			/>
 		</Card>
 	);
 }

@@ -51,6 +51,7 @@ export const Open = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		dialog.getByText(/all 42 mirrored documents/iu);
+		dialog.getByText(/erases the feedback on them and each answer that used them/iu);
 
 		await userEvent.click(dialog.getByRole("button", { name: /remove and erase/iu }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({ collectionId: collection.collectionId });

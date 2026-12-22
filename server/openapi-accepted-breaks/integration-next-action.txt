@@ -1,0 +1,2 @@
+# The integrations catalog, an answer for admins, names the next action instead. A browser tab of the previous release shows each integration as disconnected until it reloads; the extension and the plugins do not read this answer.
+in API GET /workspaces/{workspaceSlug}/connections/catalog removed the required property `items/connected` from the response with the `200` status

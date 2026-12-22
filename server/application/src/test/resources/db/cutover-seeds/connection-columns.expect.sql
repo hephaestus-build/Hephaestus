@@ -9,7 +9,7 @@ BEGIN
             VALUES (971801::bigint, 971801::bigint, 'https://gitlab.com', 'https://gitlab.com', 9718011::bigint,
                     NULL::bigint, NULL::bigint, NULL, '{"mode": "GITLAB"}'::jsonb),
                    (971802, 971802, 'https://gitlab.com/', 'https://gitlab.com', 9718021, NULL, NULL, NULL,
-                    '{"mode": "GITLAB", "webhooksRefusedAt": "2026-12-01T10:00:00Z"}'),
+                    '{"mode": "GITLAB"}'),
                    (971803, 971803, 'https://outline.upgrade.test', 'https://outline.upgrade.test', NULL, NULL, NULL,
                     NULL, '{"mode": "OUTLINE"}'),
                    (971804, 971804, NULL, 'https://slack.com', NULL, NULL, NULL, 'T971804',

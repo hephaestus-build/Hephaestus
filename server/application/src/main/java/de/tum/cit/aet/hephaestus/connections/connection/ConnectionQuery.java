@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -77,6 +78,14 @@ public class ConnectionQuery
         return connections
                 .findAndLockLifecycleConnection(connectionId, workspaceId)
                 .flatMap(id -> connections.findSyncSource(workspaceId, id));
+    }
+
+    @Override
+    public Optional<ConnectionProblem> findProblem(long workspaceId, long connectionId) {
+        return connections.findSummaryRows(workspaceId).stream()
+                .filter(row -> row.id() == connectionId)
+                .findFirst()
+                .map(ConnectionRepository.SummaryRow::problem);
     }
 
     @Override

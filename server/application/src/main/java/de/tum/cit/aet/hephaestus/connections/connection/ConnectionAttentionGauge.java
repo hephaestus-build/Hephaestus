@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WaitingConnection;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
@@ -35,6 +34,9 @@ public final class ConnectionAttentionGauge {
     private final ConnectionRepository connections;
     private final ActiveWorkspaceIds workspaces;
 
+    /** One problem of one connection. A connection with two problems counts once for each. */
+    private record WaitingConnection(long workspaceId, IntegrationKind kind, ConnectionProblemType problem) {}
+
     /** One read, also a failed one, serves every series of a scrape. */
     private final LoadingCache<String, Optional<List<WaitingConnection>>> sample;
 
@@ -51,7 +53,7 @@ public final class ConnectionAttentionGauge {
                 .ticker(() -> TimeUnit.MILLISECONDS.toNanos(clock.millis()))
                 .build(ignored -> read());
         for (IntegrationKind kind : IntegrationKind.values()) {
-            for (Problem problem : Problem.values()) {
+            for (ConnectionProblemType problem : ConnectionProblemType.values()) {
                 Gauge.builder(ConnectionMetrics.CONNECTION_ATTENTION, () -> count(kind, problem))
                         .description("Active connections with a problem that an admin must solve")
                         .tag("kind", kind.name().toLowerCase(Locale.ROOT))
@@ -76,7 +78,11 @@ public final class ConnectionAttentionGauge {
 
     /** A suspended workspace does not sync, and a disconnected connection needs nothing, so neither counts. */
     private List<WaitingConnection> waiting() {
-        var found = connections.findActiveWithProblem();
+        var found = connections.findActiveRows().stream()
+                .flatMap(connection -> connection.problems().stream()
+                        .map(problem ->
+                                new WaitingConnection(connection.workspaceId(), connection.kind(), problem.type())))
+                .toList();
         if (found.isEmpty()) return found;
         var active = Set.copyOf(workspaces.activeWorkspaceIds());
         return found.stream()
@@ -84,7 +90,7 @@ public final class ConnectionAttentionGauge {
                 .toList();
     }
 
-    private double count(IntegrationKind kind, Problem problem) {
+    private double count(IntegrationKind kind, ConnectionProblemType problem) {
         return sample.get("attention")
                 .map(waiting -> (double) waiting.stream()
                         .filter(connection -> connection.kind() == kind && connection.problem() == problem)

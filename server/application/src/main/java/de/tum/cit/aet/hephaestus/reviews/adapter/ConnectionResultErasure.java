@@ -2,9 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -30,6 +33,16 @@ public class ConnectionResultErasure implements ConnectionDataErasure {
     @Override
     public Rows rows() {
         return Rows.DERIVED;
+    }
+
+    @Override
+    public Set<Erased> erases(IntegrationKind kind) {
+        return Set.of(Erased.PRACTICE_RESULTS, Erased.FEEDBACK, Erased.ANSWERS);
+    }
+
+    @Override
+    public Set<Kept> keeps(IntegrationKind kind) {
+        return Set.of(Kept.REVIEW_RECORDS, Kept.OTHER_RESULTS);
     }
 
     @Override

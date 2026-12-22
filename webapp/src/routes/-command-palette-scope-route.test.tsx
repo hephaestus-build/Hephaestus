@@ -163,8 +163,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 	const entry: IntegrationCatalogEntry = {
 		kind,
 		displayName: label,
-		connected: true,
-		connectable: true,
+		nextAction: "SYNC",
 		appInstallation: false,
 		credentialsStored: true,
 		connectionId: 7,
@@ -176,6 +175,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 		externalId: name,
 		type: "REPOSITORY",
 		state: "SYNCED",
+		freshness: "NEVER",
 		counts: [],
 	}));
 	server.use(
@@ -204,6 +204,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 				health: "HEALTHY",
 				resourceCounts: { total: 2, errored: 0, pending: 0, stale: 0 },
 				backfillSupported: true,
+				freshness: "NEVER",
 			} satisfies ConnectionSyncStatus),
 		),
 		http.get("*/workspaces/acme/connections/7/sync/resources", () => HttpResponse.json(resources)),

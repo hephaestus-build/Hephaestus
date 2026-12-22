@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
@@ -52,9 +56,14 @@ class ConnectionTest extends BaseUnitTest {
         Connection app = new Connection(1L, IntegrationKind.GITHUB, "acme", new GitHubAppConfig(100L, null, null));
         app.markCredentialRotationFailed(failedAt);
 
-        assertThat(pat.credentialsUnreadableSince()).isEqualTo(failedAt);
+        ConnectionFixtures.reachState(pat, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(app, IntegrationState.ACTIVE);
+
+        assertThat(pat.problem())
+                .isEqualTo(new ConnectionProblem(
+                        ConnectionProblemType.CREDENTIAL_UNREADABLE, ConnectionProblemAction.REPLACE_TOKEN, failedAt));
         // The App connection runs on its installation, not on the stored blob.
-        assertThat(app.credentialsUnreadableSince()).isNull();
+        assertThat(app.problem()).isNull();
         assertThat(app.getCredentialsRotationFailedAt()).isEqualTo(failedAt);
     }
 

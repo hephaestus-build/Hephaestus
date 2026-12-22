@@ -88,11 +88,6 @@ public interface ConnectionConfig {
         return null;
     }
 
-    /** The last failure of the webhook, or null without one. */
-    default @Nullable WebhookFailure webhookFailure() {
-        return null;
-    }
-
     /** The settings for a new token on the same connection. What the provider said about the old token goes. */
     default ConnectionConfig withNewToken() {
         return this;
@@ -134,25 +129,6 @@ public interface ConnectionConfig {
     /** Whether Hephaestus registers hooks at this provider for each connection. */
     default boolean holdsHooks() {
         return false;
-    }
-
-    /**
-     * The settings after the connection adopted a hook. They no longer record a refusal, and they keep a delivery
-     * failure only for the same registration.
-     */
-    default ConnectionConfig withHooksAdopted(boolean sameRegistration) {
-        return this;
-    }
-
-    /** The settings after the connection dropped its last hook. */
-    default ConnectionConfig withoutHooks() {
-        return this;
-    }
-
-    /** Only the reason crosses the connection boundary. Hook events can contain credentials and private work. */
-    enum WebhookFailure {
-        CONNECTION_ERROR,
-        HTTP_ERROR
     }
 
     record TokenMetadata(@Nullable LocalDate expiresAt, Instant checkedAt) {}

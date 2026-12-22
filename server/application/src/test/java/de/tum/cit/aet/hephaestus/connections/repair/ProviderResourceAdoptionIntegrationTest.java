@@ -15,10 +15,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
@@ -725,7 +725,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(provider, false, false, IntegrationState.ACTIVE);
         long workspace = owner.getWorkspaceId();
         attention.observeCredential(IntegrationKind.GITLAB, workspace, provider.oldRemoteKey(), true);
-        assertThat(current(owner).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+        assertThat(ConnectionFixtures.problemsOf(current(owner)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
 
         var refused = current(owner);
         assertThat(replaceToken.replace(
@@ -738,7 +739,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         Connection replaced = current(owner);
         assertThat(replaced.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(replaced.getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(replaced)).isEmpty();
         assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
         assertThat(references.findByWorkspaceIdAndConnection_Id(workspace, owner.getId()))
                 .isEmpty();

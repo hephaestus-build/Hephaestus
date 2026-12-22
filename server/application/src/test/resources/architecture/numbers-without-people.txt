@@ -67,7 +67,6 @@ ConfigAuditEntryViewDTO.workspaceId  # identifier
 ConnectionDetailDTO.id  # identifier
 ConnectionSummaryDTO.id  # identifier
 ConnectionSyncStatusDTO.connectionId  # identifier
-ConnectionSyncStatusDTO.syncIntervalSeconds
 ConsumerDeadLetterDTO.id  # identifier
 ConsumerDeadLetterDTO.replayedBy  # the account that replayed it, an identifier
 ContributorDTO.contributions  # contributions of one named project contributor

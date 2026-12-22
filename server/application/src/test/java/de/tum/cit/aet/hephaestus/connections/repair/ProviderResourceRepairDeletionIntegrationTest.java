@@ -45,6 +45,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
@@ -355,7 +356,9 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 .jsonPath("$.content[0].id")
                 .isEqualTo(mine.toString())
                 .jsonPath("$.content[0].owners.length()")
-                .isEqualTo(0);
+                .isEqualTo(0)
+                .jsonPath("$.content[0].release")
+                .isEqualTo("AVAILABLE");
         http.get()
                 .uri("/admin/provider-resource-repairs?size=100")
                 .headers(headers -> headers.setBearerAuth(token))
@@ -364,8 +367,38 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content[?(@.id == '" + mine + "')].owners[0].workspaceSlug")
-                .isEqualTo(List.of(slug));
+                .isEqualTo(List.of(slug))
+                .jsonPath("$.content[?(@.id == '" + mine + "')].release")
+                .isEqualTo(List.of("AT_CONNECTION"));
         assertThat(rows.existsById(other)).isTrue();
+    }
+
+    @Test
+    void shouldSayWhyAWorkspaceAdminCannotReleaseARemoval() {
+        UUID id = pending();
+        var ref = references.findByRepair_Id(id).getFirst();
+        Workspace owner = workspaces.findById(ref.getWorkspaceId()).orElseThrow();
+        String token = "mock-jwt-member-"
+                + Objects.requireNonNull(ensureAdminMembership(owner).getAccountId());
+
+        assertThat(releaseShownTo(token, owner, ref.getConnection().getId())).isEqualTo("INSTANCE_ADMIN_ONLY");
+
+        jdbc.update("UPDATE provider_resource_repair SET state = 'REGISTERING' WHERE id = ?", id);
+        assertThat(releaseShownTo(token, owner, ref.getConnection().getId())).isEqualTo("REGISTERING");
+    }
+
+    private @Nullable String releaseShownTo(String token, Workspace owner, long connectionId) {
+        var shown = new AtomicReference<String>();
+        http.get()
+                .uri("/workspaces/" + owner.getWorkspaceSlug() + "/connections/" + connectionId + "/provider-repairs")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].release")
+                .value(String.class, shown::set);
+        return shown.get();
     }
 
     @Test

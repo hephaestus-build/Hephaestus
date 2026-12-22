@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -125,7 +125,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(link).contains(token);
         subscriptions.unsubscribe(token);
 
-        attention.report(connection.getId(), workspace.getId(), Problem.CREDENTIAL_REVOKED, true);
+        attention.report(connection.getId(), workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, true);
         ActionTestSupport.drain(executor, jdbc);
         refuse();
 
@@ -134,7 +134,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private void refuse() {
-        attention.report(connection.getId(), workspace.getId(), Problem.CREDENTIAL_REVOKED, false);
+        attention.report(connection.getId(), workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
         ActionTestSupport.drain(executor, jdbc);
     }
 

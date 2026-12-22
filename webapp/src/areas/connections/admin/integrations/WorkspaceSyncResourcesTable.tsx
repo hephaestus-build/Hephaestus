@@ -9,7 +9,6 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { SortButton } from "@/components/common/SortButton";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
-import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
 import {
 	Empty,
@@ -118,18 +117,11 @@ function untrackedLabelsOf(resource: SyncResourceState): string[] {
  * is the newest of its watermarks, so a repository whose PRs stopped days ago still reads "minutes ago".
  * A marker in the freshness cell restores the fact the rollup hides; the hover names the laggard.
  */
-function hasWatermarkDivergence(
-	resource: SyncResourceState,
-	syncIntervalSeconds: number | undefined,
-	now: number,
-): boolean {
-	if (syncIntervalSeconds == null || syncIntervalSeconds <= 0) {
-		return false;
-	}
-	const tones = watermarksOf(resource).map((w) => freshnessTone(w.date, syncIntervalSeconds, now));
-	const healthy = tones.some((tone) => tone === "fresh");
-	const atRisk = tones.some((tone) => tone === "stale" || tone === "veryStale");
-	return healthy && atRisk;
+function hasWatermarkDivergence(resource: SyncResourceState): boolean {
+	return (
+		resource.counts.some(({ freshness }) => freshness === "FRESH") &&
+		resource.counts.some(({ freshness }) => freshness === "STALE" || freshness === "VERY_STALE")
+	);
 }
 
 function isErrorState(resource: SyncResourceState): boolean {
@@ -141,38 +133,31 @@ function isBackfilling(resource: SyncResourceState): boolean {
 }
 
 /** A resource the admin should look at: it errored, or it is behind (or never made) its schedule. */
-function isAttention(
-	resource: SyncResourceState,
-	syncIntervalSeconds: number | undefined,
-	now: number,
-): boolean {
-	if (isErrorState(resource)) {
-		return true;
-	}
-	const tone = freshnessTone(resource.lastSyncedAt, syncIntervalSeconds, now);
-	return tone === "stale" || tone === "veryStale" || tone === "never";
+function isAttention(resource: SyncResourceState): boolean {
+	const { freshness } = resource;
+	return (
+		isErrorState(resource) ||
+		freshness === "STALE" ||
+		freshness === "VERY_STALE" ||
+		freshness === "NEVER"
+	);
 }
 
 /**
  * The triage tier that puts the one broken repository among seventy at the top by default:
  * error → veryStale → stale → never → backfilling → fresh/unknown. A user-clicked column sort overrides.
  */
-function triageRank(
-	resource: SyncResourceState,
-	syncIntervalSeconds: number | undefined,
-	now: number,
-): number {
+function triageRank(resource: SyncResourceState): number {
 	if (isErrorState(resource)) {
 		return 0;
 	}
-	const tone = freshnessTone(resource.lastSyncedAt, syncIntervalSeconds, now);
-	if (tone === "veryStale") {
+	if (resource.freshness === "VERY_STALE") {
 		return 1;
 	}
-	if (tone === "stale") {
+	if (resource.freshness === "STALE") {
 		return 2;
 	}
-	if (tone === "never") {
+	if (resource.freshness === "NEVER") {
 		return 3;
 	}
 	if (isBackfilling(resource)) {
@@ -198,12 +183,9 @@ function compareResources(
 	b: SyncResourceState,
 	sortState: SortState | null,
 	columns: ClassColumn[],
-	syncIntervalSeconds: number | undefined,
-	now: number,
 ): number {
 	if (!sortState) {
-		const rankDelta =
-			triageRank(a, syncIntervalSeconds, now) - triageRank(b, syncIntervalSeconds, now);
+		const rankDelta = triageRank(a) - triageRank(b);
 		return rankDelta === 0 ? a.name.localeCompare(b.name) : rankDelta;
 	}
 	let delta: number;
@@ -431,7 +413,7 @@ function StatusDot({ state }: { state: string }) {
 }
 
 /**
- * The one freshness column: the resource's `lastSyncedAt`, toned against the connection's cadence.
+ * The one freshness column: the resource's `lastSyncedAt`, toned by the freshness that the server gives.
  *
  * The hover carries the per-class watermarks that actually exist (issues, pull requests) and names the
  * classes that ride along with the same pass and keep none of their own — so a missing per-class time
@@ -441,18 +423,13 @@ function StatusDot({ state }: { state: string }) {
 function LastSyncedCell({
 	resource,
 	resourceNoun,
-	syncIntervalSeconds,
-	now,
 }: {
 	resource: SyncResourceState;
 	resourceNoun: string;
-	syncIntervalSeconds?: number;
-	now: number;
 }) {
-	const tone = freshnessTone(resource.lastSyncedAt, syncIntervalSeconds, now);
 	const watermarks = watermarksOf(resource);
 	const untracked = untrackedLabelsOf(resource);
-	const divergent = hasWatermarkDivergence(resource, syncIntervalSeconds, now);
+	const divergent = hasWatermarkDivergence(resource);
 
 	return (
 		<TableCell>
@@ -470,7 +447,7 @@ function LastSyncedCell({
 				>
 					<RelativeTime
 						value={resource.lastSyncedAt}
-						tone={tone}
+						tone={freshnessTone(resource.freshness)}
 						tooltip={false}
 						fallback="Never"
 					/>
@@ -663,12 +640,6 @@ export interface WorkspaceSyncResourcesTableProps {
 	resourceNoun: string;
 	resourceNounPlural: string;
 	/**
-	 * The connection's reconciliation cadence, from `ConnectionSyncStatus.syncIntervalSeconds`. Omit it
-	 * and freshness is printed but never judged — an age is only stale relative to a schedule, and the
-	 * server sends `null` rather than guess one for an irregular cron.
-	 */
-	syncIntervalSeconds?: number;
-	/**
 	 * The classes this connection mirrors, as the caller knows them. The columns are the union of this
 	 * and what the data reports, so a header that promises five columns while the rows are skeletons does
 	 * not resolve into a different five, and a connection whose resources have all never synced still
@@ -697,10 +668,8 @@ export function WorkspaceSyncResourcesTable({
 	search,
 	resourceNoun,
 	resourceNounPlural,
-	syncIntervalSeconds,
 	expectedClassKeys,
 }: WorkspaceSyncResourcesTableProps) {
-	const now = useNow();
 	const [localQuery, setLocalQuery] = useState("");
 	const query = search?.query ?? localQuery;
 	const setQuery = search?.onChange ?? setLocalQuery;
@@ -761,7 +730,7 @@ export function WorkspaceSyncResourcesTable({
 	const columns = columnsFor([...(expectedClassKeys ?? []), ...classKeysOf(resources)]);
 	const colSpan = columns.length + 3;
 
-	const attentionCount = resources.filter((r) => isAttention(r, syncIntervalSeconds, now)).length;
+	const attentionCount = resources.filter(isAttention).length;
 	const freshCount = resources.length - attentionCount;
 	const totalItems = resources.reduce((sum, r) => sum + (r.itemCount ?? 0), 0);
 	// An integration that withholds its counts sends none, which is not zero records.
@@ -782,13 +751,11 @@ export function WorkspaceSyncResourcesTable({
 		: resources;
 	let faceted = searched;
 	if (effectiveFacet === "attention") {
-		faceted = searched.filter((r) => isAttention(r, syncIntervalSeconds, now));
+		faceted = searched.filter(isAttention);
 	} else if (effectiveFacet === "fresh") {
-		faceted = searched.filter((r) => !isAttention(r, syncIntervalSeconds, now));
+		faceted = searched.filter((r) => !isAttention(r));
 	}
-	const visible = [...faceted].sort((a, b) =>
-		compareResources(a, b, sortState, columns, syncIntervalSeconds, now),
-	);
+	const visible = [...faceted].sort((a, b) => compareResources(a, b, sortState, columns));
 
 	// After a failed refresh, the rows are the last ones read, so a miss says so.
 	let missMessage = `No ${resourceNounPlural} match the current filter.`;
@@ -897,12 +864,7 @@ export function WorkspaceSyncResourcesTable({
 						visible.map((resource) => (
 							<TableRow key={resource.id}>
 								<ResourceNameCell resource={resource} resourceNoun={resourceNoun} />
-								<LastSyncedCell
-									resource={resource}
-									resourceNoun={resourceNoun}
-									syncIntervalSeconds={syncIntervalSeconds}
-									now={now}
-								/>
+								<LastSyncedCell resource={resource} resourceNoun={resourceNoun} />
 								{columns.map((column) => (
 									<ClassCountCell key={column.key} resource={resource} column={column} />
 								))}

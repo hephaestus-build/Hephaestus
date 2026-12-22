@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import java.net.URI;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,6 +27,19 @@ public interface ConnectionStrategy extends CapabilityImplementation {
      * Validate the request and return a redirect or the result of an inline credential check.
      */
     ConnectInitiation initiate(InitiateRequest request);
+
+    /** Whether {@link #initiate} connects the source again that the workspace had before a disconnect. */
+    default boolean reconnectsSource() {
+        return false;
+    }
+
+    /**
+     * What a disconnect does not do at the provider, so the admin has to.
+     *
+     * @param appInstallation whether the connection is an installation of the provider's app, which Hephaestus asks the
+     *     provider to remove, and not a credential that a person issued
+     */
+    Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation);
 
     record InitiateRequest(
             long workspaceId,

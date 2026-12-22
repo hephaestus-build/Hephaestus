@@ -4,7 +4,9 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
+import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
 import type { Wire } from "@/lib/dates";
+import { toast } from "@/lib/toast";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
@@ -18,13 +20,13 @@ vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () 
 const removed: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
 	displayName: "Slack",
-	connected: false,
-	connectable: true,
+	nextAction: "CONNECT",
 	appInstallation: false,
 	credentialsStored: false,
 	connectionId: 7,
 	connectionState: "UNINSTALLED",
 	connectionEtag: '"4"',
+	disconnectEffects: { ...DISCONNECT_EFFECTS.SLACK, atProvider: [] },
 	eraseAfter: "2026-12-29T12:00:00Z",
 };
 
@@ -74,7 +76,7 @@ describe("Slack removed in Slack", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		screen.getByRole("button", { name: "Connect Slack workspace" });
-		await user.click(screen.getByRole("button", { name: "Erase now" }));
+		await user.click(screen.getByRole("button", { name: "Erase now…" }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Erase Slack data now?" });
 		expect(requests).toStrictEqual([]);
 		await user.click(within(dialog).getByRole("button", { name: "Erase Slack data" }));
@@ -85,7 +87,12 @@ describe("Slack removed in Slack", () => {
 	});
 
 	it("shows the date without an erasure when Slack is off on the instance", async () => {
-		mockSlackPage(() => ({ ...removed, connectable: false }));
+		mockSlackPage(() => ({
+			...removed,
+			nextAction: "NONE",
+			noActionReason: "NOT_ENABLED",
+			disconnectEffects: undefined,
+		}));
 		renderRouteAt(PAGE);
 
 		await screen.findByText(
@@ -93,6 +100,33 @@ describe("Slack removed in Slack", () => {
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
-		expect(screen.queryByRole("button", { name: "Erase now" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Erase now…" })).toBeNull();
+	});
+
+	it("sends the current version with a second try after the server refuses the first", async () => {
+		const refused = vi.spyOn(toast, "error");
+		const requests: unknown[] = [];
+		let etag = '"4"';
+		mockSlackPage(() => ({ ...removed, connectionEtag: etag }));
+		server.use(
+			http.delete("*/workspaces/acme/connections/7", ({ request }) => {
+				requests.push(request.headers.get("If-Match"));
+				etag = '"5"';
+				return HttpResponse.json({ detail: "The connection changed." }, { status: 412 });
+			}),
+		);
+		renderRouteAt(PAGE);
+		const user = userEvent.setup();
+
+		for (const sent of [['"4"'], ['"4"', '"5"']]) {
+			await user.click(
+				await screen.findByRole("button", { name: "Erase now…" }, ROUTE_RENDER_WAIT),
+			);
+			await user.click(await screen.findByRole("button", { name: "Erase Slack data" }));
+			await waitFor(() => expect(requests).toStrictEqual(sent));
+		}
+		expect(refused).toHaveBeenCalledWith("We could not erase the Slack data", {
+			description: "The connection changed.",
+		});
 	});
 });

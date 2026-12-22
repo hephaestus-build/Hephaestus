@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -279,7 +279,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(stored().getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(stored().getEraseAfter()).isNull();
         assertThat(facts()).containsExactly("CONNECTION_REMOVED", "CONNECTION_ERASED");
-        assertThat(stored().getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+        assertThat(ConnectionFixtures.problemsOf(stored())).containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         // Each report sends an alert. Its revision is the stored one, so the disconnect does not withdraw it.
         assertThat(events.of(
                         IntegrationAttentionChangedEvent.class,
@@ -359,7 +359,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertRemovedWithItsData(conversation);
         assertThat(Objects.requireNonNull(stored().getEraseAfter()))
                 .isCloseTo(Instant.now().plus(Duration.ofDays(7)), within(Duration.ofMinutes(5)));
-        assertThat(stored().getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+        assertThat(ConnectionFixtures.problemsOf(stored())).containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
     }
 
     @Test
@@ -373,7 +373,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         tokenAnswers.answered(workspaceId, "xoxb-erase", SlackTokenAnswer.ENDED);
 
         assertKept(conversation);
-        assertThat(stored().getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+        assertThat(ConnectionFixtures.problemsOf(stored())).containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         verifyNoInteractions(slackOAuthClient);
 
         ConnectionFixtures.end(connectionLifecycle, stored());
@@ -401,7 +401,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         uninstall(TEAM, "app_uninstalled", "EvLate");
 
         assertKept(conversation);
-        assertThat(stored().getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(stored())).isEmpty();
         assertThat(jdbcTemplate.queryForList(
                         "SELECT event_type FROM connection_audit WHERE connection_id = ?",
                         String.class,

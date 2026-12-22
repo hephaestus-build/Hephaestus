@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.scm.github.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
@@ -21,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -226,5 +228,11 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
+    }
+
+    /** {@link GitHubResourceAdapter} removes an installation. Nothing removes a token that a person issued. */
+    @Override
+    public Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation) {
+        return appInstallation ? Set.of() : Set.of(ProviderStep.REVOKE_ACCESS_TOKEN);
     }
 }

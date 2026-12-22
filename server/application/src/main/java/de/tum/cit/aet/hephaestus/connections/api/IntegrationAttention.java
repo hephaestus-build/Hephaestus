@@ -1,14 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import java.util.Optional;
 
 /** Records connection problems and recoveries. A write joins the caller's transaction, or commits on its own. */
 public interface IntegrationAttention {
-    void report(long connectionId, long workspaceId, Problem problem, boolean recovered);
-
-    /** Keep any other problem, which the admin must address first. A recovery clears only {@code problem}. */
-    void reportUnlessOther(long connectionId, long workspaceId, Problem problem, boolean recovered);
+    /** Reports one problem or its end. The other problems of the connection stay as they are. */
+    void report(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered);
 
     /**
      * The provider ended this connection's access. The admins get this report also when a warning about the same
@@ -20,4 +18,7 @@ public interface IntegrationAttention {
     void observeCredential(IntegrationKind kind, long workspaceId, String token, boolean refused);
 
     boolean isCurrent(IntegrationAttentionChangedEvent event);
+
+    /** What ends the reported problem. It also answers for a connection that the provider ended. */
+    Optional<ConnectionProblemAction> findAction(IntegrationAttentionChangedEvent event);
 }

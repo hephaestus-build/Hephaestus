@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
@@ -23,6 +24,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,6 +65,8 @@ public class ConnectionAdminService {
     private final StoreCredential storedCredentials;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ConnectableKinds connectable;
+    private final ConnectionErasures erasures;
+    private final ConnectionDataSweeper dataSweeper;
 
     public ConnectionAdminService(
             ConnectionRepository connectionRepository,
@@ -73,8 +77,12 @@ public class ConnectionAdminService {
             ProviderResourceRepairs repairs,
             ProviderResourceRegistrations registrations,
             SourceProviderNamespaces sourceNamespaces,
-            ConnectableKinds connectable) {
+            ConnectableKinds connectable,
+            ConnectionErasures erasures,
+            ConnectionDataSweeper dataSweeper) {
         this.connectable = connectable;
+        this.erasures = erasures;
+        this.dataSweeper = dataSweeper;
         this.sourceNamespaces = sourceNamespaces;
         this.repairs = repairs;
         this.registrations = registrations;
@@ -88,7 +96,8 @@ public class ConnectionAdminService {
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
         var selected = new EnumMap<IntegrationKind, SummaryRow>(IntegrationKind.class);
-        for (var row : connectionRepository.findSummaryRows(workspaceId)) {
+        var rows = connectionRepository.findSummaryRows(workspaceId);
+        for (var row : rows) {
             selected.merge(row.kind(), row, ConnectionAdminService::preferred);
         }
         // Only a live SCM binding rules out setting up another SCM.
@@ -101,8 +110,19 @@ public class ConnectionAdminService {
         return providerNames.connectableKinds().stream()
                 .filter(kind -> scm == null || kind.family() != IntegrationFamily.SCM || kind == scm)
                 .sorted()
-                .map(kind -> catalogEntry(kind, connectable.all().contains(kind), selected.get(kind)))
+                .map(kind -> catalogEntry(kind, selected.get(kind), isErasing(kind.family(), rows)))
                 .toList();
+    }
+
+    /**
+     * Whether an ended connection of the family still waits for an erasure that is due. The owners erase by family, so
+     * until then no tool of the family can be connected.
+     */
+    private boolean isErasing(IntegrationFamily family, List<SummaryRow> rows) {
+        var ofFamily =
+                rows.stream().filter(row -> row.kind().family() == family).toList();
+        return ofFamily.stream().noneMatch(row -> row.state() == IntegrationState.ACTIVE)
+                && ofFamily.stream().anyMatch(row -> erasures.isDue(row.eraseAfter()));
     }
 
     private static SummaryRow preferred(SummaryRow current, SummaryRow candidate) {
@@ -112,22 +132,52 @@ public class ConnectionAdminService {
         return candidate.createdAt().isAfter(current.createdAt()) ? candidate : current;
     }
 
-    private IntegrationCatalogEntryDTO catalogEntry(
-            IntegrationKind kind, boolean connectable, @Nullable SummaryRow row) {
+    private IntegrationCatalogEntryDTO catalogEntry(IntegrationKind kind, @Nullable SummaryRow row, boolean erasing) {
         boolean app = row != null && row.appInstallation();
+        var noAction = erasing ? IntegrationNoActionReason.ERASING : noActionReason(kind, row);
         return new IntegrationCatalogEntryDTO(
                 kind,
                 providerNames.displayName(kind),
-                row != null && row.state() != IntegrationState.UNINSTALLED,
-                connectable,
+                noAction == null ? nextAction(kind, row) : IntegrationNextAction.NONE,
+                noAction,
                 row == null ? null : row.id(),
                 row == null ? null : row.state(),
                 app,
                 row != null && !app && row.credentialPresent(),
-                row == null || app ? null : row.rotationFailedAt(),
-                row == null ? null : row.attentionProblem(),
+                row == null ? null : ConnectionProblemDTO.from(row.problem()),
+                row == null ? null : disconnectEffects(row),
                 row == null ? null : row.eraseAfter(),
                 row == null ? null : EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
+    }
+
+    /** Also for a connection that its provider ended: an admin can erase its data before the date. */
+    private @Nullable DisconnectEffectsDTO disconnectEffects(SummaryRow row) {
+        boolean ended = row.state() == IntegrationState.UNINSTALLED;
+        if (ended && row.eraseAfter() == null) return null;
+        return erasures.effects(row.kind(), ended, row.appInstallation())
+                .map(DisconnectEffectsDTO::from)
+                .orElse(null);
+    }
+
+    private @Nullable IntegrationNoActionReason noActionReason(IntegrationKind kind, @Nullable SummaryRow row) {
+        boolean offered = connectable.all().contains(kind);
+        if (row != null && row.state() == IntegrationState.ACTIVE) {
+            // Source control still syncs its connection when an admin cannot connect it here any more.
+            if (!offered && kind.family() != IntegrationFamily.SCM) return IntegrationNoActionReason.NOT_ENABLED;
+            boolean stopped =
+                    row.problems().stream().anyMatch(problem -> problem.type().stopsSync());
+            return stopped ? IntegrationNoActionReason.PROBLEM : null;
+        }
+        if (!offered) return IntegrationNoActionReason.NOT_ENABLED;
+        boolean reconnects = row != null && connectable.reconnects(kind);
+        return kind.family() == IntegrationFamily.SCM && !reconnects
+                ? IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE
+                : null;
+    }
+
+    private static IntegrationNextAction nextAction(IntegrationKind kind, @Nullable SummaryRow row) {
+        if (row != null && row.state() == IntegrationState.ACTIVE) return IntegrationNextAction.SYNC;
+        return kind.family() == IntegrationFamily.SCM ? IntegrationNextAction.RECONNECT : IntegrationNextAction.CONNECT;
     }
 
     @Transactional(readOnly = true)
@@ -224,6 +274,16 @@ public class ConnectionAdminService {
         connection = connectionLifecycle.connect(connection, inline, actorAccountId);
         log.info("Initiated inline Connection id={} workspace={} kind={}", connection.getId(), workspaceId, kind);
         return new InlineConnection(connection, previous.isEmpty());
+    }
+
+    /**
+     * Ends the connection as {@link ConnectionLifecycle#disconnect} does, then erases its data at once. The two steps are
+     * two transactions: a failed erasure never brings the connection back.
+     */
+    public void disconnect(
+            Connection connection, Cause cause, @Nullable ConnectionStrategy strategy, Consumer<Connection> admit) {
+        connectionLifecycle.disconnect(connection, cause, strategy, admit);
+        dataSweeper.eraseNow(connection.getWorkspaceId(), connection.getId());
     }
 
     /** An active connection, and whether this request made its row or revived an earlier one. */

@@ -75,7 +75,7 @@ export function useWorkspaceSetup(
 	// The source-control connection: GitLab for a GitLab workspace, GitHub for every other.
 	const scmKind = workspace && (workspace.kind === "GITLAB" ? "GITLAB" : "GITHUB");
 	const entry = catalog?.find((candidate) => candidate.kind === scmKind);
-	const connectionId = entry?.connected === true ? entry.connectionId : undefined;
+	const connectionId = entry?.connectionState === "ACTIVE" ? entry.connectionId : undefined;
 	// The sync stream lives under Integrations only, so these pages poll while the first sync is
 	// waiting or running, and stop once the fact settles.
 	const statusQuery = useQuery({

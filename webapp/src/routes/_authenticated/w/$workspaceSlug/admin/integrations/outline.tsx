@@ -66,14 +66,10 @@ function OutlineIntegrationPage() {
 
 					{hasConnection && (
 						<WorkspaceConnectionStateNotice
-							connectionState={outline.connectionState}
-							credentialsUnreadableSince={outline.credentialsUnreadableSince}
-							credentialRecovery={
-								outline.isConnectionActive
-									? "Enter a new key under Replace API key below"
-									: "Disconnect Outline below, then connect it again with a new key"
-							}
+							problem={outline.problem}
+							kind="OUTLINE"
 							displayName="Outline"
+							notEnabled={outline.connectCardProps.noActionReason === "NOT_ENABLED"}
 						/>
 					)}
 

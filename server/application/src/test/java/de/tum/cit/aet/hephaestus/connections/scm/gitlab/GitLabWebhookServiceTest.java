@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -18,7 +19,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -28,14 +28,12 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
@@ -61,6 +59,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -84,7 +83,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
-import org.mockito.invocation.InvocationOnMock;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
@@ -113,9 +111,6 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private ConnectionService connectionService;
 
     @Mock
-    private ConnectionSettings settings;
-
-    @Mock
     private ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle;
 
     @Mock
@@ -125,7 +120,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private RepositoryMonitorSources monitors;
 
     @Mock
-    private IntegrationAttention attention;
+    private IntegrationAttentionService attention;
 
     @Mock
     private ObjectProvider<LockProvider> lockProvider;
@@ -145,6 +140,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     /** The hooks whose removal was captured, in order. */
     private final List<Resource> released = new ArrayList<>();
 
+    private final Set<ConnectionProblemType> problems = EnumSet.noneOf(ConnectionProblemType.class);
     private GitLabWebhookService webhookService;
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final InstallationWebhooksFixture installation = new InstallationWebhooksFixture(URLS);
@@ -164,6 +160,8 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private static final String KEY = "routing-key-for-webhook-service-tests-0123";
     private static final String NEXT_KEY = "next-routing-key-for-webhook-service-tests";
     private static final long CONNECTION_ID = 5L;
+    private static final Set<ConnectionProblemType> DELIVERY_PROBLEMS =
+            Set.of(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemType.WEBHOOK_HTTP_ERROR);
     private static final String CONNECTION_URL = API_ORIGIN + "/webhooks/gitlab/connections/" + CONNECTION_ID + "/";
     private static final long LIFECYCLE_GENERATION = 3L;
     private static final long CREDENTIALS_GENERATION = 7L;
@@ -206,7 +204,6 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 new GitLabProjectHooks(addresses, creation, repairs, monitors),
                 accounts,
                 connectionService,
-                settings,
                 repairs,
                 tokenLifecycle,
                 attention,
@@ -325,6 +322,24 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         lenient().when(connection.getCredentialsGeneration()).thenReturn(CREDENTIALS_GENERATION);
         lenient().when(connection.getConfig()).thenAnswer(inv -> gitLabConfigs.get(1L));
         lenient()
+                .when(connection.hasReported(any()))
+                .thenAnswer(inv -> problems.contains(inv.<ConnectionProblemType>getArgument(0)));
+        lenient()
+                .doAnswer(inv -> inv.<Boolean>getArgument(3)
+                        ? problems.remove(inv.<ConnectionProblemType>getArgument(2))
+                        : problems.add(inv.getArgument(2)))
+                .when(attention)
+                .report(eq(CONNECTION_ID), eq(1L), any(), anyBoolean());
+        lenient()
+                .doAnswer(inv -> {
+                    if (!held.equals(inv.getArgument(2))) return null;
+                    if (inv.<Boolean>getArgument(4)) problems.removeAll(DELIVERY_PROBLEMS);
+                    problems.addAll(inv.<Set<ConnectionProblemType>>getArgument(3));
+                    return null;
+                })
+                .when(attention)
+                .observeDeliveries(eq(CONNECTION_ID), eq(1L), any(), any(), anyBoolean());
+        lenient()
                 .when(connectionService.findActive(anyLong(), eq(IntegrationKind.GITLAB)))
                 .thenAnswer(inv -> gitLabConfigs.containsKey((long) inv.getArgument(0))
                         ? Optional.of(connection)
@@ -354,9 +369,6 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     long id = inv.getArgument(0);
                     return Optional.ofNullable(gitLabBearerTokens.get(id));
                 });
-        lenient()
-                .when(settings.update(anyLong(), eq(IntegrationKind.GITLAB), any()))
-                .thenAnswer(this::applyUpdateConfig);
     }
 
     /** As {@link ProviderResourceRegistrations#completeRegistrations}: every hook or none, and the displaced ones. */
@@ -367,8 +379,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             HookSet after = update.apply(held);
             assertThat(resources(after)).containsAll(created.values());
             released.addAll(without(held, after));
-            bindGitLabConfig(
-                    1L, before.config().withHooksAdopted(Objects.equals(held.registration(), after.registration())));
+            if (!Objects.equals(held.registration(), after.registration())) problems.removeAll(DELIVERY_PROBLEMS);
             held = after;
         } else {
             released.addAll(created.values());
@@ -427,17 +438,6 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         gitLabConfigs.put(workspaceId, cfg);
     }
 
-    @SuppressWarnings("unchecked")
-    private Optional<Object> applyUpdateConfig(InvocationOnMock inv) {
-        long id = inv.getArgument(0);
-        UnaryOperator<ConnectionConfig> mutator = inv.getArgument(2);
-        GitLabConfig current = gitLabConfigs.get(id);
-        if (current == null) return Optional.empty();
-        GitLabConfig next = (GitLabConfig) mutator.apply(current);
-        gitLabConfigs.put(id, next);
-        return Optional.empty();
-    }
-
     private GitLabConfig currentConfig(long workspaceId) {
         GitLabConfig config = gitLabConfigs.get(workspaceId);
         assertNotNull(config);
@@ -449,13 +449,14 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         when(webhookClientProvider.getIfAvailable()).thenReturn(webhookClient);
         assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.INITIALIZE);
         assertThat(service(credential(null, null)).beforeSync(1L)).isEqualTo(HookWork.NONE);
-        var config = currentConfig(1L);
         held = HookSet.projects(REGISTRATION, List.of(new HookSet.Hook(HOOK, 7L, "40", "hash")));
         assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.RECONCILE_PROJECTS);
         held = HookSet.NONE;
-        bindGitLabConfig(1L, config.withWebhooksRefusedAt(Instant.parse("2026-11-15T12:00:00Z")));
+        problems.add(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+        // Another problem does not hide the refusal, so a sync does not ask GitLab again.
+        problems.add(ConnectionProblemType.CREDENTIAL_EXPIRING);
         assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.NONE);
-        bindGitLabConfig(1L, config);
+        problems.clear();
         held = groupHook(99L, "hash");
         assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.NONE);
         gitLabConfigs.clear();
@@ -1024,14 +1025,26 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     .thenReturn(Delivery.SUCCESS);
 
             webhookService.checkWebhookHealth();
-            assertThat(currentConfig(1L).webhookFailure()).isEqualTo(WebhookFailure.CONNECTION_ERROR);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR);
             assertThat(meters.get("gitlab.webhook.delivery.failures").counter().count())
                     .isEqualTo(1);
             webhookService.checkWebhookHealth();
-            assertThat(currentConfig(1L).webhookFailure()).isEqualTo(WebhookFailure.CONNECTION_ERROR);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR);
             webhookService.checkWebhookHealth();
-            assertThat(currentConfig(1L).webhookFailure()).isNull();
+            assertThat(problems).isEmpty();
             verify(webhookClient, never()).registerGroupWebhook(anyLong(), anyLong(), any());
+        }
+
+        /** A server can stop after it stored the hook and before it reported the end of the refusal. */
+        @Test
+        void shouldEndARefusalWhenTheConnectionHasAHook() {
+            storeHook(new WebhookInfo(99L, connectionUrl(routeCredential), "executable"));
+            problems.add(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+            when(webhookClient.latestDelivery(1L, HookParent.GROUP, 42L, 99L)).thenReturn(Delivery.SUCCESS);
+
+            webhookService.checkWebhookHealth();
+
+            assertThat(problems).isEmpty();
         }
 
         @Test
@@ -1042,7 +1055,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 return Delivery.HTTP_ERROR;
             });
             webhookService.checkWebhookHealth();
-            assertThat(currentConfig(1L).webhookFailure()).isNull();
+            assertThat(problems).isEmpty();
             assertThat(groupHookId()).isEqualTo(100L);
         }
 
@@ -1182,11 +1195,9 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(registered).isEmpty();
             assertThat(released).isEmpty();
             verify(repairs, never()).beginRegistration(anyLong(), anyLong(), anyLong(), anyLong(), any(), any());
-            verify(attention, times(2)).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, false);
-            verifyNoMoreInteractions(attention);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
 
             // The way out after a real move: an admin deletes the old hook at GitLab.
-            when(connection.getAttentionProblem()).thenReturn(Problem.WEBHOOK_AT_OTHER_ADDRESS);
             hooks.clear();
             webhookService.checkWebhookHealth();
 
@@ -1194,7 +1205,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     .singleElement()
                     .satisfies(config -> assertThat(config.url()).startsWith(CONNECTION_URL));
             assertThat(groupHookId()).isEqualTo(100L);
-            verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
+            assertThat(problems).isEmpty();
         }
 
         private String oldUrl() {
@@ -1215,9 +1226,8 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(held).isEqualTo(before);
             assertThat(registered).isEmpty();
             assertThat(released).isEmpty();
-            verify(attention, times(2)).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, false);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
 
-            when(connection.getAttentionProblem()).thenReturn(Problem.WEBHOOK_AT_OTHER_ADDRESS);
             installation.confirmMove();
             webhookService.checkWebhookHealth();
 
@@ -1226,7 +1236,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     .satisfies(config -> assertThat(config.url()).startsWith(CONNECTION_URL));
             assertThat(groupHookId()).isEqualTo(100L);
             assertThat(released).extracting(Resource::resourceId).containsExactly("99");
-            verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
+            assertThat(problems).isEmpty();
         }
 
         @Test
@@ -1277,12 +1287,12 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         @Test
         void shouldClearTheProblemWhenTheHookPostsToThisAddressAgain() {
-            when(connection.getAttentionProblem()).thenReturn(Problem.WEBHOOK_AT_OTHER_ADDRESS);
+            problems.add(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
             storeHook(new WebhookInfo(99L, connectionUrl(routeCredential), "executable"));
 
             webhookService.checkWebhookHealth();
 
-            verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
+            assertThat(problems).isEmpty();
             assertThat(registered).isEmpty();
         }
 
@@ -1402,7 +1412,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(storedHooks()).containsExactlyInAnyOrderEntriesOf(Map.of(7L, 100L, 8L, 101L));
             assertThat(groupHookId()).isNull();
             verify(webhookClient, never()).registerGroupWebhook(anyLong(), anyLong(), any());
-            verify(attention, never()).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_UNAVAILABLE, false);
+            assertThat(problems).isEmpty();
         }
 
         @Test
@@ -1492,8 +1502,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(result.registered()).isFalse();
             assertThat(result.reason()).isEqualTo(WebhookSetupResult.Reason.HOOKS_REFUSED);
             assertThat(result.httpStatus()).isEqualTo(403);
-            verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_UNAVAILABLE, false);
-            assertThat(currentConfig(1L).webhooksRefusedAt()).isNotNull();
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
             // The listing comes first, so a refused project leaves no registration marker to clean up.
             verify(repairs, never()).beginRegistration(anyLong(), anyLong(), anyLong(), anyLong(), any(), any());
             assertThat(storedHooks()).isEmpty();
@@ -1508,7 +1517,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
             assertThat(result.reason()).isEqualTo(WebhookSetupResult.Reason.PROJECT_HOOKS_INCOMPLETE);
             assertThat(storedHooks()).containsOnlyKeys(7L);
-            verify(attention, never()).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_UNAVAILABLE, false);
+            assertThat(problems).isEmpty();
         }
 
         @Test
@@ -1606,7 +1615,10 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             webhookService.registerWebhook(workspace);
             when(webhookClient.registerProjectWebhook(eq(1L), eq(8L), any(WebhookConfig.class)))
                     .thenAnswer(inv -> {
-                        bindGitLabConfig(1L, currentConfig(1L).withWebhookFailure(WebhookFailure.HTTP_ERROR));
+                        bindGitLabConfig(
+                                1L,
+                                currentConfig(1L)
+                                        .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH)));
                         var hook = new WebhookInfo(
                                 nextHookId++,
                                 inv.getArgument(2, WebhookConfig.class).url());
@@ -1688,14 +1700,14 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         @Test
         void shouldNotReportDeliveriesAsRestoredWhileAGroupHookIsHidden() {
-            when(connection.getAttentionProblem()).thenReturn(Problem.WEBHOOK_UNAVAILABLE);
+            problems.add(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
             storeLostGroupHook();
             monitor(7L, 8L);
             refusing.add(8L);
 
             webhookService.registerWebhook(workspace);
 
-            verifyNoInteractions(attention);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
         }
 
         @Test
@@ -1804,11 +1816,11 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     .thenReturn(Delivery.HTTP_ERROR, Delivery.UNKNOWN, Delivery.SUCCESS);
             when(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 101L)).thenReturn(Delivery.SUCCESS);
             webhookService.checkWebhookHealth();
-            assertThat(currentConfig(1L).webhookFailure()).isEqualTo(WebhookFailure.HTTP_ERROR);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_HTTP_ERROR);
             webhookService.checkWebhookHealth();
-            assertThat(currentConfig(1L).webhookFailure()).isEqualTo(WebhookFailure.HTTP_ERROR);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_HTTP_ERROR);
             webhookService.checkWebhookHealth();
-            assertThat(currentConfig(1L).webhookFailure()).isNull();
+            assertThat(problems).isEmpty();
             assertThat(registeredOn).containsExactly(7L, 8L);
         }
 
@@ -1932,17 +1944,15 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(registeredOn).isEmpty();
             assertThat(released).isEmpty();
             verify(repairs, never()).beginRegistration(anyLong(), anyLong(), anyLong(), anyLong(), any(), any());
-            verify(attention, times(2)).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, false);
-            verifyNoMoreInteractions(attention);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
 
             // The way out after a real move: an admin deletes the old hook at GitLab.
-            when(connection.getAttentionProblem()).thenReturn(Problem.WEBHOOK_AT_OTHER_ADDRESS);
             projectHooks.remove(foreign);
             webhookService.checkWebhookHealth();
 
             assertThat(registeredOn).containsExactly(7L, 9L);
             assertThat(storedHooks()).containsOnlyKeys(7L, 9L);
-            verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
+            assertThat(problems).isEmpty();
         }
 
         @Test
@@ -1976,14 +1986,14 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             projectHooks.put(
                     7L,
                     new ArrayList<>(List.of(new WebhookInfo(100L, "https://original.example.com/webhooks/gitlab"))));
-            when(connection.getAttentionProblem()).thenReturn(Problem.WEBHOOK_AT_OTHER_ADDRESS);
+            problems.add(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
             monitor(7L, 9L);
 
             WebhookSetupResult result = webhookService.registerWebhook(workspace);
 
             assertThat(result.reason()).isEqualTo(WebhookSetupResult.Reason.OTHER_PUBLIC_ADDRESS);
             assertThat(registeredOn).containsExactly(7L);
-            verifyNoInteractions(attention);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
         }
 
         @Test
@@ -1995,43 +2005,68 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                             UUID.randomUUID(), 7L, "37", ProviderResourceAdapter.fingerprint(foreign))));
             monitor(7L);
             refusing.add(7L);
-            when(connection.getAttentionProblem()).thenReturn(Problem.WEBHOOK_AT_OTHER_ADDRESS);
+            problems.add(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
 
             assertThat(webhookService.registerWebhook(workspace).reason())
                     .isEqualTo(WebhookSetupResult.Reason.HOOKS_REFUSED);
 
-            InOrder order = inOrder(attention);
-            order.verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
-            order.verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_UNAVAILABLE, false);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
 
-            when(connection.getAttentionProblem()).thenReturn(Problem.WEBHOOK_UNAVAILABLE);
             refusing.clear();
             projectHooks.put(7L, new ArrayList<>(List.of(new WebhookInfo(37L, foreign))));
 
             assertThat(webhookService.registerWebhook(workspace).reason())
                     .isEqualTo(WebhookSetupResult.Reason.OTHER_PUBLIC_ADDRESS);
 
-            order.verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_UNAVAILABLE, true);
-            order.verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_AT_OTHER_ADDRESS, false);
-            verifyNoMoreInteractions(attention);
+            assertThat(problems).containsExactly(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
         }
 
         @Test
         void shouldAskGitLabAgainOnTheHealthCheckAfterItRefusedEveryHook() {
             when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
-            Connection refused = mock(Connection.class);
-            when(refused.getId()).thenReturn(CONNECTION_ID);
-            when(refused.getConfig()).thenAnswer(inv -> gitLabConfigs.get(1L));
-            when(refused.getAttentionProblem()).thenReturn(Problem.WEBHOOK_UNAVAILABLE);
-            when(connectionService.findActive(1L, IntegrationKind.GITLAB)).thenReturn(Optional.of(refused));
-            bindGitLabConfig(1L, currentConfig(1L).withWebhooksRefusedAt(Instant.parse("2026-11-15T12:00:00Z")));
+            problems.add(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
             monitor(7L);
 
             webhookService.checkWebhookHealth();
 
             assertThat(storedHooks()).containsOnlyKeys(7L);
-            assertThat(currentConfig(1L).webhooksRefusedAt()).isNull();
-            verify(attention).reportUnlessOther(CONNECTION_ID, 1L, Problem.WEBHOOK_UNAVAILABLE, true);
+            assertThat(problems).isEmpty();
+        }
+
+        @Test
+        void shouldReportEachDeliveryProblemBesideAnotherProblem() {
+            when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
+            problems.add(ConnectionProblemType.CREDENTIAL_EXPIRING);
+            monitor(7L, 8L);
+            webhookService.registerWebhook(workspace);
+            when(webhookClient.latestDelivery(1L, HookParent.PROJECT, 7L, 100L)).thenReturn(Delivery.HTTP_ERROR);
+            when(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 101L)).thenReturn(Delivery.CONNECTION_ERROR);
+
+            webhookService.checkWebhookHealth();
+
+            assertThat(problems)
+                    .containsExactlyInAnyOrder(
+                            ConnectionProblemType.CREDENTIAL_EXPIRING,
+                            ConnectionProblemType.WEBHOOK_HTTP_ERROR,
+                            ConnectionProblemType.WEBHOOK_CONNECTION_ERROR);
+        }
+
+        @Test
+        void shouldKeepADeliveryProblemWhenItsHookDoesNotAnswerWhileAnotherFails() {
+            when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
+            monitor(7L, 8L);
+            webhookService.registerWebhook(workspace);
+            when(webhookClient.latestDelivery(1L, HookParent.PROJECT, 7L, 100L))
+                    .thenReturn(Delivery.CONNECTION_ERROR, Delivery.UNKNOWN);
+            when(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 101L))
+                    .thenReturn(Delivery.SUCCESS, Delivery.HTTP_ERROR);
+
+            webhookService.checkWebhookHealth();
+            webhookService.checkWebhookHealth();
+
+            assertThat(problems)
+                    .containsExactlyInAnyOrder(
+                            ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemType.WEBHOOK_HTTP_ERROR);
         }
 
         @Test

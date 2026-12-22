@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
@@ -336,7 +336,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         ConnectionFixtures.storeToken(tokenReplacement, connections, scope, IntegrationKind.GITLAB, "refused");
         var before =
                 provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, Objects.requireNonNull(source.getId()));
-        attention.report(connection, scope, Problem.CREDENTIAL_EXPIRING, false);
+        attention.report(connection, scope, ConnectionProblemType.CREDENTIAL_EXPIRING, false);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         attention.observeCredential(IntegrationKind.GITLAB, scope, "refused", true);
         provider.recordRepositoryReaders(before, new ReaderListing.NotListable());
@@ -346,11 +346,9 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         double initial = paused.count();
         assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isEmpty();
         assertThat(paused.count()).isGreaterThan(initial);
-        assertThat(connections
-                        .findActive(scope, IntegrationKind.GITLAB)
-                        .orElseThrow()
-                        .getAttentionProblem())
-                .isEqualTo(Problem.CREDENTIAL_REVOKED);
+        assertThat(ConnectionFixtures.problemsOf(
+                        connections.findActive(scope, IntegrationKind.GITLAB).orElseThrow()))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED, ConnectionProblemType.CREDENTIAL_EXPIRING);
 
         assertFailedOutsideWaitingGauge(monitor, ProofReason.CREDENTIAL_REVOKED);
 
@@ -374,9 +372,9 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         var reserved = monitors.findById(id).orElseThrow();
         assertThat(reserved.getUnavailableRetryAt()).isAfter(databaseTime());
 
-        attention.report(connection, workspace, Problem.CREDENTIAL_REVOKED, false);
+        attention.report(connection, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, false);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
-        attention.report(connection, workspace, Problem.CREDENTIAL_REVOKED, true);
+        attention.report(connection, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, true);
 
         var repaired = monitors.findById(id).orElseThrow();
         assertThat(repaired.getUnavailableSince()).isEqualTo(reserved.getUnavailableSince());
@@ -425,13 +423,13 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         confirm(observations, read(monitor), true);
         var before = read(monitor);
         long connection = Objects.requireNonNull(before.credential()).connectionId();
-        attention.report(connection, scope(monitor), Problem.WEBHOOK_UNAVAILABLE, false);
+        attention.report(connection, scope(monitor), ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
         assertThat(proof(monitor)).isEqualTo("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
-        attention.report(connection, scope(monitor), Problem.CREDENTIAL_REVOKED, false);
+        attention.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, false);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
         assertThat(monitors.findById(monitor.getId()).orElseThrow().getRepositoryVisibilityConfirmedAt())
                 .isNull();
-        attention.report(connection, scope(monitor), Problem.CREDENTIAL_REVOKED, true);
+        attention.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, true);
         confirm(observations, before, true);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         confirm(observations, read(monitor), true);

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
@@ -23,6 +24,9 @@ public record SyncResourceStateDTO(
 
         @Schema(description = "Last successful sync timestamp across all entity classes") @Nullable
         Instant lastSyncedAt,
+
+        @NonNull @Schema(description = "How old lastSyncedAt is, measured against the schedule of the connection")
+        SyncFreshness freshness,
 
         @Schema(description = "Headline mirrored item count — the rollup of `counts`") @Nullable
         Long itemCount,
@@ -46,7 +50,7 @@ public record SyncResourceStateDTO(
 
         @Schema(description = "Per-resource backfill percent") @Nullable
         Integer backfillPercent) {
-    public static SyncResourceStateDTO from(SyncResourceState state) {
+    public static SyncResourceStateDTO from(SyncResourceState state, @Nullable Duration interval, Instant now) {
         return new SyncResourceStateDTO(
                 state.id(),
                 state.externalId(),
@@ -54,8 +58,11 @@ public record SyncResourceStateDTO(
                 state.type(),
                 state.state(),
                 state.lastSyncedAt(),
+                SyncFreshness.of(state.lastSyncedAt(), interval, now),
                 state.itemCount(),
-                state.counts().stream().map(SyncResourceCountDTO::from).toList(),
+                state.counts().stream()
+                        .map(count -> SyncResourceCountDTO.from(count, interval, now))
+                        .toList(),
                 state.upstreamCount(),
                 state.lastError(),
                 state.backfillCompletedThrough(),

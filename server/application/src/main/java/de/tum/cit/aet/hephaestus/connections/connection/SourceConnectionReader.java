@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
@@ -73,7 +73,7 @@ class SourceConnectionReader implements SourceConnections {
                 connection.getVersion(),
                 connection.getConfig(),
                 connection.getInstanceKey(),
-                connection.getAttentionProblem()));
+                connection.getProblems()));
     }
 
     /** Empty for a row whose settings belong to another provider: it grants no source. */
@@ -94,8 +94,7 @@ class SourceConnectionReader implements SourceConnections {
                 row.config().followedGroupId(),
                 row.instanceKey(),
                 new Health(
-                        row.attentionProblem() == Problem.CREDENTIAL_REVOKED,
-                        row.attentionProblem() == Problem.PROVIDER_SUSPENDED,
-                        row.config().webhookFailure() != null));
+                        row.reported().containsKey(ConnectionProblemType.CREDENTIAL_REFUSED),
+                        row.reported().containsKey(ConnectionProblemType.PROVIDER_SUSPENDED)));
     }
 }

@@ -45,7 +45,6 @@ public record SourceConnection(
      *
      * @param credentialRefused the provider refused the stored credential
      * @param providerSuspended the provider paused the installation
-     * @param webhookFailed     the last registration of the webhook failed
      */
-    public record Health(boolean credentialRefused, boolean providerSuspended, boolean webhookFailed) {}
+    public record Health(boolean credentialRefused, boolean providerSuspended) {}
 }

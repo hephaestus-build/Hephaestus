@@ -40,8 +40,6 @@ de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de
 
 # Connections has no interface with connections.connection.ConnectionConfig$TokenMetadata yet.
 
-# Connections has no interface with connections.connection.ConnectionConfig$WebhookFailure yet.
-
 # Connections has no interface with connections.connection.ConnectionLoginErasure yet.
 
 # Connections has no interface with connections.connection.ConnectionMetadataQuery yet.

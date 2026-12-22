@@ -48,7 +48,7 @@ groups:
           summary: Hephaestus failed more than once in 3 hours to process a provider removal
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusConnectionCredentialRefused
-        expr: max by (namespace, kind) (integration_connection_attention{job="hephaestus",problem="credential_revoked"}) > 0
+        expr: max by (namespace, kind) (integration_connection_attention{job="hephaestus",problem="credential_refused"}) > 0
         for: 1h
         labels:
           severity: warning

@@ -62,8 +62,7 @@ export const ConfirmMismatch = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const input = dialog.getByLabelText(/to confirm/iu);
-		await userEvent.type(input, "C0-WRONG");
-		await userEvent.click(dialog.getByRole("button", { name: /remove and erase/iu }));
+		await userEvent.type(input, "C0-WRONG{Enter}");
 
 		await expect(input).toHaveAttribute("aria-invalid", "true");
 		dialog.getByText(/that does not match/iu);
@@ -74,6 +73,11 @@ export const ConfirmMismatch = meta.story({
 		await userEvent.type(input, active.slackChannelId);
 		await expect(input).toBeValid();
 		await expect(dialog.queryByText(/that does not match/iu)).not.toBeInTheDocument();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onConfirm).toHaveBeenCalledWith({
+			slackChannelId: active.slackChannelId,
+			reason: undefined,
+		});
 	},
 });
 

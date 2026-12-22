@@ -672,8 +672,8 @@ One instance-wide lock orders every removal of team message and team guidance te
 | `integration_connection_attention` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin. Each server reads the stored state at most every ten seconds |
 
 `kind` is `github`, `gitlab`, `slack`, `outline` or `figma`.
-`problem` is `credential_revoked`, `credential_expiring`, `provider_suspended`, `webhook_unavailable` or `webhook_at_other_address`.
-A connection has at most one problem.
+`problem` is `credential_unreadable`, `credential_refused`, `credential_expiring`, `provider_suspended`, `webhook_unavailable`, `webhook_at_other_address`, `webhook_connection_error` or `webhook_http_error`.
+A connection with more than one problem counts once for each.
 The labels name no workspace.
 
 Each server reports the same count, so take the maximum, not the sum.
@@ -703,7 +703,7 @@ To start the check again for later refusals, disconnect Slack and connect it aga
 The count goes down when an admin replaces the credential.
 For GitLab, Slack and Outline, it also goes down when the provider accepts the old credential again.
 
-`HephaestusConnectionCredentialRefused` reads `credential_revoked`.
+`HephaestusConnectionCredentialRefused` reads `credential_refused`.
 The [alert response](./production-operations-runbook#alert-response) states the action.
 
 ## Provider removal repair metrics

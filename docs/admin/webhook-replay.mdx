@@ -55,8 +55,8 @@ The pages do not show payloads or headers.
 
 The event goes back to the inbox as a first attempt, at the head of its resource's order.
 A replay does not rewind the later events of that resource.
-If a provider rate limit still holds, the event and later events of that resource wait until it ends, for at most 24 hours.
-The page does not show this time. The API gives it as `earliestRetryAt`.
+If the provider limits requests, the row says when Hephaestus tries again.
+Until then, the event and the later events of that resource wait, for at most 24 hours.
 The authentication audit trail records each installation replay.
 
 ## Check that it worked

@@ -75,10 +75,10 @@ function SlackIntegrationPage() {
 
 			{ready && hasConnection && (
 				<WorkspaceConnectionStateNotice
-					connectionState={slack.connectionState}
-					credentialsUnreadableSince={slack.credentialsUnreadableSince}
-					credentialRecovery="Replace it with Reconnect Slack below"
+					problem={slack.problem}
+					kind="SLACK"
 					displayName="Slack"
+					notEnabled={slack.connectionSettingsProps.state === "not-enabled"}
 				/>
 			)}
 
@@ -99,7 +99,10 @@ function SlackIntegrationPage() {
 
 			{manageable && <WorkspaceSlackConnectionSettings {...slack.connectionSettingsProps} />}
 
-			{manageable && <WorkspaceSlackChannelsSettings {...slack.channelsSettingsProps} />}
+			{/* Without Slack on this instance nobody can connect it or manage its channels. */}
+			{manageable && slack.connectionSettingsProps.state !== "not-enabled" && (
+				<WorkspaceSlackChannelsSettings {...slack.channelsSettingsProps} />
+			)}
 
 			{hasConnection && <WorkspaceJobHistoryCard {...slack.jobHistoryProps} />}
 			{typeof repairId === "number" && (

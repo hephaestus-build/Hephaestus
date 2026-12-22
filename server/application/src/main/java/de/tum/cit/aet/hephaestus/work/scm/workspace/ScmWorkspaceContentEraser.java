@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -91,6 +93,16 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     @Override
     public Rows rows() {
         return Rows.SOURCE;
+    }
+
+    @Override
+    public Set<Erased> erases(IntegrationKind kind) {
+        return Set.of(Erased.WORK, Erased.REPOSITORIES, Erased.TEAMS, Erased.ACTIVITY);
+    }
+
+    @Override
+    public Set<Kept> keeps(IntegrationKind kind) {
+        return Set.of(Kept.SHARED_WORK);
     }
 
     @Override

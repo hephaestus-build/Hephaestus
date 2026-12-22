@@ -10,8 +10,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -30,9 +30,9 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -117,7 +117,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
 
         registrar.ensureSubscription(workspaceId);
 
-        assertThat(problem()).isEqualTo(Problem.WEBHOOK_AT_OTHER_ADDRESS);
+        assertThat(problems()).containsExactly(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
         assertThat(held()).isEqualTo(copied);
         assertThat(outline).containsOnlyKeys(live);
         verify(client, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
@@ -126,7 +126,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         outline.clear();
         registrar.ensureSubscription(workspaceId);
 
-        assertThat(problem()).isNull();
+        assertThat(problems()).isEmpty();
         assertThat(outline.keySet()).containsExactlyElementsOf(ConnectionHookFixtures.nativeIds(held()));
     }
 
@@ -173,7 +173,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(created -> assertThat(outline.get(created))
                         .startsWith(urls.originUri("/webhooks/outline/").toString()));
-        assertThat(problem()).isNull();
+        assertThat(problems()).isEmpty();
     }
 
     private Connection connect() {
@@ -188,11 +188,10 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
         }));
     }
 
-    private @Nullable Problem problem() {
-        return connections
+    private Set<ConnectionProblemType> problems() {
+        return ConnectionFixtures.problemsOf(connections
                 .findByIdAndWorkspaceId(connection.getId(), workspaceId)
-                .orElseThrow()
-                .getAttentionProblem();
+                .orElseThrow());
     }
 
     private HookSet held() {

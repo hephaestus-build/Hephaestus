@@ -23,13 +23,14 @@ vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () 
 function entry(
 	kind: IntegrationCatalogEntry["kind"],
 	displayName: string,
-	connectable: boolean,
+	enabled: boolean,
 ): IntegrationCatalogEntry {
 	return {
 		kind,
 		displayName,
-		connected: false,
-		connectable,
+		...(enabled
+			? { nextAction: "CONNECT" }
+			: { nextAction: "NONE", noActionReason: "NOT_ENABLED" }),
 		appInstallation: false,
 		credentialsStored: false,
 	};
@@ -106,11 +107,85 @@ describe("an integration this instance has not enabled", () => {
 		expect(screen.queryByRole("button", { name: /connect slack workspace/iu })).toBeNull();
 	});
 
+	it.each([
+		["SLACK", "Slack", "MESSAGING", SLACK_PAGE, "RECONNECT"],
+		["OUTLINE", "Outline", "DOCUMENTATION", OUTLINE_PAGE, "REPLACE_TOKEN"],
+	] as const)(
+		"offers no action on a %s connection from before the instance turned it off, and says who can enable it",
+		async (kind, displayName, family, page, action) => {
+			const problem = { type: "CREDENTIAL_REFUSED", action };
+			serveWorkspace([
+				{
+					...entry(kind, displayName, false),
+					credentialsStored: true,
+					connectionId: 7,
+					connectionState: "ACTIVE",
+					connectionEtag: '"4"',
+					problem,
+				},
+			]);
+			const at = "2026-11-10T14:05:00Z";
+			server.use(
+				http.get("*/workspaces/:workspaceSlug/connections", () =>
+					HttpResponse.json([
+						{
+							id: 7,
+							kind,
+							family,
+							state: "ACTIVE",
+							etag: '"4"',
+							createdAt: at,
+							updatedAt: at,
+							problem,
+						},
+					]),
+				),
+				http.get("*/workspaces/:workspaceSlug/connections/7/sync", () =>
+					HttpResponse.json({
+						connectionId: 7,
+						connectionState: "ACTIVE",
+						kind,
+						health: "DEGRADED",
+						resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
+						backfillSupported: false,
+						freshness: "NEVER",
+					}),
+				),
+				http.get("*/workspaces/:workspaceSlug/connections/7/sync/resources", () =>
+					HttpResponse.json([]),
+				),
+				http.get("*/workspaces/:workspaceSlug/connections/7/sync/jobs", () =>
+					HttpResponse.json({ content: [], totalPages: 0 }),
+				),
+				http.get("*/workspaces/:workspaceSlug/connections/7/provider-repairs", () =>
+					HttpResponse.json([]),
+				),
+			);
+			renderRouteAt(page);
+
+			await screen.findByText(
+				`${displayName} is not enabled on this instance`,
+				undefined,
+				ROUTE_RENDER_WAIT,
+			);
+			await screen.findByRole("heading", { name: /sync state$/iu });
+			expect(
+				screen.queryByRole("button", {
+					name: /connect|replace|sync now|add channel|add collection/iu,
+				}),
+			).toBeNull();
+			expect(screen.queryByText(/^Connect Slack/u)).toBeNull();
+			screen.getByText(/the connection can be repaired after/iu);
+			expect(screen.getAllByText(/instance operator/iu)).toHaveLength(1);
+			expect(screen.queryByText(/enter a new key|reconnect slack to/iu)).toBeNull();
+		},
+	);
+
 	it("says so on the overview card instead of linking to a connect page", async () => {
 		serveWorkspace([entry("OUTLINE", "Outline", false), entry("SLACK", "Slack", true)]);
 		renderRouteAt(OVERVIEW_PAGE);
 
-		await screen.findByText("Not enabled on this instance.", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(/^not enabled on this instance/iu, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", { name: /^connect outline/iu })).toBeNull();
 		screen.getByRole("link", { name: /^connect slack/iu });
 	});

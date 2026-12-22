@@ -22,13 +22,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionSnapshot;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Install;
@@ -293,7 +293,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
 
         verify(outlineApiClient, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
-        verify(attention).reportUnlessOther(CONNECTION_ID, WORKSPACE_ID, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
+        verify(attention).report(CONNECTION_ID, WORKSPACE_ID, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, true);
     }
 
     @Test
@@ -433,7 +433,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         verify(outlineApiClient, never()).deleteWebhookSubscription(any(), any(), any());
         verify(subscriptions).find(GRANT);
         verifyNoMoreInteractions(subscriptions);
-        verify(attention).reportUnlessOther(CONNECTION_ID, WORKSPACE_ID, Problem.WEBHOOK_AT_OTHER_ADDRESS, false);
+        verify(attention).report(CONNECTION_ID, WORKSPACE_ID, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
         verifyNoMoreInteractions(attention);
 
         // The way out without a move: an admin deletes the subscription in Outline.
@@ -441,7 +441,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         registrar.ensureSubscription(WORKSPACE_ID);
 
         verify(subscriptions).complete(eq(GRANT), any(), created("sub-2"));
-        verify(attention).reportUnlessOther(CONNECTION_ID, WORKSPACE_ID, Problem.WEBHOOK_AT_OTHER_ADDRESS, true);
+        verify(attention).report(CONNECTION_ID, WORKSPACE_ID, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, true);
     }
 
     @Test

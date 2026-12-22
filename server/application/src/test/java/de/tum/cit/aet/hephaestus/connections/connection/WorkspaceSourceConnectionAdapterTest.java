@@ -36,7 +36,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     private static final long WORKSPACE = 5L;
     private static final String SELF_HOSTED_GITLAB = "https://gitlab.example.org";
 
-    private static final Health HEALTHY = new Health(false, false, false);
+    private static final Health HEALTHY = new Health(false, false);
 
     @Mock
     private SourceConnections sources;
@@ -59,10 +59,10 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     @Test
     void onlyARefusedCredentialIsARefusal() {
-        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(true, false, false)));
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(true, false)));
         assertThat(adapter.credentialRefused(WORKSPACE)).isTrue();
 
-        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(false, true, true)));
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(false, true)));
         assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
 
         active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, HEALTHY));

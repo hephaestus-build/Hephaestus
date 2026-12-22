@@ -7,73 +7,77 @@ import { daysBefore } from "@/stories/story-clock";
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
 
 /**
- * The one place a non-ACTIVE connection state, or a stored credential the server cannot read, is
- * explained.
+ * The one place the problem that the server reports for an ACTIVE connection is explained.
  *
- * Every integration shares this component, so the states read identically wherever they appear.
- * UNINSTALLED means *nothing is syncing*, so it warrants a warning.
+ * Every integration shares this component, so a problem reads identically wherever it appears.
  */
 const meta = preview.meta({
 	component: WorkspaceConnectionStateNotice,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { displayName: "Slack" },
+	args: { displayName: "Slack", kind: "SLACK" },
 });
 
-/** The app was removed — a warning, because sync has stopped. */
-export const Uninstalled = meta.story({
-	args: { connectionState: "UNINSTALLED" },
-	play: async ({ canvas }) => {
-		canvas.getByText(/the app was removed/iu);
-		canvas.getByText(/reconnect to resume/iu);
-		await expect(canvas.queryByText(/slack is uninstalled/iu)).not.toBeInTheDocument();
-	},
-});
+const GITLAB = { displayName: "GitLab", kind: "GITLAB" };
 
 /** GitLab refused every webhook, so the connection is live but changes wait for a sync. */
 export const WebhookUnavailable = meta.story({
-	args: { connectionState: "ACTIVE", webhookUnavailable: true, displayName: "GitLab" },
+	args: {
+		...GITLAB,
+		problem: { type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS" },
+	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/new work shows only after a sync/iu);
-		canvas.getByText(/maintainer role on its projects/iu);
+		await expect(canvas.getByText("New work shows only after a sync")).toBeVisible();
+		await expect(canvas.getByText(/maintainer role on its projects/iu)).toBeVisible();
 	},
 });
 
-/** The webhook posts to another address: a move needs a confirmation, and only an unused webhook is deleted. */
-export const WebhookAtOtherAddress = meta.story({
-	args: { connectionState: "ACTIVE", webhookAtOtherAddress: true, displayName: "GitLab" },
+export const WebhookConnectionError = meta.story({
+	args: { ...GITLAB, problem: { type: "WEBHOOK_CONNECTION_ERROR", action: "ASK_OPERATOR" } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		const notice = canvas.getByText(/another address of Hephaestus/iu);
+		await expect(canvas.getByText(/certificate chain/iu)).toBeVisible();
+		await expect(canvas.getByText(/ask your instance operator/iu)).toBeVisible();
+	},
+});
+
+export const WebhookHttpError = meta.story({
+	args: { ...GITLAB, problem: { type: "WEBHOOK_HTTP_ERROR", action: "ASK_OPERATOR" } },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/error status/iu)).toBeVisible();
+	},
+});
+
+/** The hook of a copied or moved server. A move needs a confirmation, and only an unused webhook is deleted. */
+export const WebhookAtOtherAddress = meta.story({
+	args: {
+		displayName: "Outline",
+		kind: "OUTLINE",
+		problem: {
+			type: "WEBHOOK_AT_OTHER_ADDRESS",
+			action: "ASK_OPERATOR",
+			since: daysBefore(1),
+		},
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("New work shows only after a sync")).toBeVisible();
+		const notice = canvas.getByText(/webhook in Outline sends its events/iu);
 		await expect(notice).toHaveTextContent("ask an instance admin to confirm the move");
 		await expect(notice).toHaveTextContent(
-			"no other Hephaestus uses the webhook, delete it in GitLab",
+			"no other Hephaestus uses the webhook, delete it in Outline",
 		);
 	},
 });
 
-export const ConnectionFailure = meta.story({
-	args: { connectionState: "ACTIVE", displayName: "GitLab", webhookFailure: "CONNECTION_ERROR" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/check the webhook address and certificate/iu)).toBeVisible();
-	},
-});
-
-export const HttpFailure = meta.story({
-	args: { connectionState: "ACTIVE", displayName: "GitLab", webhookFailure: "HTTP_ERROR" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/unsuccessful HTTP status/iu)).toBeVisible();
-	},
-});
-
 export const DeliveryRecovers = meta.story({
-	args: { connectionState: "ACTIVE", displayName: "GitLab", webhookFailure: "HTTP_ERROR" },
+	args: { ...GITLAB, problem: { type: "WEBHOOK_HTTP_ERROR", action: "ASK_OPERATOR" } },
 	render: (args) => (
 		<ApplyAlertUpdate>
 			{(updated) => (
-				<WorkspaceConnectionStateNotice
-					{...args}
-					webhookFailure={updated ? undefined : args.webhookFailure}
-				/>
+				<WorkspaceConnectionStateNotice {...args} problem={updated ? undefined : args.problem} />
 			)}
 		</ApplyAlertUpdate>
 	),
@@ -84,11 +88,66 @@ export const DeliveryRecovers = meta.story({
 	},
 });
 
-/** The same states, worded for a different integration — one component, one vocabulary. */
-export const UninstalledOutline = meta.story({
-	args: { connectionState: "UNINSTALLED", displayName: "Outline" },
+/** The app is suspended at GitHub while the connection is still ACTIVE here. */
+export const ProviderSuspended = meta.story({
+	args: {
+		displayName: "GitHub",
+		kind: "GITHUB",
+		problem: { type: "PROVIDER_SUSPENDED", action: "RESTORE_AT_PROVIDER", since: daysBefore(1) },
+	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/outline was uninstalled from this workspace/iu);
+		await expect(canvas.getByText("The app is suspended in GitHub")).toBeVisible();
+		await expect(canvas.getByText(/unsuspend the app in GitHub/iu)).toBeVisible();
+	},
+});
+
+export const CredentialRefused = meta.story({
+	args: {
+		...GITLAB,
+		problem: { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN", since: daysBefore(2) },
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("GitLab no longer accepts this token")).toBeVisible();
+		await expect(canvas.getByText(/enter a new token under personal access token/iu)).toBeVisible();
+		await expect(canvas.getByRole("status")).toHaveTextContent(/Found 2 days ago/u);
+	},
+});
+
+/** Outline calls its credential an API key, and its page has another field for it. */
+export const OutlineKeyRefused = meta.story({
+	args: {
+		displayName: "Outline",
+		kind: "OUTLINE",
+		problem: { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN" },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Outline no longer accepts this API key")).toBeVisible();
+		await expect(canvas.getByText(/under replace api key/iu)).toBeVisible();
+		// The server has no record of the time, so the notice names none.
+		await expect(canvas.queryByText(/found/iu)).not.toBeInTheDocument();
+	},
+});
+
+export const CredentialExpiring = meta.story({
+	args: {
+		...GITLAB,
+		problem: { type: "CREDENTIAL_EXPIRING", action: "REPLACE_TOKEN", since: daysBefore(1) },
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The GitLab token is about to expire")).toBeVisible();
+		await expect(canvas.getByText(/could not renew it/iu)).toBeVisible();
+	},
+});
+
+/** A newer server can report a problem that this build does not know. */
+export const UnknownProblem = meta.story({
+	args: { ...GITLAB, problem: { type: "CREDENTIAL_LOST", action: "CALL_SUPPORT" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("GitLab needs attention")).toBeVisible();
+		await expect(canvas.getByRole("status")).not.toHaveTextContent("undefined");
 	},
 });
 
@@ -97,72 +156,96 @@ export const UninstalledOutline = meta.story({
  * is the only notice; it says what happened and what replaces the token.
  */
 export const CredentialUnreadable = meta.story({
-	args: { connectionState: "ACTIVE", credentialsUnreadableSince: daysBefore(2) },
-	play: async ({ canvas }) => {
-		canvas.getByText(/the stored token cannot be read/iu);
-		await expect(canvas.getByText(/the connection’s page says how to replace it/iu)).toBeVisible();
+	args: {
+		problem: { type: "CREDENTIAL_UNREADABLE", action: "RECONNECT", since: daysBefore(2) },
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("The stored token cannot be read")).toBeVisible();
+		await expect(canvas.getByText(/reconnect slack to get a new token/iu)).toBeVisible();
 		// Restoring a key is the operator's work, so the notice opens the procedure in the admin guide.
-		await expect(
-			canvas.getByRole("link", {
-				name: "restore the key that encrypted the token (opens in a new tab)",
-			}),
-		).toHaveAttribute(
+		const guide = canvas.getByRole("link", {
+			name: "restore the key that encrypted the token (opens in a new tab)",
+		});
+		await expect(guide).toHaveAttribute(
 			"href",
 			expect.stringMatching(
 				/\/admin\/credential-key-rotation#a-credential-the-running-key-cannot-read$/u,
 			),
 		);
+		await userEvent.tab();
+		await expect(guide).toHaveFocus();
 	},
 });
 
-/** Both conditions at once: the state notice follows the credential notice, each in its own words. */
-export const CredentialUnreadableWhileUninstalled = meta.story({
+/** For an action that is the operator's, or that this build does not know: the notice sends the admin to the operator once. */
+export const CredentialUnreadableForOperator = meta.story({
 	args: {
-		connectionState: "UNINSTALLED",
-		credentialsUnreadableSince: daysBefore(2),
+		displayName: "GitHub",
+		kind: "GITHUB",
+		problem: { type: "CREDENTIAL_UNREADABLE", action: "ASK_OPERATOR", since: daysBefore(2) },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/the stored token cannot be read/iu);
-		await expect(canvas.getByText(/the app was removed/iu)).toBeVisible();
+		const notice = canvas.getByRole("status");
+		await expect(notice).toHaveTextContent(
+			"Ask your instance operator to restore the key that encrypted the token",
+		);
+		await expect(notice.textContent.match(/instance operator/giu)).toHaveLength(1);
 	},
 });
 
-/** An active connection keeps a region ready for a change that needs attention. */
-export const Active = meta.story({
-	args: { connectionState: "ACTIVE" },
+/** Slack is turned off, so the page has no Reconnect: the notice says when a repair is possible. */
+export const CredentialRefusedWhileNotEnabled = meta.story({
+	args: {
+		notEnabled: true,
+		problem: { type: "CREDENTIAL_REFUSED", action: "RECONNECT", since: daysBefore(2) },
+	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
+		const notice = canvas.getByRole("status");
+		await expect(notice).toHaveTextContent("Slack no longer accepts this token");
+		await expect(notice).toHaveTextContent(
+			"The connection can be repaired after Slack is enabled on this instance.",
+		);
+		await expect(notice).not.toHaveTextContent(/reconnect/iu);
 	},
 });
 
-/** No connection at all — also nothing to explain. */
-export const NoConnection = meta.story({
-	args: { connectionState: undefined },
+/** The key matters only once Slack is on again, so the notice does not send the admin to the operator for it yet. */
+export const CredentialUnreadableWhileNotEnabled = meta.story({
+	args: {
+		notEnabled: true,
+		problem: { type: "CREDENTIAL_UNREADABLE", action: "RECONNECT", since: daysBefore(2) },
+	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
+		const notice = canvas.getByRole("status");
+		await expect(notice).toHaveTextContent("The stored token cannot be read");
+		await expect(notice).toHaveTextContent("after Slack is enabled on this instance");
+		await expect(notice).not.toHaveTextContent(/instance operator|reconnect/iu);
 	},
 });
 
-export const ConnectionChanges = meta.story({
-	args: { displayName: "GitLab" },
+/** A healthy connection keeps a region ready for a problem, and shows nothing. */
+export const Healthy = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toBeEmptyDOMElement();
+	},
+});
+
+export const ProblemAppears = meta.story({
+	args: { ...GITLAB, problem: { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN" } },
 	render: (args) => (
 		<ApplyAlertUpdate>
 			{(updated) => (
-				<WorkspaceConnectionStateNotice
-					{...args}
-					connectionState={updated ? "UNINSTALLED" : "ACTIVE"}
-					credentialsUnreadableSince={updated ? daysBefore(2) : undefined}
-					webhookUnavailable={updated}
-				/>
+				<WorkspaceConnectionStateNotice {...args} problem={updated ? args.problem : undefined} />
 			)}
 		</ApplyAlertUpdate>
 	),
 	play: async ({ canvas, userEvent }) => {
-		const region = canvas.getByRole("status");
-		await expectAlertUpdate(canvas, "The app was removed", async () =>
+		await expectAlertUpdate(canvas, "GitLab no longer accepts this token", async () =>
 			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
 		);
-		await expect(region).toHaveTextContent("The stored token cannot be read");
-		await expect(region).toHaveTextContent("New work shows only after a sync");
 	},
 });

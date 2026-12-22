@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
@@ -1444,11 +1444,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 new GitHubAppConfig(7001L, "github-suspended", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
-        attention.report(
-                connection.getId(),
-                workspace.getId(),
-                IntegrationAttentionChangedEvent.Problem.PROVIDER_SUSPENDED,
-                false);
+        attention.report(connection.getId(), workspace.getId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
         workspaceLifecycleService.suspendWorkspace(workspace.getWorkspaceSlug());
 
         webTestClient

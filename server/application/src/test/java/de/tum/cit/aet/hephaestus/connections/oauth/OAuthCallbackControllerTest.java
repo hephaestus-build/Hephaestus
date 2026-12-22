@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -868,6 +870,11 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         @Override
         public boolean returnsToWorkspace() {
             return returnsToWorkspace;
+        }
+
+        @Override
+        public Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation) {
+            throw new UnsupportedOperationException("stepsAfterDisconnect() not exercised by OAuthCallbackController");
         }
     }
 

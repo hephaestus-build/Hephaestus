@@ -4,6 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -17,8 +21,12 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -93,6 +101,33 @@ public class ConnectionErasures implements SmartInitializingSingleton {
                 .log("The local data of an ended connection is erased"));
     }
 
+    /**
+     * What a disconnect does now, or nothing if this instance does not run the integration. The disconnect of an ended
+     * connection only erases its data, so it leaves no step at the provider.
+     */
+    Optional<DisconnectEffects> effects(IntegrationKind kind, boolean ended, boolean appInstallation) {
+        return strategies.stream()
+                .filter(strategy -> strategy.kind() == kind)
+                .findFirst()
+                .map(strategy -> effects(kind, ended ? Set.of() : strategy.stepsAfterDisconnect(appInstallation)));
+    }
+
+    /** What a disconnect erases and keeps, from the owners that erase, with the steps that it leaves at the provider. */
+    DisconnectEffects effects(IntegrationKind kind, Set<ProviderStep> atProvider) {
+        var erased = EnumSet.noneOf(Erased.class);
+        var kept = EnumSet.of(Kept.PROVIDER_CONTENT, Kept.WORKSPACE, Kept.CONVERSATIONS, Kept.CONNECTION_HISTORY);
+        for (var owner : ownersOf(kind)) {
+            erased.addAll(owner.erases(kind));
+            kept.addAll(owner.keeps(kind));
+        }
+        return new DisconnectEffects(List.copyOf(erased), List.copyOf(kept), List.copyOf(atProvider));
+    }
+
+    /** Whether the date of an ended connection has come and its data is still there. */
+    boolean isDue(@Nullable Instant eraseAfter) {
+        return eraseAfter != null && !eraseAfter.isAfter(clock.instant());
+    }
+
     /** Confirms the record of an erasure that an earlier transaction committed. */
     void confirmPending(long workspaceId, long connectionId) {
         journal.confirmPending(PrivacyJournalKind.CONNECTION_ERASED, target(workspaceId, connectionId));
@@ -165,8 +200,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
         Connection ended = connections
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Connection", connectionId));
-        Instant due = ended.getEraseAfter();
-        if (due == null || due.isAfter(clock.instant())) return false;
+        if (!isDue(ended.getEraseAfter())) return false;
         requireNoLiveConnection(ended, workspaceId);
         eraseAndRecord(new IntegrationRef(ended.getKind(), workspaceId, ended.getInstanceKey(), connectionId));
         audits.save(ConnectionAudit.of(

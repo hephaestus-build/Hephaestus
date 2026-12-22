@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -162,7 +163,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Workspace workspace = workspace("source-ended");
         Connection ended = gitLab(workspace);
         ConnectionFixtures.reachState(ended, IntegrationState.UNINSTALLED);
-        ended.changeAttention(Problem.CREDENTIAL_REVOKED);
+        ended.reportProblem(ConnectionProblemType.CREDENTIAL_REFUSED, Instant.now());
         connections.saveAndFlush(ended);
 
         assertThat(sources.findActive(workspace.getId())).isEmpty();

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionRepository.DisconnectedRow;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.util.Objects;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -52,6 +54,11 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
     }
 
     @Override
+    public boolean reconnectsSource() {
+        return true;
+    }
+
+    @Override
     public ConnectInitiation.ReconnectSource initiate(InitiateRequest request) {
         String token = Objects.requireNonNull(request.token());
         String serverUrl = instance.require(null);
@@ -76,5 +83,11 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
                 .orElseThrow(() -> new InvalidInputException(
                         "The GitLab group has changed. Create a workspace for the new group."));
         return new ConnectInitiation.ReconnectSource(new BearerToken(token, null), instanceKey);
+    }
+
+    /** {@link GitLabResourceAdapter} removes the webhooks. It does not revoke the token. */
+    @Override
+    public Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation) {
+        return Set.of(ProviderStep.REVOKE_ACCESS_TOKEN);
     }
 }

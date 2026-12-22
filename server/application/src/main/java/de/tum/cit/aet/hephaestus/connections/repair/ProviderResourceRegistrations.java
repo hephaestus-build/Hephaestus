@@ -247,7 +247,7 @@ public class ProviderResourceRegistrations {
         }
         coordination.requireAdoptableHooks(created);
         hooks.replace(owner, held, next);
-        owner.setConfig(owner.getConfig().withHooksAdopted(Objects.equals(held.registration(), next.registration())));
+        if (!Objects.equals(held.registration(), next.registration())) owner.endDeliveryProblems();
         removals.captureDisplaced(owner, held, next);
     }
 
@@ -359,7 +359,7 @@ public class ProviderResourceRegistrations {
     /** Stores fewer hooks. A connection without hooks no longer records how its deliveries failed. */
     private void store(Connection owner, HookSet held, HookSet next) {
         hooks.replace(owner, held, next);
-        if (next.hooks().isEmpty()) owner.setConfig(owner.getConfig().withoutHooks());
+        if (next.hooks().isEmpty()) owner.endDeliveryProblems();
     }
 
     /**

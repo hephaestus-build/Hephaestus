@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRepairRelease;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository.OwnerRow;
@@ -71,8 +73,15 @@ public class ProviderResourceRepairAdminService {
                 connectionId,
                 repairsPage.stream().map(row -> row.id()).toList());
         var current = current(repairsPage, replacements);
-        return OffsetPageDTO.from(repairsPage.map(
-                row -> ProviderResourceRepairDTO.from(row, List.of(), replacementInUse(row, replacements, current))));
+        return OffsetPageDTO.from(repairsPage.map(row -> ProviderResourceRepairDTO.from(
+                row,
+                List.of(),
+                replacementInUse(row, replacements, current),
+                release(
+                        row.state(),
+                        SecurityUtils.isSuperAdmin()
+                                ? ProviderResourceRepairRelease.AVAILABLE
+                                : ProviderResourceRepairRelease.INSTANCE_ADMIN_ONLY))));
     }
 
     /** What each candidate connection holds, read once: one connection can replace several resources of a page. */
@@ -119,8 +128,20 @@ public class ProviderResourceRepairAdminService {
                                     Objects.requireNonNull(owningWorkspaces.get(owner.workspaceId()))
                                             .slug()))
                             .toList(),
-                    replacementInUse(row, replacements, current));
+                    replacementInUse(row, replacements, current),
+                    release(
+                            row.state(),
+                            holding.isEmpty()
+                                    ? ProviderResourceRepairRelease.AVAILABLE
+                                    : ProviderResourceRepairRelease.AT_CONNECTION));
         }));
+    }
+
+    private static ProviderResourceRepairRelease release(
+            ProviderResourceRepair.State state, ProviderResourceRepairRelease onceRegistered) {
+        return state == ProviderResourceRepair.State.REGISTERING
+                ? ProviderResourceRepairRelease.REGISTERING
+                : onceRegistered;
     }
 
     @Transactional

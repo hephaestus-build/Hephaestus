@@ -12,8 +12,8 @@ export interface WorkspaceIntegrationNotEnabledProps {
 }
 
 /**
- * Stands in for the connect action of an integration that this instance has not enabled: the server
- * has no way to connect it, so a connect form here could only fail.
+ * Stands in for the actions of an integration that this instance has not enabled: the server cannot
+ * connect it, and it refuses each action on a connection from before, so a control here could only fail.
  */
 export function WorkspaceIntegrationNotEnabled({
 	displayName,
@@ -24,7 +24,7 @@ export function WorkspaceIntegrationNotEnabled({
 			<TriangleAlertIcon />
 			<AlertTitle>{displayName} is not enabled on this instance</AlertTitle>
 			<AlertDescription>
-				You cannot connect it until an instance operator{" "}
+				You cannot connect or use it until an instance operator{" "}
 				<DocLink doc={doc}>enables the {displayName} integration</DocLink>.
 			</AlertDescription>
 		</Alert>

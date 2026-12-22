@@ -2,7 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ConsumerDeadLetter } from "@/api/types.gen";
-import { hoursBefore } from "@/stories/story-clock";
+import { hoursBefore, minutesAfter } from "@/stories/story-clock";
 
 import { FailedEvents } from "./FailedEvents";
 
@@ -65,6 +65,29 @@ export const Default = meta.story({
 		await expect(waiting.getByText("Replayed", { exact: true })).toBeVisible();
 		await expect(waiting.getByText("HandlerTimeoutException")).toBeVisible();
 		await expect(waiting.queryByRole("button", { name: /Replay event/u })).toBeNull();
+	},
+});
+
+/** A rate limit holds the replay back, so the row says when Hephaestus tries again. */
+export const WaitsForProvider = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			events: [
+				{ ...replayed, earliestRetryAt: minutesAfter(120) },
+				{ ...replayed, id: 4916, earliestRetryAt: hoursBefore(1) },
+			],
+			...paging,
+		},
+	},
+	play: async ({ canvas }) => {
+		const waiting = within(canvas.getByRole("row", { name: /event 4915/u }));
+		await expect(waiting.getByText(/GitLab limits requests/u)).toHaveTextContent(
+			/Hephaestus tries again in about 2 hours/u,
+		);
+		// The limit of the other event is over.
+		const running = within(canvas.getByRole("row", { name: /event 4916/u }));
+		await expect(running.queryByText(/limits requests/u)).toBeNull();
 	},
 });
 

@@ -352,8 +352,7 @@ describe("useSyncEvents", () => {
 			[
 				{
 					kind: "OUTLINE",
-					connected: true,
-					connectable: true,
+					nextAction: "SYNC",
 					appInstallation: false,
 					credentialsStored: true,
 					connectionId: CONNECTION_ID,
@@ -361,8 +360,7 @@ describe("useSyncEvents", () => {
 				},
 				{
 					kind: "SLACK",
-					connected: true,
-					connectable: true,
+					nextAction: "SYNC",
 					appInstallation: false,
 					credentialsStored: true,
 					connectionId: 99,
@@ -504,8 +502,7 @@ describe("repository reads after a resources hint", () => {
 			catalog: [
 				{
 					kind: "GITLAB",
-					connected: true,
-					connectable: true,
+					nextAction: "SYNC",
 					appInstallation: false,
 					credentialsStored: true,
 					connectionId: CONNECTION_ID,

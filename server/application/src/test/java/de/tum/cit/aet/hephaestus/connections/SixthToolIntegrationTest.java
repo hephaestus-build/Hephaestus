@@ -11,6 +11,9 @@ import de.tum.cit.aet.hephaestus.connections.api.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -218,6 +221,11 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
                 public ConnectInitiation initiate(InitiateRequest request) {
                     throw new UnsupportedOperationException("The test stores the connection itself");
                 }
+
+                @Override
+                public Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation) {
+                    return Set.of();
+                }
             };
         }
 
@@ -242,6 +250,16 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
                 @Override
                 public Rows rows() {
                     return rows;
+                }
+
+                @Override
+                public Set<Erased> erases(IntegrationKind kind) {
+                    return Set.of();
+                }
+
+                @Override
+                public Set<Kept> keeps(IntegrationKind kind) {
+                    return Set.of();
                 }
 
                 @Override

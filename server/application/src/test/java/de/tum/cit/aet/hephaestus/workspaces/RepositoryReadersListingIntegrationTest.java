@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -703,7 +703,12 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var before = read(monitor);
         long unaffected = generation(other);
 
-        jdbc.update("UPDATE connection SET attention_problem = ? WHERE workspace_id = ?", problem, scope(monitor));
+        // A warning that permits the sync does not hide the problem that stops it.
+        jdbc.update(
+                "UPDATE connection SET problems = jsonb_build_object('WEBHOOK_UNAVAILABLE', NULL, ?, NULL)"
+                        + " WHERE workspace_id = ?",
+                problem.equals("CREDENTIAL_REVOKED") ? "CREDENTIAL_REFUSED" : problem,
+                scope(monitor));
         var during = read(monitor);
         assertThat(generation(monitor)).isGreaterThan(before.generation());
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED " + problem);
@@ -721,7 +726,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .isTrue();
 
         var inFlight = read(monitor);
-        jdbc.update("UPDATE connection SET attention_problem = NULL WHERE workspace_id = ?", scope(monitor));
+        jdbc.update("UPDATE connection SET problems = '{}' WHERE workspace_id = ?", scope(monitor));
         assertThat(generation(monitor)).isGreaterThan(inFlight.generation());
         provider.recordRepositoryReaders(inFlight, new ReaderListing.Listed(Set.of(11L)));
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
@@ -738,6 +743,23 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         listed(monitor, 13L);
         assertThat(proof(monitor)).isEqualTo("RESTRICTED PROVEN READERS_LISTED");
         assertThat(readers(monitor)).containsExactly(13L);
+    }
+
+    @Test
+    void shouldStopTheSyncUntilTheLastBlockingProblemEnds() {
+        var monitor = monitor("two-problems");
+        long connection = Objects.requireNonNull(read(monitor).credential()).connectionId();
+        attention.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, false);
+        attention.report(connection, scope(monitor), ConnectionProblemType.PROVIDER_SUSPENDED, false);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED PROVIDER_SUSPENDED");
+
+        attention.report(connection, scope(monitor), ConnectionProblemType.PROVIDER_SUSPENDED, true);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
+        listed(monitor, 11L);
+        assertThat(readers(monitor)).isEmpty();
+
+        attention.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, true);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
     }
 
     @Test
@@ -774,7 +796,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             suspension = CompletableFuture.supplyAsync(() -> jdbc.update(
-                    "UPDATE connection SET attention_problem = 'PROVIDER_SUSPENDED' WHERE workspace_id = ?",
+                    "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE workspace_id ="
+                            + " ?",
                     workspace));
             awaitBlockedBy(holder, "the suspension waits for the removal's first monitor");
         } finally {
@@ -818,7 +841,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                             workspace,
                             lower.getId());
                 },
-                () -> attention.report(connection, workspace, Problem.PROVIDER_SUSPENDED, false));
+                () -> attention.report(connection, workspace, ConnectionProblemType.PROVIDER_SUSPENDED, false));
         var recheck = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL enable_indexscan = off");
             jdbc.execute("SET LOCAL enable_bitmapscan = off");
@@ -863,7 +886,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long workspace = scope(monitor);
         var insert = holdScopeInsert(monitor);
         var revocation = CompletableFuture.supplyAsync(() -> jdbc.update(
-                "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?", workspace));
+                "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id = ?",
+                workspace));
         insert.commitAfter(revocation, () -> assertThat(revocation).isCompleted());
         assertThat(revocation.get()).isOne();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
@@ -931,7 +955,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                             workspace,
                             higher.getId());
                     jdbc.update(
-                            "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?",
+                            "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE"
+                                    + " workspace_id = ?",
                             workspace);
                 });
         var edit = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
@@ -960,7 +985,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var release = new CountDownLatch(1);
         var revocation = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             jdbc.update(
-                    "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?", workspace);
+                    "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id ="
+                            + " ?",
+                    workspace);
             holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
         }));
@@ -992,7 +1019,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             revocation = CompletableFuture.supplyAsync(() -> jdbc.update(
-                    "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?",
+                    "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id ="
+                            + " ?",
                     workspace));
             awaitBlockedBy(holder, "the revocation waits for the listing's connection lock");
         } finally {

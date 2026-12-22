@@ -12,7 +12,7 @@ import {
 	triggerSyncJobMutation,
 	updateConnectionSyncJobMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { SyncJob, TriggerSyncJobData } from "@/api/types.gen";
+import type { IntegrationNextAction, SyncJob, TriggerSyncJobData } from "@/api/types.gen";
 import {
 	returnedJobMessage,
 	type SyncTriggerType,
@@ -39,7 +39,7 @@ export interface ConnectionSyncOptions extends Pick<
 	/** Undefined while the provider's lookup has found no connection; every sync query waits on it. */
 	connectionId: number | undefined;
 	isConnectionActive: boolean;
-	credentialsUnreadableSince?: Date | null;
+	nextAction: IntegrationNextAction | undefined;
 	/** The lookup that finds the connection: the status header shows its loading and failure as its own. */
 	isConnectionLoading: boolean;
 	connectionError: unknown;
@@ -62,7 +62,7 @@ export function useConnectionSync({
 	workspaceSlug,
 	connectionId,
 	isConnectionActive,
-	credentialsUnreadableSince,
+	nextAction,
 	isConnectionLoading,
 	connectionError,
 	connectionReads,
@@ -196,7 +196,7 @@ export function useConnectionSync({
 		loading: isConnectionLoading || statusQuery.isLoading,
 		error: headerError,
 		isConnectionActive,
-		credentialsUnreadableSince,
+		nextAction,
 		triggeringType,
 		isCancelling: cancelJob.isPending && isCurrentConnection(cancelJob.variables.path),
 		onRetry: headerRetry?.onRetry,
@@ -232,7 +232,6 @@ export function useConnectionSync({
 			...readRetry(resourcesQuery),
 			resourceNoun,
 			resourceNounPlural,
-			syncIntervalSeconds: status?.syncIntervalSeconds,
 			expectedClassKeys,
 		} satisfies WorkspaceSyncResourcesTableProps,
 		jobHistoryProps: {

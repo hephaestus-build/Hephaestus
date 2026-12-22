@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.egress.InstallationWebhooks;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
@@ -260,8 +260,8 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
     }
 
     private void reportOtherAddress(Grant grant, boolean recovered) {
-        attention.reportUnlessOther(
-                grant.connectionId(), grant.workspaceId(), Problem.WEBHOOK_AT_OTHER_ADDRESS, recovered);
+        attention.report(
+                grant.connectionId(), grant.workspaceId(), ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, recovered);
     }
 
     /**

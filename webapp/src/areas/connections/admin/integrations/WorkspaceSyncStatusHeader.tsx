@@ -1,7 +1,12 @@
 import { ChevronDownIcon, DatabaseIcon, GaugeIcon, WebhookIcon, ZapOffIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode, useState } from "react";
 
-import type { ConnectionSyncStatus, RateLimitSnapshot, SyncJob } from "@/api/types.gen";
+import type {
+	ConnectionSyncStatus,
+	IntegrationNextAction,
+	RateLimitSnapshot,
+	SyncJob,
+} from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
@@ -268,11 +273,10 @@ export interface WorkspaceSyncStatusHeaderProps {
 	error?: SyncStatusHeaderError;
 	isConnectionActive: boolean;
 	/**
-	 * When the stored credential was first found unreadable. Health is what sync reports and a trigger
-	 * would run on the token nothing can read, so both are withheld while this is set; cancelling a
-	 * job that is already running needs no credential and stays. The notice above the header explains.
+	 * What the server offers next. Only `SYNC` shows the triggers. A running job can still be canceled without it.
+	 * The notice above the header explains a problem.
 	 */
-	credentialsUnreadableSince?: Date | null;
+	nextAction?: IntegrationNextAction;
 	/**
 	 * Which trigger the admin just pressed, or `null` when none is in flight. Sync and Backfill are
 	 * served by one mutation, so a bare `isPending` cannot name the operation the button should
@@ -307,7 +311,7 @@ export function WorkspaceSyncStatusHeader({
 	loading = false,
 	error,
 	isConnectionActive,
-	credentialsUnreadableSince,
+	nextAction,
 	triggeringType = null,
 	isCancelling = false,
 	onRetry,
@@ -378,6 +382,7 @@ export function WorkspaceSyncStatusHeader({
 		error != null,
 	);
 	const canBackfill = status.backfillSupported && onBackfill != null;
+	const offersSync = nextAction === "SYNC";
 	const isTriggerBusy = triggeringType != null || activeJob != null;
 	// A stopping job may be retried only as its own type: INITIAL is the server's to run, and a
 	// backfill is never replayed as a reconciliation.
@@ -395,21 +400,19 @@ export function WorkspaceSyncStatusHeader({
 		<ConnectionCard receipt={receipt}>
 			{readError}
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-				{!credentialsUnreadableSince && (
-					<WorkspaceConnectionHealthBadge
-						health={status.health}
-						synced={status.lastSuccessfulSyncAt != null}
-						isSyncing={activeJob != null}
-						announce={!tracksRuns}
-					/>
-				)}
+				<WorkspaceConnectionHealthBadge
+					health={status.health}
+					synced={status.lastSuccessfulSyncAt != null}
+					isSyncing={activeJob != null}
+					announce={!tracksRuns}
+				/>
 				<p className="text-sm">
 					{status.lastSuccessfulSyncAt ? (
 						<>
 							Last synced{" "}
 							<RelativeTime
 								value={status.lastSuccessfulSyncAt}
-								tone={freshnessTone(status.lastSuccessfulSyncAt, status.syncIntervalSeconds, now)}
+								tone={freshnessTone(status.freshness)}
 							/>
 						</>
 					) : (
@@ -434,57 +437,58 @@ export function WorkspaceSyncStatusHeader({
 
 			<WorkspaceActiveJobProgress job={activeJob} />
 
-			{isConnectionActive && (!credentialsUnreadableSince || cancel != null) && (
+			{isConnectionActive && (offersSync || cancel != null || actions !== undefined) && (
 				<div className="flex flex-wrap items-center gap-2 pt-2">
 					{/* Sync / Backfill / Cancel act on one connection, so they read as one control. */}
-					<ButtonGroup>
-						{/* A trigger would run on the credential nothing can read; cancelling a running job needs none. */}
-						{!credentialsUnreadableSince && (
-							<WorkspaceSyncNowButton
-								onClick={onSync}
-								triggeringType={triggeringType}
-								activeJob={activeJob}
-								disabled={error != null}
-								announce={!tracksRuns}
-								onRecover={onRecover}
-							/>
-						)}
-						{canBackfill && !credentialsUnreadableSince && (
-							<DropdownMenu>
-								<DropdownMenuTrigger
-									render={
-										<Button
-											variant="outline"
-											size="sm"
-											disabled={isTriggerBusy || error != null}
-											aria-label="More sync options"
-										>
-											<ChevronDownIcon className="size-4" />
-										</Button>
-									}
+					{(offersSync || cancel != null) && (
+						<ButtonGroup>
+							{offersSync && (
+								<WorkspaceSyncNowButton
+									onClick={onSync}
+									triggeringType={triggeringType}
+									activeJob={activeJob}
+									disabled={error != null}
+									announce={!tracksRuns}
+									onRecover={onRecover}
 								/>
-								{/* The popup is anchored to a chevron, so it must opt out of the default
+							)}
+							{canBackfill && offersSync && (
+								<DropdownMenu>
+									<DropdownMenuTrigger
+										render={
+											<Button
+												variant="outline"
+												size="sm"
+												disabled={isTriggerBusy || error != null}
+												aria-label="More sync options"
+											>
+												<ChevronDownIcon className="size-4" />
+											</Button>
+										}
+									/>
+									{/* The popup is anchored to a chevron, so it must opt out of the default
 								    trigger-width sizing or "Run backfill" lands in a 32px column. */}
-								<DropdownMenuContent align="end" className="w-auto min-w-40">
-									<DropdownMenuItem onSelect={onBackfill}>Run backfill</DropdownMenuItem>
-								</DropdownMenuContent>
-							</DropdownMenu>
-						)}
-						{cancel && (
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={cancel.disabled}
-								focusableWhenDisabled={tracksRuns}
-								tabIndex={cancel.tabIndex}
-								onFocus={() => setFocusedCancelJobId(tracksRuns ? cancel.jobId : undefined)}
-								onBlur={() => setFocusedCancelJobId(undefined)}
-								onClick={onCancel}
-							>
-								{cancel.label}
-							</Button>
-						)}
-					</ButtonGroup>
+									<DropdownMenuContent align="end" className="w-auto min-w-40">
+										<DropdownMenuItem onSelect={onBackfill}>Run backfill</DropdownMenuItem>
+									</DropdownMenuContent>
+								</DropdownMenu>
+							)}
+							{cancel && (
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={cancel.disabled}
+									focusableWhenDisabled={tracksRuns}
+									tabIndex={cancel.tabIndex}
+									onFocus={() => setFocusedCancelJobId(tracksRuns ? cancel.jobId : undefined)}
+									onBlur={() => setFocusedCancelJobId(undefined)}
+									onClick={onCancel}
+								>
+									{cancel.label}
+								</Button>
+							)}
+						</ButtonGroup>
+					)}
 					{actions !== undefined && <div className="ml-auto">{actions}</div>}
 				</div>
 			)}

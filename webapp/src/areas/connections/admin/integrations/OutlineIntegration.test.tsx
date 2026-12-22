@@ -9,6 +9,7 @@ import {
 	getOutlineTokenStatusQueryKey,
 	listOutlineCollectionsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
 import { SyncLivenessProvider } from "@/areas/connections/hooks/use-sync-liveness";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -64,9 +65,10 @@ function OutlineIntegrationTestContainer() {
 					onRetry={outline.tokenState.onRetry}
 				/>
 			)}
-			{outline.hasConnection && !outline.isConnectionActive && (
+			{outline.hasConnection && (
 				<WorkspaceConnectionStateNotice
-					connectionState={outline.connectionState}
+					problem={outline.problem}
+					kind="OUTLINE"
 					displayName="Outline"
 				/>
 			)}
@@ -114,6 +116,7 @@ const engineeringResource = [
 		type: "COLLECTION",
 		state: "COMPLETE",
 		lastSyncedAt: "2026-07-01T00:00:00Z",
+		freshness: "UNKNOWN",
 		itemCount: 12,
 		counts: [
 			{
@@ -133,6 +136,7 @@ const healthyStatus = {
 	health: "HEALTHY",
 	webhookRegistered: true,
 	lastSuccessfulSyncAt: "2026-07-01T00:00:00Z",
+	freshness: "UNKNOWN",
 	resourceCounts: { total: 1, errored: 0 },
 };
 
@@ -152,8 +156,25 @@ const healthyToken = {
 	lastActiveAt: "2026-07-01T00:00:00Z",
 };
 
+function serveCatalog(
+	next: Pick<IntegrationCatalogEntry, "nextAction"> & Partial<IntegrationCatalogEntry>,
+) {
+	return http.get("*/workspaces/demo/connections/catalog", () =>
+		HttpResponse.json([
+			{
+				kind: "OUTLINE",
+				displayName: "Outline",
+				appInstallation: false,
+				credentialsStored: next.nextAction === "SYNC",
+				...next,
+			} satisfies IntegrationCatalogEntry,
+		]),
+	);
+}
+
 function useConnectedHandlers(collectionsRef: { current: unknown[] }) {
 	server.use(
+		serveCatalog({ nextAction: "SYNC", connectionId: 7, connectionState: "ACTIVE" }),
 		http.get("*/workspaces/demo/connections", () => HttpResponse.json([activeOutlineConnection])),
 		http.get("*/workspaces/demo/connections/7/sync", () => HttpResponse.json(healthyStatus)),
 		http.get("*/workspaces/demo/connections/outline/token", () => HttpResponse.json(healthyToken)),
@@ -169,20 +190,7 @@ function useConnectedHandlers(collectionsRef: { current: unknown[] }) {
 beforeEach(() => {
 	vi.clearAllMocks();
 	// This instance has enabled Outline, so the card offers its connect form.
-	server.use(
-		http.get("*/workspaces/demo/connections/catalog", () =>
-			HttpResponse.json([
-				{
-					kind: "OUTLINE",
-					displayName: "Outline",
-					connected: false,
-					connectable: true,
-					appInstallation: false,
-					credentialsStored: false,
-				},
-			]),
-		),
-	);
+	server.use(serveCatalog({ nextAction: "CONNECT" }));
 });
 
 describe("Outline integration — connect happy path", () => {
@@ -194,6 +202,9 @@ describe("Outline integration — connect happy path", () => {
 			http.post("*/workspaces/demo/connections", async ({ request }) => {
 				connectBody = await request.json();
 				connections = [activeOutlineConnection];
+				server.use(
+					serveCatalog({ nextAction: "SYNC", connectionId: 7, connectionState: "ACTIVE" }),
+				);
 				return HttpResponse.json({ connection: activeOutlineConnection }, { status: 201 });
 			}),
 			http.get("*/workspaces/demo/connections/7/sync", () =>
@@ -457,6 +468,38 @@ describe("Outline integration — token lifecycle", () => {
 
 		await screen.findByText(/outline no longer accepts this key/iu);
 		expect(screen.queryByText(/outline accepts this key/iu)).toBeNull();
+	});
+
+	it("explains a refusal that the server recorded once, with the field that fixes it", async () => {
+		useConnectedHandlers({ current: [engineering] });
+		server.use(
+			http.get("*/workspaces/demo/connections", () =>
+				HttpResponse.json([
+					{
+						...activeOutlineConnection,
+						problem: { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN" },
+					},
+				]),
+			),
+			http.get("*/workspaces/demo/connections/outline/token", () =>
+				HttpResponse.json({ accepted: false }),
+			),
+		);
+
+		const { queryClient } = renderContainer();
+
+		await screen.findByText("Outline no longer accepts this API key");
+		screen.getByText(/enter a new key under replace api key/iu);
+		screen.getByLabelText("Replace API key");
+		await waitFor(() =>
+			expect(
+				queryClient.getQueryData(
+					getOutlineTokenStatusQueryKey({ path: { workspaceSlug: "demo" } }),
+				),
+			).toMatchObject({ accepted: false }),
+		);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(screen.getAllByText(/no longer accepts/iu)).toHaveLength(1);
 	});
 
 	it("replaces the key on the connection it has, without a disconnect", async () => {

@@ -227,11 +227,11 @@ const catalog: IntegrationCatalogEntry[] = [
 	{
 		kind: "GITHUB",
 		displayName: "GitHub",
-		connected: true,
-		connectable: true,
+		nextAction: "SYNC",
 		appInstallation: false,
 		credentialsStored: true,
 		connectionId: 3,
+		connectionState: "ACTIVE",
 	},
 ];
 const job = (status: SyncJob["status"]): SyncJob => ({
@@ -248,6 +248,7 @@ const sync = (overrides: Partial<ConnectionSyncStatus>): ConnectionSyncStatus =>
 	connectionState: "ACTIVE",
 	health: "HEALTHY",
 	backfillSupported: true,
+	freshness: "NEVER",
 	resourceCounts: { total: 4, pending: 0, errored: 0, stale: 0 },
 	...overrides,
 });

@@ -7,7 +7,7 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 public enum ConnectionHealth {
     /** ACTIVE with no known problems. */
     HEALTHY,
-    /** ACTIVE but something needs attention (errored resources, a warnings-flagged job, vendor-side trouble). */
+    /** ACTIVE but something needs attention (a connection problem, errored resources, a warnings-flagged job, vendor-side trouble). */
     DEGRADED,
     /** ACTIVE but the last job failed outright. */
     FAILED,

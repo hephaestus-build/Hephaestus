@@ -39,7 +39,7 @@ export function repositoriesFact(
 		return { status: "unknown" };
 	}
 	const entry = catalog.find((candidate) => candidate.kind === scmKind);
-	if (entry?.connected !== true || entry.connectionId === undefined) {
+	if (entry?.connectionState !== "ACTIVE" || entry.connectionId === undefined) {
 		return { status: "not-connected" };
 	}
 	if (status === undefined) {

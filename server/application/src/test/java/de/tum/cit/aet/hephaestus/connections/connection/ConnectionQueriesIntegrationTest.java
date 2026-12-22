@@ -1,11 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
@@ -217,7 +218,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 new OutlineConfig("https://docs.example.test"));
         unreadable.setCredentials(new BearerToken("synthetic", null), converter);
         unreadable.markCredentialRotationFailed(Instant.parse("2026-09-01T00:00:00Z"));
-        unreadable.changeAttention(Problem.CREDENTIAL_REVOKED);
+        unreadable.reportProblem(ConnectionProblemType.CREDENTIAL_REFUSED, Instant.parse("2026-09-02T00:00:00Z"));
         unreadable = connections.saveAndFlush(unreadable);
 
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
@@ -234,7 +235,10 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .satisfies(row -> {
                     assertThat(row.credentialPresent()).isTrue();
                     assertThat(row.rotationFailedAt()).isEqualTo(Instant.parse("2026-09-01T00:00:00Z"));
-                    assertThat(row.attentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+                    assertThat(row.reported())
+                            .containsExactly(entry(
+                                    ConnectionProblemType.CREDENTIAL_REFUSED,
+                                    new Connection.ReportedProblem(Instant.parse("2026-09-02T00:00:00Z"), 1)));
                 });
 
         assertThat(rows)

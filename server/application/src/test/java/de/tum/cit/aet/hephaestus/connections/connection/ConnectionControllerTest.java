@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -281,12 +282,22 @@ class ConnectionControllerTest extends BaseUnitTest {
         }
 
         @Override
+        public boolean reconnectsSource() {
+            return kind == IntegrationKind.GITLAB;
+        }
+
+        @Override
         public ConnectInitiation initiate(InitiateRequest request) {
             lastRequest = request;
             if (nextInitiation == null) {
                 throw new IllegalStateException("test forgot to set nextInitiation for " + kind);
             }
             return nextInitiation;
+        }
+
+        @Override
+        public Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation) {
+            return appInstallation ? Set.of() : Set.of(ProviderStep.REVOKE_ACCESS_TOKEN);
         }
     }
 }

@@ -9,12 +9,18 @@ import { daysBefore, minutesBefore } from "@/stories/story-clock";
 
 import { SCM_CLASS_KEYS, WorkspaceSyncResourcesTable } from "./WorkspaceSyncResourcesTable";
 
-const SYNC_INTERVAL_SECONDS = 3600;
+type Freshness = SyncResourceState["freshness"];
 
-function scmCounts(syncedAt: Date | undefined, scale = 1): SyncResourceState["counts"] {
+function scmCounts(syncedAt: Date, freshness: Freshness, scale = 1): SyncResourceState["counts"] {
 	return [
-		{ key: "issues", label: "Issues", count: 3410 * scale, lastSyncedAt: syncedAt },
-		{ key: "pullRequests", label: "Pull requests", count: 1204 * scale, lastSyncedAt: syncedAt },
+		{ key: "issues", label: "Issues", count: 3410 * scale, lastSyncedAt: syncedAt, freshness },
+		{
+			key: "pullRequests",
+			label: "Pull requests",
+			count: 1204 * scale,
+			lastSyncedAt: syncedAt,
+			freshness,
+		},
 		{ key: "issueComments", label: "Comments", count: 12_882 * scale, lastSyncedAt: undefined },
 		{ key: "reviews", label: "Reviews", count: 4120 * scale, lastSyncedAt: undefined },
 		{
@@ -33,9 +39,10 @@ const resources: SyncResourceState[] = [
 		externalId: "ls1intum/Artemis",
 		name: "ls1intum/Artemis",
 		type: "REPOSITORY",
-		counts: scmCounts(minutesBefore(4), 3),
+		counts: scmCounts(minutesBefore(4), "FRESH", 3),
 		state: "SYNCED",
 		lastSyncedAt: minutesBefore(4),
+		freshness: "FRESH",
 		itemCount: (3410 + 1204) * 3,
 	},
 	{
@@ -44,8 +51,20 @@ const resources: SyncResourceState[] = [
 		name: "ls1intum/Athena",
 		type: "REPOSITORY",
 		counts: [
-			{ key: "issues", label: "Issues", count: 3410, lastSyncedAt: minutesBefore(6) },
-			{ key: "pullRequests", label: "Pull requests", count: 1204, lastSyncedAt: minutesBefore(6) },
+			{
+				key: "issues",
+				label: "Issues",
+				count: 3410,
+				lastSyncedAt: minutesBefore(6),
+				freshness: "FRESH",
+			},
+			{
+				key: "pullRequests",
+				label: "Pull requests",
+				count: 1204,
+				lastSyncedAt: minutesBefore(6),
+				freshness: "FRESH",
+			},
 			{ key: "issueComments", label: "Comments", count: 0, lastSyncedAt: undefined },
 			{ key: "reviews", label: "Reviews", count: 4120, lastSyncedAt: undefined },
 			{ key: "reviewComments", label: "Review comments", count: 0, lastSyncedAt: undefined },
@@ -53,6 +72,7 @@ const resources: SyncResourceState[] = [
 		],
 		state: "SYNCED",
 		lastSyncedAt: minutesBefore(6),
+		freshness: "FRESH",
 		itemCount: 4614,
 	},
 	{
@@ -60,9 +80,10 @@ const resources: SyncResourceState[] = [
 		externalId: "ls1intum/Aeolus",
 		name: "ls1intum/Aeolus",
 		type: "REPOSITORY",
-		counts: scmCounts(minutesBefore(150)),
+		counts: scmCounts(minutesBefore(150), "STALE"),
 		state: "SYNCED",
 		lastSyncedAt: minutesBefore(150),
+		freshness: "STALE",
 		itemCount: 4614,
 		backfillPercent: 62,
 	},
@@ -73,15 +94,17 @@ const resources: SyncResourceState[] = [
 		type: "REPOSITORY",
 		counts: [],
 		state: "PENDING",
+		freshness: "NEVER",
 	},
 	{
 		id: 5,
 		externalId: "ls1intum/legacy-mirror",
 		name: "ls1intum/legacy-mirror",
 		type: "REPOSITORY",
-		counts: scmCounts(daysBefore(11)),
+		counts: scmCounts(daysBefore(11), "VERY_STALE"),
 		state: "SYNCED",
 		lastSyncedAt: daysBefore(11),
+		freshness: "VERY_STALE",
 		itemCount: 4614,
 	},
 ];
@@ -96,6 +119,7 @@ const channels: SyncResourceState[] = [
 		counts: [],
 		state: "ACTIVE",
 		lastSyncedAt: minutesBefore(5),
+		freshness: "FRESH",
 	},
 	{
 		id: 11,
@@ -105,6 +129,7 @@ const channels: SyncResourceState[] = [
 		counts: [],
 		state: "PAUSED",
 		lastSyncedAt: minutesBefore(400),
+		freshness: "VERY_STALE",
 	},
 ];
 
@@ -114,9 +139,18 @@ const collections: SyncResourceState[] = [
 		externalId: "col_handbook",
 		name: "Engineering Handbook",
 		type: "COLLECTION",
-		counts: [{ key: "documents", label: "Documents", count: 342, lastSyncedAt: minutesBefore(8) }],
+		counts: [
+			{
+				key: "documents",
+				label: "Documents",
+				count: 342,
+				lastSyncedAt: minutesBefore(8),
+				freshness: "FRESH",
+			},
+		],
 		state: "SYNCED",
 		lastSyncedAt: minutesBefore(8),
+		freshness: "FRESH",
 		itemCount: 342,
 		upstreamCount: 350,
 	},
@@ -125,9 +159,18 @@ const collections: SyncResourceState[] = [
 		externalId: "col_archive",
 		name: "Archived Notes",
 		type: "COLLECTION",
-		counts: [{ key: "documents", label: "Documents", count: 12, lastSyncedAt: daysBefore(9) }],
+		counts: [
+			{
+				key: "documents",
+				label: "Documents",
+				count: 12,
+				lastSyncedAt: daysBefore(9),
+				freshness: "VERY_STALE",
+			},
+		],
 		state: "SYNCED",
 		lastSyncedAt: daysBefore(9),
+		freshness: "VERY_STALE",
 		itemCount: 12,
 		upstreamCount: 40,
 		lastError: "401: the Outline API token was revoked",
@@ -141,8 +184,20 @@ const zeroCommentsFleet: SyncResourceState[] = [
 		name: "acme/api",
 		type: "REPOSITORY",
 		counts: [
-			{ key: "issues", label: "Issues", count: 2100, lastSyncedAt: minutesBefore(7) },
-			{ key: "pullRequests", label: "Pull requests", count: 860, lastSyncedAt: minutesBefore(7) },
+			{
+				key: "issues",
+				label: "Issues",
+				count: 2100,
+				lastSyncedAt: minutesBefore(7),
+				freshness: "FRESH",
+			},
+			{
+				key: "pullRequests",
+				label: "Pull requests",
+				count: 860,
+				lastSyncedAt: minutesBefore(7),
+				freshness: "FRESH",
+			},
 			{ key: "issueComments", label: "Comments", count: 0, lastSyncedAt: undefined },
 			{ key: "reviews", label: "Reviews", count: 940, lastSyncedAt: undefined },
 			{ key: "reviewComments", label: "Review comments", count: 0, lastSyncedAt: undefined },
@@ -150,6 +205,7 @@ const zeroCommentsFleet: SyncResourceState[] = [
 		],
 		state: "SYNCED",
 		lastSyncedAt: minutesBefore(7),
+		freshness: "FRESH",
 		itemCount: 2960,
 	},
 	{
@@ -158,8 +214,20 @@ const zeroCommentsFleet: SyncResourceState[] = [
 		name: "acme/web",
 		type: "REPOSITORY",
 		counts: [
-			{ key: "issues", label: "Issues", count: 1330, lastSyncedAt: minutesBefore(9) },
-			{ key: "pullRequests", label: "Pull requests", count: 512, lastSyncedAt: minutesBefore(9) },
+			{
+				key: "issues",
+				label: "Issues",
+				count: 1330,
+				lastSyncedAt: minutesBefore(9),
+				freshness: "FRESH",
+			},
+			{
+				key: "pullRequests",
+				label: "Pull requests",
+				count: 512,
+				lastSyncedAt: minutesBefore(9),
+				freshness: "FRESH",
+			},
 			{ key: "issueComments", label: "Comments", count: 0, lastSyncedAt: undefined },
 			{ key: "reviews", label: "Reviews", count: 640, lastSyncedAt: undefined },
 			{ key: "reviewComments", label: "Review comments", count: 0, lastSyncedAt: undefined },
@@ -167,6 +235,7 @@ const zeroCommentsFleet: SyncResourceState[] = [
 		],
 		state: "SYNCED",
 		lastSyncedAt: minutesBefore(9),
+		freshness: "FRESH",
 		itemCount: 1842,
 	},
 ];
@@ -178,8 +247,20 @@ const divergent: SyncResourceState[] = [
 		name: "ls1intum/Artemis",
 		type: "REPOSITORY",
 		counts: [
-			{ key: "issues", label: "Issues", count: 3410, lastSyncedAt: minutesBefore(4) },
-			{ key: "pullRequests", label: "Pull requests", count: 1204, lastSyncedAt: daysBefore(3) },
+			{
+				key: "issues",
+				label: "Issues",
+				count: 3410,
+				lastSyncedAt: minutesBefore(4),
+				freshness: "FRESH",
+			},
+			{
+				key: "pullRequests",
+				label: "Pull requests",
+				count: 1204,
+				lastSyncedAt: daysBefore(3),
+				freshness: "VERY_STALE",
+			},
 			{ key: "issueComments", label: "Comments", count: 12_882, lastSyncedAt: undefined },
 			{ key: "reviews", label: "Reviews", count: 4120, lastSyncedAt: undefined },
 			{ key: "reviewComments", label: "Review comments", count: 9004, lastSyncedAt: undefined },
@@ -187,6 +268,7 @@ const divergent: SyncResourceState[] = [
 		],
 		state: "SYNCED",
 		lastSyncedAt: minutesBefore(4),
+		freshness: "FRESH",
 		itemCount: 4614,
 	},
 ];
@@ -198,9 +280,10 @@ const manyRepos: SyncResourceState[] = Array.from({ length: 71 }, (_, index) => 
 			externalId: "ls1intum/legacy-mirror",
 			name: "ls1intum/legacy-mirror",
 			type: "REPOSITORY",
-			counts: scmCounts(daysBefore(9)),
+			counts: scmCounts(daysBefore(9), "VERY_STALE"),
 			state: "SYNCED",
 			lastSyncedAt: daysBefore(9),
+			freshness: "VERY_STALE",
 			itemCount: 4614,
 		} satisfies SyncResourceState;
 	}
@@ -210,9 +293,10 @@ const manyRepos: SyncResourceState[] = Array.from({ length: 71 }, (_, index) => 
 		externalId: `ls1intum/service-${suffix}`,
 		name: `ls1intum/service-${suffix}`,
 		type: "REPOSITORY",
-		counts: scmCounts(minutesBefore(4 + index)),
+		counts: scmCounts(minutesBefore(4 + index), "FRESH"),
 		state: "SYNCED",
 		lastSyncedAt: minutesBefore(4 + index),
+		freshness: "FRESH",
 		itemCount: 4614,
 	} satisfies SyncResourceState;
 });
@@ -224,22 +308,24 @@ const longNames: SyncResourceState[] = [
 			"a-very-long-organisation-name/an-even-longer-repository-name-that-overflows-the-column",
 		name: "a-very-long-organisation-name/an-even-longer-repository-name-that-overflows-the-column",
 		type: "REPOSITORY",
-		counts: scmCounts(minutesBefore(30)),
+		counts: scmCounts(minutesBefore(30), "FRESH"),
 		state: "SYNCED",
 		lastSyncedAt: minutesBefore(30),
+		freshness: "FRESH",
 		itemCount: 4614,
 	},
 ];
 
-const facetMix: SyncResourceState[] = [
+const facetMix = [
 	{
 		id: 50,
 		externalId: "acme/fresh-service",
 		name: "acme/fresh-service",
 		type: "REPOSITORY",
-		counts: scmCounts(minutesBefore(4)),
+		counts: scmCounts(minutesBefore(4), "FRESH"),
 		state: "SYNCED",
 		lastSyncedAt: minutesBefore(4),
+		freshness: "FRESH",
 		itemCount: 4614,
 	},
 	{
@@ -247,12 +333,13 @@ const facetMix: SyncResourceState[] = [
 		externalId: "acme/stale-service",
 		name: "acme/stale-service",
 		type: "REPOSITORY",
-		counts: scmCounts(daysBefore(11)),
+		counts: scmCounts(daysBefore(11), "VERY_STALE"),
 		state: "SYNCED",
 		lastSyncedAt: daysBefore(11),
+		freshness: "VERY_STALE",
 		itemCount: 4614,
 	},
-];
+] satisfies [SyncResourceState, SyncResourceState];
 
 /**
  * Swaps the row set on click, so `resources` is the one prop the story owns rather than passes.
@@ -268,9 +355,10 @@ function FacetFallbackHarness(
 			externalId: "acme/fresh-service",
 			name: "acme/fresh-service",
 			type: "REPOSITORY",
-			counts: scmCounts(minutesBefore(4)),
+			counts: scmCounts(minutesBefore(4), "FRESH"),
 			state: "SYNCED",
 			lastSyncedAt: minutesBefore(4),
+			freshness: "FRESH",
 			itemCount: 4614,
 		},
 		{
@@ -278,15 +366,21 @@ function FacetFallbackHarness(
 			externalId: "acme/stale-service",
 			name: "acme/stale-service",
 			type: "REPOSITORY",
-			counts: scmCounts(daysBefore(11)),
+			counts: scmCounts(daysBefore(11), "VERY_STALE"),
 			state: "SYNCED",
 			lastSyncedAt: daysBefore(11),
+			freshness: "VERY_STALE",
 			itemCount: 4614,
 		},
 	];
 	const allFresh = withAttention.map((resource) =>
 		resource.id === 61
-			? { ...resource, counts: scmCounts(minutesBefore(6)), lastSyncedAt: minutesBefore(6) }
+			? {
+					...resource,
+					counts: scmCounts(minutesBefore(6), "FRESH"),
+					lastSyncedAt: minutesBefore(6),
+					freshness: "FRESH" as const,
+				}
 			: resource,
 	);
 	return (
@@ -307,7 +401,6 @@ const meta = preview.meta({
 		pending: false,
 		resourceNoun: "repository",
 		resourceNounPlural: "repositories",
-		syncIntervalSeconds: SYNC_INTERVAL_SECONDS,
 		expectedClassKeys: SCM_CLASS_KEYS,
 	},
 });
@@ -378,6 +471,7 @@ export const NeverSynced = meta.story({
 				type: "REPOSITORY",
 				counts: [],
 				state: "PENDING",
+				freshness: "NEVER",
 			},
 		],
 	},
@@ -454,11 +548,50 @@ export const OutlineCollections = meta.story({
 	},
 });
 
-export const NoCadence = meta.story({
-	args: { resources, syncIntervalSeconds: undefined },
+/** One row for each freshness that the server gives, the ones that need attention first. */
+export const EachFreshness = meta.story({
+	args: {
+		resources: (["UNKNOWN", "FRESH", "NEVER", "STALE", "VERY_STALE"] as const).map(
+			(freshness, index): SyncResourceState => ({
+				id: index + 1,
+				externalId: `acme/${freshness}`,
+				name: `acme/${freshness}`,
+				type: "REPOSITORY",
+				counts: [],
+				state: "SYNCED",
+				lastSyncedAt: freshness === "NEVER" ? undefined : minutesBefore(200),
+				freshness,
+			}),
+		),
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button", { name: /stale/iu })).not.toBeInTheDocument();
-		canvas.getAllByRole("button", { name: /ago$/u });
+		const rows = canvas.getAllByRole("row").map((row) => row.textContent);
+		await expect(rows.slice(1, 6)).toEqual([
+			expect.stringMatching(/^acme\/VERY_STALE.*Very stale/u),
+			expect.stringMatching(/^acme\/STALE.*, Stale/u),
+			expect.stringMatching(/^acme\/NEVER.*Never/u),
+			expect.stringMatching(/^acme\/FRESH(?!.*[Ss]tale)/u),
+			expect.stringMatching(/^acme\/UNKNOWN(?!.*[Ss]tale)/u),
+		]);
+		canvas.getByRole("radio", { name: "Needs attention (3)" });
+	},
+});
+
+const UNRECOGNIZED_FRESHNESS: SyncResourceState = {
+	...facetMix[1],
+	// @ts-expect-error A value that a newer server could send.
+	freshness: "ANCIENT",
+};
+
+/** The schedule has no regular interval, or a newer server names a freshness that this build does not know: no row is judged. */
+export const NoJudgement = meta.story({
+	args: {
+		resources: [{ ...facetMix[0], freshness: "UNKNOWN" }, UNRECOGNIZED_FRESHNESS],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("button", { name: /ago$/u })).toHaveLength(2);
+		await expect(canvas.queryByText(/stale$/iu)).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("radio")).not.toBeInTheDocument();
 	},
 });
 
@@ -471,8 +604,9 @@ export const FilteredRepository = meta.story({
 				externalId: name,
 				type: "REPOSITORY",
 				state: "SYNCED",
-				counts: scmCounts(minutesBefore(4)),
+				counts: scmCounts(minutesBefore(4), "FRESH"),
 				lastSyncedAt: minutesBefore(4),
+				freshness: "FRESH",
 			}),
 		),
 		search: { query: "acme/platform/api", onChange: fn() },

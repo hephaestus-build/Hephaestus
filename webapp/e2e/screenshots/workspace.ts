@@ -462,28 +462,25 @@ const workspaceDetail: Wire<Workspace> = {
 
 const integrations: IntegrationCatalogEntry[] = [
 	{
-		connectable: true,
+		nextAction: "SYNC",
 		appInstallation: true,
 		credentialsStored: false,
-		connected: true,
 		connectionId: 1,
 		connectionState: "ACTIVE",
 		displayName: "GitHub",
 		kind: "GITHUB",
 	},
 	{
-		connectable: true,
+		nextAction: "CONNECT",
 		appInstallation: false,
 		credentialsStored: false,
-		connected: false,
 		displayName: "Slack",
 		kind: "SLACK",
 	},
 	{
-		connectable: true,
+		nextAction: "CONNECT",
 		appInstallation: false,
 		credentialsStored: false,
-		connected: false,
 		displayName: "Outline",
 		kind: "OUTLINE",
 	},
@@ -496,7 +493,7 @@ const githubSync: Wire<ConnectionSyncStatus> = {
 	health: "HEALTHY",
 	resourceCounts: { total: 12, errored: 0, pending: 0, stale: 0 },
 	backfillSupported: true,
-	syncIntervalSeconds: 3600,
+	freshness: "FRESH",
 	lastSuccessfulSyncAt: new Date(NOW.getTime() - 4 * 60_000).toISOString(),
 	lastEventProcessedAt: new Date(NOW.getTime() - 60_000).toISOString(),
 };

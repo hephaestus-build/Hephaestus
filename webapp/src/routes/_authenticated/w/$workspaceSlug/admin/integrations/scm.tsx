@@ -12,9 +12,13 @@ import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integr
 import { WorkspaceGitLabDisconnect } from "@/areas/connections/admin/integrations/WorkspaceGitLabDisconnect";
 import { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
 import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
+import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceRepositoriesSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoriesSettings";
-import { WorkspaceScmTokenSettings } from "@/areas/connections/admin/integrations/WorkspaceScmTokenSettings";
+import {
+	SCM_TOKEN_HEADING_ID,
+	WorkspaceScmTokenSettings,
+} from "@/areas/connections/admin/integrations/WorkspaceScmTokenSettings";
 import { WorkspaceStoppedGitLabProjects } from "@/areas/connections/admin/integrations/WorkspaceStoppedGitLabProjects";
 import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
@@ -154,13 +158,6 @@ function ScmIntegrationPage() {
 		scm.syncHeaderRetry,
 	);
 
-	let credentialRecovery = "Reconnect this source-control integration before you replace its token";
-	if (isAppInstallationWorkspace) {
-		credentialRecovery = "Reconnect through the GitHub App installation";
-	} else if (isConnectionActive) {
-		credentialRecovery = "Replace it using the personal access token form below";
-	}
-
 	return (
 		<PageLayout>
 			<PageHeader
@@ -169,18 +166,8 @@ function ScmIntegrationPage() {
 				description={`Connection health, repositories and sync activity for this workspace’s ${label} connection.`}
 			/>
 
-			{hasConnection && (
-				<WorkspaceConnectionStateNotice
-					connectionState={scm.connectionState}
-					credentialsUnreadableSince={scm.credentialsUnreadableSince}
-					webhookUnavailable={scm.tokenSettingsProps.attentionProblem === "WEBHOOK_UNAVAILABLE"}
-					webhookAtOtherAddress={
-						scm.tokenSettingsProps.attentionProblem === "WEBHOOK_AT_OTHER_ADDRESS"
-					}
-					webhookFailure={scm.webhookFailure}
-					credentialRecovery={credentialRecovery}
-					displayName={label}
-				/>
+			{hasConnection && kind && (
+				<WorkspaceConnectionStateNotice problem={scm.problem} kind={kind} displayName={label} />
 			)}
 
 			<WorkspaceSyncStatusHeader
@@ -209,6 +196,8 @@ function ScmIntegrationPage() {
 				onRetry={headerRetry?.onRetry}
 				syncRun={shownHeader.syncRun}
 			/>
+
+			{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_TOKEN_HEADING_ID} />}
 
 			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isAppInstallationWorkspace && (
 				<WorkspaceScmTokenSettings

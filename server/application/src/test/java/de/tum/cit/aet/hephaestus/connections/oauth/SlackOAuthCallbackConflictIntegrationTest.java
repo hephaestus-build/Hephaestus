@@ -260,7 +260,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
 
         Connection refreshed = reauthorize(workspace, admin, existing);
 
-        assertThat(refreshed.getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(refreshed)).isEmpty();
         assertThat(ConnectionAuditRows.of(jdbcTemplate, workspace.getId(), existing.getId(), "CREDENTIAL_REPLACED"))
                 .singleElement()
                 .extracting(ConnectionAuditRows.Row::actorAccountId)

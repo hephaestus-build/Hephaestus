@@ -21,6 +21,7 @@ public class WorkspaceAlertEmailPreparation {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(IntegrationAttentionChangedEvent event) {
+        if (!WorkspaceAlertEmailListener.announces(event.problem())) return;
         for (long accountId : memberships.administratorAccountIds(event.workspaceId())) {
             if (subscriptions.isEnabled(accountId, NotificationSubscriptionKind.WORKSPACE_ALERTS)) {
                 events.publishEvent(new WorkspaceAlertEmailRequested(event, accountId));

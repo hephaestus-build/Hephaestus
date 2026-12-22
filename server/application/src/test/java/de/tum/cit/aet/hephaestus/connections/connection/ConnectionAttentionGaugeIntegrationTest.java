@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
@@ -86,19 +86,20 @@ class ConnectionAttentionGaugeIntegrationTest extends AbstractWorkspaceIntegrati
         MeterRegistry meters = gauge();
 
         assertThat(meters.get(ConnectionMetrics.CONNECTION_ATTENTION).gauges())
-                .hasSize(IntegrationKind.values().length * Problem.values().length)
+                .hasSize(IntegrationKind.values().length * ConnectionProblemType.values().length)
                 .allSatisfy(series -> assertThat(series.getId().getTags())
                         .extracting(Tag::getKey)
                         .containsExactly("kind", "problem"));
     }
 
     private void report(Connection connection, boolean recovered) {
-        attention.report(connection.getId(), connection.getWorkspaceId(), Problem.CREDENTIAL_REVOKED, recovered);
+        attention.report(
+                connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, recovered);
     }
 
     private double refused() {
         return gauge().get(ConnectionMetrics.CONNECTION_ATTENTION)
-                .tags("kind", "slack", "problem", "credential_revoked")
+                .tags("kind", "slack", "problem", "credential_refused")
                 .gauge()
                 .value();
     }

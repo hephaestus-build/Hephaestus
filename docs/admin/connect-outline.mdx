@@ -113,9 +113,11 @@ Repeated server errors can still pause requests from all workspaces.
 ## Undo
 
 1. In each workspace with an Outline connection, select **Disconnect Outline** if its mirror must be erased.
+   The dialog names what the disconnect erases and what stays.
    A connection cannot disconnect while Outline is off for the instance.
-2. Set `config.outline.enabled` to `false` in `site.yaml`.
-3. Apply `site.yaml`.
+2. Revoke the API key of each disconnected workspace in Outline. Hephaestus does not revoke it.
+3. Set `config.outline.enabled` to `false` in `site.yaml`.
+4. Apply `site.yaml`.
 
 With Outline off, the receiver answers `404` to each Outline delivery.
 Outline turns off a subscription after 25 failed deliveries.

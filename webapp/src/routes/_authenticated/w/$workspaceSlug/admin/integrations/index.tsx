@@ -15,6 +15,8 @@ import { WorkspaceIntegrationOverviewCard } from "@/areas/connections/admin/inte
 import { useConnectionSyncStatus } from "@/areas/connections/hooks/use-connection-sync-status";
 import { useFailedEventsCheck } from "@/areas/connections/hooks/use-failed-events-check";
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
+import { erasingPollInterval } from "@/areas/connections/lib/erasing-poll";
+import { liveConnectionId } from "@/areas/connections/lib/live-connection";
 import { queryLoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
@@ -37,7 +39,7 @@ function IntegrationsOverview() {
 	const { workspaceSlug: slug } = Route.useParams();
 
 	const catalogOptions = getIntegrationCatalogOptions({ path: { workspaceSlug: slug } });
-	const catalogQuery = useQuery(catalogOptions);
+	const catalogQuery = useQuery({ ...catalogOptions, refetchInterval: erasingPollInterval });
 	useQueryReadRefusal(catalogOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	const { hasFailedEvents, failure: checkFailure } = useFailedEventsCheck(slug);
 	const state = queryLoadState(catalogQuery);
@@ -112,7 +114,7 @@ function IntegrationOverviewCardContainer({
 
 	const { statusQuery, status } = useConnectionSyncStatus(
 		workspaceSlug,
-		entry.connected ? connectionId : undefined,
+		liveConnectionId(entry),
 		livePushUnavailable,
 	);
 

@@ -14,8 +14,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -147,7 +147,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         gitlab.put(OLD_HOOK, releaseCandidateUrl());
         fakeGitLab();
         attention.observeCredential(IntegrationKind.GITLAB, workspaceId, REVOKED, true);
-        assertThat(current().getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+        assertThat(ConnectionFixtures.problemsOf(current())).containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
     }
 
     @AfterEach
@@ -161,7 +161,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         assertTheOldHookIsUntouched();
 
         storeWorkingToken();
-        assertThat(current().getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current())).isEmpty();
         assertTheOldHookIsUntouched();
 
         check();
@@ -233,14 +233,15 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         check();
         sweep();
         assertTheOldHookIsUntouched();
-        assertThat(current().getAttentionProblem()).isEqualTo(Problem.WEBHOOK_AT_OTHER_ADDRESS);
+        assertThat(ConnectionFixtures.problemsOf(current()))
+                .containsExactly(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
 
         gitlab.clear();
         check();
 
         assertThat(gitlab).containsOnlyKeys(NEW_HOOK);
         assertThat(ConnectionHookFixtures.nativeIds(held())).containsExactly(Long.toString(NEW_HOOK));
-        assertThat(current().getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current())).isEmpty();
     }
 
     /** A real move: the hook is this installation's, so the new one replaces it and the old one is removed. */
@@ -263,7 +264,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
             sweep();
             assertThat(gitlab).containsOnlyKeys(NEW_HOOK);
         });
-        assertThat(current().getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current())).isEmpty();
     }
 
     @Test
@@ -314,7 +315,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
         assertThat(PublicAddressRows.stored(jdbc)).isEqualTo(OLD_ORIGIN);
         assertTheOldHookIsUntouched();
-        assertThat(current().getAttentionProblem()).isEqualTo(Problem.WEBHOOK_AT_OTHER_ADDRESS);
+        assertThat(ConnectionFixtures.problemsOf(current()))
+                .containsExactly(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
     }
 
     /** Nothing shows the address, so an instance admin decides. */

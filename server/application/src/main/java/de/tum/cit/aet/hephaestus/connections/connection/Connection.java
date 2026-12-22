@@ -4,7 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import jakarta.persistence.Column;
@@ -22,12 +23,17 @@ import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CompositeType;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -159,25 +165,56 @@ public class Connection {
     @ColumnDefault("0")
     private long version;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "attention_problem", length = 32)
-    private @Nullable Problem attentionProblem;
+    /** What was reported about this connection, at most once for each type. The types do not exclude each other. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb", nullable = false)
+    @ColumnDefault("'{}'")
+    private Map<ConnectionProblemType, ReportedProblem> problems = Map.of();
 
     @Column(name = "attention_revision", nullable = false)
     @ColumnDefault("0")
     private long attentionRevision;
 
-    public @Nullable Problem getAttentionProblem() {
-        return attentionProblem;
+    /**
+     * @param since when Hephaestus found the problem, or {@code null} when an earlier release did not record it
+     * @param revision tells an alert about this report from an alert about an earlier one of the same type
+     */
+    public record ReportedProblem(@Nullable Instant since, long revision) {}
+
+    public boolean hasReported(ConnectionProblemType type) {
+        return problems.containsKey(type);
+    }
+
+    Map<ConnectionProblemType, ReportedProblem> getProblems() {
+        return problems;
     }
 
     public long getAttentionRevision() {
         return attentionRevision;
     }
 
-    void changeAttention(@Nullable Problem problem) {
-        attentionProblem = problem;
+    void reportProblem(ConnectionProblemType type, Instant since) {
+        var next = new HashMap<>(problems);
+        next.put(type, new ReportedProblem(since, ++attentionRevision));
+        problems = Map.copyOf(next);
+    }
+
+    void endProblems(ConnectionProblemType... types) {
+        var next = new HashMap<>(problems);
+        if (!next.keySet().removeAll(Set.of(types))) return;
         attentionRevision++;
+        problems = Map.copyOf(next);
+    }
+
+    /** What the provider said about its deliveries is about one registration of its hooks. A new one starts without it. */
+    public void endDeliveryProblems() {
+        endProblems(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemType.WEBHOOK_HTTP_ERROR);
+    }
+
+    /** What is wrong with this connection now, or {@code null}. */
+    public @Nullable ConnectionProblem problem() {
+        return ConnectionProblems.first(
+                new ConnectionProblems.Facts(state, config.credentialUse(), credentialsRotationFailedAt, problems));
     }
 
     protected Connection() {}
@@ -273,17 +310,6 @@ public class Connection {
         return credentialsRotationFailedAt;
     }
 
-    /**
-     * When the credential this connection runs on was first found unreadable, or null while it reads
-     * or while nothing runs on it. A connection that stores its credential only as an identity runs on
-     * another key. The rotation job may quarantine that credential, but no request needs it, so it is
-     * never reported as a state of the connection.
-     */
-    @Nullable
-    public Instant credentialsUnreadableSince() {
-        return config.credentialUse().carriesRequests() ? credentialsRotationFailedAt : null;
-    }
-
     public Instant getCreatedAt() {
         return Objects.requireNonNull(createdAt, "Connection has not been persisted");
     }
@@ -330,7 +356,7 @@ public class Connection {
         eraseAfter = null;
         lifecycleGeneration++;
         // An alert that still waits for delivery asks for a repair that a disconnected connection no longer offers.
-        if (next == IntegrationState.UNINSTALLED) attentionRevision++;
+        if (next == IntegrationState.UNINSTALLED) problems = Map.of();
     }
 
     /** When the data of the ended connection is due for its erasure; null when nothing waits for an erasure. */

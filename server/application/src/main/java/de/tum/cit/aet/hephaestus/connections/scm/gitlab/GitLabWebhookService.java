@@ -1,14 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookAddresses.Draft;
@@ -26,9 +24,10 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
@@ -56,16 +55,18 @@ public class GitLabWebhookService implements GitLabSyncSetup {
     /** Covers one reconcile of every project of a large group, each with a few 15-second provider calls. */
     private static final Duration RECONCILE_AT_MOST = Duration.ofMinutes(30);
 
+    private static final Set<ConnectionProblemType> REGISTRATION_PROBLEMS =
+            EnumSet.of(ConnectionProblemType.WEBHOOK_UNAVAILABLE, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
+
     private final ObjectProvider<GitLabWebhookClient> webhookClientProvider;
     private final GitLabHookAddresses addresses;
     private final GitLabHookCreation creation;
     private final GitLabProjectHooks projectHooks;
     private final WorkspaceProviderAccounts accounts;
     private final ConnectionService connectionService;
-    private final ConnectionSettings settings;
     private final ProviderResourceRegistrations registrations;
     private final ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle;
-    private final IntegrationAttention attention;
+    private final IntegrationAttentionService attention;
     private final ObjectProvider<LockProvider> locks;
     private final Counter deliveryFailures;
 
@@ -76,10 +77,9 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             GitLabProjectHooks projectHooks,
             WorkspaceProviderAccounts accounts,
             ConnectionService connectionService,
-            ConnectionSettings settings,
             ProviderResourceRegistrations registrations,
             ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle,
-            IntegrationAttention attention,
+            IntegrationAttentionService attention,
             ObjectProvider<LockProvider> locks,
             MeterRegistry meters) {
         this.webhookClientProvider = webhookClientProvider;
@@ -88,7 +88,6 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         this.projectHooks = projectHooks;
         this.accounts = accounts;
         this.connectionService = connectionService;
-        this.settings = settings;
         this.registrations = registrations;
         this.tokenLifecycle = tokenLifecycle;
         this.attention = attention;
@@ -115,9 +114,8 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         var registration = activeRegistration(workspaceId);
         if (registration == null) return HookWork.NONE;
         if (!registration.hooks().projectHooks().isEmpty()) return HookWork.RECONCILE_PROJECTS;
-        return registration.hooks().hooks().isEmpty() && registration.config().webhooksRefusedAt() == null
-                ? HookWork.INITIALIZE
-                : HookWork.NONE;
+        // The health check asks a refusing GitLab again, so not every sync does.
+        return registration.hooks().hooks().isEmpty() && !registration.refused() ? HookWork.INITIALIZE : HookWork.NONE;
     }
 
     /**
@@ -234,11 +232,11 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             if (groupRefusal.isPresent()) {
                 // A stored URL does not show that somebody changed the hook, so a shown problem is checked at GitLab.
                 boolean verifyAll = verify
-                        || config.webhooksRefusedAt() != null
-                        || connection.get().getAttentionProblem() == Problem.WEBHOOK_AT_OTHER_ADDRESS;
+                        || connection.get().hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
+                        || connection.get().hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
                 WebhookSetupResult result =
                         projectHooks.reconcile(client, target, stored, verifyAll, groupRefusal.get());
-                reportAvailability(connection.get(), config, groupHook != null, scopeId, result);
+                reportAvailability(connection.get(), groupHook != null, scopeId, result);
                 return result;
             }
 
@@ -268,14 +266,14 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                 HookState state = addresses.state(target, stored, groupHook, live);
                 Optional<WebhookSetupResult> left = state.leftAlone();
                 if (left.isPresent()) {
-                    reportAvailability(connection.get(), config, true, scopeId, left.get());
+                    reportAvailability(connection.get(), true, scopeId, left.get());
                     return left.get();
                 }
                 if (state == HookState.CURRENT) {
                     log.debug(
                             "Webhook already registered: workspaceId={}, webhookId={}", scopeId, groupHook.nativeId());
                     var result = WebhookSetupResult.success(Long.parseLong(groupHook.nativeId()), groupId);
-                    reportAvailability(connection.get(), config, true, scopeId, result);
+                    reportAvailability(connection.get(), true, scopeId, result);
                     return result;
                 }
             }
@@ -303,7 +301,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             long webhookId = Long.parseLong(created.nativeId());
             log.info("Registered webhook: workspaceId={}, groupId={}, webhookId={}", scopeId, groupId, webhookId);
             var result = WebhookSetupResult.success(webhookId, groupId);
-            reportAvailability(connection.get(), config, true, scopeId, result);
+            reportAvailability(connection.get(), true, scopeId, result);
             return result;
         } catch (ObjectOptimisticLockingFailureException changed) {
             return WebhookSetupResult.skipped(WebhookSetupResult.Reason.SUPERSEDED);
@@ -347,35 +345,29 @@ public class GitLabWebhookService implements GitLabSyncSetup {
      * Records whether GitLab delivers to this connection. Only a refusal of every hook raises the problem, so a
      * transient error never claims that GitLab cannot deliver.
      */
-    private void reportAvailability(
-            Connection connection, GitLabConfig config, boolean groupHook, Long scopeId, WebhookSetupResult result) {
-        // A registered hook clears the record as it is stored. The record, not the notice, stops each sync from
-        // running the setup again: another problem can hold the notice.
-        if (result.reason() == WebhookSetupResult.Reason.HOOKS_REFUSED && config.webhooksRefusedAt() == null) {
-            settings.update(
-                    scopeId, IntegrationKind.GITLAB, cfg -> ((GitLabConfig) cfg).withWebhooksRefusedAt(Instant.now()));
-        }
-        // The connection read before the provider calls only spares a write; the attention service decides under lock.
-        Problem shown = connection.getAttentionProblem();
-        long connectionId = Objects.requireNonNull(connection.getId());
+    private void reportAvailability(Connection connection, boolean groupHook, long scopeId, WebhookSetupResult result) {
         // A group hook that project hooks could not replace is one that GitLab does not show, so it proves nothing.
         boolean delivers = result.registered()
                 || (result.reason() == WebhookSetupResult.Reason.PROJECT_HOOKS_INCOMPLETE && !groupHook);
-        Problem found = switch (result.reason()) {
-            case HOOKS_REFUSED -> Problem.WEBHOOK_UNAVAILABLE;
-            case OTHER_PUBLIC_ADDRESS -> Problem.WEBHOOK_AT_OTHER_ADDRESS;
+        ConnectionProblemType found = switch (result.reason()) {
+            case HOOKS_REFUSED -> ConnectionProblemType.WEBHOOK_UNAVAILABLE;
+            case OTHER_PUBLIC_ADDRESS -> ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS;
             case null, default -> null;
         };
         // GitLab refuses every hook only after no stored hook showed another address, so one problem ends the other.
-        if ((shown == Problem.WEBHOOK_UNAVAILABLE || shown == Problem.WEBHOOK_AT_OTHER_ADDRESS)
-                && (delivers || (found != null && found != shown))) {
-            attention.reportUnlessOther(connectionId, scopeId, shown, true);
-            shown = null;
+        for (var type : REGISTRATION_PROBLEMS) {
+            // The connection read before the provider calls only spares a write; the attention service decides under
+            // lock.
+            boolean known = connection.hasReported(type);
+            boolean ended = delivers || (found != null && found != type);
+            if (known ? ended : found == type) {
+                attention.report(connection.getId(), scopeId, type, known);
+            }
         }
-        if (found != null && shown == null) attention.reportUnlessOther(connectionId, scopeId, found, false);
     }
 
-    private record Registration(long connectionId, GitLabConfig config, HookSet hooks) {}
+    /** @param refused whether GitLab refused every hook when it was last asked */
+    private record Registration(long connectionId, GitLabConfig config, HookSet hooks, boolean refused) {}
 
     private @Nullable Registration activeRegistration(long workspaceId) {
         var connection = connectionService
@@ -383,7 +375,11 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                 .orElse(null);
         Long id = connection == null ? null : connection.getId();
         if (connection == null || id == null || !(connection.getConfig() instanceof GitLabConfig config)) return null;
-        return new Registration(id, config, registrations.hooks(workspaceId, id));
+        return new Registration(
+                id,
+                config,
+                registrations.hooks(workspaceId, id),
+                connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE));
     }
 
     private void checkDeliveries(GitLabWebhookClient client, long workspaceId, long connectionId) {
@@ -400,30 +396,21 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                 })
                 .toList();
         if (observations.isEmpty()) return;
-        WebhookFailure failure;
-        if (observations.contains(Delivery.CONNECTION_ERROR)) failure = WebhookFailure.CONNECTION_ERROR;
-        else if (observations.contains(Delivery.HTTP_ERROR)) failure = WebhookFailure.HTTP_ERROR;
-        else if (observations.contains(Delivery.UNKNOWN)) return;
-        else failure = null;
+        var failures = EnumSet.noneOf(ConnectionProblemType.class);
+        if (observations.contains(Delivery.CONNECTION_ERROR))
+            failures.add(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR);
+        if (observations.contains(Delivery.HTTP_ERROR)) failures.add(ConnectionProblemType.WEBHOOK_HTTP_ERROR);
 
-        if (failure != null) {
+        if (!failures.isEmpty()) {
             deliveryFailures.increment();
             log.atWarn()
                     .addKeyValue("event.name", "integration.webhook.delivery.failed")
                     .addKeyValue("workspace.id", workspaceId)
-                    .addKeyValue("reason", failure)
+                    .addKeyValue("reason", failures)
                     .log("GitLab reported a failed webhook delivery");
         }
-        if (failure != config.webhookFailure()) {
-            // The provider read runs outside the lifecycle lock. Discard it if the registration changed.
-            settings.update(
-                    workspaceId,
-                    IntegrationKind.GITLAB,
-                    current -> config.equals(current)
-                                    && registration.hooks().equals(registrations.hooks(workspaceId, connectionId))
-                            ? config.withWebhookFailure(failure)
-                            : current);
-        }
+        attention.observeDeliveries(
+                connectionId, workspaceId, registration.hooks(), failures, !observations.contains(Delivery.UNKNOWN));
     }
 
     /**
@@ -448,9 +435,8 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             long workspaceId = workspace.id();
             try {
                 var registration = activeRegistration(workspaceId);
-                if (registration == null
-                        || (registration.hooks().hooks().isEmpty()
-                                && registration.config().webhooksRefusedAt() == null)) continue;
+                if (registration == null || (registration.hooks().hooks().isEmpty() && !registration.refused()))
+                    continue;
                 WebhookSetupResult result = registerWebhook(workspace, true);
                 if (result.registered() || result.reason() == WebhookSetupResult.Reason.PROJECT_HOOKS_INCOMPLETE) {
                     checkDeliveries(client, workspaceId, registration.connectionId());

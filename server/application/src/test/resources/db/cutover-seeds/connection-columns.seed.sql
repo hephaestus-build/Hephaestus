@@ -17,27 +17,35 @@ BEGIN
     IF EXISTS (SELECT FROM information_schema.columns
                WHERE table_schema = 'public' AND table_name = 'connection' AND column_name = 'server_url') THEN
         -- A release that already has the columns writes them itself.
-        INSERT INTO connection (id, workspace_id, kind, instance_key, state, attention_problem, server_url, origin,
+        INSERT INTO connection (id, workspace_id, kind, instance_key, state, server_url, origin,
                                 gitlab_group_id, github_installation_id, github_app_id, slack_team_id, config)
-        VALUES (971801, 971801, 'GITLAB', 'connection-columns', 'ACTIVE', 'CREDENTIAL_REVOKED',
+        VALUES (971801, 971801, 'GITLAB', 'connection-columns', 'ACTIVE',
                 'https://gitlab.com', 'https://gitlab.com', 9718011, NULL, NULL, NULL, '{"mode": "GITLAB"}'),
-               (971802, 971802, 'GITLAB', 'connection-columns', 'UNINSTALLED', NULL,
+               (971802, 971802, 'GITLAB', 'connection-columns', 'UNINSTALLED',
                 'https://gitlab.com/', 'https://gitlab.com', 9718021, NULL, NULL, NULL,
-                '{"mode": "GITLAB", "webhooksRefusedAt": "2026-12-01T10:00:00Z"}'),
-               (971803, 971803, 'OUTLINE', 'connection-columns', 'UNINSTALLED', NULL,
+                '{"mode": "GITLAB"}'),
+               (971803, 971803, 'OUTLINE', 'connection-columns', 'UNINSTALLED',
                 'https://outline.upgrade.test', 'https://outline.upgrade.test', NULL, NULL, NULL, NULL,
                 '{"mode": "OUTLINE"}'),
-               (971804, 971804, 'SLACK', 'T971804', 'UNINSTALLED', NULL,
+               (971804, 971804, 'SLACK', 'T971804', 'UNINSTALLED',
                 NULL, 'https://slack.com', NULL, NULL, NULL, 'T971804',
                 '{"mode": "SLACK", "teamName": "Connection columns"}'),
-               (971805, 971805, 'GITHUB', '9718051', 'UNINSTALLED', NULL,
+               (971805, 971805, 'GITHUB', '9718051', 'UNINSTALLED',
                 'https://github.com', 'https://github.com', NULL, 9718051, 9718052, NULL,
                 '{"mode": "GITHUB_APP", "orgLogin": "connection-columns"}'),
-               (971806, 971806, 'GITLAB', 'connection-columns', 'UNINSTALLED', NULL,
+               (971806, 971806, 'GITLAB', 'connection-columns', 'UNINSTALLED',
                 'https://gitlab.com', 'https://gitlab.com', 9718061, NULL, NULL, NULL, '{"mode": "GITLAB"}'),
-               (971807, 971807, 'GITHUB', '9718071', 'ACTIVE', NULL,
+               (971807, 971807, 'GITHUB', '9718071', 'ACTIVE',
                 'https://github.com', 'https://github.com', NULL, 9718071, NULL, NULL,
                 '{"mode": "GITHUB_APP", "orgLogin": "connection-columns-971807"}');
+        -- A later release keeps each problem in a column of its own.
+        IF EXISTS (SELECT FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'connection' AND column_name = 'problems') THEN
+            UPDATE connection SET problems = '{"CREDENTIAL_REFUSED": {"since": null, "revision": 0}}' WHERE id = 971801;
+        ELSE
+            UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE id = 971801;
+            UPDATE connection SET config = config || '{"webhooksRefusedAt": "2026-12-01T10:00:00Z"}' WHERE id = 971802;
+        END IF;
         INSERT INTO connection_hook_registration (id, workspace_id, connection_id, target, route)
         VALUES ('00000000-0000-4000-8000-000000971801', 971801, 971801, 'GROUP', NULL),
                ('00000000-0000-4000-8000-000000971802', 971802, 971802, 'PROJECT', NULL),

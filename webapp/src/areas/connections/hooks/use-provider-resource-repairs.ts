@@ -15,11 +15,7 @@ import {
 	releaseOrphanProviderRepairMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { OffsetPageDtoProviderResourceRepair, ProviderResourceRepair } from "@/api/types.gen";
-import type {
-	ProviderRepairItem,
-	ProviderResourceRepairsProps,
-} from "@/areas/connections/admin/integrations/ProviderResourceRepairs";
-import { currentUserQueryOptions, isAppAdmin } from "@/runtime/auth/guard";
+import type { ProviderResourceRepairsProps } from "@/areas/connections/admin/integrations/ProviderResourceRepairs";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 interface ConnectionScope {
@@ -55,7 +51,6 @@ function useRepairView(
 	queryKey: QueryKey,
 ) {
 	const client = useQueryClient();
-	const currentUser = useQuery(currentUserQueryOptions());
 	useQueryReadRefusal(queryKey, query.isError, query.error);
 	const onSettled = async () => {
 		await client.invalidateQueries({ queryKey });
@@ -65,18 +60,6 @@ function useRepairView(
 		...releaseConnectionProviderRepairMutation(),
 		onSettled,
 	});
-	const allowed = isAppAdmin(currentUser.isError ? undefined : currentUser.data);
-	// Releasing needs an instance admin. The instance console releases a removal with an owning
-	// connection from that connection, where its owner can see what the connection still uses.
-	const releaseOf = (repair: ProviderResourceRepair): ProviderRepairItem["release"] => {
-		if (repair.state === "REGISTERING") {
-			return "registering";
-		}
-		if (!allowed) {
-			return "instance-admin";
-		}
-		return scope.kind === "instance" && repair.owners.length > 0 ? "at-connection" : "available";
-	};
 	const onRelease = async (repair: ProviderResourceRepair) => {
 		const body = { confirmedGone: true, identityHash: repair.identityHash };
 		if (scope.kind === "instance") {
@@ -102,10 +85,7 @@ function useRepairView(
 	} else if (query.isPending) {
 		state = { status: "loading" };
 	} else {
-		state = {
-			status: "ready",
-			items: query.data.content.map((repair) => ({ repair, release: releaseOf(repair) })),
-		};
+		state = { status: "ready", repairs: query.data.content };
 	}
 	return {
 		state,

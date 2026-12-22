@@ -1,16 +1,20 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
@@ -35,13 +39,13 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             long version,
             ConnectionConfig config,
             @Nullable String instanceKey,
-            @Nullable Problem attentionProblem) {}
+            Map<ConnectionProblemType, ReportedProblem> reported) {}
 
     /** Of the connections of these kinds: the active ones of a workspace, or the named one in any state. */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.instanceKey, c.attentionProblem)
+                c.instanceKey, c.problems)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
@@ -53,14 +57,16 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.instanceKey, c.attentionProblem)
+                c.instanceKey, c.problems)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
             ORDER BY c.id
             """)
     List<SourceConnectionRow> findSourceConnectionsInAnyState(long workspaceId, Collection<IntegrationKind> kinds);
 
-    /** What the list and the catalog show. Neither loads a credential, a key or the provider configuration. */
+    /**
+     * What the list, the catalog and a sync status show. No reader needs a credential or a key.
+     */
     record SummaryRow(
             long id,
             IntegrationKind kind,
@@ -68,20 +74,37 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             @Nullable String displayName,
             Instant createdAt,
             Instant updatedAt,
-            boolean appInstallation,
+            ConnectionConfig config,
             boolean credentialPresent,
             @Nullable Instant rotationFailedAt,
-            @Nullable Problem attentionProblem,
+            Map<ConnectionProblemType, ReportedProblem> reported,
             @Nullable Instant eraseAfter,
-            long lifecycleGeneration) {}
+            long lifecycleGeneration) {
+        /** Whether the connection runs on an installation of the provider's app, and not on a stored credential. */
+        public boolean appInstallation() {
+            return config.credentialUse() == CredentialUse.IDENTITY;
+        }
+
+        public @Nullable ConnectionProblem problem() {
+            return ConnectionProblems.first(facts());
+        }
+
+        /** All problems, for a rule that asks for one type. {@link #problem} is only the one that a page shows. */
+        public List<ConnectionProblem> problems() {
+            return ConnectionProblems.of(facts());
+        }
+
+        private ConnectionProblems.Facts facts() {
+            return new ConnectionProblems.Facts(state, config.credentialUse(), rotationFailedAt, reported);
+        }
+    }
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SummaryRow(
                 c.id, c.kind, c.state, c.displayName, c.createdAt, c.updatedAt,
-                CASE WHEN cast(function('jsonb_extract_path_text', c.config.settings, 'mode') as String) = 'GITHUB_APP'
-                     THEN true ELSE false END,
+                c.config,
                 CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END,
-                c.credentialsRotationFailedAt, c.attentionProblem,
+                c.credentialsRotationFailedAt, c.problems,
                 CASE WHEN c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
                      THEN c.eraseAfter END,
                 c.lifecycleGeneration)
@@ -214,18 +237,28 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<Connection> findByWorkspaceIdAndStateAndKindIn(
             long workspaceId, IntegrationState state, Collection<IntegrationKind> kinds);
 
-    record WaitingConnection(long workspaceId, IntegrationKind kind, Problem problem) {}
+    record ActiveConnectionRow(
+            long workspaceId,
+            IntegrationKind kind,
+            IntegrationState state,
+            ConnectionConfig config,
+            @Nullable Instant rotationFailedAt,
+            Map<ConnectionProblemType, ReportedProblem> reported) {
+        List<ConnectionProblem> problems() {
+            return ConnectionProblems.of(
+                    new ConnectionProblems.Facts(state, config.credentialUse(), rotationFailedAt, reported));
+        }
+    }
 
     @WorkspaceAgnostic(
             "An operator counts the problems of all workspaces; only the count per tool and problem is shown")
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$WaitingConnection(
-               c.workspaceId, c.kind, c.attentionProblem)
+        SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$ActiveConnectionRow(
+               c.workspaceId, c.kind, c.state, c.config, c.credentialsRotationFailedAt, c.problems)
         FROM Connection c
-        WHERE c.attentionProblem IS NOT NULL
-          AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
+        WHERE c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
         """)
-    List<WaitingConnection> findActiveWithProblem();
+    List<ActiveConnectionRow> findActiveRows();
 
     @NativeQuery("""
             SELECT id FROM connection

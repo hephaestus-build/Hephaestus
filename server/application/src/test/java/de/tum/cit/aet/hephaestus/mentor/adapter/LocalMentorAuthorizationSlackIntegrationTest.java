@@ -14,9 +14,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
@@ -563,7 +563,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         var report = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> attention.report(connection, workspaceId(), Problem.CREDENTIAL_REVOKED, false));
+                () -> attention.report(connection, workspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, false));
 
         try {
             assertThat(recheck(stamp)).isEqualTo(Recheck.BUSY);

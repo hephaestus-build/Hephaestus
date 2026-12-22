@@ -3,10 +3,13 @@ package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -30,6 +33,16 @@ class OutlineConnectionDataErasure implements ConnectionDataErasure {
     @Override
     public Rows rows() {
         return Rows.SOURCE;
+    }
+
+    @Override
+    public Set<Erased> erases(IntegrationKind kind) {
+        return Set.of(Erased.DOCUMENTS, Erased.COLLECTIONS);
+    }
+
+    @Override
+    public Set<Kept> keeps(IntegrationKind kind) {
+        return Set.of();
     }
 
     /**

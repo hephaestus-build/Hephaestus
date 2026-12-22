@@ -62,9 +62,8 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reads)
                 .singleElement()
                 .asString()
-                .as("the credential is only compared with null, and only the type is read from the settings")
-                .doesNotContainPattern("credentials_encrypted(?! is null)")
-                .doesNotContainPattern("(?<!jsonb_extract_path_text\\()\\b\\w+\\.config\\b");
+                .as("the credential is only compared with null")
+                .doesNotContainPattern("credentials_encrypted(?! is null)");
         assertThat(plans.fullScans(reads)).isEmpty();
         assertThat(plans.indexScans(reads)).singleElement().satisfies(scan -> {
             assertThat(scan.index()).isEqualTo("uq_connection");

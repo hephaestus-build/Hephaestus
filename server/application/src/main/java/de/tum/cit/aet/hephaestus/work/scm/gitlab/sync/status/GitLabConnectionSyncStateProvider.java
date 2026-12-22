@@ -5,8 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionHookQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -79,10 +77,8 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
         long workspaceId = ref.workspaceId();
         var source = sources.find(workspaceId, connectionId);
         // A disconnected connection keeps its hooks until GitLab removed them, and receives nothing.
-        var webhook = source.filter(connection -> connection.state() == IntegrationState.ACTIVE)
-                .map(SourceConnection::health);
-        Boolean webhookRegistered = webhook.map(ignored ->
-                        !hooks.find(workspaceId, connectionId).hooks().isEmpty())
+        Boolean webhookRegistered = source.filter(connection -> connection.state() == IntegrationState.ACTIVE)
+                .map(ignored -> !hooks.find(workspaceId, connectionId).hooks().isEmpty())
                 .orElse(null);
 
         GitLabRateLimitTracker tracker = rateLimitTrackerProvider.getIfAvailable();
@@ -104,9 +100,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
                 CronSchedules.interval(syncSchedulerProperties.cron(), clock),
                 rateLimit,
                 backfill,
-                webhook.filter(Health::webhookFailed).isPresent()
-                        || source.filter(connection -> connection.health().credentialRefused())
-                                .isPresent());
+                false);
     }
 
     @Override

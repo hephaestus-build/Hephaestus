@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.slack;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -176,6 +177,12 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
     @Override
     public boolean returnsToWorkspace() {
         return true;
+    }
+
+    /** {@link SlackResourceAdapter} revokes the token, but it does not remove the app from the Slack workspace. */
+    @Override
+    public Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation) {
+        return Set.of(ProviderStep.REMOVE_APP);
     }
 
     private static String enc(String value) {

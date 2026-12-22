@@ -10,6 +10,8 @@ import {
 import { expectDismissed } from "@/stories/overlay";
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
+import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
+
 import { OutlineConnectCard } from "./OutlineConnectCard";
 
 /**
@@ -25,7 +27,9 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		connected: false,
+		nextAction: "CONNECT",
 		onConnect: fn(),
+		disconnectEffects: DISCONNECT_EFFECTS.OUTLINE,
 		onDisconnect: fn(),
 		onReplaceToken: fn(async () => true),
 	},
@@ -51,15 +55,21 @@ export const Disconnected = meta.story({
 	},
 });
 
-/** Both fields have to be filled — the token alone leaves connect disabled. */
+/** Both fields have to be filled — the token alone leaves connect disabled. Enter then connects. */
 export const DisconnectedReadyToConnect = meta.story({
 	args: { connected: false },
-	play: async ({ canvas }) => {
-		await userEvent.type(canvas.getByLabelText(/api token/iu), "ol_api_secret");
+	play: async ({ args, canvas }) => {
+		await userEvent.type(canvas.getByLabelText(/api token/iu), "ol_api_secret{Enter}");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
+		await expect(args.onConnect).not.toHaveBeenCalled();
 
 		await userEvent.type(canvas.getByLabelText(/server url/iu), "https://wiki.acme.dev");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeEnabled();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onConnect).toHaveBeenCalledWith({
+			serverUrl: "https://wiki.acme.dev",
+			token: "ol_api_secret",
+		});
 	},
 });
 
@@ -89,7 +99,7 @@ export const ConnectError = meta.story({
  * it names the guide an operator follows to enable it.
  */
 export const NotEnabled = meta.story({
-	args: { connected: false, notEnabled: true },
+	args: { connected: false, nextAction: "NONE", noActionReason: "NOT_ENABLED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Outline is not enabled on this instance")).toBeVisible();
 		await expect(canvas.queryByRole("textbox", { name: "Server URL" })).not.toBeInTheDocument();
@@ -97,6 +107,31 @@ export const NotEnabled = meta.story({
 		await expect(
 			canvas.getByRole("link", { name: "enables the Outline integration (opens in a new tab)" }),
 		).toHaveAttribute("href", expect.stringMatching(/\/admin\/connect-outline$/u));
+	},
+});
+
+/** The operator turned Outline off while it was connected: the card offers no action, because the server refuses each. */
+export const ConnectedButNotEnabled = meta.story({
+	args: {
+		connected: true,
+		disconnectTarget: target,
+		connectionState: "ACTIVE",
+		connectionLabel: "Acme Wiki",
+		nextAction: "NONE",
+		noActionReason: "NOT_ENABLED",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Outline is not enabled on this instance")).toBeVisible();
+		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
+	},
+});
+
+/** The data of the last connection is not erased yet, so the card offers no connect form. */
+export const StillErasing = meta.story({
+	args: { connected: false, nextAction: "NONE", noActionReason: "ERASING" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Hephaestus is still erasing the data")).toBeVisible();
+		await expect(canvas.queryByRole("textbox", { name: "Server URL" })).not.toBeInTheDocument();
 	},
 });
 
@@ -263,7 +298,7 @@ export const ConnectedDisconnectDialog = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /disconnect outline/iu }));
 		// AlertDialog renders in a portal — query the whole document.
 		const dialog = await screen.findByRole("alertdialog", { name: /disconnect outline\?/iu });
-		within(dialog).getByText(/erases every mirrored document/iu);
+		within(dialog).getByText("The list of mirrored collections");
 		within(dialog).getByRole("button", { name: /^disconnect outline$/iu });
 	},
 });
@@ -286,6 +321,7 @@ function DisconnectThatEnds({ onDisconnect }: { onDisconnect: () => void }) {
 			disconnectPending={state === "disconnecting"}
 			onConnect={fn()}
 			onReplaceToken={fn(async () => true)}
+			disconnectEffects={DISCONNECT_EFFECTS.OUTLINE}
 			onDisconnect={() => {
 				onDisconnect();
 				setState("disconnecting");
@@ -321,6 +357,19 @@ export const DisconnectByKeyboard = meta.story({
 		await waitFor(async () =>
 			expect(canvas.getByRole("heading", { name: "Connect Outline" })).toHaveFocus(),
 		);
+	},
+});
+
+/** A newer server can name an action that this build does not know: the card offers no connect form. */
+export const UnrecognizedNextAction = meta.story({
+	args: {
+		connected: false,
+		// @ts-expect-error A value that a newer server could send.
+		nextAction: "MIGRATE",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Connect Outline")).toBeVisible();
+		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
 	},
 });
 

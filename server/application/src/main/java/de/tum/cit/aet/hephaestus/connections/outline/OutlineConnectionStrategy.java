@@ -2,12 +2,14 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import java.util.Objects;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -64,5 +66,10 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
         // The token is held in memory only for this call; the caller encrypts and persists it.
         var config = new OutlineConfig(serverUrl);
         return new ConnectInitiation.Install(new BearerToken(token, null), identity.teamId(), config);
+    }
+
+    @Override
+    public Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation) {
+        return Set.of(ProviderStep.REVOKE_API_KEY);
     }
 }

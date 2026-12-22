@@ -99,6 +99,8 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("work.outline.collection.OutlineCollectionAdminControllerIntegrationTest", "outline-enabled"),
             assignment("work.outline.lifecycle.OutlineDisconnectErasureIntegrationTest", "outline-enabled"),
             assignment("work.outline.lifecycle.OutlineWebhookAddressIntegrationTest", "outline-enabled"),
+            assignment("connections.connection.ConnectionProblemActionIntegrationTest", "connection-problem-actions"),
+            assignment("connections.outline.OutlineDisconnectEffectsIntegrationTest", "outline-enabled"),
             assignment("connections.outline.OutlineConnectionAdminControllerIntegrationTest", "outline-origin"),
             assignment("work.outline.item.DocumentItemSourceIntegrationTest", "outline-origin"),
             assignment("mentor.conversation.host.TurnContextOutlineSourceIntegrationTest", "outline-origin"),
@@ -289,6 +291,9 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry(
                     "sixth-tool",
                     "the adapter beans of a tool that shared code does not know, to prove that it needs no edit there"),
+            Map.entry(
+                    "connection-problem-actions",
+                    "Outline enabled and a Slack app configured, so an admin can take the offered action of every tool"),
             Map.entry(
                     "github-installation-adoption",
                     "the default admin-only workspace creation policy, with the GitHub App's own installation read stubbed"),
@@ -490,6 +495,8 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "work.conformance.InboundDeliveryContract",
             "work.outline.OutlineFrameworkRegistrationIntegrationTest",
             "work.outline.collection.OutlineCollectionAdminControllerIntegrationTest",
+            "connections.connection.ConnectionProblemActionIntegrationTest",
+            "connections.outline.OutlineDisconnectEffectsIntegrationTest",
             "connections.outline.OutlineConnectionAdminControllerIntegrationTest",
             "work.outline.item.DocumentItemSourceIntegrationTest",
             "work.outline.lifecycle.OutlineDisconnectErasureIntegrationTest",

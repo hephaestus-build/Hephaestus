@@ -29,7 +29,7 @@ class EmailRendererTest extends BaseUnitTest {
                         "description",
                         "Reconnect GitHub",
                         "alert",
-                        "CREDENTIAL_REVOKED",
+                        "CREDENTIAL_REFUSED",
                         "path",
                         "/admin/integrations/scm",
                         "providerUrl",

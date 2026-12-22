@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -183,8 +183,7 @@ public class GitHubInstallationLifecycle {
         if (!active && usage.appliesTo(workspaceId, installationId)) workspaces.suspend(workspaceId);
         // An installation that waits for a person starts no synchronization.
         return usage.activeConnection(workspaceId, installationId).map(connectionId -> {
-            attention.report(
-                    connectionId, workspaceId, IntegrationAttentionChangedEvent.Problem.PROVIDER_SUSPENDED, active);
+            attention.report(connectionId, workspaceId, ConnectionProblemType.PROVIDER_SUSPENDED, active);
             return workspace;
         });
     }

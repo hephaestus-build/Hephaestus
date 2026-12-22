@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -20,8 +19,9 @@ public record ConnectionSummaryDTO(
         @Nullable String displayName,
         @NonNull Instant createdAt,
         @NonNull Instant updatedAt,
-        @Nullable Instant credentialsUnreadableSince,
-        @Nullable Problem attentionProblem,
+
+        @Schema(description = "The problem that an admin acts on first; absent when nothing is wrong") @Nullable
+        ConnectionProblemDTO problem,
 
         @Schema(
                 description =
@@ -42,8 +42,7 @@ public record ConnectionSummaryDTO(
                 row.displayName(),
                 row.createdAt(),
                 row.updatedAt(),
-                row.appInstallation() ? null : row.rotationFailedAt(),
-                row.attentionProblem(),
+                ConnectionProblemDTO.from(row.problem()),
                 row.eraseAfter(),
                 EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
     }
@@ -57,8 +56,7 @@ public record ConnectionSummaryDTO(
                 c.getDisplayName(),
                 c.getCreatedAt(),
                 c.getUpdatedAt(),
-                c.credentialsUnreadableSince(),
-                c.getAttentionProblem(),
+                ConnectionProblemDTO.from(c.problem()),
                 c.getEraseAfter(),
                 EntityTagPrecondition.format(Long.toString(c.getLifecycleGeneration())));
     }

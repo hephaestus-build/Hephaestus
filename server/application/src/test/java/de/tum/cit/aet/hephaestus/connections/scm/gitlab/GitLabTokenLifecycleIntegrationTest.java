@@ -13,9 +13,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status.GitLabConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
@@ -115,9 +114,6 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private GitLabWebhookService webhooks;
-
-    @Autowired
-    private GitLabConnectionSyncStateProvider syncState;
 
     // The credential health filter publishes a change on the reactor thread that answers the call, before the call
     // returns (testing.mdx § Flaky tests).
@@ -251,7 +247,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .orElseThrow()
                         .token())
                 .isEqualTo("other");
-        assertThat(current(other).getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current(other))).isEmpty();
         verify(rotation, never()).rotateToken(forWorkspace(other.getWorkspaceId()), any());
         assertThat(audits(connection, "PAT_ROTATED"))
                 .singleElement()
@@ -296,7 +292,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .orElseThrow()
                         .token())
                 .isEqualTo("restore-clone");
-        assertThat(current(connection).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_EXPIRING);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_EXPIRING);
         assertThat(audits(connection, "PAT_ROTATED")).isEmpty();
         assertThat(audits(connection, "GITLAB_TOKEN_ROTATION_UNCERTAIN")).isEmpty();
     }
@@ -328,7 +325,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         unreadable.check(workspace);
 
         verify(rotation, never()).rotateToken(any(), any());
-        assertThat(current(connection).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_EXPIRING);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_EXPIRING);
         assertThat(audits(connection, "GITLAB_TOKEN_ROTATION_UNCERTAIN")).isEmpty();
     }
 
@@ -343,11 +341,12 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .thenThrow(new WebClientResponseException(403, "Forbidden", null, null, null));
         lifecycle.check(workspace);
         lifecycle.check(workspace);
-        assertThat(current(connection).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_EXPIRING);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_EXPIRING);
         assertThat(changes(connection)).hasSize(1);
         assertThat(changes(connection).getFirst().recovered()).isFalse();
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace, IntegrationKind.GITLAB, "replacement");
-        assertThat(current(connection).getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(changes(connection))
                 .extracting(IntegrationAttentionChangedEvent::recovered)
                 .containsExactly(false, true);
@@ -371,11 +370,10 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .exchangeToMono(response -> response.releaseBody())
                 .block();
         health.observe(workspace, "refused", true);
-        assertThat(current(connection).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
-        assertThat(syncState.describe(connection.toRef(), connection.getId()).vendorHealthDegraded())
-                .isTrue();
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(changes(connection)).hasSize(1);
-        assertThat(current(other).getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current(other))).isEmpty();
         var success = client(HttpStatus.OK);
         success.get()
                 .uri("https://gitlab.com/api/v4/user")
@@ -383,13 +381,11 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspace)
                 .exchangeToMono(response -> response.releaseBody())
                 .block();
-        assertThat(current(connection).getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         health.observe(workspace, "refused", true);
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace, IntegrationKind.GITLAB, "replacement");
         health.observe(workspace, "refused", true);
-        assertThat(current(connection).getAttentionProblem()).isNull();
-        assertThat(syncState.describe(connection.toRef(), connection.getId()).vendorHealthDegraded())
-                .isFalse();
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(current(other).getAttentionRevision()).isZero();
     }
 
@@ -402,16 +398,15 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .thenThrow(new WebClientResponseException(401, "Unauthorized", null, null, null));
         lifecycle.check(workspace);
         lifecycle.check(workspace);
-        assertThat(current(connection).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
-        assertThat(syncState.describe(connection.toRef(), connection.getId()).vendorHealthDegraded())
-                .isTrue();
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(changes(connection)).hasSize(1);
         verify(rotation, never()).rotateToken(forWorkspace(workspace), any());
         var other = connection("unavailable");
         when(rotation.probe(forWorkspace(other.getWorkspaceId())))
                 .thenThrow(new WebClientResponseException(503, "Unavailable", null, null, null));
         lifecycle.check(other.getWorkspaceId());
-        assertThat(current(other).getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current(other))).isEmpty();
         assertThat(output)
                 .contains("workspaceId=" + workspace + ", rotationAttempted=false, status=401")
                 .contains("workspaceId=" + other.getWorkspaceId() + ", rotationAttempted=false, status=503");
@@ -430,7 +425,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .thenThrow(new WebClientResponseException(503, "Unavailable", null, null, null));
         lifecycle.check(workspace);
         lifecycle.check(workspace);
-        assertThat(current(connection).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_EXPIRING);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_EXPIRING);
         assertThat(changes(connection)).hasSize(1);
         verify(rotation, never()).rotateToken(forWorkspace(workspace), any());
     }
@@ -446,21 +442,21 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .document("{ currentUser { id } }")
                 .execute()
                 .block();
-        assertThat(syncState.describe(connection.toRef(), connection.getId()).vendorHealthDegraded())
-                .isTrue();
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         body.set("{\"errors\":[{\"message\":\"Repository unavailable\",\"extensions\":{\"code\":\"NOT_FOUND\"}}]}");
         provider.forScope(workspace)
                 .document("{ currentUser { id } }")
                 .execute()
                 .block();
-        assertThat(current(connection).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         body.set("{\"data\":{\"currentUser\":{\"id\":\"gid://gitlab/User/1\"}}}");
         provider.forScope(workspace)
                 .document("{ currentUser { id } }")
                 .execute()
                 .block();
-        assertThat(syncState.describe(connection.toRef(), connection.getId()).vendorHealthDegraded())
-                .isFalse();
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(changes(connection)).hasSize(2);
     }
 
@@ -475,7 +471,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .document("{ project(fullPath: \"group/private\") { id } }")
                 .execute()
                 .block();
-        assertThat(current(connection).getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(changes(connection)).isEmpty();
     }
 
@@ -522,7 +518,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .orElseThrow()
                         .tokenMetadata())
                 .isNull();
-        assertThat(current(connection).getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         verify(rotation, never()).rotateToken(any(), any());
     }
 
@@ -552,7 +548,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .orElseThrow()
                         .tokenMetadata())
                 .isNull();
-        assertThat(current(connection).getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(uncertainties(connection)).isEqualTo(1L);
         verify(rotation, times(1)).rotateToken(forWorkspace(workspace), any());
     }
@@ -582,7 +578,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .token())
                 .isEqualTo("unrelated-write-rotated");
         assertThat(current(connection).getDisplayName()).isEqualTo("Changed during token rotation");
-        assertThat(current(connection).getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(uncertainties(connection)).isZero();
         verify(rotation, times(1)).rotateToken(forWorkspace(workspace), any());
     }
@@ -612,7 +608,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .orElseThrow()
                         .token())
                 .isEqualTo("reconnected");
-        assertThat(after.getAttentionProblem()).isNull();
+        assertThat(ConnectionFixtures.problemsOf(after)).isEmpty();
         assertThat(uncertainties(connection)).isEqualTo(1L);
         verify(rotation, times(1)).rotateToken(forWorkspace(workspace), any());
     }
@@ -688,7 +684,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .thenThrow(new IllegalStateException("secret-rotation-response"));
         lifecycle.check(workspace);
         verify(rotation, times(1)).rotateToken(forWorkspace(workspace), any());
-        assertThat(current(connection).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_EXPIRING);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.CREDENTIAL_EXPIRING);
         assertThat(connections
                         .findActiveConfig(workspace, IntegrationKind.GITLAB)
                         .orElseThrow()

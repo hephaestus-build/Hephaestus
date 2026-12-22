@@ -5,12 +5,15 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Test setup follows the same rules as the aggregate. A connection ends only after it was active. The activation is
@@ -78,5 +81,19 @@ public final class ConnectionFixtures {
                         current,
                         Cause.credentialReplaced(current.connectionId(), null)))
                 .isPresent();
+    }
+
+    /** What the server offers for a reported problem, for a test of a surface that shows it. */
+    public static ConnectionProblemAction actionOf(ConnectionProblemType reported, ConnectionConfig config) {
+        return ConnectionProblems.action(reported, config.credentialUse());
+    }
+
+    public static void report(Connection connection, ConnectionProblemType type, Instant since) {
+        connection.reportProblem(type, since);
+    }
+
+    /** What is reported about the connection, also when a page shows only the first or nothing. */
+    public static Set<ConnectionProblemType> problemsOf(Connection connection) {
+        return connection.getProblems().keySet();
     }
 }

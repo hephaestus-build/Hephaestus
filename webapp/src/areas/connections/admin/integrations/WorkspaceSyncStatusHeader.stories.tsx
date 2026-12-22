@@ -5,11 +5,10 @@ import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { buttonVariants } from "@/components/ui/button";
 import { expectSettledVisible } from "@/stories/overlay";
-import { daysBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
+import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 
 import { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
 
-const SYNC_INTERVAL_SECONDS = 3600;
 const historyHref = "#scm-sync-history";
 
 const baseStatus: ConnectionSyncStatus = {
@@ -19,7 +18,7 @@ const baseStatus: ConnectionSyncStatus = {
 	health: "HEALTHY",
 	resourceCounts: { total: 12, errored: 0, pending: 0, stale: 0 },
 	backfillSupported: true,
-	syncIntervalSeconds: SYNC_INTERVAL_SECONDS,
+	freshness: "FRESH",
 	lastSuccessfulSyncAt: minutesBefore(4),
 	nextScheduledSyncAt: minutesAfter(56),
 	lastEventProcessedAt: minutesBefore(1),
@@ -54,6 +53,7 @@ const meta = preview.meta({
 		status: baseStatus,
 		loading: false,
 		isConnectionActive: true,
+		nextAction: "SYNC",
 		triggeringType: null,
 		isCancelling: false,
 		onRetry: fn(),
@@ -69,21 +69,30 @@ export const Healthy = meta.story({
 	},
 });
 
-/** ACTIVE, but the stored credential cannot be read: no health verdict and no trigger to run on it. */
-export const CredentialUnreadable = meta.story({
-	args: { credentialsUnreadableSince: daysBefore(2) },
+/** The server offers no sync, for example because it cannot read the stored credential: no trigger shows. */
+export const NoSync = meta.story({
+	args: { nextAction: "NONE", status: { ...baseStatus, health: "DEGRADED" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText(/healthy/iu)).not.toBeInTheDocument();
-		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
+		await expect(canvas.getByLabelText(/connection health/iu)).toHaveTextContent("Degraded");
+		await expect(canvas.queryByRole("button", { name: /sync/iu })).not.toBeInTheDocument();
 	},
 });
 
-/** The credential cannot be read while a job still runs: no new trigger, but the job can be cancelled. */
-export const CredentialUnreadableWithRunningJob = meta.story({
+/** A newer server can name an action that this build does not know: no trigger shows. */
+export const UnrecognizedNextAction = meta.story({
 	args: {
-		credentialsUnreadableSince: daysBefore(2),
-		status: { ...baseStatus, activeJob: runningJob },
+		// @ts-expect-error A value that a newer server could send.
+		nextAction: "MIGRATE",
 	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByLabelText(/connection health/iu)).toHaveTextContent("Healthy");
+		await expect(canvas.queryByRole("button", { name: /sync/iu })).not.toBeInTheDocument();
+	},
+});
+
+/** The server offers no sync while a job still runs: no new trigger, but the job can be canceled. */
+export const NoSyncWithRunningJob = meta.story({
+	args: { nextAction: "NONE", status: { ...baseStatus, activeJob: runningJob } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Cancel sync" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
@@ -95,13 +104,23 @@ export const CredentialUnreadableWithRunningJob = meta.story({
 
 export const StaleFreshness = meta.story({
 	args: {
-		status: { ...baseStatus, health: "DEGRADED", lastSuccessfulSyncAt: minutesBefore(150) },
+		status: {
+			...baseStatus,
+			health: "DEGRADED",
+			lastSuccessfulSyncAt: minutesBefore(150),
+			freshness: "STALE",
+		},
 	},
 });
 
 export const VeryStaleFreshness = meta.story({
 	args: {
-		status: { ...baseStatus, health: "DEGRADED", lastSuccessfulSyncAt: minutesBefore(60 * 11) },
+		status: {
+			...baseStatus,
+			health: "DEGRADED",
+			lastSuccessfulSyncAt: minutesBefore(60 * 11),
+			freshness: "VERY_STALE",
+		},
 	},
 });
 
@@ -116,7 +135,7 @@ export const UnknownCadence = meta.story({
 	args: {
 		status: {
 			...baseStatus,
-			syncIntervalSeconds: undefined,
+			freshness: "UNKNOWN",
 			nextScheduledSyncAt: undefined,
 			lastSuccessfulSyncAt: minutesBefore(60 * 20),
 			lastEventProcessedAt: undefined,

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -20,14 +19,11 @@ public record IntegrationCatalogEntryDTO(
         @NonNull @Schema(description = "Human-readable display name")
         String displayName,
 
-        @NonNull @Schema(description = "Whether this workspace has a (non-UNINSTALLED) connection for this kind")
-        Boolean connected,
+        @NonNull @Schema(description = "What an admin of the workspace can do next with this integration")
+        IntegrationNextAction nextAction,
 
-        @NonNull
-        @Schema(
-                description =
-                        "Whether this deployment can connect this kind. False when the operator has not enabled it, so a connect request cannot succeed")
-        Boolean connectable,
+        @Schema(description = "Why nextAction is NONE; absent with every other action") @Nullable
+        IntegrationNoActionReason noActionReason,
 
         @Schema(
                 description =
@@ -50,15 +46,14 @@ public record IntegrationCatalogEntryDTO(
                         "Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none")
         Boolean credentialsStored,
 
+        @Schema(description = "The problem that an admin acts on first; absent when nothing is wrong") @Nullable
+        ConnectionProblemDTO problem,
+
         @Schema(
                 description =
-                        "When the stored credential was first found unreadable with the server's keys; absent while it reads")
+                        "What a disconnect does to the data of this connection, or what an erasure before eraseAfter does; absent when no data is stored, or this instance has the kind turned off and cannot disconnect it")
         @Nullable
-        Instant credentialsUnreadableSince,
-
-        @Schema(description = "A problem with the connection that an admin should act on; absent while there is none")
-        @Nullable
-        Problem attentionProblem,
+        DisconnectEffectsDTO disconnectEffects,
 
         @Schema(
                 description =

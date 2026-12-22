@@ -246,7 +246,8 @@ If your workspace had it on, the upgrade turned it off and recorded that once in
 
 Hephaestus checks GitLab tokens daily and rotates them, as [Create a workspace](#create-a-workspace) describes.
 The connection page shows the expiry date, or says that the token has no expiry.
-When GitHub or GitLab refuses a token, **Administration → Integrations** says, for example, **GitHub no longer accepts this token**.
+When GitHub or GitLab refuses a token, its card under **Administration → Integrations** and its page say, for example, **GitHub no longer accepts this token**.
+[When a connection needs attention](./integrations#when-a-connection-needs-attention) lists the other notices.
 Sync cannot continue until you replace the token.
 
 Use a token of the same account as before.
@@ -255,7 +256,8 @@ With a token of another account, Hephaestus may be unable to change or remove co
 A new GitLab group token always has a new account. To keep the account, rotate the group token in GitLab while it is still active.
 If you must change the account, withdraw the feedback that you no longer want first, while the old token still works.
 
-1. Under **Administration → Integrations**, open GitHub or GitLab.
+1. Under **Administration → Integrations**, select **Replace token** on the card of GitHub or GitLab.
+   If the card has no **Replace token**, open the page of GitHub or GitLab.
 2. Enter the token in **New personal access token**.
 3. Select **Replace token**.
 

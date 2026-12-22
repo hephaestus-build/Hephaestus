@@ -11,6 +11,5 @@ de/tum/cit/aet/hephaestus/connections/connection/Connection.java SLACK x1 | The 
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfigType.java GITHUB x2 | The columns that store the native IDs have these names. A new tool needs no column of its own.
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfigType.java GITLAB x3 | The columns that store the native IDs have these names. A new tool needs no column of its own.
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfigType.java SLACK x1 | The columns that store the native IDs have these names. A new tool needs no column of its own.
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java GITHUB x1 | The summary query reads the stored type name of a GitHub App connection, because it loads no settings.
 de/tum/cit/aet/hephaestus/connections/connection/IntegrationCatalogEntryDTO.java GITHUB x3 | The published API describes its field for a GitHub App installation.
 de/tum/cit/aet/hephaestus/connections/provider/ProvisioningListener.java GITHUB x1 | The published API has this schema name. Only a GitHub App has an installation.

@@ -241,9 +241,11 @@ To remove such a webhook:
 3. Release its block, as [Provider removals](./instance-admin#provider-removals) describes.
 
 A workspace admin can [disconnect GitLab](/user/integrations#disconnect-an-integration) and keep the workspace.
-The disconnect erases the synced work of the connection, as a workspace removal does.
+The disconnect erases all work that Hephaestus synced from GitLab for this workspace, and the practice results and feedback from that work.
 It sends the webhook removals after it commits.
 A removal that GitLab does not confirm shows as a block, which you remove with the steps above.
+
+Hephaestus does not revoke the access token. Revoke it in GitLab.
 Afterwards, the GitLab page of the workspace offers **Reconnect GitLab**.
 
 Project webhooks do not send member, subgroup, and project events.

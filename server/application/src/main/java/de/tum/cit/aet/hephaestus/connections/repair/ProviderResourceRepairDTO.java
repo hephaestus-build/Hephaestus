@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRepairRelease;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepair.State;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,6 +23,10 @@ public record ProviderResourceRepairDTO(
         @NonNull State state,
         @NonNull Instant createdAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean replacementInUse,
+
+        @Schema(description = "Whether the person who asks can release the removal here") @NonNull
+        ProviderResourceRepairRelease release,
+
         @NonNull List<OwnerDTO> owners) {
     public record OwnerDTO(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
@@ -30,7 +35,10 @@ public record ProviderResourceRepairDTO(
             @NonNull String workspaceSlug) {}
 
     public static ProviderResourceRepairDTO from(
-            ProviderResourceRepairView repair, List<OwnerDTO> owners, boolean replacementInUse) {
+            ProviderResourceRepairView repair,
+            List<OwnerDTO> owners,
+            boolean replacementInUse,
+            ProviderResourceRepairRelease release) {
         var resource = repair.resource();
         return new ProviderResourceRepairDTO(
                 repair.id(),
@@ -43,6 +51,7 @@ public record ProviderResourceRepairDTO(
                 repair.state(),
                 repair.createdAt(),
                 replacementInUse,
+                release,
                 owners);
     }
 }

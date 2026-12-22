@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /** Active source connections as {@link SourceConnections} returns them. */
 public final class SourceConnectionFixtures {
-    public static final Health HEALTHY = new Health(false, false, false);
+    public static final Health HEALTHY = new Health(false, false);
 
     private SourceConnectionFixtures() {}
 
@@ -19,7 +19,7 @@ public final class SourceConnectionFixtures {
                 installationId,
                 null,
                 installationId == null ? null : installationId.toString(),
-                new Health(false, false, false));
+                new Health(false, false));
     }
 
     public static SourceConnection gitHubToken(long id, String serverUrl) {
@@ -34,7 +34,7 @@ public final class SourceConnectionFixtures {
     }
 
     public static SourceConnection gitLab(long id, long groupId, String serverUrl) {
-        return gitLab(id, groupId, serverUrl, new Health(false, false, false));
+        return gitLab(id, groupId, serverUrl, new Health(false, false));
     }
 
     public static SourceConnection gitLab(long id, long groupId, String serverUrl, Health health) {

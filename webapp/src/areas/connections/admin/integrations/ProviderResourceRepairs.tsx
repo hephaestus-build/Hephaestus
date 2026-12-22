@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import type { ProviderResourceRepair } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { definitionFor } from "@/components/common/status-def";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,28 +47,20 @@ const STATE_COPY: Record<ProviderResourceRepair["state"], string> = {
 
 /** Why a removal has no release button here. */
 const RELEASE_UNAVAILABLE_COPY = {
-	registering:
+	REGISTERING:
 		"Wait for the authorization or registration to finish before confirming its outcome.",
-	"at-connection":
+	AT_CONNECTION:
 		"Confirm that removal is complete, then release the block in connection administration.",
-	"instance-admin": "An instance admin can release the block after confirming removal is complete.",
-} satisfies Record<Exclude<ProviderRepairItem["release"], "available">, string>;
-
-export interface ProviderRepairItem {
-	repair: ProviderResourceRepair;
-	/**
-	 * Whether this console releases the block. Otherwise it says where, or when, someone can:
-	 * the instance console releases a removal that has an owning connection in that connection.
-	 */
-	release: "available" | "registering" | "at-connection" | "instance-admin";
-}
+	INSTANCE_ADMIN_ONLY:
+		"An instance admin can release the block after confirming removal is complete.",
+} satisfies Record<Exclude<ProviderResourceRepair["release"], "AVAILABLE">, string>;
 
 export interface ProviderResourceRepairsProps {
 	state:
 		| { status: "loading" }
 		| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
-		| { status: "ready"; items: ProviderRepairItem[] };
-	onRelease?: (repair: ProviderResourceRepair) => Promise<void>;
+		| { status: "ready"; repairs: ProviderResourceRepair[] };
+	onRelease: (repair: ProviderResourceRepair) => Promise<void>;
 	isReleasing?: boolean;
 	page?: number;
 	totalPages?: number;
@@ -92,12 +85,10 @@ export function ProviderResourceRepairs({
 	totalPages = 1,
 	onPageChange,
 }: ProviderResourceRepairsProps) {
-	const items = state.status === "ready" ? state.items : [];
+	const repairs = state.status === "ready" ? state.repairs : [];
 	const isLoading = state.status === "loading";
-	const [selected, setSelected] = useState<ProviderResourceRepair>();
-	const selectedItem = items.find(
-		(item) => item.repair.id === selected?.id && item.release === "available",
-	);
+	const [selectedId, setSelectedId] = useState<string>();
+	const selected = repairs.find(({ id, release }) => id === selectedId && release === "AVAILABLE");
 	return (
 		<Card>
 			<CardHeader>
@@ -128,56 +119,59 @@ export function ProviderResourceRepairs({
 					</div>
 				) : (
 					<>
-						{items.length === 0 && state.status === "ready" && (
+						{repairs.length === 0 && state.status === "ready" && (
 							<p className="text-sm text-muted-foreground">No pending provider removals.</p>
 						)}
-						{items.map(({ repair, release }) => (
-							<Alert key={repair.id} variant="warning">
-								<ShieldAlertIcon />
-								<AlertTitle>{RESOURCE_LABELS[repair.resourceType]}</AlertTitle>
-								<AlertDescription className="space-y-2">
-									<p>{STATE_COPY[repair.state]}</p>
-									{repair.replacementInUse && (
-										<p>A connection is using a different resource while this removal stays open.</p>
-									)}
-									<p className="font-mono text-xs break-all">
-										{[repair.origin, repair.parentId, repair.resourceId]
-											.filter(Boolean)
-											.join(" · ")}
-									</p>
-									{repair.resourceType === "BOT_USER" && (
-										<p>
-											A replacement token for the same bot user is also blocked. Token revocation
-											can affect that bot’s memberships.
+						{repairs.map((repair) => {
+							const unavailable = definitionFor(
+								RELEASE_UNAVAILABLE_COPY,
+								repair.release,
+								undefined,
+							);
+							return (
+								<Alert key={repair.id} variant="warning">
+									<ShieldAlertIcon />
+									<AlertTitle>{RESOURCE_LABELS[repair.resourceType]}</AlertTitle>
+									<AlertDescription className="space-y-2">
+										<p>{STATE_COPY[repair.state]}</p>
+										{repair.replacementInUse && (
+											<p>
+												A connection is using a different resource while this removal stays open.
+											</p>
+										)}
+										<p className="font-mono text-xs break-all">
+											{[repair.origin, repair.parentId, repair.resourceId]
+												.filter(Boolean)
+												.join(" · ")}
 										</p>
-									)}
-									{repair.owners.map((owner) => (
-										<Link
-											key={`${owner.workspaceSlug}/${owner.connectionId}`}
-											to={owningPage(repair.kind)}
-											params={{ workspaceSlug: owner.workspaceSlug }}
-											search={{ repairConnection: owner.connectionId }}
-											className="block underline"
-										>
-											Open connection administration
-										</Link>
-									))}
-									{release === "available" && onRelease ? (
-										<Button variant="outline" size="sm" onClick={() => setSelected(repair)}>
-											Confirm removal
-										</Button>
-									) : (
-										<p>
-											{
-												RELEASE_UNAVAILABLE_COPY[
-													release === "available" ? "instance-admin" : release
-												]
-											}
-										</p>
-									)}
-								</AlertDescription>
-							</Alert>
-						))}
+										{repair.resourceType === "BOT_USER" && (
+											<p>
+												A replacement token for the same bot user is also blocked. Token revocation
+												can affect that bot’s memberships.
+											</p>
+										)}
+										{repair.owners.map((owner) => (
+											<Link
+												key={`${owner.workspaceSlug}/${owner.connectionId}`}
+												to={owningPage(repair.kind)}
+												params={{ workspaceSlug: owner.workspaceSlug }}
+												search={{ repairConnection: owner.connectionId }}
+												className="block underline"
+											>
+												Open connection administration
+											</Link>
+										))}
+										{repair.release === "AVAILABLE" ? (
+											<Button variant="outline" size="sm" onClick={() => setSelectedId(repair.id)}>
+												Confirm removal
+											</Button>
+										) : (
+											unavailable !== undefined && <p>{unavailable}</p>
+										)}
+									</AlertDescription>
+								</Alert>
+							);
+						})}
 					</>
 				)}
 				{totalPages > 1 && onPageChange && (
@@ -202,12 +196,12 @@ export function ProviderResourceRepairs({
 					</div>
 				)}
 			</CardContent>
-			{selectedItem && onRelease && (
+			{selected && (
 				<ReleaseConfirmation
-					key={selectedItem.repair.id}
-					repair={selectedItem.repair}
+					key={selected.id}
+					repair={selected}
 					pending={isReleasing}
-					onClose={() => setSelected(undefined)}
+					onClose={() => setSelectedId(undefined)}
 					onRelease={onRelease}
 				/>
 			)}

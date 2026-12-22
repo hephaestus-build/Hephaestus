@@ -15,6 +15,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
@@ -24,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -48,6 +52,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
@@ -159,6 +166,11 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     private static SyncResourceState resource(long id, @Nullable Instant lastSyncedAt, @Nullable String lastError) {
+        return resource(id, lastSyncedAt, lastError, List.of());
+    }
+
+    private static SyncResourceState resource(
+            long id, @Nullable Instant lastSyncedAt, @Nullable String lastError, List<SyncResourceCount> counts) {
         return new SyncResourceState(
                 id,
                 "owner/repo" + id,
@@ -167,7 +179,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
                 lastSyncedAt == null ? SyncResourceState.STATE_PENDING : SyncResourceState.STATE_SYNCED,
                 lastSyncedAt,
                 0L,
-                List.of(),
+                counts,
                 null,
                 lastError,
                 null,
@@ -261,6 +273,36 @@ class SyncStatusServiceTest extends BaseUnitTest {
             assertThat(counts.total()).isEqualTo(1L);
         }
 
+        @ParameterizedTest
+        @CsvSource({"90, FRESH", "150, STALE", "400, VERY_STALE"})
+        void shouldJudgeEachRowAgainstTheScheduleAndCountTheSameRows(long minutes, SyncFreshness expected) {
+            Instant synced = Instant.now().minus(Duration.ofMinutes(minutes));
+            var classes = List.of(
+                    new SyncResourceCount("issues", "Issues", 1L, synced),
+                    new SyncResourceCount("commits", "Commits", 1L, null));
+            withResources(List.of(resource(1L, synced, null, classes)), Duration.ofHours(1));
+
+            var row = service.getResources(WORKSPACE_ID, CONNECTION_ID).getFirst();
+
+            assertThat(row.freshness()).isEqualTo(expected);
+            assertThat(row.counts()).extracting(SyncResourceCountDTO::freshness).containsExactly(expected, null);
+            assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID)
+                            .resourceCounts()
+                            .stale())
+                    .isEqualTo(expected == SyncFreshness.FRESH ? 0L : 1L);
+        }
+
+        @Test
+        void shouldSayNeverOrUnknownInsteadOfJudgingWithoutATimeOrASchedule() {
+            withResources(List.of(resource(1L, null, null), resource(2L, Instant.EPOCH, null)), null);
+
+            assertThat(service.getResources(WORKSPACE_ID, CONNECTION_ID))
+                    .extracting(SyncResourceStateDTO::freshness)
+                    .containsExactly(SyncFreshness.NEVER, SyncFreshness.UNKNOWN);
+            assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).freshness())
+                    .isEqualTo(SyncFreshness.NEVER);
+        }
+
         @Test
         void noResources_reportsAllZeroRatherThanFailing() {
             withResources(List.of(), Duration.ofHours(1));
@@ -302,6 +344,15 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void getStatus_vendorHealthDegraded_healthIsDegraded() {
         when(githubProvider.describe(any(), anyLong()))
                 .thenReturn(new ConnectionSyncDetails(null, null, null, null, null, true));
+
+        assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DEGRADED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConnectionProblemType.class)
+    void shouldNotCallAConnectionHealthyWhileAnyProblemIsOpen(ConnectionProblemType type) {
+        when(syncConnections.findProblem(WORKSPACE_ID, CONNECTION_ID))
+                .thenReturn(Optional.of(new ConnectionProblem(type, ConnectionProblemAction.ASK_OPERATOR, null)));
 
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DEGRADED);
     }

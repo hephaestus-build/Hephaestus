@@ -1,0 +1,76 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblem;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemAction;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.CredentialUse;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
+
+/** Decides what is wrong with a connection from the records that it keeps. No reader decides it again. */
+final class ConnectionProblems {
+    private ConnectionProblems() {}
+
+    /**
+     * What a connection records about itself, without its credential or its whole configuration.
+     *
+     * @param credential what the stored credential is for. No request needs the one of an installation.
+     * @param unreadableSince when a stored credential was first found unreadable, whether or not a request needs it. It
+     *     has its own column, because it says which stored value the key rotation skips, also for an installation and
+     *     after a disconnect, when it is no problem of the connection.
+     * @param reported what the provider or a check reported, at most once for each type
+     */
+    record Facts(
+            IntegrationState state,
+            CredentialUse credential,
+            @Nullable Instant unreadableSince,
+            Map<ConnectionProblemType, ReportedProblem> reported) {}
+
+    /** Everything that is wrong with the connection, in the order of {@link ConnectionProblemType}. */
+    static List<ConnectionProblem> of(Facts facts) {
+        // Nothing runs on the connection, and a server refuses a new token for it. The state says what to do first.
+        if (facts.state() != IntegrationState.ACTIVE) return List.of();
+        var problems = new ArrayList<ConnectionProblem>();
+        for (var type : ConnectionProblemType.values()) {
+            if (type == ConnectionProblemType.CREDENTIAL_UNREADABLE) {
+                if (facts.unreadableSince() != null && facts.credential().carriesRequests())
+                    problems.add(problem(type, facts, facts.unreadableSince()));
+                continue;
+            }
+            var reported = facts.reported().get(type);
+            if (reported != null) problems.add(problem(type, facts, reported.since()));
+        }
+        return List.copyOf(problems);
+    }
+
+    /** The problem that an admin fixes first, or {@code null} when nothing is wrong. */
+    static @Nullable ConnectionProblem first(Facts facts) {
+        return of(facts).stream().findFirst().orElse(null);
+    }
+
+    private static ConnectionProblem problem(ConnectionProblemType type, Facts facts, @Nullable Instant since) {
+        return new ConnectionProblem(type, action(type, facts.credential()), since);
+    }
+
+    /** The only mapping from a problem and the way a connection signs in to what ends the problem. */
+    static ConnectionProblemAction action(ConnectionProblemType type, CredentialUse credential) {
+        return switch (type) {
+            case CREDENTIAL_UNREADABLE, CREDENTIAL_REFUSED, CREDENTIAL_EXPIRING ->
+                switch (credential) {
+                    case PASTED -> ConnectionProblemAction.REPLACE_TOKEN;
+                    case ISSUED -> ConnectionProblemAction.RECONNECT;
+                    // The operator holds the key of the app, and a connection without a credential has none to replace.
+                    case IDENTITY, NONE -> ConnectionProblemAction.ASK_OPERATOR;
+                };
+            case PROVIDER_SUSPENDED -> ConnectionProblemAction.RESTORE_AT_PROVIDER;
+            case WEBHOOK_UNAVAILABLE -> ConnectionProblemAction.GRANT_WEBHOOK_ACCESS;
+            case WEBHOOK_AT_OTHER_ADDRESS, WEBHOOK_CONNECTION_ERROR, WEBHOOK_HTTP_ERROR ->
+                ConnectionProblemAction.ASK_OPERATOR;
+        };
+    }
+}

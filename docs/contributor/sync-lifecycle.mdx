@@ -73,7 +73,7 @@ A rate limit does not prove that a repository is missing.
 
 ### A refused credential pauses the sync
 
-A GitHub or GitLab connection whose provider refused its credential (`CREDENTIAL_REVOKED`) is not eligible for sync.
+A GitHub or GitLab connection whose provider refused its credential (`CREDENTIAL_REFUSED`) is not eligible for sync.
 `WorkspaceSyncTargetProvider` applies this rule to the session list, to a single session, and to `isScopeActiveForSync`.
 Thus, the scheduled sync, a manual sync, the backfills and the push fetches stop for that workspace.
 A GitLab run that sees the refusal stops before its next repository.
@@ -84,6 +84,35 @@ A 403 refuses one call, not the token, and an installation token has no stored c
 `IntegrationAttentionService` logs the change once, and `workspace.sync.paused` counts each paused sync.
 A replaced credential clears the problem, and the next sync runs.
 For GitLab, a later accepted call also clears it, such as the daily token check.
+
+An Outline refusal is an HTTP 401, or an HTTP 403 with the error `user_suspended`. `OutlineApiClient` observes each answer to a call that uses the stored key.
+A scheduled Outline sync still runs after a refusal, and an accepted call clears the problem.
+
+### The problems of a connection
+
+A connection keeps each of its problems until that problem ends.
+The end of one problem does not change the others, and an alert about a problem stays valid until that problem ends or starts again.
+Whether a sync stops depends on the types of the problems, never on the one that a page shows.
+
+The server decides once which problem an admin fixes first, and each surface shows that answer.
+`ConnectionProblems.of` lists the problems that apply, in the order of `ConnectionProblemType`, and `ConnectionProblems.first` gives the first one.
+It returns no problem for a connection that is not `ACTIVE`.
+
+| Source | Problem types | `since` |
+| --- | --- | --- |
+| `connection.credentials_rotation_failed_at` | `CREDENTIAL_UNREADABLE` | That column |
+| `connection.problems` | All others | `since` of that problem |
+
+`credentials_rotation_failed_at` has its own column, because the key rotation skips the rows that have it, inside its own row locks.
+It also marks a stored value that no request needs, such as the one of a GitHub App or of an ended connection.
+`IntegrationAttentionService` is the only writer that reports one of the other problems.
+A problem that an earlier release stored can have no time.
+A reader proof names a refused credential `CREDENTIAL_REVOKED` in `repository_to_monitor.proof_reason`.
+
+`ConnectionProblems.action` is the only mapping from a problem and a credential type to the action that repairs it.
+The API answers, the web app and `WorkspaceAlertEmailListener` use its result.
+Each action must succeed in the state that offers it: `ConnectionProblemActionIntegrationTest` sends the request of each action.
+`SyncStatusService` reports an active connection with a problem as `DEGRADED`, or as `FAILED` when its last job failed.
 
 ### Fail-closed: an incomplete listing deletes nothing
 

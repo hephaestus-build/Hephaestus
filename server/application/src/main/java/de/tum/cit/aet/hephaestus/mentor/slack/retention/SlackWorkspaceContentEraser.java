@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -54,6 +57,16 @@ public class SlackWorkspaceContentEraser implements ConnectionDataErasure {
     @Override
     public Rows rows() {
         return Rows.SOURCE;
+    }
+
+    @Override
+    public Set<Erased> erases(IntegrationKind kind) {
+        return Set.of(Erased.MESSAGES, Erased.CHANNELS, Erased.DIRECT_MESSAGES, Erased.CONTEXT_PERMISSIONS);
+    }
+
+    @Override
+    public Set<Kept> keeps(IntegrationKind kind) {
+        return Set.of(Kept.MESSAGE_CHOICES, Kept.CHANNEL_HISTORY);
     }
 
     @Override

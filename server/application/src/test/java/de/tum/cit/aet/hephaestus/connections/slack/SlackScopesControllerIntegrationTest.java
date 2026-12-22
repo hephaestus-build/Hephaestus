@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -110,8 +110,8 @@ class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isEqualTo("invalid_auth");
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.SLACK))
                 .get()
-                .extracting(Connection::getAttentionProblem)
-                .isEqualTo(Problem.CREDENTIAL_REVOKED);
+                .satisfies(connection -> assertThat(ConnectionFixtures.problemsOf(connection))
+                        .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED));
     }
 
     @Test

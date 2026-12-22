@@ -32,6 +32,7 @@ const repair: Wire<ProviderResourceRepair> = {
 	replacementInUse: false,
 	createdAt: "2026-11-13T00:00:00Z",
 	owners: [],
+	release: "AVAILABLE",
 };
 const page = (content: Wire<ProviderResourceRepair>[]) => ({
 	content,
@@ -124,11 +125,11 @@ describe("provider removal routes", () => {
 		});
 	});
 
-	it("offers no release to a workspace-only admin", async () => {
+	it("offers no release that the server withholds, also to an instance admin", async () => {
 		server.use(
-			http.get("*/user", () => HttpResponse.json({ ...currentUser, appRole: "USER" })),
+			http.get("*/user", () => HttpResponse.json({ ...currentUser, appRole: "APP_ADMIN" })),
 			http.get("*/workspaces/own/connections/7/provider-repairs", () =>
-				HttpResponse.json(page([repair])),
+				HttpResponse.json(page([{ ...repair, release: "INSTANCE_ADMIN_ONLY" }])),
 			),
 		);
 		render(
@@ -159,7 +160,9 @@ describe("provider removal routes", () => {
 		let visible = [{ ...repair, owners: [{ connectionId: 7, workspaceSlug: "own" }] }];
 		let releasedConnection: unknown;
 		server.use(
-			http.get("*/admin/provider-resource-repairs", () => HttpResponse.json(page(visible))),
+			http.get("*/admin/provider-resource-repairs", () =>
+				HttpResponse.json(page(visible.map((held) => ({ ...held, release: "AT_CONNECTION" })))),
+			),
 			http.get("*/workspaces", () => HttpResponse.json([listed])),
 			http.get("*/workspaces/own", () => HttpResponse.json({ ...listed, kind: "GITHUB" })),
 			http.get("*/workspaces/own/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
@@ -178,6 +181,7 @@ describe("provider removal routes", () => {
 					health: "HEALTHY",
 					resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
 					backfillSupported: true,
+					freshness: "NEVER",
 				}),
 			),
 			http.get("*/workspaces/own/connections/8/sync/resources", () => HttpResponse.json([])),
@@ -218,7 +222,13 @@ describe("provider removal routes", () => {
 		server.use(
 			http.get("*/admin/provider-resource-repairs", () =>
 				HttpResponse.json(
-					page([{ ...repair, owners: [{ connectionId: 7, workspaceSlug: "own" }] }]),
+					page([
+						{
+							...repair,
+							owners: [{ connectionId: 7, workspaceSlug: "own" }],
+							release: "AT_CONNECTION",
+						},
+					]),
 				),
 			),
 		);

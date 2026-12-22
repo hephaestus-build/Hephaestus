@@ -11,7 +11,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
-		state: { status: "ready", items: [] },
+		state: { status: "ready", repairs: [] },
 		onRelease: fn(async () => undefined),
 	},
 });
@@ -28,6 +28,7 @@ const repair = {
 	replacementInUse: false,
 	createdAt: hoursBefore(2),
 	owners: [],
+	release: "AVAILABLE",
 } satisfies ProviderResourceRepair;
 
 export const Empty = meta.story({
@@ -55,7 +56,7 @@ export const Error = meta.story({
 	},
 });
 export const WorkspaceAdministrator = meta.story({
-	args: { state: { status: "ready", items: [{ repair, release: "instance-admin" }] } },
+	args: { state: { status: "ready", repairs: [{ ...repair, release: "INSTANCE_ADMIN_ONLY" }] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Confirm removal" })).not.toBeInTheDocument();
 		await expect(
@@ -66,7 +67,7 @@ export const WorkspaceAdministrator = meta.story({
 	},
 });
 export const InstanceAdministratorOnConnection = meta.story({
-	args: { state: { status: "ready", items: [{ repair, release: "available" }] } },
+	args: { state: { status: "ready", repairs: [repair] } },
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Confirm removal" }));
 		const body = within(canvasElement.ownerDocument.body);
@@ -79,7 +80,7 @@ export const Registering = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			items: [{ repair: { ...repair, state: "REGISTERING" }, release: "registering" }],
+			repairs: [{ ...repair, state: "REGISTERING", release: "REGISTERING" }],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -90,11 +91,26 @@ export const Registering = meta.story({
 		).toBeVisible();
 	},
 });
+/** A newer server can withhold the release for a reason that this build does not know: the card offers no action. */
+export const UnrecognizedRelease = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			// @ts-expect-error A value that a newer server could send.
+			repairs: [{ ...repair, release: "AFTER_COOLDOWN" }],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Webhook subscription")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Confirm removal" })).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/release the block/u)).not.toBeInTheDocument();
+	},
+});
 export const AuthorizationNeeded = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			items: [{ repair: { ...repair, state: "NEEDS_AUTHORIZATION" }, release: "instance-admin" }],
+			repairs: [{ ...repair, state: "NEEDS_AUTHORIZATION", release: "INSTANCE_ADMIN_ONLY" }],
 		},
 	},
 });
@@ -102,16 +118,14 @@ export const SlackBotUser = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			items: [
+			repairs: [
 				{
-					repair: {
-						...repair,
-						kind: "SLACK",
-						resourceType: "BOT_USER",
-						parentId: "T123",
-						resourceId: "U456",
-					},
-					release: "instance-admin",
+					...repair,
+					kind: "SLACK",
+					resourceType: "BOT_USER",
+					parentId: "T123",
+					resourceId: "U456",
+					release: "INSTANCE_ADMIN_ONLY",
 				},
 			],
 		},
@@ -121,7 +135,7 @@ export const FreshReplacement = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			items: [{ repair: { ...repair, replacementInUse: true }, release: "instance-admin" }],
+			repairs: [{ ...repair, replacementInUse: true, release: "INSTANCE_ADMIN_ONLY" }],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -134,7 +148,7 @@ export const AwaitingLateRemoval = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			items: [{ repair: { ...repair, state: "CONFIRMATION_REQUIRED" }, release: "available" }],
+			repairs: [{ ...repair, state: "CONFIRMATION_REQUIRED", release: "AVAILABLE" }],
 		},
 	},
 });
@@ -144,14 +158,12 @@ export const Reflow = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			items: [
+			repairs: [
 				{
-					repair: {
-						...repair,
-						origin: "https://documentation.engineering.example.test",
-						resourceId: "41aa91ab-7e54-4cc0-a344-a60ee874312f",
-					},
-					release: "available",
+					...repair,
+					origin: "https://documentation.engineering.example.test",
+					resourceId: "41aa91ab-7e54-4cc0-a344-a60ee874312f",
+					release: "AVAILABLE",
 				},
 			],
 		},
@@ -165,18 +177,16 @@ export const InstanceAdministratorOrphan = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			items: [
+			repairs: [
 				{
-					repair: {
-						...repair,
-						kind: "GITHUB",
-						origin: "https://github.com",
-						resourceType: "INSTALLATION",
-						parentId: "123",
-						resourceId: "4242",
-						state: "CONFIRMATION_REQUIRED",
-					},
-					release: "available",
+					...repair,
+					kind: "GITHUB",
+					origin: "https://github.com",
+					resourceType: "INSTALLATION",
+					parentId: "123",
+					resourceId: "4242",
+					state: "CONFIRMATION_REQUIRED",
+					release: "AVAILABLE",
 				},
 			],
 		},
@@ -191,10 +201,11 @@ export const InstanceOverviewWithOwner = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			items: [
+			repairs: [
 				{
-					repair: { ...repair, owners: [{ workspaceSlug: "platform", connectionId: 7 }] },
-					release: "at-connection",
+					...repair,
+					owners: [{ workspaceSlug: "platform", connectionId: 7 }],
+					release: "AT_CONNECTION",
 				},
 			],
 		},

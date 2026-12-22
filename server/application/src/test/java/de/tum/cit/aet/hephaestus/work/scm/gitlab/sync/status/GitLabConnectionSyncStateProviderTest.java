@@ -121,26 +121,17 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportWebhookRegisteredWhenIdPresent() {
             when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(ConnectionHookFixtures.groupHook(99L, null));
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source(false)));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 
             assertThat(details.webhookRegistered()).isTrue();
-        }
-
-        @Test
-        void shouldDegradeARegisteredConnectionWhenDeliveryFails() {
-            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(ConnectionHookFixtures.groupHook(99L, null));
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source(true)));
-            ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
-            assertThat(details.webhookRegistered()).isTrue();
-            assertThat(details.vendorHealthDegraded()).isTrue();
         }
 
         @Test
         void shouldReportWebhookNotRegisteredWhenIdAbsent() {
             when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(HookSet.NONE);
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source(false)));
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 
@@ -302,29 +293,16 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldReportARefusedCredential() {
-            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(HookSet.NONE);
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(Optional.of(gitLab(CONNECTION_ID, 1L, SERVER, new Health(true, false, false))));
-
-            assertThat(provider.describe(ref, CONNECTION_ID).vendorHealthDegraded())
-                    .isTrue();
-        }
-
-        @Test
         void shouldNotReportTheWebhookThatADisconnectedConnectionStillNames() {
-            var ended = withState(
-                    gitLab(CONNECTION_ID, 1L, SERVER, new Health(false, false, true)), IntegrationState.UNINSTALLED);
+            var ended = withState(source(), IntegrationState.UNINSTALLED);
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(ended));
 
-            ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
-
-            assertThat(details.webhookRegistered()).isNull();
-            assertThat(details.vendorHealthDegraded()).isFalse();
+            assertThat(provider.describe(ref, CONNECTION_ID).webhookRegistered())
+                    .isNull();
         }
 
-        private SourceConnection source(boolean failed) {
-            return gitLab(CONNECTION_ID, 1L, SERVER, new Health(false, false, failed));
+        private SourceConnection source() {
+            return gitLab(CONNECTION_ID, 1L, SERVER, new Health(false, false));
         }
     }
 

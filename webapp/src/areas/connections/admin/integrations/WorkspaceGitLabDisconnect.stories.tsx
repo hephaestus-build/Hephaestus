@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -9,30 +9,33 @@ import {
 } from "@/stories/confirm-by-keyboard";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 
+import { DISCONNECT_EFFECTS } from "./disconnect-fixtures";
 import { WorkspaceGitLabDisconnect } from "./WorkspaceGitLabDisconnect";
 import { SCM_TOKEN_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
 const target = { connectionId: 7, etag: '"3"' };
-const onDisconnect = fn(async () => undefined);
-const onRejectedDisconnect = fn(async () => {
-	throw new Error("GitLab did not answer");
-});
 
 const meta = preview.meta({
 	component: WorkspaceGitLabDisconnect,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { target, onDisconnect, isDisconnecting: false },
+	args: {
+		target,
+		disconnectEffects: DISCONNECT_EFFECTS.GITLAB,
+		onDisconnect: fn(),
+		isDisconnecting: false,
+	},
 });
 
 export const Default = meta.story({
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect GitLab…" }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
 		await expectSettledVisible(dialog);
-		await expect(onDisconnect).not.toHaveBeenCalled();
+		await expect(within(dialog).getByText("The workspace’s activity history")).toBeVisible();
+		await expect(args.onDisconnect).not.toHaveBeenCalled();
 		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect GitLab" }));
-		await expect(onDisconnect).toHaveBeenCalledOnce();
+		await expect(args.onDisconnect).toHaveBeenCalledOnce();
 		await expectDismissed("alertdialog");
 	},
 });
@@ -49,10 +52,10 @@ export const Disconnecting = meta.story({
 });
 
 /**
- * The page's part: the disconnect runs, the page reads GitLab as disconnected, and this card leaves
- * before the request resolves. The token card, where GitLab connects again, stays.
+ * The page's part: the disconnect runs, then the page reads GitLab as disconnected and this card
+ * leaves. The token card, where GitLab connects again, stays.
  */
-function DisconnectThatEnds({ request }: { request: () => Promise<void> }) {
+function DisconnectThatEnds(props: ComponentProps<typeof WorkspaceGitLabDisconnect>) {
 	const [state, setState] = useState<"connected" | "disconnecting" | "disconnected">("connected");
 	return (
 		<div className="space-y-4">
@@ -61,13 +64,12 @@ function DisconnectThatEnds({ request }: { request: () => Promise<void> }) {
 			</h2>
 			{state !== "disconnected" && (
 				<WorkspaceGitLabDisconnect
-					target={target}
+					{...props}
 					isDisconnecting={state === "disconnecting"}
-					onDisconnect={async () => {
+					onDisconnect={(confirmed) => {
+						props.onDisconnect(confirmed);
 						setState("disconnecting");
-						await request();
-						await standInRequest();
-						setState("disconnected");
+						void standInRequest().then(() => setState("disconnected"));
 					}}
 				/>
 			)}
@@ -77,39 +79,25 @@ function DisconnectThatEnds({ request }: { request: () => Promise<void> }) {
 
 /**
  * Disconnecting from the keyboard. Escape closes only the confirmation and returns focus to its
- * button. A confirmed disconnect keeps focus on the action while it runs. Then the card and its
- * dialog leave, and focus goes to the token card's heading, not to the page.
+ * button. A confirm closes it too, and the button keeps focus while the disconnect runs. Then the
+ * card leaves, and focus goes to the token card's heading, not to the page.
  */
 export const DisconnectByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
-	render: (args) => <DisconnectThatEnds request={async () => args.onDisconnect(target)} />,
-	play: async ({ args, canvas, userEvent }) => {
-		const dialog = await openConfirmByKeyboard(
-			canvas.getByRole("button", { name: "Disconnect GitLab…" }),
-			"Disconnect GitLab?",
-		);
+	render: (args) => <DisconnectThatEnds {...args} />,
+	play: async ({ args, canvas, canvasElement, userEvent }) => {
+		const trigger = canvas.getByRole("button", { name: "Disconnect GitLab…" });
+		const dialog = await openConfirmByKeyboard(trigger, "Disconnect GitLab?");
 		await userEvent.tab();
 		await expect(within(dialog).getByRole("button", { name: "Disconnect GitLab" })).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onDisconnect).toHaveBeenCalledOnce();
-		await expectPendingKeepsFocus(dialog, "Disconnecting…");
+		await expectDismissed("alertdialog");
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		await expectPendingKeepsFocus(canvasElement, "Disconnecting…");
 
 		await waitFor(async () =>
 			expect(canvas.getByRole("heading", { name: "Personal access token" })).toHaveFocus(),
 		);
-		await expect(screen.queryByRole("alertdialog")).toBeNull();
-	},
-});
-
-/** A disconnect that fails keeps the dialog open, so the admin can try again from where they were. */
-export const DisconnectRejected = meta.story({
-	args: { onDisconnect: onRejectedDisconnect },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Disconnect GitLab…" }));
-		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
-		await expectSettledVisible(dialog);
-		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect GitLab" }));
-		await expect(onRejectedDisconnect).toHaveBeenCalledOnce();
-		await expect(screen.getByRole("alertdialog", { name: "Disconnect GitLab?" })).toBeVisible();
 	},
 });

@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalogEntryDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNextAction;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNoActionReason;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -33,7 +35,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -76,9 +77,6 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SyncJobRepository syncJobRepository;
-
-    @Autowired
-    private WorkspaceQueryService workspaceQueries;
 
     private Workspace workspace;
     private Connection connection;
@@ -431,7 +429,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    void catalog_listsGithubAsConnectedAndOutlineAsNotConnectable() {
+    void catalog_offersToSyncGithubAndSaysWhyOutlineCannotConnect() {
         ensureAdminMembership(workspace);
 
         List<IntegrationCatalogEntryDTO> catalog = webTestClient
@@ -450,10 +448,8 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .filter(e -> e.kind() == IntegrationKind.GITHUB)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("GITHUB missing from catalog"));
-        assertThat(github.connected()).isTrue();
+        assertThat(github.nextAction()).isEqualTo(IntegrationNextAction.SYNC);
         assertThat(github.connectionId()).isEqualTo(connection.getId());
-        var providers = workspaceQueries.getAvailableProviders();
-        assertThat(github.connectable()).isEqualTo(providers.github() != null);
         assertThat(catalog).noneMatch(entry -> entry.kind() == IntegrationKind.GITLAB);
         assertThat(github.appInstallation()).isTrue();
         assertThat(github.credentialsStored()).isFalse();
@@ -462,7 +458,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .filter(e -> e.kind() == IntegrationKind.OUTLINE)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("OUTLINE missing from catalog"));
-        assertThat(outline.connectable()).isFalse();
+        assertThat(outline.noActionReason()).isEqualTo(IntegrationNoActionReason.NOT_ENABLED);
     }
 
     @Test

@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797926953806-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN" onFailMessage="The problems of the connections are already moved.">
+            <columnExists tableName="connection" columnName="attention_problem"/>
+        </preConditions>
+        <comment>A connection keeps each of its problems, with the time and the revision of the report. Before, one column held one of them, and the configuration of GitLab held two more. The functions that prove the readers of a repository read the problems from the new column. Only that test changes in them, so this change edits their current text instead of repeating it, and stops if it finds another text.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.connection ADD COLUMN problems jsonb NOT NULL DEFAULT '{}';
+
+UPDATE public.connection SET
+    problems =
+        CASE WHEN attention_problem IS NULL OR attention_problem = 'WEBHOOK_UNAVAILABLE' THEN '{}'::jsonb
+             ELSE jsonb_build_object(
+                 CASE attention_problem WHEN 'CREDENTIAL_REVOKED' THEN 'CREDENTIAL_REFUSED' ELSE attention_problem END,
+                 jsonb_build_object('since', NULL, 'revision', attention_revision)) END
+        || CASE WHEN attention_problem = 'WEBHOOK_UNAVAILABLE' OR config ->> 'webhooksRefusedAt' IS NOT NULL
+             THEN jsonb_build_object('WEBHOOK_UNAVAILABLE',
+                 jsonb_build_object('since', config -> 'webhooksRefusedAt', 'revision', attention_revision))
+             ELSE '{}'::jsonb END
+        || CASE WHEN config ->> 'webhookFailure' IN ('CONNECTION_ERROR', 'HTTP_ERROR')
+             THEN jsonb_build_object('WEBHOOK_' || (config ->> 'webhookFailure'),
+                 jsonb_build_object('since', NULL, 'revision', attention_revision))
+             ELSE '{}'::jsonb END,
+    config = config - 'webhooksRefusedAt' - 'webhookFailure'
+WHERE attention_problem IS NOT NULL OR kind = 'GITLAB';
+
+-- No row can name another type. A credential that the server cannot read has its own column.
+ALTER TABLE public.connection ADD CONSTRAINT ck_connection_problems CHECK (
+    jsonb_typeof(problems) = 'object' AND problems - ARRAY[
+        'PROVIDER_SUSPENDED', 'CREDENTIAL_REFUSED', 'CREDENTIAL_EXPIRING',
+        'WEBHOOK_UNAVAILABLE', 'WEBHOOK_AT_OTHER_ADDRESS', 'WEBHOOK_CONNECTION_ERROR', 'WEBHOOK_HTTP_ERROR']::text[] = '{}'::jsonb);
+
+-- Only the type decides whether repository sync stops. Expiry and webhook warnings still permit it.
+CREATE FUNCTION public.repository_sync_problem(kind text, problems jsonb) RETURNS text
+    LANGUAGE sql IMMUTABLE STRICT AS $$
+    SELECT CASE WHEN kind = 'GITHUB' AND problems -> 'PROVIDER_SUSPENDED' IS NOT NULL THEN 'PROVIDER_SUSPENDED'
+                WHEN kind IN ('GITHUB', 'GITLAB') AND problems -> 'CREDENTIAL_REFUSED' IS NOT NULL
+                    THEN 'CREDENTIAL_REVOKED' END
+$$;
+
+DO $$
+DECLARE
+    reader regprocedure;
+    definition text;
+BEGIN
+    FOR reader IN SELECT oid FROM pg_proc
+            WHERE pronamespace = 'public'::regnamespace AND prosrc LIKE '%attention_problem%' LOOP
+        definition := replace(replace(pg_get_functiondef(reader),
+            'c.attention_problem IS DISTINCT FROM ''CREDENTIAL_REVOKED''', 'c.problems -> ''CREDENTIAL_REFUSED'' IS NULL'),
+            'public.repository_sync_problem(c.kind, c.attention_problem)', 'public.repository_sync_problem(c.kind, c.problems)');
+        IF definition LIKE '%attention_problem%' THEN
+            RAISE EXCEPTION 'Unexpected text of %', reader;
+        END IF;
+        EXECUTE definition;
+    END LOOP;
+
+    SELECT replace(replace(pg_get_triggerdef(oid), '(old.attention_problem)::text', 'old.problems'),
+                   '(new.attention_problem)::text', 'new.problems')
+    INTO STRICT definition FROM pg_trigger
+    WHERE tgrelid = 'public.connection'::regclass AND tgname = 'repository_confirmation_credential_changed';
+    IF definition LIKE '%attention_problem%' OR definition NOT LIKE '%old.problems%' THEN
+        RAISE EXCEPTION 'Unexpected text of the trigger: %', definition;
+    END IF;
+    DROP TRIGGER repository_confirmation_credential_changed ON public.connection;
+    EXECUTE definition;
+END $$;
+
+DROP FUNCTION public.repository_sync_problem(text, text);
+ALTER TABLE public.connection DROP COLUMN attention_problem;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- The previous release keeps one problem: the one that it shows first.
+ALTER TABLE public.connection ADD COLUMN attention_problem varchar(32)
+    CONSTRAINT ck_connection_attention_problem CHECK (attention_problem IN (
+        'CREDENTIAL_EXPIRING', 'CREDENTIAL_REVOKED', 'PROVIDER_SUSPENDED', 'WEBHOOK_UNAVAILABLE', 'WEBHOOK_AT_OTHER_ADDRESS'));
+
+CREATE FUNCTION public.repository_sync_problem(kind text, blocking_reason text) RETURNS text
+    LANGUAGE sql IMMUTABLE STRICT AS $$
+    SELECT CASE WHEN kind IN ('GITHUB', 'GITLAB') AND blocking_reason = 'CREDENTIAL_REVOKED' THEN blocking_reason
+                WHEN kind = 'GITHUB' AND blocking_reason = 'PROVIDER_SUSPENDED' THEN blocking_reason END
+$$;
+
+DO $$
+DECLARE
+    reader regprocedure;
+    definition text;
+BEGIN
+    SELECT replace(replace(pg_get_triggerdef(oid), 'old.problems', '(old.attention_problem)::text'),
+                   'new.problems', '(new.attention_problem)::text')
+    INTO STRICT definition FROM pg_trigger
+    WHERE tgrelid = 'public.connection'::regclass AND tgname = 'repository_confirmation_credential_changed';
+    DROP TRIGGER repository_confirmation_credential_changed ON public.connection;
+
+    UPDATE public.connection SET
+        attention_problem = CASE WHEN problems -> 'PROVIDER_SUSPENDED' IS NOT NULL THEN 'PROVIDER_SUSPENDED'
+                                 WHEN problems -> 'CREDENTIAL_REFUSED' IS NOT NULL THEN 'CREDENTIAL_REVOKED'
+                                 WHEN problems -> 'CREDENTIAL_EXPIRING' IS NOT NULL THEN 'CREDENTIAL_EXPIRING'
+                                 WHEN problems -> 'WEBHOOK_UNAVAILABLE' IS NOT NULL THEN 'WEBHOOK_UNAVAILABLE'
+                                 WHEN problems -> 'WEBHOOK_AT_OTHER_ADDRESS' IS NOT NULL THEN 'WEBHOOK_AT_OTHER_ADDRESS' END,
+        config = CASE WHEN kind <> 'GITLAB' THEN config ELSE config || jsonb_build_object(
+            'webhooksRefusedAt', problems -> 'WEBHOOK_UNAVAILABLE' -> 'since',
+            'webhookFailure', CASE WHEN problems -> 'WEBHOOK_CONNECTION_ERROR' IS NOT NULL THEN 'CONNECTION_ERROR'
+                                   WHEN problems -> 'WEBHOOK_HTTP_ERROR' IS NOT NULL THEN 'HTTP_ERROR' END) END
+    WHERE problems <> '{}'::jsonb;
+
+    FOR reader IN SELECT oid FROM pg_proc
+            WHERE pronamespace = 'public'::regnamespace AND prosrc LIKE '%c.problems%' LOOP
+        EXECUTE replace(replace(pg_get_functiondef(reader),
+            'c.problems -> ''CREDENTIAL_REFUSED'' IS NULL', 'c.attention_problem IS DISTINCT FROM ''CREDENTIAL_REVOKED'''),
+            'public.repository_sync_problem(c.kind, c.problems)', 'public.repository_sync_problem(c.kind, c.attention_problem)');
+    END LOOP;
+    EXECUTE definition;
+END $$;
+
+DROP FUNCTION public.repository_sync_problem(text, jsonb);
+ALTER TABLE public.connection DROP COLUMN problems;
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797926953806-2" author="hephaestus">
+        <comment>An alert email that waits for its delivery, as an event or in the outbox, names the refused credential as this release reads it. This release cannot read the old name.</comment>
+        <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE event_publication
+SET serialized_event = replace(serialized_event, '"problem":"CREDENTIAL_REVOKED"', '"problem":"CREDENTIAL_REFUSED"')
+WHERE serialized_event LIKE '%"problem":"CREDENTIAL_REVOKED"%';
+
+-- An email that the outbox holds keeps its event in the payload. The lifecycle guard refuses this change.
+ALTER TABLE agent_action DISABLE TRIGGER agent_action_lifecycle;
+UPDATE agent_action SET payload = jsonb_set(payload, '{event,change,problem}', '"CREDENTIAL_REFUSED"')
+WHERE kind = 'EMAIL' AND payload #>> '{event,change,problem}' = 'CREDENTIAL_REVOKED';
+ALTER TABLE agent_action ENABLE TRIGGER agent_action_lifecycle;
+]]></sql>
+        <rollback>
+            <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE event_publication
+SET serialized_event = replace(serialized_event, '"problem":"CREDENTIAL_REFUSED"', '"problem":"CREDENTIAL_REVOKED"')
+WHERE serialized_event LIKE '%"problem":"CREDENTIAL_REFUSED"%';
+
+-- An email that the outbox holds keeps its event in the payload. The lifecycle guard refuses this change.
+ALTER TABLE agent_action DISABLE TRIGGER agent_action_lifecycle;
+UPDATE agent_action SET payload = jsonb_set(payload, '{event,change,problem}', '"CREDENTIAL_REVOKED"')
+WHERE kind = 'EMAIL' AND payload #>> '{event,change,problem}' = 'CREDENTIAL_REFUSED';
+ALTER TABLE agent_action ENABLE TRIGGER agent_action_lifecycle;
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

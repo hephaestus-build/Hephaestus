@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
@@ -45,10 +44,9 @@ public final class GitLabWebhookServiceFixture {
                 new GitLabProjectHooks(addresses, creation, registrations, monitors),
                 mock(WorkspaceProviderAccounts.class),
                 connections,
-                mock(ConnectionSettings.class),
                 registrations,
                 beans.getBeanProvider(GitLabTokenLifecycleService.class),
-                mock(IntegrationAttention.class),
+                mock(IntegrationAttentionService.class),
                 beans.getBeanProvider(LockProvider.class),
                 new SimpleMeterRegistry());
     }

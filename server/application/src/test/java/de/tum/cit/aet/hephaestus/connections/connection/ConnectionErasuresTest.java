@@ -12,6 +12,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
@@ -28,6 +32,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -82,6 +87,42 @@ class ConnectionErasuresTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("OUTLINE")
                 .hasMessageContaining("SOURCE");
+    }
+
+    /** An admin reads the lists in the order of the categories, not in the order of the erasure. */
+    @Test
+    void shouldNameWhatEveryOwnerErasesAndKeeps() {
+        var effects = erasures(List.of(IntegrationKind.OUTLINE), results, documents, messages)
+                .effects(IntegrationKind.OUTLINE, Set.of(ProviderStep.REVOKE_API_KEY));
+
+        assertThat(effects)
+                .isEqualTo(new DisconnectEffects(
+                        List.of(Erased.DOCUMENTS, Erased.PRACTICE_RESULTS),
+                        List.of(
+                                Kept.PROVIDER_CONTENT,
+                                Kept.WORKSPACE,
+                                Kept.CONVERSATIONS,
+                                Kept.REVIEW_RECORDS,
+                                Kept.CONNECTION_HISTORY,
+                                Kept.SHARED_WORK),
+                        List.of(ProviderStep.REVOKE_API_KEY)));
+    }
+
+    @Test
+    void shouldLeaveAStepAtTheProviderOnlyForAConnectionThatStillRuns() {
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), results, documents, messages);
+
+        assertThat(erasures.effects(IntegrationKind.OUTLINE, false, false)
+                        .orElseThrow()
+                        .atProvider())
+                .containsExactly(ProviderStep.REVOKE_ACCESS_TOKEN);
+        assertThat(erasures.effects(IntegrationKind.OUTLINE, true, false)
+                        .orElseThrow()
+                        .atProvider())
+                .isEmpty();
+        assertThat(erasures.effects(IntegrationKind.SLACK, false, false))
+                .as("an integration that is turned off")
+                .isEmpty();
     }
 
     @Test
@@ -180,6 +221,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
         for (IntegrationKind kind : connectable) {
             var strategy = mock(ConnectionStrategy.class);
             lenient().when(strategy.kind()).thenReturn(kind);
+            lenient().when(strategy.stepsAfterDisconnect(false)).thenReturn(Set.of(ProviderStep.REVOKE_ACCESS_TOKEN));
             beans.addBean("strategy" + kind, strategy);
         }
         var fence = new ConversationContextLocks() {
@@ -222,6 +264,16 @@ class ConnectionErasuresTest extends BaseUnitTest {
         @Override
         public Rows rows() {
             return rows;
+        }
+
+        @Override
+        public Set<Erased> erases(IntegrationKind candidate) {
+            return rows == Rows.DERIVED ? Set.of(Erased.PRACTICE_RESULTS) : Set.of(Erased.DOCUMENTS);
+        }
+
+        @Override
+        public Set<Kept> keeps(IntegrationKind candidate) {
+            return rows == Rows.DERIVED ? Set.of(Kept.REVIEW_RECORDS) : Set.of(Kept.SHARED_WORK);
         }
 
         @Override

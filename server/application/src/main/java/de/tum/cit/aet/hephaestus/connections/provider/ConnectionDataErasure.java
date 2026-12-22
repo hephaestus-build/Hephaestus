@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.api.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import java.util.Set;
 
 /**
  * Erases the rows that one module owns when a connection ends. Each module implements it once for its own rows, not
@@ -33,6 +36,12 @@ public interface ConnectionDataErasure {
      * it waits for the fence. An owner without such rows keeps this default.
      */
     default void hold(IntegrationRef ref) {}
+
+    /** What {@link #erase} erases for a connection of this kind, as the person reads it who confirms the disconnect. */
+    Set<Erased> erases(IntegrationKind kind);
+
+    /** What that person could expect to lose here and does not. */
+    Set<Kept> keeps(IntegrationKind kind);
 
     /** Erases the rows. Connections holds the workspace's context fence exclusively. */
     void erase(IntegrationRef ref);

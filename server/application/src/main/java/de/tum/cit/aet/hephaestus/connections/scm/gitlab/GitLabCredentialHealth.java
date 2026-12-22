@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,11 +21,9 @@ public class GitLabCredentialHealth {
 
     @Transactional
     public void expiring(long workspaceId, boolean expiring) {
-        connections.findActive(workspaceId, IntegrationKind.GITLAB).ifPresent(connection -> {
-            // Refusal has priority; expiry must not replace it on every daily check.
-            if (connection.getAttentionProblem() != Problem.CREDENTIAL_REVOKED) {
-                attention.report(connection.getId(), workspaceId, Problem.CREDENTIAL_EXPIRING, !expiring);
-            }
-        });
+        connections
+                .findActive(workspaceId, IntegrationKind.GITLAB)
+                .ifPresent(connection -> attention.report(
+                        connection.getId(), workspaceId, ConnectionProblemType.CREDENTIAL_EXPIRING, !expiring));
     }
 }

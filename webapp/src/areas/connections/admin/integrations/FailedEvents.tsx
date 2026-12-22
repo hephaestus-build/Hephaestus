@@ -11,6 +11,7 @@ import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { useNow } from "@/components/common/use-now";
 import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -160,16 +161,20 @@ function FailedEventRow({
 	const statusId = useId();
 	const replayRef = useFocusOnLeave(statusId);
 	const ProviderIcon = getProviderIcon(event.provider);
+	const providerName = getProviderLabel(event.provider, "Another provider");
 	const status = statusOf(event);
+	const now = useNow();
+	const waitsForProvider =
+		status === "replayed" &&
+		event.earliestRetryAt !== undefined &&
+		event.earliestRetryAt.getTime() > now;
 	return (
 		<TableRow>
 			<TableCell>
 				<span className="flex items-center gap-2 whitespace-nowrap">
 					<ProviderIcon className="size-4 shrink-0" aria-hidden />
 					<span>
-						<span className="font-medium">
-							{getProviderLabel(event.provider, "Another provider")}
-						</span>{" "}
+						<span className="font-medium">{providerName}</span>{" "}
 						<span className="text-muted-foreground tabular-nums">event {event.id}</span>
 					</span>
 				</span>
@@ -188,6 +193,12 @@ function FailedEventRow({
 						<div className="mt-1 text-xs text-muted-foreground">
 							{status === "failedAgain" && "Replayed "}
 							<RelativeTime value={event.replayedAt} />
+						</div>
+					)}
+					{waitsForProvider && (
+						<div className="mt-1 max-w-48 text-xs whitespace-normal text-muted-foreground">
+							{providerName} limits requests. Hephaestus tries again{" "}
+							<RelativeTime value={event.earliestRetryAt} />.
 						</div>
 					)}
 				</div>
