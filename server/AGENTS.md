@@ -33,7 +33,9 @@ Logging: [guide](../docs/contributor/structured-logging.mdx).
   runs, so import `lombok.Builder.Default` and write `@Default`. A nested `Type`, `Builder`, `Key` or
   `Id` is not imported but written `Outer.Type` (BadImport).
 - **One build invocation per checkout at a time.** Gradle owns the module `build/` directories.
-- **Tests always execute when requested.** Test result caching and up-to-date skipping are disabled.
+- **Tests execute when requested, except an unchanged architecture tier.** There, `UP-TO-DATE` or `FROM-CACHE`
+  is a pass of the same inputs (`docs/contributor/local-verification.mdx` § Java checks and caching).
+  For the other tiers, result caching and up-to-date skipping are disabled.
   PostgreSQL, containers and provider state are not content-addressed inputs. Compilation remains
   incremental and cacheable. Test JVMs set `MANAGEMENT_PORT=0 SERVER_PORT=0`. Local OAuth settings
   in `server/.env` can still affect environment-sensitive tests.

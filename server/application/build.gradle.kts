@@ -577,12 +577,12 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 .files(architectureFiles.map { "../../$it" })
                 .withPropertyName("repositoryFiles")
                 .withPathSensitivity(PathSensitivity.RELATIVE)
-            // application.yml imports this file on a developer's computer, also into a test
-            // context.
+            // Spring reads these files on a developer's computer, also for the settings of Spring
+            // Modulith.
             inputs
-                .files("../.env")
+                .files("../.env", "../.env-test")
                 .withPropertyName("localSettings")
-                .withPathSensitivity(PathSensitivity.NONE)
+                .withPathSensitivity(PathSensitivity.NAME_ONLY)
             systemProperty(
                 "hephaestus.test.architecture-files",
                 architectureFiles.joinToString(","),

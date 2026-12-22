@@ -1057,7 +1057,7 @@ pull requests cannot publish verification verdicts.
 Java quality verdicts are not stored in the Vite task cache: Gradle owns their task inputs and outputs.
 GraphQL generation opts into Gradle's build cache using the plugin's declared inputs and outputs.
 Its optional timestamped `@Generated` class marker is disabled so unchanged schemas produce identical
-sources and compilation can also be restored. Test tasks always execute. Their results are not cached.
+sources and compilation can also be restored. In CI, test tasks always execute. Their results are not cached.
 The [local verification contract](./local-verification.mdx#java-checks-and-caching) describes the shared
 local/CI command and how to distinguish Vite, Gradle build and Gradle configuration caches.
 

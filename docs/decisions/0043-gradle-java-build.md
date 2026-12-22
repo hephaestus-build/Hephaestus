@@ -67,3 +67,10 @@ policy. Splitting domain packages into separate projects is not required for thi
 - [Gradle's Maven migration guide](https://docs.gradle.org/current/userguide/migrating_from_maven.html)
 - [Spring Boot dependency management](https://docs.spring.io/spring-boot/gradle-plugin/managing-dependencies.html)
 - [Gradle dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html)
+
+## Update — 2026-12-22
+
+The architecture tier is now an exception to "Test execution is neither cached nor considered up to date".
+It uses no container and no external service, and its task declares each file that its tests read.
+CI still runs the tier on every tree.
+The [verification contract](../contributor/local-verification.mdx#java-checks-and-caching) owns the rules.

@@ -306,7 +306,8 @@ From `server/`:
 
 The whole integration tier runs from the repository root with `vp run test:server:integration` ([CI/CD § Integration shards](./ci-cd.mdx#integration-shards)).
 
-Generation and compilation dependencies are automatic. Test tasks always execute when requested.
+Generation and compilation dependencies are automatic. Test tasks execute when requested,
+except an [unchanged architecture tier](./local-verification.mdx#java-checks-and-caching).
 Compilation remains incremental and cacheable. `--no-build-cache` prevents output restoration.
 Combine it with `clean` when measuring a cold build.
 

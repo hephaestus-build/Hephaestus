@@ -25,12 +25,14 @@ public final class RepositoryFile {
     }
 
     static Path of(String path, @Nullable String declared) {
-        if (declared != null
-                && !path.startsWith(MODULE_SOURCES)
-                && !List.of(declared.split(",")).contains(path)) {
+        if (declared != null && !isInput(path, List.of(declared.split(",")))) {
             throw new IllegalArgumentException(path
                     + " is not an input of the architecture task. Add it to architectureFiles in build.gradle.kts");
         }
         return Path.of("../..").resolve(path);
+    }
+
+    private static boolean isInput(String path, List<String> declared) {
+        return !path.contains("..") && (path.startsWith(MODULE_SOURCES) || declared.contains(path));
     }
 }
