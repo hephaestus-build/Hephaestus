@@ -112,6 +112,14 @@ After that, the server ignores the client ID and secret of the chart for account
 3. Apply `site.yaml`.
 4. Delete the app on [api.slack.com/apps](https://api.slack.com/apps) if no other instance uses it.
 
+If someone removes the app in Slack while Slack is on for the instance, Hephaestus asks Slack if the stored token has ended.
+If it has, Hephaestus disconnects the workspace and erases its Slack data.
+
+Hephaestus does this also while the workspace or its Slack connection is suspended.
+
+If Slack gives no clear answer, Hephaestus erases nothing and tries the event again. After the retry budget runs out, the event becomes a dead letter, and the data stays.
+The row `HephaestusConsumerPoison` in the [runbook](./production-operations-runbook#alert-response) gives the steps and the deadline.
+
 ## What the app can read
 
 The manifest asks for these bot scopes, and Hephaestus uses no other scope:

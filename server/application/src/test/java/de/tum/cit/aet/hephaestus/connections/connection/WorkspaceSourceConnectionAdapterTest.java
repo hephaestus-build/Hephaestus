@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedE
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;

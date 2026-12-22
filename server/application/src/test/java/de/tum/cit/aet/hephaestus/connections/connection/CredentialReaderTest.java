@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;

@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
@@ -83,14 +84,7 @@ public class IntegrationPoisonHandler {
             Throwable diagnostic = diagnosticCause(failure);
             if (store.dead(
                     claimed.id(), claimed.leaseEpoch(), diagnostic.getClass().getName())) {
-                var captured = log.atError()
-                        .addKeyValue("event.name", "integration.message.captured")
-                        .addKeyValue("integration.dead_reason", reason)
-                        .addKeyValue("integration.operation", "capture-for-replay")
-                        .addKeyValue("integration.event.id", claimed.id())
-                        .addKeyValue("integration.route", ConsumerSubjectMath.routeLabel(subject))
-                        .addKeyValue("integration.scope.id", claimed.workspaceId())
-                        .addKeyValue("integration.delivery", claimed.attempt())
+                var captured = captured(reason, claimed.id(), claimed.workspaceId(), subject, claimed.attempt())
                         .addKeyValue("error.type", failure.getClass().getName())
                         .addKeyValue("error.root_type", diagnostic.getClass().getName())
                         .addKeyValue("error.stack_trace", diagnosticFrames(diagnostic));
@@ -106,6 +100,25 @@ public class IntegrationPoisonHandler {
                 kind == FailureKind.UNKNOWN
                         ? ProviderEventStore.RetryKind.UNKNOWN
                         : ProviderEventStore.RetryKind.TRANSIENT);
+    }
+
+    /** Reports an event that the reaper ended: its lease expired, so no handler outcome reports it. */
+    void leaseExpired(ProviderEventStore.Reaped event) {
+        captured("lease-expired", event.id(), event.workspaceId(), event.subject(), event.attempt())
+                .log("Event with an expired lease stored for replay");
+        poisonCounter(event.subject()).increment();
+    }
+
+    private static LoggingEventBuilder captured(
+            String reason, long eventId, @Nullable Long workspaceId, String subject, int attempt) {
+        return log.atError()
+                .addKeyValue("event.name", "integration.message.captured")
+                .addKeyValue("integration.dead_reason", reason)
+                .addKeyValue("integration.operation", "capture-for-replay")
+                .addKeyValue("integration.event.id", eventId)
+                .addKeyValue("integration.route", ConsumerSubjectMath.routeLabel(subject))
+                .addKeyValue("integration.scope.id", workspaceId)
+                .addKeyValue("integration.delivery", attempt);
     }
 
     /**

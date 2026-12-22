@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797839403000-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="llm_budget"/></not>
+        </preConditions>
+        <createTable tableName="llm_budget">
+            <column name="purse" type="VARCHAR(32)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_llm_budget"/>
+            </column>
+            <column name="monthly_usd" type="NUMERIC(12,2)"/>
+            <column name="origin" type="VARCHAR(16)"/>
+            <column name="version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql><![CDATA[
+ALTER TABLE llm_budget
+    ADD CONSTRAINT ck_llm_budget_purse CHECK (purse = 'INSTALLATION'),
+    ADD CONSTRAINT ck_llm_budget_monthly_usd CHECK (monthly_usd >= 0),
+    ADD CONSTRAINT ck_llm_budget_origin CHECK (origin IN ('ADMIN', 'UPGRADE')),
+    ADD CONSTRAINT ck_llm_budget_upgrade CHECK (origin <> 'UPGRADE' OR monthly_usd IS NULL);
+INSERT INTO llm_budget (purse, origin, version)
+SELECT 'INSTALLATION', 'UPGRADE', 0
+WHERE EXISTS (SELECT FROM account) OR EXISTS (SELECT FROM llm_model) OR EXISTS (SELECT FROM llm_usage_event);
+        ]]></sql>
+        <rollback><stop>Restore the backup from before the installation budget migration to preserve budget choices.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabSummaryWriter;
@@ -30,14 +29,11 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
     }
 
     @Test
-    void shouldKeepEventDeclarationsWithoutAdvertisingWritersWhenDisabled() {
+    void shouldDeclareTheSameWhenTheInstanceDisablesIt() {
         var disabled = new GitLabManifest(false);
         assertThat(disabled.enabled()).isFalse();
-        assertThat(disabled.reviewContribution().raises())
-                .isEqualTo(manifest().reviewContribution().raises());
-        assertThat(disabled.reviewContribution().delivers()).isEmpty();
-        assertThat(disabled.declaredCapabilities())
-                .doesNotContain(Capability.FEEDBACK_DELIVERY, Capability.INLINE_FEEDBACK);
+        assertThat(disabled.reviewContribution()).isEqualTo(manifest().reviewContribution());
+        assertThat(disabled.capabilities()).isEqualTo(manifest().capabilities());
     }
 
     @Override

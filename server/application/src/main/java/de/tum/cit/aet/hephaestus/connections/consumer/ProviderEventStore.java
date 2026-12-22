@@ -82,6 +82,9 @@ public class ProviderEventStore {
             int leaseEpoch,
             @Nullable Instant transientSince) {}
 
+    /** An event whose lease expired; {@code dead} when that used its last attempt. */
+    public record Reaped(long id, @Nullable Long workspaceId, String subject, int attempt, boolean dead) {}
+
     /** Why a leased event goes back to the inbox; it decides the failure budget and the transient window. */
     public enum RetryKind {
         TRANSIENT,
@@ -130,7 +133,7 @@ public class ProviderEventStore {
     /**
      * Leases the oldest due event whose scope has no leased event and no older open one. A failed event waits for its
      * retry at the head of its scope, so the scope keeps its order. The events of a suspended workspace wait until it
-     * is active again.
+     * is active again, except a {@linkplain ConsumerSubjectMath#isRemovalNotice removal notice}.
      */
     @Transactional
     @WorkspaceAgnostic("The claim offers the queued events of every workspace and of the installation")
@@ -203,12 +206,19 @@ public class ProviderEventStore {
      * Takes back the leases that expired: the server that held them stopped. An event that used its attempts becomes a
      * dead letter, so an event that stops each server that handles it cannot stop them all in turn.
      *
-     * @return the number of events taken back
+     * @return the events taken back
      */
     @Transactional
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
-    public int reapExpired(int maxAttempts) {
-        return events.reapExpired(maxAttempts);
+    public List<Reaped> reapExpired(int maxAttempts) {
+        return events.reapExpired(maxAttempts).stream()
+                .map(row -> new Reaped(
+                        row.getId(),
+                        row.getWorkspaceId(),
+                        row.getSubject(),
+                        row.getAttempt(),
+                        "DEAD".equals(row.getState())))
+                .toList();
     }
 
     /** Records a handler step in the caller's transaction; false when an earlier attempt committed it. */
@@ -291,10 +301,13 @@ public class ProviderEventStore {
         return erased.size();
     }
 
-    /** Erases one provider producer's terminal copies in the workspace. */
+    /**
+     * Erases one provider's events that wait for a handler, and one producer's terminal copies. In a suspended workspace
+     * the first ones would wait until its resume.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int deleteHandledByHeader(long workspaceId, String provider, String key, String value) {
-        return events.deleteHandledByHeader(workspaceId, provider, key, value);
+    public int deleteQueuedAndHandledByHeader(long workspaceId, String provider, String key, String value) {
+        return events.deleteQueuedAndHandledByHeader(workspaceId, provider, key, value);
     }
 
     /** The dead letters of one workspace, or of the installation when {@code workspaceId} is null, after {@code idAfter}. */
@@ -319,13 +332,17 @@ public class ProviderEventStore {
         return replayed;
     }
 
-    /** One workspace and one subject without its event token. */
+    /**
+     * One workspace and one subject without its event token. Removal notices have a scope of their own: an older event of
+     * the same subject, such as a channel rename, waits for the resume of a suspended workspace and must not hold them.
+     */
     static String scopeKey(@Nullable Long workspaceId, String subject) {
         if (workspaceId == null && ConsumerSubjectMath.isInstallationControlSubject(subject)) {
             return "installation:github.?.?";
         }
         int lastDot = subject.lastIndexOf('.');
         String resource = lastDot > 0 ? subject.substring(0, lastDot) : subject;
+        if (ConsumerSubjectMath.isRemovalNotice(subject)) resource += ".removal";
         return (workspaceId == null ? "installation" : workspaceId.toString()) + ":" + resource;
     }
 

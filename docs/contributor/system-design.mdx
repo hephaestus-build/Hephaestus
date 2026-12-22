@@ -188,15 +188,17 @@ All twelve modules are closed. The architecture tests check their declared depen
 The `mentor` module owns the conversation, the feedback, the check-ins and the rules for contact.
 It hosts its own runs and owns their gateway routes and tools.
 
-Only Operations may depend on the Mentor.
+No other module may depend on the Mentor.
 `ModulithVerificationTest` checks every module's declaration.
-The Mentor cannot depend on Operations. Its Slack adapter uses Connections to receive events and read credentials.
+The Mentor can depend on Operations, and implements its part of the research export ([ADR 0192](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0192-instance-is-a-low-module-and-other-owners-implement-its-report-contracts.md)).
+Its Slack adapter uses Connections to receive events and read credentials.
 
 These tests apply the module rules:
 
 | Rule | Test |
 | --- | --- |
 | A module declares no dependency against the layers. | `ModulithVerificationTest` |
+| No new published type other than interfaces, records, enums, annotations and exceptions. | `PublishedTypesArchTest` |
 | SQL reads no table of another module. The test reads string literals, joined literals and text blocks in the source, and the compiled `@Query` annotations. It also forbids SQL built at run time: plain JDBC, `JdbcClient`, `JdbcOperations` and `EntityManager.createNativeQuery`. | `TableOwnershipArchTest` |
 | No class uses an entity of another module, so no JPA association crosses a module. | `RepositoryOwnershipArchTest` |
 | Every table has an owner module, and a foreign key follows a declared module edge. | `ForeignKeyDirectionDatabaseTest` |
@@ -401,7 +403,7 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | `connections` | Installations, credential generations, the inbox for provider events, verified route headers and the available scope | Customer/Supplier: adapters implement its provider contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `delivery` | Authorized effects, account notifications and their receipts | Customer/Supplier: modules that request an effect or a notification | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `mentor` | The personal mentor: its mailbox, requests, conversations, settings and feedback | Customer/Supplier: transports and evidence adapters through its interfaces | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `operations` | Instance settings, release information, feature flags, research disclosures and product reports | Customer/Supplier: Practices supplies bundled criteria and review digests. AI Models runs report drafts. SCM files the issue. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
+| `operations` | Instance settings, release information, feature flags, research disclosures and product reports | Customer/Supplier: Reviews, the Mentor and Practices implement its contract for the research export. Reviews implements its contract for the usage counts. AI Models runs report drafts. SCM files the issue. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `platform` | The technical base: one package for each mechanism, such as `platform.security`, `platform.locks` and `platform.metrics` | Shared Kernel: it knows no owner | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `practices` | Definitions and versions of practices | Customer/Supplier: Reviews and Calibration read the definitions | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `reviews` | Admission, results and trial results of reviews | Customer/Supplier: Practices supplies definitions, Work supplies evidence and Agent Runs runs the review. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
@@ -420,8 +422,14 @@ Only the GitHub and GitLab adapters share the SCM mirror. Another module goes th
 ### Connection lifecycle
 
 The adapter checks the request and selects the connection flow.
-The manifest describes what the adapter supports.
+The manifest declares each `Capability` that the adapter supports, and gives a reason for each one that it lacks.
 It grants no access to a workspace or a resource.
+
+A bean that carries out a capability implements `CapabilityImplementation`.
+`DeclaredCapabilitiesTest` compares the declarations of all adapters with these classes, and with the table in the user guide.
+`IntegrationFrameworkBootstrap` repeats the comparison for the beans of the instance, and stops the start of the server if they differ.
+No bean claims to receive events, because only a mapped path can prove it.
+`DeclaredWebhookRoutesIntegrationTest` compares that declaration with the paths of the running application.
 
 - GitHub App and Slack redirect the administrator to the provider.
   The callback completes the connection.

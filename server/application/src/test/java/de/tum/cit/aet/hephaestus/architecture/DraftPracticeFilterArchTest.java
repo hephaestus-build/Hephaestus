@@ -33,7 +33,7 @@ class DraftPracticeFilterArchTest {
             Map.entry("FeedbackRepository.java", THROUGH_RESULTS),
             Map.entry("FeedbackQueryRepository.java", THROUGH_RESULTS),
             Map.entry("DeliveredWorkFeedbackRepository.java", THROUGH_RESULTS),
-            Map.entry("ResearchDatasetRepository.java", THROUGH_RESULTS),
+            Map.entry("ResearchPracticeRepository.java", THROUGH_RESULTS),
             Map.entry(
                     "ReviewPracticeFilterRepository.java",
                     "resolves filters for recorded assignments, including trials whose requester Reviews checks"),

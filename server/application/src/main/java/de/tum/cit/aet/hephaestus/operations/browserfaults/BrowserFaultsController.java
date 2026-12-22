@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.browserfaults;
 
-import de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsDTOs.BrowserFaultsReportDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultRecorder;
+import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.BrowserFaultsReportDTO;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;

@@ -18,8 +18,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The provider event inbox as gauges: the queued, leased and dead events of each provider, and how long the oldest due
- * event of each provider has waited. A due event that waits long means that no server claims it, or that its scope is
+ * The provider event inbox as gauges: the queued, leased and dead events of each provider, how long the oldest due
+ * event of each provider has waited, and when its newest dead letter ended. A due event that waits long means that no server claims it, or that its scope is
  * held by an event whose handler does not end. One query each pass. A failed pass keeps the last values, so a database
  * blip does not read as an empty inbox.
  */
@@ -34,6 +34,7 @@ public class ProviderEventBacklogSampler {
     private final ProviderEventRepository events;
     private final Map<String, Map<String, AtomicLong>> backlog = new HashMap<>();
     private final Map<String, AtomicLong> oldestDue = new HashMap<>();
+    private final Map<String, AtomicLong> newestDead = new HashMap<>();
     private final Counter failures;
 
     ProviderEventBacklogSampler(ProviderEventRepository events, MeterRegistry meters) {
@@ -58,6 +59,15 @@ public class ProviderEventBacklogSampler {
                     .description("Seconds since the oldest due provider event became due; 0 when none is due")
                     .tag("provider", provider)
                     .register(meters);
+            AtomicLong deadAt = new AtomicLong();
+            newestDead.put(provider, deadAt);
+            Gauge.builder(
+                            IntegrationCoreMetrics.INTEGRATION_CONSUMER_NEWEST_DEAD_TIMESTAMP_SECONDS,
+                            deadAt,
+                            AtomicLong::get)
+                    .description("Unix time when the newest dead letter in the inbox ended; 0 when there is none")
+                    .tag("provider", provider)
+                    .register(meters);
         }
         failures = Counter.builder(IntegrationCoreMetrics.INTEGRATION_CONSUMER_BACKLOG_SAMPLER_FAILURES)
                 .description("Provider event backlog passes that failed; the gauges kept their last values")
@@ -69,15 +79,18 @@ public class ProviderEventBacklogSampler {
         try {
             Map<String, Map<String, Long>> counts = new HashMap<>();
             Map<String, Long> ages = new HashMap<>();
+            Map<String, Long> deaths = new HashMap<>();
             for (var row : events.backlog()) {
                 counts.computeIfAbsent(row.getProvider(), ignored -> new HashMap<>())
                         .put(row.getState(), row.getEvents());
                 ages.merge(row.getProvider(), row.getOldestDueSeconds(), Math::max);
+                deaths.merge(row.getProvider(), row.getNewestDeadEpochSeconds(), Math::max);
             }
             // Published only after the whole pass read, so no scrape sees a half-written inbox.
             backlog.forEach((provider, states) -> states.forEach((state, count) ->
                     count.set(counts.getOrDefault(provider, Map.of()).getOrDefault(state, 0L))));
             oldestDue.forEach((provider, age) -> age.set(ages.getOrDefault(provider, 0L)));
+            newestDead.forEach((provider, deadAt) -> deadAt.set(deaths.getOrDefault(provider, 0L)));
         } catch (RuntimeException e) {
             failures.increment();
             log.atWarn()

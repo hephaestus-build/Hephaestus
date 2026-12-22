@@ -30,6 +30,22 @@ Workspace admins see their connections under **Administration → Integrations**
   alt="The Integrations page: GitHub shows Healthy and a recent sync. Slack and Outline show Not connected, each with a Connect button."
 />
 
+## What each integration can do
+
+Where the answer is no, the table says why.
+
+| What Hephaestus can do | GitHub | GitLab | Slack | Outline | Figma |
+| --- | --- | --- | --- | --- | --- |
+| Connect it to a workspace | Yes | Yes | Yes | Yes | No. A person pairs the plugin with their account. No workspace connects to Figma. |
+| Hear about changes as they happen | Yes | Yes | Yes | Yes | No. A person submits each selection, so Figma reports no changes. |
+| Renew its own access | Yes | Yes | No. The Slack app uses a token that does not expire. | No. Hephaestus cannot renew an Outline API key. A workspace admin replaces it. | No. Hephaestus stores no Figma token for a workspace. |
+| Post feedback on the work | Yes | Yes | No. Hephaestus posts no feedback in a thread that it reviewed. | No. Hephaestus only reads Outline documents. | No. Feedback appears in the plugin. The file can hold a button and a source key, but no feedback. |
+| Post feedback on a line | Yes | Yes | No. A Slack message has no lines to comment on. | No. Hephaestus only reads Outline documents. | No. A Figma selection has no lines to comment on. |
+| Write messages | No. Hephaestus answers in comments and sends no other messages on GitHub. | No. Hephaestus answers in comments and sends no other messages on GitLab. | Yes | No. Outline has no conversations. | No. Figma has no conversations. |
+
+For GitHub, Hephaestus renews its access only when the workspace uses the GitHub App.
+If your workspace uses a personal access token, replace the token before it expires.
+
 ## Slack and Outline in a workspace
 
 Your instance operator turns on Slack and Outline for the whole instance.
@@ -172,6 +188,11 @@ Disconnect shows only while the connection is active. Resume a suspended connect
 To use GitLab again, [reconnect it with a new token](./workspace#replace-a-refused-token).
 
 To replace only the Slack token, use [Reconnect Slack](#reconnect-slack) instead.
+If someone removes the Hephaestus app in Slack, or Slack revokes its token, Hephaestus asks Slack if the token has ended.
+When Slack confirms it, Hephaestus erases the same Slack data as a disconnect.
+It then emails the workspace admins who receive integration alerts.
+Hephaestus does this also while the workspace or its Slack connection is suspended.
+
 If your instance operator turned the integration off, you cannot disconnect it until it is on again.
 
 **Administration → Integrations** has no disconnect for GitHub.

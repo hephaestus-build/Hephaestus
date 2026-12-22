@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 @RequiredArgsConstructor
 public class ScmRepositoryAccess {
-    private final ConnectionService connections;
+    private final ConnectionQueries.ActiveSources connections;
     private final ScmItemAccess items;
     private final RepositoryRepository repositories;
     private final List<ScmTokenSource> tokens;
@@ -36,12 +36,12 @@ public class ScmRepositoryAccess {
         if (!repositories.isMonitored(workspaceId, repository.getId()))
             throw unavailable("Workspace does not monitor this repository identity");
         var connection = connections
-                .findActive(workspaceId, provider.kind())
+                .findActiveSource(workspaceId, provider.kind())
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
-        var origin = connection.getConfig().sourceOrigin(provider.kind());
+        var origin = connection.origin();
         if (origin.isEmpty() || !origin.equals(ScmOrigin.of(provider.getServerUrl())))
             throw unavailable("Repository belongs to another provider instance");
-        return new IntegrationRef(provider.kind(), workspaceId, connection.getInstanceKey(), connection.getId());
+        return new IntegrationRef(provider.kind(), workspaceId, connection.instanceKey(), connection.connectionId());
     }
 
     /** A mirror that an authorized workspace reads: its key, its clone URL and the credentials that fetch it. */

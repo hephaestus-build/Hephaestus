@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
@@ -139,8 +139,13 @@ public class GitHubGraphQlClientProvider {
     }
 
     private String credentialToken(ActiveScm credential) {
-        if (credential.config() instanceof ConnectionConfig.GitHubAppConfig app && app.installationId() != null) {
-            return appTokens.getInstallationTokenDetails(app.installationId()).token();
+        if (credential.kind() != IntegrationKind.GITHUB)
+            throw new IllegalStateException("Expected a GitHub connection");
+        var connection = credential.connection();
+        if (connection.authMode() == AuthMode.INSTALLATION_APP && connection.installationId() != null) {
+            return appTokens
+                    .getInstallationTokenDetails(connection.installationId())
+                    .token();
         }
         if (credential.bearer() != null) return credential.bearer().token();
         throw new IllegalStateException("GitHub connection has no credential");

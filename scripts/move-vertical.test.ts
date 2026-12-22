@@ -631,6 +631,16 @@ void test("the move updates external files and rejects names with no single safe
 	}
 });
 
+void test("the usage counts and the start of the review history move from each previous home", () => {
+	for (const pkg of ["practices/usage", "operations/practices/usage", "operations/usage"]) {
+		assert.equal(home(`${pkg}/UsageReleaseRepository`), "reviews/adapter");
+		assert.equal(home(`${pkg}/UsageCount`), "operations/usage/spi");
+		assert.equal(home(`${pkg}/UsageReleaser`), "operations/usage");
+	}
+	assert.equal(home("reviews/spi/ReviewHistoryStart"), "operations/settings/spi");
+	assert.equal(home("reviews/spi/ResultOutcome"), "reviews/spi");
+});
+
 void test("ports of the former core and of product feedback have one owner each", () => {
 	for (const [pkg, target] of [
 		["core/instance", "workspaces/instance"],
@@ -644,6 +654,29 @@ void test("ports of the former core and of product feedback have one owner each"
 		["productfeedback", "operations/productfeedback"],
 	] as const) {
 		assert.equal(home(`${pkg}/Port`), target);
+	}
+});
+
+void test("telemetry and evaluation move directly from both previous homes", () => {
+	for (const owner of ["core", "operations"]) {
+		for (const [pkg, recorder, dtos] of [
+			["browserfaults", "BrowserFaultRecorder", "BrowserFaultsDTOs"],
+			["webvitals", "WebVitalsMetrics", "WebVitalsDTOs"],
+		] as const) {
+			const from = `${owner}/${pkg}`;
+			assert.equal(home(`${from}/${recorder}`), "platform/telemetry");
+			assert.equal(home(`${from}/${dtos}`), "platform/telemetry");
+			assert.equal(home(`${from}/${recorder}Test`, "test"), "platform/telemetry");
+		}
+		for (const type of ["EvaluationObserver", "EvaluationProperties", "EvaluationSnapshot"]) {
+			assert.equal(home(`${owner}/evaluation/${type}`), "platform/evaluation");
+		}
+		assert.equal(
+			home(`${owner}/browserfaults/BrowserFaultsController`),
+			"operations/browserfaults",
+		);
+		assert.equal(home(`${owner}/webvitals/WebVitalsController`), "operations/webvitals");
+		assert.equal(home(`${owner}/evaluation/EvaluationController`), "operations/evaluation");
 	}
 });
 

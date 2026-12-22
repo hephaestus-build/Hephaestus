@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationClockStep;
+import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver;
+import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationSnapshot;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
