@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -89,7 +90,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     public Workspace beginConnection(long workspaceId) {
         return workspaces
                 .findUnpurgedByIdForUpdate(workspaceId)
-                .orElseThrow(() -> new IllegalStateException("Cannot start a connection for a removed workspace."));
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
     }
 
     @Override

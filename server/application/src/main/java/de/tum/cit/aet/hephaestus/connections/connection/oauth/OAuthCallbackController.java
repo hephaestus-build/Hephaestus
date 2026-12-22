@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
@@ -17,7 +18,6 @@ import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -290,12 +290,7 @@ public class OAuthCallbackController {
                             wantsJson),
                     binding);
         } catch (EntityNotFoundException e) {
-            return failure(
-                    kind.name(),
-                    ConnectFailure.WORKSPACE_NOT_FOUND,
-                    "The workspace no longer exists.",
-                    HttpStatus.NOT_FOUND,
-                    wantsJson);
+            return workspaceGone(kind, wantsJson);
         } catch (AccessForbiddenException e) {
             return notAllowed(binding, wantsJson);
         } catch (ConcurrencyFailureException e) {
@@ -362,6 +357,8 @@ public class OAuthCallbackController {
                         case ConnectFinalization.Failed f -> handleFailed(kind, binding, f, wantsJson);
                     },
                     binding);
+        } catch (EntityNotFoundException e) {
+            return workspaceGone(kind, wantsJson);
         } catch (AccessForbiddenException e) {
             return notAllowed(binding, wantsJson);
         } catch (ConcurrencyFailureException e) {
@@ -397,6 +394,15 @@ public class OAuthCallbackController {
             return refusedTarget(kind, e, wantsJson);
         }
         return redirect(properties.successRedirect());
+    }
+
+    private ResponseEntity<?> workspaceGone(IntegrationKind kind, boolean wantsJson) {
+        return failure(
+                kind.name(),
+                ConnectFailure.WORKSPACE_NOT_FOUND,
+                "The workspace no longer exists.",
+                HttpStatus.NOT_FOUND,
+                wantsJson);
     }
 
     /** Names no workspace to return to: its integration page no longer opens for this person. */
@@ -509,12 +515,7 @@ public class OAuthCallbackController {
         try {
             slug = callbackService.workspaceSlug(binding.workspaceId());
         } catch (EntityNotFoundException e) {
-            return failure(
-                    binding.kind().name(),
-                    ConnectFailure.WORKSPACE_NOT_FOUND,
-                    "The workspace no longer exists.",
-                    HttpStatus.NOT_FOUND,
-                    false);
+            return workspaceGone(binding.kind(), false);
         }
         String target = UriComponentsBuilder.fromUri(location)
                 .queryParam("workspaceSlug", slug)
