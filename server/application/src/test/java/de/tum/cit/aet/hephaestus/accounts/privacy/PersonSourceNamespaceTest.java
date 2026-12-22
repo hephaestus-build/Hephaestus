@@ -14,6 +14,22 @@ import org.junit.jupiter.api.Test;
 
 class PersonSourceNamespaceTest extends BaseUnitTest {
     @Test
+    void shouldRejectAGitLabPathBeforeBindingOrReplacingAConnection() {
+        String url = "https://gitlab.example";
+        var original = new ConnectionConfig.GitLabConfig(url, 42L, null, Set.of(), null);
+        var connection = new Connection(new Workspace(), IntegrationKind.GITLAB, url, original);
+        var equivalent = new ConnectionConfig.GitLabConfig("HTTPS://GitLab.example:443/", 42L, null, Set.of(), null);
+        connection.setConfig(equivalent);
+
+        assertThatThrownBy(() -> new PersonSourceNamespace("GITLAB", url + "/other"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> connection.setConfig(
+                        new ConnectionConfig.GitLabConfig(url + "/other", 42L, null, Set.of(), null)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(connection.getConfig()).isEqualTo(equivalent);
+    }
+
+    @Test
     void shouldNameNoInstanceForASourceThatStoresNoUrlAndPreserveExplicitSourceSpelling() {
         assertThat(PersonSourceNamespace.from("GITHUB", null)).isEmpty();
         assertThat(PersonSourceNamespace.from("GITLAB", null)).isEmpty();

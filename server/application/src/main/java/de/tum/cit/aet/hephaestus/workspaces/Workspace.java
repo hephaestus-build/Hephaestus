@@ -400,8 +400,8 @@ public class Workspace {
     // Nested Enums
 
     /**
-     * Workspace lifecycle states. A suspended workspace runs no sync and processes no webhook. A purged workspace has lost
-     * its data and stays purged: the {@code guard_workspace} trigger refuses any change of its status as well.
+     * Workspace lifecycle states. A suspended workspace runs no sync and processes no webhook, except a notice that a
+     * provider removed its app. A purged workspace has lost its data and stays purged: the {@code guard_workspace} trigger refuses any change of its status as well.
      */
     public enum WorkspaceStatus implements Lifecycle<WorkspaceStatus> {
         /** Workspace is fully operational */

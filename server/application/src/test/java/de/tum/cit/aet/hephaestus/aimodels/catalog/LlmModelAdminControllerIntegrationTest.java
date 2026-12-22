@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiModelBrand;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -22,12 +23,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -59,6 +66,15 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private LlmModelRepository llmModelRepository;
+
+    @Autowired
+    private LlmModelService models;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private LlmConnection seedConnection() {
         return llmConnectionRepository.save(LlmCatalogTestFixtures.connection("conn-" + System.nanoTime()));
@@ -394,6 +410,113 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         LlmModelDTO updated = listedModel(created.id()).orElseThrow();
         assertThat(updated.enabled()).isTrue();
         assertThat(updated.dataHandlingTier()).isEqualTo(DataHandlingTier.IN_HOUSE);
+    }
+
+    @Test
+    void shouldCompleteOnlyTheNamedModelsPriceAsInstanceAdmin() {
+        var workspace =
+                createWorkspace("price-admin", "Price admin", "price-org", AccountType.ORG, persistUser("price-owner"));
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.ADMIN);
+        var model = createModel(seedConnection().getId(), "repair-model");
+        var other = createModel(seedConnection().getId(), "other-model");
+        var price = models.updatePrice(
+                model.id(),
+                new UpdateLlmModelPriceRequestDTO(
+                        PricingMode.PRICED, BigDecimal.ONE, BigDecimal.TEN, null, null, null));
+        var body = new CompleteLlmModelPriceRequestDTO(BigDecimal.ZERO, BigDecimal.ONE);
+        completePrice(MENTOR_TOKEN, model.id(), price.getId(), body)
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        completePrice(ADMIN_TOKEN, other.id(), price.getId(), body)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        completePrice(ADMIN_TOKEN, model.id(), price.getId(), new CompleteLlmModelPriceRequestDTO(null, null))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        webTestClient
+                .get()
+                .uri("/admin/llm/models/{id}/prices/incomplete", model.id())
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].id")
+                .isEqualTo(price.getId());
+
+        transactions.executeWithoutResult(status -> {
+            models.completePrice(model.id(), price.getId(), body);
+            assertThat(completions(price.getId())).isOne();
+            status.setRollbackOnly();
+        });
+        assertThat(completions(price.getId())).isZero();
+        assertThat(Objects.requireNonNull(models.currentPrice(model.id())).getPer1mCacheReadUsd())
+                .isNull();
+
+        completePrice(ADMIN_TOKEN, model.id(), price.getId(), body)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.per1mCacheReadUsd")
+                .isEqualTo(0);
+        completePrice(ADMIN_TOKEN, model.id(), price.getId(), body)
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+        assertThat(completions(price.getId())).isOne();
+    }
+
+    @Test
+    void shouldSaveOneRateWhenTwoAdminsFillTheSameRateAtOnce() throws Exception {
+        var model = createModel(seedConnection().getId(), "contested-model");
+        var price = models.updatePrice(
+                model.id(),
+                new UpdateLlmModelPriceRequestDTO(
+                        PricingMode.PRICED, BigDecimal.ONE, BigDecimal.TEN, null, null, null));
+        var start = new CyclicBarrier(2);
+        List<Integer> statuses;
+        try (var admins = Executors.newFixedThreadPool(2)) {
+            var fills = Stream.of(BigDecimal.ONE, BigDecimal.TWO)
+                    .map(rate -> admins.submit(() -> {
+                        start.await(10, TimeUnit.SECONDS);
+                        return completePrice(
+                                        ADMIN_TOKEN,
+                                        model.id(),
+                                        price.getId(),
+                                        new CompleteLlmModelPriceRequestDTO(rate, null))
+                                .returnResult(Void.class)
+                                .getStatus()
+                                .value();
+                    }))
+                    .toList();
+            statuses =
+                    List.of(fills.get(0).get(30, TimeUnit.SECONDS), fills.get(1).get(30, TimeUnit.SECONDS));
+        }
+
+        assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+        assertThat(Objects.requireNonNull(models.currentPrice(model.id())).getPer1mCacheReadUsd())
+                .isEqualByComparingTo(statuses.get(0) == 200 ? "1" : "2");
+        assertThat(completions(price.getId())).isOne();
+    }
+
+    private WebTestClient.ResponseSpec completePrice(
+            String token, Long modelId, Long priceId, CompleteLlmModelPriceRequestDTO body) {
+        return webTestClient
+                .put()
+                .uri("/admin/llm/models/{id}/prices/{priceId}/cache-rates", modelId, priceId)
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private int completions(Long priceId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT count(*) FROM auth_event WHERE event_type = 'LLM_MODEL_PRICE_CHANGED'
+                AND details::jsonb ->> 'action' = 'complete' AND details::jsonb ->> 'priceId' = ?
+                """, Integer.class, priceId.toString()));
     }
 
     @Test
