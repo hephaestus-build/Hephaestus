@@ -219,7 +219,7 @@ export default defineConfig({
 				"gate:config-format",
 			]),
 			"format:java": run(`${gradlew} :spotlessApply :application:spotlessApply --quiet`),
-			// `format` starts Gradle only for a change that touches a file Spotless formats.
+			// `format` starts Gradle only where scripts/format-java-changed.ts needs Spotless.
 			"format:java:changed": run("node scripts/format-java-changed.ts"),
 			"format:java:check": run(`${gradlew} :spotlessCheck :application:spotlessCheck --quiet`),
 			"format:webapp": run(`vp fmt --write ${webappSources}`),

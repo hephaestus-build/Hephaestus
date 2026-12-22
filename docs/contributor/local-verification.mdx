@@ -167,6 +167,8 @@ The hook compares the same paths as `check:affected`, and runs these checks:
 - **Java format** of the changed Java files, without Gradle.
   `scripts/check-java-format.ts` starts the formatter that Spotless pins, from the Gradle cache of the machine.
   If the cache or a JDK is missing, the hook says that it did not check the Java format.
+  `vp run format` repairs the changed Java files with the same formatter.
+  It starts Gradle only for a Gradle file, or when that formatter cannot run.
 - **Lint** of the changed files.
   The lint of a TypeScript file also type-checks that file.
 - **Markdown lint** of the changed docs pages.

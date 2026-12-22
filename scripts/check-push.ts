@@ -18,7 +18,7 @@ import {
 	snapshot,
 	violations,
 } from "./check-changelog-immutability.ts";
-import { NOT_CHECKED } from "./check-java-format.ts";
+import { isFormattedJava, NOT_CHECKED } from "./check-java-format.ts";
 import { CHANGELOG_DIRECTORY, NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
@@ -169,7 +169,7 @@ export function fileChecks(paths: string[] | undefined, cwd = process.cwd()): Pu
 		{
 			name: "Java format (repair: vp run format)",
 			args: ["scripts/check-java-format.ts"],
-			files: files.filter((file) => /^server\/application\/src\/.+\.java$/u.test(file)),
+			files: files.filter((file) => isFormattedJava(file)),
 		},
 		{
 			name: "lint",

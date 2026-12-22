@@ -1,5 +1,5 @@
 // Checks the format of the named Java files without Gradle, in seconds. It runs the formatter that Spotless pins, from
-// the Gradle cache of this machine. CI runs Spotless, which decides.
+// the Gradle cache of this machine. CI runs Spotless, which decides. `vp run format` repairs through the same formatter.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -85,7 +85,13 @@ export function formatterVerdict(result: {
 	return { kind: "unavailable", reason: result.stderr.trim().split("\n")[0] ?? "" };
 }
 
-function check(files: readonly string[]): FormatterVerdict {
+/** Whether Spotless formats this file as Java (`server/application/build.gradle.kts`). */
+export function isFormattedJava(file: string): boolean {
+	return /^server\/application\/src\/(?:main|migrations|test)\/java\/.+\.java$/u.test(file);
+}
+
+/** Checks the files, or rewrites those with a wrong format. */
+export function formatJava(files: readonly string[], mode: "check" | "write"): FormatterVerdict {
 	const catalog = readFileSync(path.join(root, "server/gradle/libs.versions.toml"), "utf8");
 	const version = /^palantir-java-format = "(?<version>[^"]+)"$/mu.exec(catalog)?.groups?.version;
 	if (version === undefined) {
@@ -113,8 +119,7 @@ function check(files: readonly string[]): FormatterVerdict {
 			"--palantir",
 			// Spotless leaves long strings as they are.
 			"--skip-reflowing-long-strings",
-			"--dry-run",
-			"--set-exit-if-changed",
+			...(mode === "check" ? ["--dry-run", "--set-exit-if-changed"] : ["--replace"]),
 			...files,
 		],
 		{ cwd: root, encoding: "utf8", maxBuffer: CAPTURE_LIMIT_BYTES },
@@ -129,7 +134,7 @@ function main(): void {
 	if (files.length === 0) {
 		throw new Error("Usage: node scripts/check-java-format.ts <file>...");
 	}
-	const verdict = check(files);
+	const verdict = formatJava(files, "check");
 	if (verdict.kind === "refused") {
 		console.error(`The Java format is wrong. Run \`vp run format\`.\n${verdict.report}`);
 		process.exitCode = 1;
