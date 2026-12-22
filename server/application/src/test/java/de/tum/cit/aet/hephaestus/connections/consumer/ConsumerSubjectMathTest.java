@@ -33,6 +33,21 @@ class ConsumerSubjectMathTest extends BaseUnitTest {
         assertThat(ConsumerSubjectMath.matchesFilter(filter, subject)).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "slack.T1.workspace.app_uninstalled, true",
+        "slack.T1.workspace.tokens_revoked, true",
+        "slack.T1.workspace.team_rename, false",
+        "slack.T1.C1.message, false",
+        "slack.T1.C1.app_uninstalled, false",
+        "slack.T1.workspace.app_uninstalled.message, false",
+        "github.?.?.installation, false",
+        "outline.workspace.workspace.app_uninstalled, false"
+    })
+    void shouldRecognizeOnlySlacksRemovalNotices(String subject, boolean expected) {
+        assertThat(ConsumerSubjectMath.isRemovalNotice(subject)).isEqualTo(expected);
+    }
+
     @Nested
     @DisplayName("repositoryFilter / organizationFilter / installationAwareSubjectFilter")
     class FilterShapes {
