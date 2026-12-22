@@ -240,6 +240,7 @@ public class GitHubWorkspaceProvisioningAdapter implements ProvisioningListener 
                 : workspaces
                         .findStateByInstallationId(installationId)
                         .filter(WorkspaceSummaryQuery.WorkspaceState::active)
+                        .filter(workspace -> !installationRequests.awaitsPerson(workspace.id(), installationId))
                         .map(WorkspaceSummaryQuery.WorkspaceState::id);
         workspaceId.ifPresent(id -> afterCommit(() -> triggerInitialSync(installationId, id)));
     }

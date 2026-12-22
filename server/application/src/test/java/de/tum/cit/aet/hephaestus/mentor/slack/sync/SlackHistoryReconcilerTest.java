@@ -14,7 +14,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -27,20 +28,23 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 /** What proves that Slack no longer holds a stored message, and what must not. */
-class SlackHistoryReconcilerTest extends BaseUnitTest {
+class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract {
 
     private static final long WS = 42L;
     private static final String TEAM = "T1";
@@ -78,7 +82,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     private SlackIngestService ingest;
 
     @Mock
-    private ConnectionService connections;
+    private SlackBindings connections;
 
     private SlackChannelHistorySyncService service;
 
@@ -88,8 +92,11 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = serviceWith(properties(10, 5, 10));
-        lenient().when(connections.findSlackConfig(WS)).thenReturn(Optional.empty());
-        lenient().when(channels.findConsentState(eq(WS), anyString())).thenReturn(Optional.of(ConsentState.ACTIVE));
+        lenient().when(connections.findActiveTeamId(WS)).thenReturn(Optional.of(TEAM));
+        lenient().when(connections.retentionDays(WS)).thenReturn(30);
+        lenient()
+                .when(channels.findConsentState(eq(WS), eq(TEAM), anyString()))
+                .thenReturn(Optional.of(ConsentState.ACTIVE));
         lenient()
                 .when(channels.advanceHistoryWatermark(eq(WS), anyString(), any(), any()))
                 .thenReturn(1);
@@ -125,6 +132,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     private static SlackMonitoredChannel channel(
             String channelId, @Nullable String cursor, @Nullable Instant checkedAt) {
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
+        channel.setId(51L);
         channel.setWorkspaceId(WS);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(channelId);
@@ -176,6 +184,43 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
     private void verifyOlderReads(int count) {
         verify(slack, times(count)).fetchHistoryPage(eq(WS), eq(CHANNEL), eq(DAY_ONE), anyString(), any(), anyInt());
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.SLACK;
+    }
+
+    @Override
+    public String unlistedCopy() {
+        return AFTER_WATERMARK_2;
+    }
+
+    @Override
+    public Set<String> removedCopies(Answer answer) {
+        Set<String> removed = new HashSet<>();
+        lenient()
+                .doAnswer(call -> {
+                    removed.add(call.getArgument(2));
+                    return null;
+                })
+                .when(ingest)
+                .tombstoneMessage(eq(TEAM), eq(CHANNEL), anyString());
+        storedInWindow(row(AFTER_WATERMARK), row(AFTER_WATERMARK_2));
+        Message kept = inSlack(AFTER_WATERMARK);
+        when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(kept), "next"))
+                .thenAnswer(call -> switch (answer) {
+                    case COMPLETE -> new HistoryPage(List.of(), null);
+                    // SlackMessageServiceTest proves that the client refuses a page with more to read and no cursor.
+                    case INCOMPLETE -> throw new SlackSendException(WS, CHANNEL, "history_truncated");
+                    case SLOW -> throw new SlackSendException(WS, CHANNEL, "transport_failure");
+                    case LIMITED -> throw new SlackSendException(WS, CHANNEL, "ratelimited");
+                });
+
+        service.syncWorkspace(WS);
+
+        return removed;
     }
 
     @Test
@@ -294,7 +339,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
     @Test
     void shouldRemoveNothingWhenConsentChangesDuringTheRead() {
         storedOlder(row(DAY_ONE));
-        when(channels.findConsentState(WS, CHANNEL))
+        when(channels.findConsentState(WS, TEAM, CHANNEL))
                 .thenReturn(Optional.of(ConsentState.ACTIVE)) // the window's request
                 .thenReturn(Optional.of(ConsentState.ACTIVE)) // the first page of the older day
                 .thenReturn(Optional.of(ConsentState.PAUSED));
@@ -440,7 +485,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAConsentKickToItsChannelsWindow() {
-        service.syncChannel(WS, CHANNEL);
+        service.syncChannel(WS, 51L, () -> false);
 
         verify(messages, never()).findLiveInThreadRange(WS, CHANNEL, OLDER_FROM, WATERMARK);
     }

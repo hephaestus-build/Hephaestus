@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmConnectionAudit;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmModelAudit;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmSettingsAudit;
+import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -63,6 +64,24 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
     @Override
     public void modelPriceChanged(Long modelId, String pricingMode) {
         record(AuthEvent.EventType.LLM_MODEL_PRICE_CHANGED, details("modelId", modelId, "pricingMode", pricingMode));
+    }
+
+    @Override
+    public void modelPriceCompleted(Long modelId, Long priceId, boolean cacheRead, boolean cacheWrite) {
+        var change = details(
+                "modelId",
+                modelId,
+                "priceId",
+                priceId,
+                "action",
+                "complete",
+                "cacheRead",
+                cacheRead,
+                "cacheWrite",
+                cacheWrite);
+        boolean recorded =
+                event(AuthEvent.EventType.LLM_MODEL_PRICE_CHANGED, change).recordNowInCurrentTransaction();
+        if (!recorded) throw new ConfigAuditUnavailableException("Could not record the model price repair.");
     }
 
     @Override
