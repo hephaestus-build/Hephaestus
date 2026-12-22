@@ -107,6 +107,15 @@ export function formatJava(files: readonly string[], mode: "check" | "write"): F
 	}
 	const java =
 		process.env.JAVA_HOME === undefined ? "java" : path.join(process.env.JAVA_HOME, "bin", "java");
+	const required = readFileSync(path.join(root, ".java-version"), "utf8").trim();
+	const installed = spawnSync(java, ["--version"], { encoding: "utf8" });
+	if (Number(/\d+/u.exec(installed.stdout)?.[0] ?? 0) < Number(required)) {
+		// An older one takes a new language feature for a syntax error.
+		return {
+			kind: "unavailable",
+			reason: `It needs Java ${required}, and \`${java}\` is not that.`,
+		};
+	}
 	const result = spawnSync(
 		java,
 		[

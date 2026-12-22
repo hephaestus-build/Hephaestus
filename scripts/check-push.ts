@@ -70,12 +70,14 @@ export function toolingScopes(
 	return ["agents", ...trees];
 }
 
-export function pushScopes(paths: string[] | undefined): Exclude<Scope, "full">[] {
+export function pushScopes(
+	paths: string[] | undefined,
+	filters = ciFilters(),
+): Exclude<Scope, "full">[] {
 	const selected = new Set<Exclude<Scope, "full">>();
 	if (paths === undefined) {
 		return allScopes;
 	}
-	const filters = ciFilters();
 	for (const file of paths) {
 		if (file.startsWith("scripts/") && !/^scripts\/ci-[^/]+\.ts$/u.test(file)) {
 			const scopes = toolingScopes(file, filters);
@@ -131,6 +133,8 @@ export function pushScopeReason(paths: string[] | undefined): string {
 export interface PushCheck {
 	name: string;
 	args: string[];
+	/** Whether the exit status `NOT_CHECKED` lets the push go on. For any other check it is a failure. */
+	maySkip?: true;
 }
 
 /** The text checks of the scopes that the paths select, each one once. */
@@ -141,8 +145,12 @@ export function textChecks(paths: string[] | undefined): PushCheck[] {
 	}));
 }
 
-const matches = (file: string, globs: readonly string[]) =>
-	globs.some((glob) => path.posix.matchesGlob(file, glob));
+const undotted = (value: string) => value.replaceAll(/(?<=^|\/)\./gu, "");
+
+/** Whether a glob selects the file. As for the formatter and CI's path filters, `*` also matches a leading dot. */
+export const matchesAny = (file: string, globs: readonly string[]): boolean =>
+	globs.some((glob) => path.posix.matchesGlob(undotted(file), undotted(glob)));
+
 const script = /\.[cm]?[jt]sx?$/u;
 // Ignored files are no error: the configuration of each tool decides, as it does in CI.
 const ignoredAreFine = "--no-error-on-unmatched-pattern";
@@ -160,15 +168,16 @@ export function fileChecks(paths: string[] | undefined, cwd = process.cwd()): Pu
 		files
 			.filter((file) => file.startsWith(`${tree}/`) && script.test(file))
 			.map((file) => file.slice(tree.length + 1));
-	const selections = [
+	const selections: (PushCheck & { files: string[] })[] = [
 		{
 			name: "format (repair: vp run format)",
 			args: [cli, "fmt", "--check", ignoredAreFine],
-			files: files.filter((file) => matches(file, Object.values(formatGlobs).flat())),
+			files: files.filter((file) => matchesAny(file, Object.values(formatGlobs).flat())),
 		},
 		{
 			name: "Java format (repair: vp run format)",
 			args: ["scripts/check-java-format.ts"],
+			maySkip: true,
 			files: files.filter((file) => isFormattedJava(file)),
 		},
 		{
@@ -193,9 +202,10 @@ export function fileChecks(paths: string[] | undefined, cwd = process.cwd()): Pu
 				.map((file) => path.posix.relative("docs", file)),
 		},
 	];
-	return selections.flatMap(({ name, args, files: selected }) =>
+	return selections.flatMap(({ name, args, maySkip, files: selected }) =>
 		Array.from({ length: Math.ceil(selected.length / FILES_PER_PROCESS) }, (_, index) => ({
 			name,
+			...(maySkip === undefined ? {} : { maySkip }),
 			args: [
 				...args,
 				...selected.slice(index * FILES_PER_PROCESS, (index + 1) * FILES_PER_PROCESS),
@@ -205,7 +215,7 @@ export function fileChecks(paths: string[] | undefined, cwd = process.cwd()): Pu
 }
 
 /** Runs one check, prints what it wrote unless it passed, and returns whether the push may go on. */
-async function allows({ name, args }: PushCheck): Promise<boolean> {
+async function allows({ name, args, maySkip }: PushCheck): Promise<boolean> {
 	const started = Date.now();
 	const child = spawn(process.execPath, args, {
 		stdio: ["ignore", "pipe", "pipe"],
@@ -222,7 +232,7 @@ async function allows({ name, args }: PushCheck): Promise<boolean> {
 	let outcome = "FAILED";
 	if (child.exitCode === 0) {
 		outcome = "passed";
-	} else if (child.exitCode === NOT_CHECKED) {
+	} else if (maySkip === true && child.exitCode === NOT_CHECKED) {
 		outcome = "skipped";
 	}
 	console.log(`${outcome}  ${name}  ${Math.round((Date.now() - started) / 1000)} s`);
@@ -236,7 +246,7 @@ async function allows({ name, args }: PushCheck): Promise<boolean> {
 const PARALLEL_CHECKS = 4;
 
 /** Runs every check, a few at a time, and returns the names of those that failed. */
-async function failedChecks(checks: readonly PushCheck[]): Promise<string[]> {
+export async function failedChecks(checks: readonly PushCheck[]): Promise<string[]> {
 	const waiting = [...checks];
 	const failed = new Set<string>();
 	await Promise.all(

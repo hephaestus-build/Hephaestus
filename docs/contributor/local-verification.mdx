@@ -166,10 +166,11 @@ The hook compares the same paths as `check:affected`, and runs these checks:
 - **Format** of the changed files, with the configuration that `vp run format` uses.
 - **Java format** of the changed Java files, without Gradle.
   `scripts/check-java-format.ts` starts the formatter that Spotless pins, from the Gradle cache of the machine.
-  If the cache or a JDK is missing, the hook says that it did not check the Java format.
+  The hook says that it did not check the Java format when the cache is missing.
+  It says the same without a JDK of the version in `.java-version`.
   `vp run format` repairs the changed Java files with the same formatter.
   It starts Gradle only for a Gradle file, or when that formatter cannot run.
-- **Lint** of the changed files.
+- **Lint** of the changed source files that Oxlint reads. `oxlintTargets` in `scripts/lib/push-gates.ts` lists the paths outside `webapp/` and `extension/`.
   The lint of a TypeScript file also type-checks that file.
 - **Markdown lint** of the changed docs pages.
 - **Text checks** of the changed trees, such as the prose, the docs addresses, the API rules and the shrinking lists.
@@ -189,7 +190,8 @@ If the hook cannot read the queue, it says so and checks against `origin/main` o
 A change under `db/changelog/` or to `db/master.xml` also runs the [changelog immutability guard](./database-migration#ci-validation) against the merge base.
 It refuses a changed released change set and a new raw SQL or custom change set without a rollback.
 
-The hook runs every selected check and prints the output of those that failed.
+These two checks and the release-note check run first. If one of them refuses the push, the hook stops there.
+Otherwise the hook runs every selected check and prints the output of those that failed.
 
 To see what a push would select before you push, run `vp run check:push --plan`.
 It prints the base, the merge base, the head, and whether uncommitted or untracked changes count.

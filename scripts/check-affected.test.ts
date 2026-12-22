@@ -14,11 +14,12 @@ import {
 	clusterGlobs,
 	commandsFor,
 	parseBase,
+	pathFilters,
 	scopesFor,
 	serverDocs,
 	touchesCluster,
 } from "./check-affected.ts";
-import { textChecks } from "./check-push.ts";
+import { matchesAny, pushScopes, textChecks } from "./check-push.ts";
 import {
 	environmentForGitFixture,
 	environmentWithoutGitRepository,
@@ -169,13 +170,6 @@ await test("generated files select the trees that read them, not every scope", (
 	);
 });
 
-// The action behind the filters also matches names that start with a dot; `matchesGlob` does not.
-const undotted = (value: string) => value.replaceAll(/(?<=^|\/)\./gu, "");
-
-/** Whether a path filter's glob selects a file. */
-const selects = (glob: string, file: string) =>
-	path.posix.matchesGlob(undotted(file), undotted(glob));
-
 /** The globs of one path filter in `cicd.yml`, without its comment lines. */
 async function filterGlobs(name: string): Promise<string[]> {
 	const workflow = await readFile(".github/workflows/cicd.yml", "utf8");
@@ -210,10 +204,7 @@ await test("the CI extension filters select every webapp input the extension imp
 			if (name === "extension-e2e" && file.startsWith("webapp/tools/oxlint/")) {
 				continue;
 			}
-			assert.ok(
-				webappGlobs.some((glob) => selects(glob, file)),
-				`the ${name} filter must select ${file}`,
-			);
+			assert.ok(matchesAny(file, webappGlobs), `the ${name} filter must select ${file}`);
 		}
 		for (const glob of webappGlobs.filter((entry) => !entry.startsWith("webapp/tools/oxlint/"))) {
 			const sample = glob.replace("**", "a.ts");
@@ -261,32 +252,41 @@ await test("selects the webapp for the server resources its tests and stories re
 	for (const file of [...serverInputsOfTheWebapp, ...serverAliasesOfTheWebapp]) {
 		const scopes = scopesFor([file]);
 		assert.ok(scopes.includes("server") && scopes.includes("webapp"), file);
-		assert.ok(
-			globs.some((glob) => selects(glob, file)),
-			`the webapp filter must select ${file}`,
-		);
+		assert.ok(matchesAny(file, globs), `the webapp filter must select ${file}`);
 	}
 });
 
-await test("every tracked file selects a quality leg, so a check never runs only on a contributor's machine", async () => {
-	const filters = await Promise.all(
-		["server", "webapp", "extension", "tooling"].map(async (name) => filterGlobs(name)),
-	);
-	const globs = filters.flat();
+await test("each tracked file selects the CI leg that runs the checks of its hook scopes", async () => {
+	const filters = pathFilters(await readFile(".github/workflows/cicd.yml", "utf8"));
+	const legOf = {
+		agents: "tooling",
+		apps: "tooling",
+		changesets: "tooling",
+		docs: "tooling",
+		extension: "extension",
+		server: "server",
+		webapp: "webapp",
+	};
+	const every = pushScopes(undefined).length;
 	const files = execFileSync("git", ["ls-files", "-z"], {
 		encoding: "utf8",
 		env: environmentWithoutGitRepository(),
 		maxBuffer: CAPTURE_LIMIT_BYTES,
 	});
-	assert.deepEqual(
-		files
-			.split("\0")
-			.filter(
-				(file) =>
-					file !== "" && !file.startsWith(".idea/") && !globs.some((glob) => selects(glob, file)),
-			),
-		[],
-	);
+	const missing = files.split("\0").flatMap((file) => {
+		// No check reads the editor settings. The job `Generated API` generates the specification again.
+		if (file === "" || file.startsWith(".idea/") || file === "server/openapi.yaml") {
+			return [];
+		}
+		const scopes = pushScopes([file], filters);
+		// A file that selects every scope is one whose readers the hook does not know. The leg of the repository checks
+		// always judges it, and the tree legs judge it where their filters name it.
+		const legs = scopes.length === every ? ["tooling"] : scopes.map((scope) => legOf[scope]);
+		return [...new Set(legs)]
+			.filter((leg) => !matchesAny(file, filters[leg] ?? []))
+			.map((leg) => `${leg}: ${file}`);
+	});
+	assert.deepEqual(missing, []);
 });
 
 await test("combines independent workspaces", () => {
@@ -353,10 +353,7 @@ await test("selects the tooling tests for the bundled catalog and guidance they 
 		[`${practices}default-catalog.json`, ["agents", "server", "webapp"]],
 	] as const) {
 		assert.deepEqual(scopesFor([file]), scopes, file);
-		assert.ok(
-			globs.some((glob) => selects(glob, file)),
-			`the tooling filter must select ${file}`,
-		);
+		assert.ok(matchesAny(file, globs), `the tooling filter must select ${file}`);
 	}
 });
 
@@ -371,7 +368,7 @@ await test("selects the server and its image for the feedback writing guide that
 	for (const filter of ["server", "server-image"]) {
 		const globs = await filterGlobs(filter);
 		assert.ok(
-			globs.some((glob) => selects(glob, FEEDBACK_WRITING_GUIDE)),
+			matchesAny(FEEDBACK_WRITING_GUIDE, globs),
 			`the ${filter} filter must select ${FEEDBACK_WRITING_GUIDE}`,
 		);
 	}
@@ -390,10 +387,7 @@ await test("a docs page that a server test reads selects the server checks local
 	for (const page of serverDocs) {
 		assert.deepEqual(scopesFor([page]), ["docs", "server"], page);
 		// CI is the only place that runs the architecture tier, so a page outside this filter goes unchecked.
-		assert.ok(
-			globs.some((glob) => selects(glob, page)),
-			`the server filter in cicd.yml must select ${page}`,
-		);
+		assert.ok(matchesAny(page, globs), `the server filter in cicd.yml must select ${page}`);
 	}
 });
 

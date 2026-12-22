@@ -14,8 +14,10 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { type ChangelogSnapshot, LEGACY_OWNER_POLICIES } from "./check-changelog-immutability.ts";
+import { NOT_CHECKED } from "./check-java-format.ts";
 import {
 	changelogProblems,
+	failedChecks,
 	fileChecks,
 	parsePushArguments,
 	pushScopeReason,
@@ -143,6 +145,34 @@ void test("format and lint read only the changed files, each with the configurat
 	assert.equal(selected["Markdown lint"]?.at(-1), "contributor/ci-cd.mdx");
 	// Without a merge base the changed files are unknown.
 	assert.deepEqual(fileChecks(undefined), []);
+});
+
+void test("a hidden folder and a dot file at the root are format-checked", () => {
+	const [format] = fileChecks([".oxlintrc.json", "webapp/.storybook/preview.tsx"]);
+	assert.deepEqual(format?.args.slice(-2), [".oxlintrc.json", "webapp/.storybook/preview.tsx"]);
+});
+
+/** A check that ends with this exit status. */
+const exits = (status: number, maySkip?: true) => ({
+	name: `${status} ${maySkip ?? false}`,
+	args: ["--eval", `process.exit(${status})`],
+	...(maySkip === undefined ? {} : { maySkip }),
+});
+
+void test("only the Java format check may say that it did not check", async () => {
+	assert.deepEqual(
+		await failedChecks([exits(0), exits(1, true), exits(NOT_CHECKED), exits(NOT_CHECKED, true)]),
+		["1 true", `${NOT_CHECKED} false`],
+	);
+	const skippable = [
+		...textChecks(undefined),
+		...fileChecks([
+			"scripts/check-push.ts",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/Application.java",
+			"webapp/src/main.tsx",
+		]),
+	].filter(({ maySkip }) => maySkip === true);
+	assert.deepEqual(names(skippable), ["Java format (repair: vp run format)"]);
 });
 
 void test("a change selects the text checks of the trees that CI runs for it", () => {
@@ -638,7 +668,11 @@ void test("a push that touches a changelog runs the changelog guard of CI, and a
 	assert.notDeepEqual(changelogProblems([LEGACY_OWNER_POLICIES], "base", read), []);
 	reads.length = 0;
 	assert.deepEqual(
-		changelogProblems(["server/application/src/main/java/A.java", "docs/a.mdx"], "base", read),
+		changelogProblems(
+			["server/application/src/main/java/de/tum/cit/aet/hephaestus/Application.java", "docs/a.mdx"],
+			"base",
+			read,
+		),
 		[],
 	);
 	assert.deepEqual(reads, []);
