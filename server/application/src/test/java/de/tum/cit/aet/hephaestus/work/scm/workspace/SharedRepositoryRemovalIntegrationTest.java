@@ -160,6 +160,28 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         assertThat(repositories.isMonitored(keeping.workspaceId(), mirror.id())).isTrue();
     }
 
+    /** A project can move before its shared row records the new path. Only its provider's id names it until then. */
+    @Test
+    void shouldKeepAMovedRepositoryUntilTheWorkspaceThatMonitorsItsNewPathStops() {
+        Mirror mirror = mirror();
+        Tenant leaving = tenantMonitoring(mirror);
+        Tenant keeping = tenantMonitoring(mirror);
+        var moved = monitors.findOneByWorkspaceIdAndNativeId(
+                        keeping.workspaceId(), mirror.repository().getNativeId())
+                .orElseThrow();
+        moved.setNameWithOwner("new-org/" + mirror.repository().getName());
+        monitors.saveAndFlush(moved);
+
+        remove(leaving, mirror);
+
+        assertThat(repositories.findById(mirror.id())).isPresent();
+        assertThat(issues.existsById(mirror.issueId())).isTrue();
+
+        remove(keeping, mirror);
+
+        assertErased(mirror);
+    }
+
     /**
      * The gate holds the lower repository, so both removals wait for it. A removal that locked in the order of its
      * list would hold the higher repository by then, and the other one would wait for that one after the gate opens.

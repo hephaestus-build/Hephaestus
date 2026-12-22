@@ -65,7 +65,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
 
     /** The live removal's own write, events and orphan sweep. */
     private void removeMonitor(long workspaceId, long monitorId) {
-        List<Long> repositoryIds = monitorSources.sourceRepositoryIds(monitorId);
+        List<Long> repositoryIds = monitorSources.removalRepositoryIds(monitorId);
         monitorCommands.remove(workspaceId, monitorId);
         // Only the workspace's own set drops a monitor: one of another workspace is still there, and keeps its index.
         if (monitorSources.exists(monitorId)) return;

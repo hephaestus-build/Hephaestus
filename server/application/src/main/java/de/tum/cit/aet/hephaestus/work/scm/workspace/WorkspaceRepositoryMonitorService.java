@@ -323,12 +323,7 @@ public class WorkspaceRepositoryMonitorService {
 
     private MonitorRemoval removalOf(RepositoryToMonitor monitor, boolean withdrawal) {
         long monitorId = monitor.getId();
-        return new MonitorRemoval(
-                monitorId,
-                withdrawal
-                        ? monitorSources.withdrawalRepositoryIds(monitorId)
-                        : monitorSources.sourceRepositoryIds(monitorId),
-                withdrawal);
+        return new MonitorRemoval(monitorId, monitorSources.removalRepositoryIds(monitorId), withdrawal);
     }
 
     /** A caller passes all removals of its transaction in one call: {@link UnusedRepositories#lockForRemoval}. */
@@ -598,7 +593,7 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     private void deleteRepositoryMonitor(long workspaceId, long monitorId, boolean retainIndex) {
-        List<Long> repositoryIds = monitorSources.sourceRepositoryIds(monitorId);
+        List<Long> repositoryIds = monitorSources.removalRepositoryIds(monitorId);
         monitorCommands.remove(workspaceId, monitorId);
         if (!retainIndex) {
             journal.record(
