@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentifierClaim;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProviderAccountCreation;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
@@ -21,6 +20,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +45,9 @@ public class AccountProvisioningService {
 
     /** The refusal code for a stored identity that may belong to an earlier holder of the provider's user ID. */
     public static final String IDENTITY_UNCERTAIN = "identity_uncertain";
+
+    /** The provider's clock and ours can differ, and a member sync can file a person seconds after their account. */
+    private static final Duration CLOCK_DIFFERENCE = Duration.ofMinutes(5);
 
     private static final Logger log = LoggerFactory.getLogger(AccountProvisioningService.class);
 
@@ -139,9 +142,11 @@ public class AccountProvisioningService {
         if (!writeFence.holdForWrite(List.of(verifiedIdentity))) {
             throw new OAuth2AuthenticationException("identity_processing_suppressed");
         }
+        // Before any read of the identity, and held until the transaction ends. No other sign-in, link or member sync
+        // can store or claim the identity between what this one reads and what it writes.
+        identityRepository.lockOwnership(
+                new Long[] {providerId}, new String[] {subject}, new String[] {verifiedIdentity.teamKey()});
         if (provider.getType().linksDirectly()) {
-            identityRepository.lockOwnership(
-                    new Long[] {providerId}, new String[] {subject}, new String[] {verifiedIdentity.teamKey()});
             if (mode != AuthIntentCookie.Intent.Mode.LINK)
                 return signInDirectly(provider, verifiedIdentity, allowCreation);
             if (intent == null || intent.linkingAccountId() == null)
@@ -241,7 +246,10 @@ public class AccountProvisioningService {
         String teamId = verifiedIdentity.teamId();
         // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
         String bootstrapLogin = oidc ? null : loginOf(principal);
-        var creation = providerAccountCreation(provider.getType(), principal);
+        // GitHub and GitLab state the date in the user that every sign-in reads. Hephaestus reads none from the others.
+        boolean statesCreation = provider.getType() == LoginProvider.ProviderType.GITHUB
+                || provider.getType() == LoginProvider.ProviderType.GITLAB;
+        Instant accountCreatedAt = statesCreation ? accountCreatedAt(principal) : null;
         @Nullable Long linkingAccountId = null;
         if (mode == AuthIntentCookie.Intent.Mode.LINK) {
             if (intent == null || intent.linkingAccountId() == null) {
@@ -249,8 +257,7 @@ public class AccountProvisioningService {
             }
             linkingAccountId = intent.linkingAccountId();
         }
-        // Before the first write, and for claimed accounts too.
-        people.requireSamePerson(verifiedIdentity, creation);
+        if (statesCreation) requireSamePerson(verifiedIdentity, accountCreatedAt, linkingAccountId);
         if (linkingAccountId != null) people.releaseDisconnectedLinks(verifiedIdentity, linkingAccountId);
         Identity link = identityRepository
                 .findActiveByProviderSubject(providerId, subject, teamId)
@@ -268,15 +275,14 @@ public class AccountProvisioningService {
             if (linkingAccountId != null && accountId != linkingAccountId) {
                 if (account.getStatus() != Account.Status.UNCLAIMED)
                     throw new AccountLinkConflictException(registrationId, subject, accountId);
-                people.absorbUnclaimed(
-                        new VerifiedAccountClaim(linkingAccountId, accountId, verifiedIdentity, creation));
+                people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, accountId, verifiedIdentity));
                 // Bulk absorption can detach the identity read before the move.
                 accountId = linkingAccountId;
                 account = accountRepository.findById(accountId).orElseThrow();
                 absorbed = true;
             }
             if ((absorbed || account.getStatus() == Account.Status.UNCLAIMED || reactivated)
-                    && people.claim(verifiedIdentity, creation) != accountId) {
+                    && people.claim(verifiedIdentity) != accountId) {
                 throw new OAuth2AuthenticationException("identity_processing_suppressed");
             }
             requireActiveAccountForWrite(accountId);
@@ -293,16 +299,14 @@ public class AccountProvisioningService {
         }
 
         if (linkingAccountId != null) {
-            // The link took the identity's key before it looked for a record, so it stores the first one itself.
-            var firstRecord = new ProviderAccountCreation.NotCompared();
             long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject))
                     .requireAccountId();
             requireActiveAccountForWrite(linkingAccountId);
             if (sourceId != linkingAccountId) {
-                people.absorbUnclaimed(
-                        new VerifiedAccountClaim(linkingAccountId, sourceId, verifiedIdentity, firstRecord));
+                people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, sourceId, verifiedIdentity));
             }
-            people.claim(verifiedIdentity, firstRecord);
+            people.claim(verifiedIdentity);
+            storedNotBefore(accountCreatedAt, verifiedIdentity);
             Account account = accountRepository.findById(linkingAccountId).orElseThrow();
             var linked = identityRepository
                     .findActiveByProviderSubject(providerId, subject, teamId)
@@ -324,7 +328,8 @@ public class AccountProvisioningService {
             account.setPrimaryEmailVerifiedAt(clock.instant());
         }
         Identity newLink = newIdentity(account, providerId, subject, teamId);
-        Account created = accountJitCreator.create(account, newLink, creation);
+        Account created = accountJitCreator.create(account, newLink);
+        storedNotBefore(accountCreatedAt, verifiedIdentity);
         log.info(
                 "auth.success: resolved accountId={} via provider={} emailVerified={}",
                 created.getId(),
@@ -415,19 +420,48 @@ public class AccountProvisioningService {
     }
 
     /**
-     * GitHub and GitLab state the date in the user that every sign-in reads. Hephaestus reads no date from the other
-     * providers.
+     * Refuses an identity that can belong to an earlier holder of the provider's user ID. A provider creates an account
+     * before Hephaestus stores its identity, so a later creation date names another provider account. Without a date, an
+     * identity stays with the account that its person already uses, so that a fault at the provider locks nobody out.
+     * Nobody else gets it.
      */
-    private static ProviderAccountCreation providerAccountCreation(
-            LoginProvider.ProviderType provider, OAuth2User principal) {
-        if (provider != LoginProvider.ProviderType.GITHUB && provider != LoginProvider.ProviderType.GITLAB)
-            return new ProviderAccountCreation.NotCompared();
+    private void requireSamePerson(
+            PersonIdentity identity, @Nullable Instant accountCreatedAt, @Nullable Long linkingAccountId) {
+        for (Identity stored :
+                identityRepository.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey())) {
+            if (accountCreatedAt != null) {
+                if (accountCreatedAt.isAfter(stored.getLinkedAt().plus(CLOCK_DIFFERENCE)))
+                    throw uncertain(stored, "the provider account is newer than the stored identity");
+                continue;
+            }
+            Account owner = stored.getAccount();
+            if (owner.getStatus() == Account.Status.UNCLAIMED
+                    || (linkingAccountId != null && !linkingAccountId.equals(owner.getId())))
+                throw uncertain(stored, "the provider stated no creation date");
+            log.warn("auth.claim: not compared, the provider stated no creation date identityId={}", stored.getId());
+        }
+    }
+
+    private static OAuth2AuthenticationException uncertain(Identity stored, String reason) {
+        log.warn("auth.claim: refused, {} identityId={}", reason, stored.getId());
+        return new OAuth2AuthenticationException(IDENTITY_UNCERTAIN);
+    }
+
+    /** For an identity that this sign-in stored itself: if the provider's clock is ahead, the next sign-in agrees. */
+    private void storedNotBefore(@Nullable Instant accountCreatedAt, PersonIdentity identity) {
+        if (accountCreatedAt != null)
+            identityRepository.raiseLinkedAt(
+                    identity.providerId(), identity.subject(), identity.teamKey(), accountCreatedAt);
+    }
+
+    /** The date that the provider states, or null if it states none that can be read. */
+    private static @Nullable Instant accountCreatedAt(OAuth2User principal) {
         String createdAt = stringAttr(principal, "created_at");
-        if (createdAt == null) return new ProviderAccountCreation.Missing();
+        if (createdAt == null) return null;
         try {
-            return new ProviderAccountCreation.At(Instant.parse(createdAt));
+            return Instant.parse(createdAt);
         } catch (DateTimeException notADate) {
-            return new ProviderAccountCreation.Missing();
+            return null;
         }
     }
 

@@ -55,7 +55,7 @@ export function callbackErrorMessage(error: string): string {
 		return "An instance admin blocked this account, so it cannot sign in. Ask your instance admin to unblock it.";
 	}
 	if (error === "identity_uncertain") {
-		return "We could not confirm that this account is yours. Write to your instance’s privacy contact.";
+		return "We could not confirm that this account is yours. Write to the privacy contact that your instance’s privacy notice names.";
 	}
 	return "We could not finish signing you in. Try again.";
 }

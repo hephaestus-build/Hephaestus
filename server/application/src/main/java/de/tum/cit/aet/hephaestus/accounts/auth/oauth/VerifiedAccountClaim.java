@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProviderAccountCreation;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -13,5 +12,4 @@ public final class VerifiedAccountClaim {
     private final long claimedAccountId;
     private final long unclaimedAccountId;
     private final PersonIdentity identity;
-    private final ProviderAccountCreation creation;
 }

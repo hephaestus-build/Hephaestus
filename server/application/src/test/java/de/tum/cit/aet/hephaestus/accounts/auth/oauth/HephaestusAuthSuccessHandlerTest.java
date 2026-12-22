@@ -295,6 +295,12 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
         handler.onAuthenticationSuccess(githubRequest(), response, oauthToken("subject"));
         assertThat(response.getRedirectedUrl()).isEqualTo("/auth/error?code=" + code);
         verify(jwtIssuer, never()).issue(any(), any(), any());
+        ArgumentCaptor<AuthEventData> event = ArgumentCaptor.forClass(AuthEventData.class);
+        verify(authEventWriter).write(event.capture());
+        assertThat(event.getValue().type()).isEqualTo(AuthEvent.EventType.IDENTITY_LINKED);
+        assertThat(event.getValue().result()).isEqualTo(AuthEvent.Result.FAILURE);
+        assertThat(event.getValue().accountId()).isEqualTo(42L);
+        assertThat(event.getValue().failureReason()).isEqualTo(code);
     }
 
     @Test

@@ -75,7 +75,14 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -184,6 +191,26 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(second.location()).doesNotContain("/auth/error");
         assertThat(second.sessionCookie()).isTrue();
         assertThat(onlyIdentity(registration, subject).accountId()).isEqualTo(identity.accountId());
+    }
+
+    /** Asks the store that the callback's own filter writes to, so it fails if the sign-in keeps its tokens there. */
+    @Test
+    void shouldKeepNoProviderTokensOfAFinishedSignIn() {
+        String registration = provider("tokens");
+        SignIn finished = signIn(registration, null, UnaryOperator.identity());
+        assertThat(finished.sessionCookie()).isTrue();
+        var callback = context.getBean("oauthLoginSecurityFilterChain", SecurityFilterChain.class).getFilters().stream()
+                .filter(OAuth2LoginAuthenticationFilter.class::isInstance)
+                .findFirst()
+                .orElseThrow();
+        var clients = (OAuth2AuthorizedClientRepository)
+                Objects.requireNonNull(ReflectionTestUtils.getField(callback, "authorizedClientRepository"));
+
+        assertThat(clients.<OAuth2AuthorizedClient>loadAuthorizedClient(
+                        registration,
+                        new TestingAuthenticationToken(finished.subject(), "n/a", "ROLE_USER"),
+                        new MockHttpServletRequest()))
+                .isNull();
     }
 
     @Test

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -10,20 +11,21 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProviderAccountCreation;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import jakarta.persistence.EntityManager;
+import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +37,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -60,12 +63,20 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
     private static final Instant STORED = Instant.parse("2026-03-01T10:00:00Z");
     private static final String OLDER = "2024-01-05T08:00:00Z";
     private static final String NEWER = "2026-06-01T08:00:00Z";
+    private static final String CLIENT_ID = "ijkajblcbajjpjbknfgdiiiljipafiko";
+    private static final String CLIENT_CALLBACK = "https://" + CLIENT_ID + ".chromiumapp.org/callback";
 
     @Autowired
     private AccountProvisioningService service;
 
     @Autowired
     private HephaestusAuthSuccessHandler handler;
+
+    @Autowired
+    private HephaestusAuthFailureHandler failureHandler;
+
+    @Autowired
+    private AuthIntentCookie intentCookie;
 
     @Autowired
     private ProviderBinding providerBinding;
@@ -168,28 +179,117 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
     @ParameterizedTest
     @CsvSource(
             nullValues = "missing",
-            value = {"missing", "yesterday"})
+            value = {"CLAIMED, missing", "CLAIMED, yesterday", "INSTANCE_ADMIN, missing", "DISCONNECTED, missing"})
     void shouldSignInAKnownPersonWithAWarningWhenTheProviderStatesNoDate(
-            @Nullable String createdAt, CapturedOutput output) {
+            Known known, @Nullable String createdAt, CapturedOutput output) {
         register("git", LoginProvider.ProviderType.GITLAB);
-        long account = knownPerson(Known.CLAIMED);
+        long account = knownPerson(known);
 
         assertThat(signIn("git", createdAt).account().getId()).isEqualTo(account);
 
+        assertThat(roleOf(account)).isEqualTo(known == Known.INSTANCE_ADMIN ? "APP_ADMIN" : "USER");
+        assertThat(identities.findActiveByAccountId(account)).hasSize(1);
         assertThat(output).contains("auth.claim: not compared");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = OLDER)
+    void shouldNameTheBlockWhenTheAccountIsBlockedAndTheProviderAccountIsNotNewer(@Nullable String createdAt) {
+        register("git", LoginProvider.ProviderType.GITLAB);
+        knownPerson(Known.BLOCKED);
+
+        assertThatThrownBy(() -> signIn("git", createdAt))
+                .isInstanceOfSatisfying(
+                        OAuth2AuthenticationException.class,
+                        refusal -> assertThat(refusal.getError().getErrorCode()).isEqualTo("account_blocked"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRecordOnlyTheFailedSignInAndAnswerWithTheReasonWhenTheMatchIsUncertain(boolean installedClient)
+            throws IOException {
+        register("git", LoginProvider.ProviderType.GITLAB);
+        syncMember("git");
+        var before = rows();
+        var request = new MockHttpServletRequest();
+        if (installedClient) {
+            var intent = new MockHttpServletResponse();
+            intentCookie.write(
+                    intent,
+                    AuthIntentCookie.Intent.client(new AuthIntentCookie.Intent.ClientRequest(
+                            CLIENT_ID, CLIENT_CALLBACK, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "state-1")));
+            request.setCookies(intent.getCookies());
+        }
+        var response = new MockHttpServletResponse();
+
+        // The login filter passes the refusal of the success handler on to the failure handler.
+        var refusal = catchThrowableOfType(
+                OAuth2AuthenticationException.class,
+                () -> handler.onAuthenticationSuccess(request, response, token(user(NEWER))));
+        failureHandler.onAuthenticationFailure(request, response, refusal);
+
+        var after = new ArrayList<>(rows());
+        assertThat(after).containsAll(before);
+        after.removeAll(before);
+        assertThat(after)
+                .singleElement()
+                .asString()
+                .startsWith("event ")
+                .contains("LOGIN_FAILED")
+                .contains("identity_uncertain")
+                .doesNotContain("Newcomer");
+        assertNoSession(response);
+        if (installedClient)
+            assertThat(response.getRedirectedUrl())
+                    .startsWith(CLIENT_CALLBACK + "?")
+                    .contains("error=identity_uncertain")
+                    .doesNotContain("code=");
+        else assertThat(response.getRedirectedUrl()).endsWith("/auth/error?code=identity_uncertain");
+    }
+
+    /** A provider's clock that is ahead must not lock a person out of the account that they just created. */
+    @Test
+    void shouldAcceptTheSecondSignInWhenTheProviderClockIsAhead() {
+        register("git", LoginProvider.ProviderType.GITLAB);
+        String ahead = Instant.now().plus(10, ChronoUnit.MINUTES).toString();
+
+        long first = accountId(signIn("git", ahead).account());
+
+        assertThat(accountId(signIn("git", ahead).account())).isEqualTo(first);
+    }
+
+    @Test
+    void shouldAcceptTheSignInAfterAConnectWhenTheProviderClockIsAhead() {
+        register("git", LoginProvider.ProviderType.GITLAB);
+        long target = accountId(accounts.saveAndFlush(new Account("Signed-in developer")));
+        String ahead = Instant.now().plus(10, ChronoUnit.MINUTES).toString();
+
+        assertThat(provision("git", user(ahead), AuthIntentCookie.Intent.link(target, null))
+                        .identityLinked())
+                .isTrue();
+
+        assertThat(accountId(signIn("git", ahead).account())).isEqualTo(target);
     }
 
     private void assertRefusedWithoutAChange(@Nullable String createdAt) {
         var before = rows();
         var response = new MockHttpServletResponse();
-        var user = user(createdAt);
-        var token = new ProviderBoundToken(user, user.getAuthorities(), "git", rowVersion("git"));
 
-        assertRefused(() -> handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, token));
+        assertRefused(
+                () -> handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, token(user(createdAt))));
 
         assertThat(rows()).isEqualTo(before);
+        assertNoSession(response);
+    }
+
+    private static void assertNoSession(MockHttpServletResponse response) {
         assertThat(response.getCookies())
                 .noneSatisfy(cookie -> assertThat(cookie.getMaxAge()).isPositive());
+    }
+
+    private ProviderBoundToken token(OAuth2User user) {
+        return new ProviderBoundToken(user, user.getAuthorities(), "git", rowVersion("git"));
     }
 
     /** Hephaestus reads no account date of an OpenID Connect provider, whatever claims its ID token has. */
@@ -209,8 +309,10 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
         assertThat(result.account().getId()).isEqualTo(synced);
     }
 
-    @Test
-    void shouldAbsorbTheSyncedRecordOnlyWhenTheLinkedProviderAccountIsNotNewer() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = NEWER)
+    void shouldAbsorbTheSyncedRecordOnlyWhenTheLinkedProviderAccountIsKnownNotToBeNewer(@Nullable String uncertain) {
         register("git", LoginProvider.ProviderType.GITLAB);
         long synced = syncMember("git");
         long target = accountId(accounts.saveAndFlush(new Account("Signed-in developer")));
@@ -223,7 +325,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
         var before = rows();
         var link = AuthIntentCookie.Intent.link(target, null);
 
-        assertRefused(() -> provision("git", user(NEWER), link));
+        assertRefused(() -> provision("git", user(uncertain), link));
 
         assertThat(rows()).isEqualTo(before);
 
@@ -234,8 +336,40 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
                 .satisfies(row -> assertThat(row.getProviderUserKey()).isEqualTo(SUBJECT));
     }
 
+    /** Without a date, nothing says that the provider account is still the one that the other account connected. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Known.class,
+            names = {"CLAIMED", "DISCONNECTED"})
+    void shouldNotConnectTheIdentityOfAnotherAccountWhenTheProviderStatesNoDate(Known known) {
+        register("git", LoginProvider.ProviderType.GITLAB);
+        knownPerson(known);
+        long target = accountId(accounts.saveAndFlush(new Account("Signed-in developer")));
+        var before = rows();
+
+        assertRefused(() -> provision("git", user(null), AuthIntentCookie.Intent.link(target, null)));
+
+        assertThat(rows()).isEqualTo(before);
+    }
+
     @Test
-    void shouldReconnectADisconnectedIdentityOnlyWhenTheProviderAccountIsNotNewer() {
+    void shouldMoveTheDisconnectedIdentityOfAnotherAccountWhenTheProviderAccountIsNotNewer() {
+        register("git", LoginProvider.ProviderType.GITLAB);
+        long former = knownPerson(Known.DISCONNECTED);
+        long target = accountId(accounts.saveAndFlush(new Account("Signed-in developer")));
+
+        assertThat(provision("git", user(OLDER), AuthIntentCookie.Intent.link(target, null))
+                        .identityLinked())
+                .isTrue();
+
+        assertThat(identities.findByAccount_Id(former)).isEmpty();
+        assertThat(identities.findActiveByAccountId(target)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = OLDER)
+    void shouldReconnectADisconnectedIdentityOnlyWhenTheProviderAccountIsNotKnownToBeNewer(@Nullable String accepted) {
         register("git", LoginProvider.ProviderType.GITLAB);
         var link = AuthIntentCookie.Intent.link(knownPerson(Known.DISCONNECTED), null);
         var before = rows();
@@ -243,7 +377,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
         assertRefused(() -> provision("git", user(NEWER), link));
 
         assertThat(rows()).isEqualTo(before);
-        assertThat(provision("git", user(OLDER), link).identityLinked()).isTrue();
+        assertThat(provision("git", user(accepted), link).identityLinked()).isTrue();
     }
 
     @ParameterizedTest
@@ -269,26 +403,6 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
         assertThat(provision("git", user(null), AuthIntentCookie.Intent.link(target, null))
                         .identityLinked())
                 .isTrue();
-    }
-
-    static List<ProviderAccountCreation> uncertain() {
-        return List.of(new ProviderAccountCreation.At(Instant.parse(NEWER)), new ProviderAccountCreation.Missing());
-    }
-
-    /** A member sync can store the person after the sign-in looked for them and before it creates their account. */
-    @ParameterizedTest
-    @MethodSource("uncertain")
-    void shouldRefuseWhenAMemberSyncStoredTheRecordDuringTheSignIn(ProviderAccountCreation creation) {
-        register("git", LoginProvider.ProviderType.GITLAB);
-        syncMember("git");
-        var before = rows();
-        var link = new Identity();
-        link.setProviderId(providerId("git"));
-        link.setProviderUserKey(SUBJECT);
-
-        assertRefused(() -> creator.create(new Account("Newcomer"), link, creation));
-
-        assertThat(rows()).isEqualTo(before);
     }
 
     @Test
@@ -405,6 +519,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
                 SELECT 'account ' || to_jsonb(a) FROM account a
                 UNION ALL SELECT 'identity ' || to_jsonb(i) FROM identity i
                 UNION ALL SELECT 'session ' || to_jsonb(j) FROM issued_jwt j
+                UNION ALL SELECT 'handoff ' || to_jsonb(h) FROM client_sign_in_handoff h
                 UNION ALL SELECT 'event ' || to_jsonb(e) FROM auth_event e
                 ORDER BY 1
                 """, String.class);

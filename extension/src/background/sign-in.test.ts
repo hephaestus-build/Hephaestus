@@ -45,7 +45,7 @@ describe("callbackErrorMessage", () => {
 
 	it("sends a person whose identity is uncertain to the privacy contact", () => {
 		expect(callbackErrorMessage("identity_uncertain")).toBe(
-			"We could not confirm that this account is yours. Write to your instance’s privacy contact.",
+			"We could not confirm that this account is yours. Write to the privacy contact that your instance’s privacy notice names.",
 		);
 	});
 

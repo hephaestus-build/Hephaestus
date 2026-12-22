@@ -48,10 +48,5 @@ public interface PeopleRegistry {
      */
     List<String> linkedSubjects(PersonIdentity identity);
 
-    /**
-     * Gives the identity's account to the person whom the provider just authenticated. An unclaimed account can belong to
-     * somebody else if the provider account is newer than the stored identity, or if the provider states no date for it,
-     * so the claim is then refused.
-     */
-    long claim(PersonIdentity identity, ProviderAccountCreation creation);
+    long claim(PersonIdentity identity);
 }

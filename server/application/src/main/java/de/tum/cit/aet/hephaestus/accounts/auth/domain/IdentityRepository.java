@@ -145,6 +145,19 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
         """)
     int touchLastLogin(@Param("id") Long id, @Param("now") Instant now);
 
+    /** Moves the date of a stored identity up to a later one. The entity cannot: it writes the column once. */
+    @Modifying
+    @Query(value = """
+        UPDATE identity SET linked_at = :date
+         WHERE provider_id = :providerId AND provider_user_key = :subject AND team_key = :teamKey
+           AND linked_at < :date
+        """, nativeQuery = true)
+    void raiseLinkedAt(
+            @Param("providerId") long providerId,
+            @Param("subject") String subject,
+            @Param("teamKey") String teamKey,
+            @Param("date") Instant date);
+
     /**
      * Active identity links in linking order, keeping the representative actor stable when another
      * is linked.

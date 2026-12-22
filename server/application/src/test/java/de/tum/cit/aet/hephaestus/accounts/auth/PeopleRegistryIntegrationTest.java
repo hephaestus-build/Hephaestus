@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProviderAccountCreation;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -95,7 +94,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             long accountId = rosterResults.getFirst().get(30, TimeUnit.SECONDS);
             for (var result : rosterResults)
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
-            var claim = executor.submit(() -> people.claim(identity, new ProviderAccountCreation.NotCompared()));
+            var claim = executor.submit(() -> people.claim(identity));
             var roster = executor.submit(
                     () -> people.ensureHuman(identity, "Renamed developer").requireAccountId());
             assertThat(claim.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
@@ -118,8 +117,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(identities.findByExactKey(identity.providerId(), identity.subject(), "team-1"))
                 .hasSize(1);
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.UNCLAIMED);
-        assertThat(people.claim(identity, new ProviderAccountCreation.NotCompared()))
-                .isEqualTo(accountId);
+        assertThat(people.claim(identity)).isEqualTo(accountId);
         assertThat(identities
                         .findById(Objects.requireNonNull(row.getId()))
                         .orElseThrow()
@@ -132,7 +130,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var targetIdentity = identity(null);
         var sourceIdentity = gitLabIdentity();
         long targetId = people.ensureHuman(targetIdentity, "Claimed developer").requireAccountId();
-        people.claim(targetIdentity, new ProviderAccountCreation.NotCompared());
+        people.claim(targetIdentity);
         long sourceId = people.ensureHuman(sourceIdentity, "Roster developer").requireAccountId();
         var target = accounts.findById(targetId).orElseThrow();
         target.setAiChoice(AiChoice.CLOUD);
@@ -164,8 +162,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         rosterMember.setPublicActivitySeen(true);
         memberships.saveAndFlush(rosterMember);
         people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
-        assertThat(people.claim(sourceIdentity, new ProviderAccountCreation.NotCompared()))
-                .isEqualTo(targetId);
+        assertThat(people.claim(sourceIdentity)).isEqualTo(targetId);
         var merged = memberships
                 .findById(new Membership.Id(workspace.getId(), targetId))
                 .orElseThrow();
@@ -198,7 +195,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var targetIdentity = identity(null);
         var sourceIdentity = gitLabIdentity();
         long targetId = people.ensureHuman(targetIdentity, "Claimed developer").requireAccountId();
-        people.claim(targetIdentity, new ProviderAccountCreation.NotCompared());
+        people.claim(targetIdentity);
         long sourceId = people.ensureHuman(sourceIdentity, "Roster developer").requireAccountId();
         var workspace = new Workspace();
         workspace.setWorkspaceSlug("claim-order-" + UUID.randomUUID());
@@ -251,7 +248,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     void shouldPreserveDeliveredReceiptsAndRerankClaimsWhenUnclaimedAttributionIsAbsorbed() {
         var targetIdentity = identity(null);
         long targetId = people.ensureHuman(targetIdentity, "Claimed developer").requireAccountId();
-        people.claim(targetIdentity, new ProviderAccountCreation.NotCompared());
+        people.claim(targetIdentity);
         var sourceIdentity = gitLabIdentity();
         long sourceId = people.ensureHuman(sourceIdentity, "Roster developer").requireAccountId();
         var workspace = new Workspace();
@@ -280,8 +277,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
 
         people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
 
-        assertThat(people.claim(sourceIdentity, new ProviderAccountCreation.NotCompared()))
-                .isEqualTo(targetId);
+        assertThat(people.claim(sourceIdentity)).isEqualTo(targetId);
         assertThat(jdbc.queryForList("""
             SELECT last_generation FROM work_copy_generation
             WHERE workspace_id = ? AND account_id = ? ORDER BY copy_lane
@@ -328,8 +324,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                 people.ensureHuman(firstIdentity, "First claimed developer").requireAccountId();
         long secondId =
                 people.ensureHuman(secondIdentity, "Second claimed developer").requireAccountId();
-        people.claim(firstIdentity, new ProviderAccountCreation.NotCompared());
-        people.claim(secondIdentity, new ProviderAccountCreation.NotCompared());
+        people.claim(firstIdentity);
+        people.claim(secondIdentity);
         long sourceId = people.ensureHuman(sourceIdentity, "Roster developer").requireAccountId();
         var start = new CountDownLatch(1);
         var attempts = new ArrayList<Future<Long>>();
@@ -369,8 +365,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var second = identity(null);
         long firstId = people.ensureHuman(first, "First").requireAccountId();
         long secondId = people.ensureHuman(second, "Second").requireAccountId();
-        people.claim(first, new ProviderAccountCreation.NotCompared());
-        people.claim(second, new ProviderAccountCreation.NotCompared());
+        people.claim(first);
+        people.claim(second);
         assertThatThrownBy(() -> people.absorbUnclaimed(verifiedClaim(firstId, secondId, second)))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(identities.findByAccount_Id(firstId)).hasSize(1);

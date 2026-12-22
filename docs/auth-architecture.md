@@ -43,8 +43,9 @@ Each [`identity`](./auth-glossary.md) row keys an account to one provider user b
 provider user, and sign-in claims it.
 For GitHub and GitLab, every sign-in and link first passes the
 [check of the provider account](./admin/instance-admin.mdx#check-of-the-provider-account), before it writes anything.
-`PeopleRegistryService` owns the check, and repeats it when it hands over an unclaimed account, because a roster sync
-can store the identity at the same time. Slack identity resolution and account erasure use
+`AccountProvisioningService` owns the check. It first locks the identity's key until its transaction ends, so that no
+roster sync or other sign-in can store or claim the identity in between. When a sign-in or a link stores the identity
+itself, `linked_at` is the later of the server's time and the provider's date. Slack identity resolution and account erasure use
 this key rather than comparing login names.
 
 An active link to a claimed account prevents another account from linking the same identity.

@@ -385,19 +385,23 @@ A provider creates an account before Hephaestus can store its identity.
 If the provider account is more than 5 minutes newer, the identity can belong to another person, so Hephaestus refuses.
 This applies to each stored GitHub or GitLab identity, also to a disconnected one and to that of an instance admin.
 
-If GitHub or GitLab states no date that Hephaestus can read, the result depends on the account:
+If GitHub or GitLab states no date that Hephaestus can read, the result depends on the account that has the identity:
 
 - An unclaimed account stays unclaimed, and Hephaestus refuses.
-- A person who signed in before can sign in. The server log has the warning `auth.claim: not compared`.
+- A signed-in person cannot connect an identity of another account, also if that account disconnected it.
+- A person who signed in before can sign in, and can connect their own disconnected identity again.
+  The server log has the warning `auth.claim: not compared`.
 
 After a refusal, the stored account and its data stay unchanged, and the person gets no session, role or connected account.
-The person sees **We could not confirm that this account is yours**, with a link to your privacy notice.
+In a browser, the person sees **We could not confirm that this account is yours**, with a link to your privacy notice.
+The browser extension shows a message that names the privacy notice, without a link.
 
 Hephaestus makes no such check for the other providers:
 
 - **OpenID Connect:** a provider must not give the same subject to another person.
   See [OpenID Connect Core § 5.7](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability).
 - **Outline:** Outline gives each user a random UUID as the ID.
+- **Figma:** Hephaestus reads no creation date from Figma. A Figma sign-in or connection never claims an unclaimed account.
 - **Slack:** the documentation says that a user ID is unique in its workspace. It does not say if Slack can use an ID again.
 
 To answer a person whom Hephaestus refused:
@@ -409,8 +413,10 @@ To answer a person whom Hephaestus refused:
 3. Ask the administrator of the provider whether the user ID belonged to another person before.
 4. If it did, follow [After you rebuild a provider](#after-you-rebuild-a-provider).
    Never give the person the data of the stored account.
-5. If it did not, compare the clocks of the provider and of the server.
-   If the log says that the provider stated no creation date, ask the person to sign in again.
+5. If it did not, read the reason in the log.
+   If the provider stated no creation date, ask the person to try again later.
+   A wrong clock of the provider or the server can also cause a refusal.
+   A corrected clock does not change the dates that are stored.
 
 Hephaestus has no control that accepts a refused identity.
 The person can use another login provider of the instance.
