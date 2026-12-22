@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { foundPresent, imageEvents } from "./sandbox-prepull-drill.ts";
+import { foundPresent, imageEvents, isReady } from "./sandbox-prepull-drill.ts";
 
 const event = (name: string, reason: string, message: string) => ({
 	involvedObject: { name },
 	reason,
 	message,
 });
+const claim = (status?: unknown) => ({ metadata: { name: "drill" }, status });
 const image = '"ghcr.io/hephaestus-build/agent@sha256:aaaa"';
 
 await test("a sandbox counts as pre-pulled only when the kubelet found its image on the node", () => {
@@ -37,4 +38,20 @@ await test("a sandbox counts as pre-pulled only when the kubelet found its image
 	assert.equal(foundPresent(imageEvents(events, "holder")), false);
 	// A Pod without image events proves nothing.
 	assert.equal(foundPresent(imageEvents(events, "other")), false);
+});
+
+await test("a claim that its controller has not written a status to is not ready yet", () => {
+	assert.equal(isReady(claim(), "claim"), false);
+	assert.equal(isReady(claim({}), "claim"), false);
+	assert.equal(
+		isReady(claim({ conditions: [{ type: "Ready", status: "False" }] }), "claim"),
+		false,
+	);
+	assert.equal(
+		isReady(claim({ conditions: [{ type: "Finished", status: "True" }] }), "claim"),
+		false,
+	);
+	assert.equal(isReady(claim({ conditions: [{ type: "Ready", status: "True" }] }), "claim"), true);
+	// A status of another shape stops the drill: it can never become ready.
+	assert.throws(() => isReady(claim("Ready"), "claim"), /claim\.status must be a JSON object/u);
 });
