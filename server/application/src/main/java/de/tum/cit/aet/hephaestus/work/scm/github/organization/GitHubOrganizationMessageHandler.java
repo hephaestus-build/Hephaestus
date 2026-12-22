@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHan
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -96,11 +95,7 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
         }
         Optional<CurrentMembership> current = currentMembership(event);
         if (current.isEmpty()) return;
-        try {
-            handleOnce(() -> applyMembership(event, current.get()));
-        } catch (ConnectionEndedException e) {
-            log.info("Skipped organization member event: reason=connectionEnded, action={}", event.action());
-        }
+        handleOnce(() -> applyMembership(event, current.get()));
     }
 
     @Override
@@ -201,6 +196,14 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
         }
         SourceGrant grant = current.grant();
         if (current.role() != null && grant != null) {
+            Long nativeUserId = Objects.requireNonNull(userDto.getDatabaseId());
+            // Held before the person is stored, because that row commits in a transaction of its own.
+            if (!memberHold.hold(grant, new PersonIdentity(providerId, Long.toString(nativeUserId), null))) {
+                log.info(
+                        "Skipped organization member event: reason=connectionEnded, workspaceId={}",
+                        grant.workspaceId());
+                return;
+            }
             User user = userProcessor.ensureExists(userDto, providerId);
             if (user == null) {
                 // An erased person with no mirror row: there is nothing to store, and nothing stored to remove.
@@ -209,11 +212,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
                         organizationId,
                         userDto.getDatabaseId());
                 return;
-            }
-            Long nativeUserId = Objects.requireNonNull(userDto.getDatabaseId());
-            if (!memberHold.hold(grant, new PersonIdentity(providerId, Long.toString(nativeUserId), null))) {
-                // The person's row may be new: it is stored only with the membership that the connection read.
-                throw new ConnectionEndedException(grant.workspaceId());
             }
             Long userId = Objects.requireNonNull(user.getId());
             OrganizationMemberRole role = parseRole(current.role());
