@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudget;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
@@ -85,7 +86,7 @@ class ProxyCallLedger {
      * A budget refusal, with a separate reason for a report that reached its daily draft limit.
      *
      * <p>{@code purse} is the funding source of the row that the call would have opened, the one whose cap refused it;
-     * {@code null} for a report draft, which its allowance refuses, not a cap.
+     * {@code null} for a draft that failed its eligibility or daily allowance check.
      */
     static final class BudgetHeld extends RuntimeException {
         @Serial
@@ -218,8 +219,9 @@ class ProxyCallLedger {
                 runs.requireCurrent(new AgentRunFence(runId, AgentRunRef.INSTANCE_SCOPE, attempt.epoch()));
                 if (recorder.hasReportDraftCall(runId, attempt.epoch()))
                     throw new BudgetHeld(ProxyRefusal.BUDGET, null);
+                var choice = recorder.lockInstallationBudget();
                 var charge = admission.admitInstance(modelId);
-                return recorder.open(new OpenCall(
+                var open = new OpenCall(
                         null,
                         runId,
                         attempt.epoch(),
@@ -232,7 +234,8 @@ class ProxyCallLedger {
                         null,
                         charge.model(),
                         charge.price(),
-                        costBound(charge.price(), bound)));
+                        costBound(charge.price(), bound));
+                return openInstallation(choice, open);
             }));
         } catch (StaleRunException lost) {
             throw new ClaimLost(lost);
@@ -294,11 +297,17 @@ class ProxyCallLedger {
         return owners.billing(attempt.source()).rank(attempt, practiceId);
     }
 
+    private UUID openInstallation(LlmBudget.Choice choice, OpenCall open) {
+        return recorder.openInstallation(open, choice)
+                .orElseThrow(() -> new BudgetHeld(ProxyRefusal.BUDGET, UsageFundingSource.INSTANCE));
+    }
+
     private UUID probeCall(ProxyRouting routing, Bound bound, String upstreamModel) {
         UUID call = Objects.requireNonNull(ownTransaction.execute(status -> {
             var attempt = routing.attempt();
             if (attempt.runId() != null || attempt.number() != 0)
                 throw new IllegalArgumentException("A capability probe has no run or action");
+            var choice = routing.workspaceId() == null ? recorder.lockInstallationBudget() : null;
             var charge = admission.admitProbe(new LlmModelResolver.ConnectionRef(
                     routing.connectionScope(), routing.connectionId(), routing.modelId(), routing.workspaceId()));
             if (!charge.model().equals(upstreamModel))
@@ -320,6 +329,7 @@ class ProxyCallLedger {
                     null,
                     recorder.recoveryDeadline(LlmModelProbeGateway.CALL_TIMEOUT),
                     routing.connectionScope() == UsageFundingSource.INSTANCE ? routing.modelId() : null);
+            if (choice != null) return openInstallation(choice, open);
             hold(routing, open);
             return recorder.open(open);
         }));

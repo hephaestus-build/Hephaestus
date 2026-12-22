@@ -138,6 +138,20 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Query(value = "SELECT i.id FROM issue i WHERE i.id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Long> lockById(@Param("id") long id);
 
+    record ReviewRepository(
+            @Nullable Long id,
+            @Nullable Long providerId,
+            @Nullable String path) {}
+
+    /** A removed pull request and a live request without a repository have different capture outcomes. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository$ReviewRepository(
+            r.id, r.provider.id, r.nameWithOwner)
+        FROM PullRequest p LEFT JOIN p.repository r
+        WHERE p.id = :id AND p.deletedAt IS NULL
+        """)
+    Optional<ReviewRepository> findReviewRepository(@Param("id") long id);
+
     /** Pull request by id with repository eagerly fetched, for passing across transaction boundaries (e.g. logging nameWithOwner). */
     @Query("""
         SELECT p FROM PullRequest p

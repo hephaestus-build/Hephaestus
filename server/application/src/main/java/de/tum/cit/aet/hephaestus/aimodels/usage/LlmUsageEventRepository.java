@@ -72,18 +72,48 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + " AND m.enabled AND c.enabled)";
 
     /**
-     * Deletes rows older than the cutoff. A personal row of this or the previous UTC month stays even then: the personal
-     * purse sums the month from these rows, so deleting one would reopen spent capacity.
+     * Keep calls without a workspace for the current UTC month. Personal calls also keep the previous month.
+     * Deleting a call would restore capacity that the installation or personal budget has already spent.
      */
     @WorkspaceAgnostic("Retention removes expired usage rows across all workspaces")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "DELETE FROM llm_usage_event WHERE id IN (  SELECT e.id FROM llm_usage_event e"
-                    + " WHERE e.occurred_at < :cutoff AND NOT (e.source_type = 'PERSONAL_CONVERSATION'"
-                    + " AND e.occurred_at >= (date_trunc('month', timezone('UTC', now())) - interval '1 month')"
+                    + " WHERE e.occurred_at < :cutoff AND NOT (e.workspace_id IS NULL"
+                    + " AND e.occurred_at >= (date_trunc('month', timezone('UTC', now()))"
+                    + " - CASE WHEN e.source_type = 'PERSONAL_CONVERSATION' THEN interval '1 month' ELSE interval '0' END)"
                     + " AT TIME ZONE 'UTC') LIMIT :batchSize)",
             nativeQuery = true)
     int deleteExpired(@Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
+
+    /** A personal call stays personal even when erasure clears its payer. */
+    @WorkspaceAgnostic("Only instance model tests and report drafts, with no workspace or personal calls")
+    @Query(
+            value = "SELECT COALESCE(SUM(" + SPEND + "), 0) AS heldUsd,"
+                    + " COALESCE(SUM(" + CONFIRMED + "), 0) AS confirmedUsd,"
+                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.call_state = 'OPEN'), 0) AS openUsd,"
+                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED + "), 0) AS upperBoundUsd,"
+                    + " COUNT(*) FILTER (WHERE " + BOUNDED + ") AS unmeasuredCalls,"
+                    + " COALESCE(BOOL_OR(" + UNKNOWN + "), false) AS unknown"
+                    + " FROM llm_usage_event e WHERE e.funding_source = 'INSTANCE' AND e.workspace_id IS NULL"
+                    + " AND e.source_type IN ('PROBE', 'PRODUCT_FEEDBACK_DRAFT')"
+                    + " AND e.occurred_at >= :from AND e.occurred_at < :to",
+            nativeQuery = true)
+    InstallationSpend installationSpend(@Param("from") Instant from, @Param("to") Instant to);
+
+    interface InstallationSpend {
+        BigDecimal getHeldUsd();
+
+        BigDecimal getConfirmedUsd();
+
+        BigDecimal getOpenUsd();
+
+        BigDecimal getUpperBoundUsd();
+
+        long getUnmeasuredCalls();
+
+        boolean getUnknown();
+    }
 
     /**
      * The personal purse in the window {@code [from, to)}: what all personal calls count against its shared cap, what
@@ -165,12 +195,13 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             :#{#call.price().appliedPriceId()}, :#{#call.price().appliedWorkspaceModelId()}, :#{#call.appliedInstanceModelId()},
             :#{#call.price().per1mInputUsd()}, :#{#call.price().per1mOutputUsd()},
             :#{#call.price().per1mCacheReadUsd()}, :#{#call.price().per1mCacheWriteUsd()}, :#{#call.costBoundUsd()},
-            1, clock_timestamp(), clock_timestamp()
+            1, COALESCE(:at, clock_timestamp()), COALESCE(:at, clock_timestamp())
         )
         """, nativeQuery = true)
     int insertOpen(
             @Param("id") UUID id,
             @Param("call") LlmUsageRecorder.OpenCall call,
+            @Param("at") @Nullable Instant at,
             @Param("costUsd") @Nullable BigDecimal costUsd);
 
     /**
@@ -450,6 +481,18 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     long countUnpricedRuns(
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
+    String REPRICE_CANDIDATES =
+            "SELECT new de.tum.cit.aet.hephaestus.aimodels.usage.UnpricedLedgerRow(e.id, e.workspaceId, e.model,"
+                    + " e.fundingSource, e.inputTokens, e.outputTokens, e.cacheReadTokens, e.cacheWriteTokens, e.searchUnits,"
+                    + " e.appliedPriceId, e.appliedWorkspaceModelId, e.measurementVerification, e.initialPricingState,"
+                    + " e.appliedPer1mInputUsd, e.appliedPer1mOutputUsd, e.appliedPer1mCacheReadUsd, e.appliedPer1mCacheWriteUsd) FROM LlmUsageEvent e WHERE"
+                    + " e.pricingState ="
+                    + " de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
+                    + " de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification.VERIFIED AND e.unreportedCalls = 0 AND"
+                    + " (e.inputTokens > 0 OR e.outputTokens > 0 OR e.cacheReadTokens > 0 OR e.cacheWriteTokens > 0)";
+
+    String OLDEST_FIRST = " ORDER BY e.occurredAt, e.id";
+
     /**
      * Every ended UNPRICED row with a verified measurement, no unreported calls and at least one billable token, in
      * every month and across all workspaces — the repricing pass's work list. Incomplete usage is unknown spend that no
@@ -460,28 +503,21 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * can leave a month's worth of rows behind it.
      */
     @WorkspaceAgnostic("Repricing pass enumerates the instance's unpriced spend across all tenants")
-    @Query("SELECT new de.tum.cit.aet.hephaestus.aimodels.usage.UnpricedLedgerRow(e.id, e.workspaceId, e.model,"
-            + " e.fundingSource, e.inputTokens, e.outputTokens, e.cacheReadTokens, e.cacheWriteTokens, e.searchUnits,"
-            + " e.appliedPriceId, e.appliedWorkspaceModelId, e.measurementVerification, e.initialPricingState,"
-            + " e.appliedPer1mInputUsd, e.appliedPer1mOutputUsd, e.appliedPer1mCacheReadUsd, e.appliedPer1mCacheWriteUsd) FROM LlmUsageEvent e WHERE"
-            + " e.pricingState ="
-            + " de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
-            + " de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification.VERIFIED AND e.unreportedCalls = 0 AND"
-            + " (e.inputTokens > 0 OR e.outputTokens > 0 OR e.cacheReadTokens > 0 OR e.cacheWriteTokens > 0) ORDER BY"
-            + " e.occurredAt, e.id")
+    @Query(REPRICE_CANDIDATES + OLDEST_FIRST)
     List<UnpricedLedgerRow> findUnpriced(Pageable pageable);
+
+    /** The rows of {@link #findUnpriced} that this instance price was frozen on, so completing it can price them. */
+    @WorkspaceAgnostic("An instance price can cover verified calls from multiple workspaces")
+    @Query(REPRICE_CANDIDATES
+            + " AND e.fundingSource = de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource.INSTANCE"
+            + " AND e.initialPricingState = de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState.PRICED"
+            + " AND e.appliedPriceId = :priceId AND e.searchUnits = 0" + OLDEST_FIRST)
+    List<UnpricedLedgerRow> findUnpricedForPrice(@Param("priceId") long priceId, Pageable pageable);
 
     /** {@link #findUnpriced} after a row of an earlier pass, so rows that stay unpriced cannot hold every pass. */
     @WorkspaceAgnostic("Repricing pass enumerates the instance's unpriced spend across all tenants")
-    @Query("SELECT new de.tum.cit.aet.hephaestus.aimodels.usage.UnpricedLedgerRow(e.id, e.workspaceId, e.model,"
-            + " e.fundingSource, e.inputTokens, e.outputTokens, e.cacheReadTokens, e.cacheWriteTokens, e.searchUnits,"
-            + " e.appliedPriceId, e.appliedWorkspaceModelId, e.measurementVerification, e.initialPricingState,"
-            + " e.appliedPer1mInputUsd, e.appliedPer1mOutputUsd, e.appliedPer1mCacheReadUsd, e.appliedPer1mCacheWriteUsd) FROM LlmUsageEvent e WHERE"
-            + " e.pricingState ="
-            + " de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
-            + " de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification.VERIFIED AND e.unreportedCalls = 0 AND"
-            + " (e.inputTokens > 0 OR e.outputTokens > 0 OR e.cacheReadTokens > 0 OR e.cacheWriteTokens > 0) AND (e.occurredAt > :afterAt OR (e.occurredAt = :afterAt AND e.id > :afterId)) ORDER BY"
-            + " e.occurredAt, e.id")
+    @Query(REPRICE_CANDIDATES + " AND (e.occurredAt > :afterAt OR (e.occurredAt = :afterAt AND e.id > :afterId))"
+            + OLDEST_FIRST)
     List<UnpricedLedgerRow> findUnpricedAfter(
             @Param("afterAt") Instant afterAt, @Param("afterId") UUID afterId, Pageable pageable);
 

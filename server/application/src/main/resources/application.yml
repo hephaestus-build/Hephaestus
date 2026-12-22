@@ -780,6 +780,9 @@ hephaestus:
     # The server receives provider deliveries.
     webhook:
         secret: ${WEBHOOK_SECRET:}
+        # Stays accepted beside the current one until the end time, which it needs.
+        previous-secret: ${WEBHOOK_PREVIOUS_SECRET:}
+        previous-secret-until: ${WEBHOOK_PREVIOUS_SECRET_UNTIL:}
         # Signs each GitLab connection's own hook token; independent of WEBHOOK_SECRET. The previous key stays
         # accepted while its hooks are replaced during a rotation.
         routing:
@@ -872,6 +875,9 @@ hephaestus:
             # App signing secret — verifies inbound Events API POSTs to /webhooks/slack and interactivity POSTs to /webhooks/slack/interactivity (v0 HMAC over
             # "v0:{ts}:{rawBody}", 300s replay window). Inbound (conversation DM + channel ingest) is inert without it.
             signing-secret: ${HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET:}
+            # Stays accepted beside the current one until the end time, which it needs.
+            previous-signing-secret: ${HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET:}
+            previous-signing-secret-until: ${HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET_UNTIL:}
             conversation-ingest:
                 # Channel/group message ingestion (the channel-ingest → conversation-review →
                 # conversation-feedback subsystem). The capability is AVAILABLE by default so each workspace can

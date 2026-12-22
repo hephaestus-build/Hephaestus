@@ -37,6 +37,9 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private LlmUsageEventRepository usageRepository;
 
     @Autowired
+    private LlmBudgetRepository budgetRepository;
+
+    @Autowired
     private FxRateRepository fxRateRepository;
 
     @Autowired
@@ -76,7 +79,12 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 runs,
                 rates);
         adminService = new LlmUsageAdminService(
-                usageRepository, WorkspacePortFixtures.commands(workspaceRepository), configAudit, runs, rates);
+                usageRepository,
+                budgetRepository,
+                WorkspacePortFixtures.commands(workspaceRepository),
+                configAudit,
+                runs,
+                rates);
     }
 
     @Test

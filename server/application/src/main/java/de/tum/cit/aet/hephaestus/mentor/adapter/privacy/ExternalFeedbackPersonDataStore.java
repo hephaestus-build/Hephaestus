@@ -174,6 +174,7 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
     @Override
     public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
         var deliveries = new ArrayList<ExternalDelivery>();
+        var withoutAnswer = new ArrayList<ExternalDelivery>();
         @Nullable PersonDataCopyUnresolved refusal = null;
         var places = places(selection);
         for (var row : inspectionRows(selection)) {
@@ -189,12 +190,16 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                 deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), locator));
             else if (uncertain && (place == null || !place.settledAnswer())) {
                 var unresolvedCopy = unresolved(row);
-                if (refusal == null) refusal = unresolvedCopy;
+                // The reason names a copy that can still settle, if there is one.
+                if (refusal == null || (!refusal.settles() && unresolvedCopy.settles())) refusal = unresolvedCopy;
                 deliveries.addAll(unresolvedCopy.copies());
+                withoutAnswer.addAll(unresolvedCopy.withoutAnswer());
             }
         }
         var listed = deliveries.stream().distinct().toList();
-        if (refusal != null) throw new PersonDataCopyUnresolved(Objects.requireNonNull(refusal.getReason()), listed);
+        if (refusal != null)
+            throw new PersonDataCopyUnresolved(
+                    Objects.requireNonNull(refusal.getReason()), listed, withoutAnswer, refusal.settles());
         return listed;
     }
 
@@ -210,11 +215,17 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                 Map.of("copy", copy, "workspace", workspaceId));
         @Nullable Object reviewId = found.isEmpty() ? null : found.getFirst().get("review_id");
         @Nullable Object kind = found.isEmpty() ? null : found.getFirst().get("kind");
-        return FeedbackCopyCleanupCustody.unresolvedCopy(
+        var refusal = FeedbackCopyCleanupCustody.unresolvedCopy(
                 workspaceId,
                 reviewId == null ? null : reviewId.toString(),
                 feedback,
                 copy,
                 kind == null ? null : FeedbackCopyKind.valueOf(kind.toString()));
+        // A settled conversation copy gets here only without its turn: settledConversationCopies holds the others.
+        return FeedbackCopyKind.CHAT_TURN.name().equals(kind)
+                        && row.path("lastError").isString()
+                ? new PersonDataCopyUnresolved(
+                        Objects.requireNonNull(refusal.getReason()), refusal.copies(), refusal.copies(), false)
+                : refusal;
     }
 }

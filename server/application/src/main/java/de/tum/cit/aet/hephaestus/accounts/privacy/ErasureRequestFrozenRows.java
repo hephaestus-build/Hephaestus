@@ -33,31 +33,38 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
     }
 
     @Override
-    public Map<String, Set<PersonDataSelection.RowKey>> frozenRows(PersonIdentity identity) {
+    public Held held(PersonIdentity identity) {
         Map<String, Set<PersonDataSelection.RowKey>> frozen = new HashMap<>();
-        for (List<String> request : jdbc.query(
+        boolean everyRow = false;
+        for (Request request : jdbc.query(
                 """
-                SELECT q.selections_json, q.completed_json FROM identity_restriction r
+                SELECT q.selections_json, q.completed_json, q.selected_again_at IS NULL
+                FROM identity_restriction r
                 JOIN person_data_request q ON q.id = r.active_request_id
                 WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.team_key = ? AND r.kind = 'ERASED'
                   AND q.state IN ('ERASING','FAILED') AND q.selections_json IS NOT NULL
                 FOR SHARE OF q
                 """,
-                (rs, row) -> List.of(
-                        Objects.requireNonNull(rs.getString(1)), Objects.requireNonNullElse(rs.getString(2), "{}")),
+                (rs, row) -> new Request(
+                        Objects.requireNonNull(rs.getString(1)),
+                        Objects.requireNonNullElse(rs.getString(2), "{}"),
+                        rs.getBoolean(3)),
                 identity.providerId(),
                 identity.subject(),
                 identity.teamKey())) {
-            Map<String, PersonDataSelection> stores = mapper.readValue(request.get(0), new TypeReference<>() {});
+            everyRow |= request.selectsAgain();
+            Map<String, PersonDataSelection> stores = mapper.readValue(request.selections(), new TypeReference<>() {});
             // A store whose step recorded its receipt no longer counts its rows. A store that re-applies its redaction
             // on retry runs again, but its redaction is idempotent, so a repair of those rows changes no receipt.
             Set<String> completed =
-                    PersonDataStoreReceipt.read(mapper, request.get(1)).keySet();
+                    PersonDataStoreReceipt.read(mapper, request.completed()).keySet();
             stores.forEach((store, selection) -> {
                 if (!completed.contains(store))
                     frozen.computeIfAbsent(store, ignored -> new HashSet<>()).addAll(selection.rows());
             });
         }
-        return frozen;
+        return new Held(everyRow, frozen);
     }
+
+    private record Request(String selections, String completed, boolean selectsAgain) {}
 }

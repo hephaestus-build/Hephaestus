@@ -19,6 +19,9 @@ import org.springframework.data.repository.query.Param;
  */
 interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
+    /** True for an event {@code e} that ends a connection, which a paused workspace still handles. */
+    String IS_REMOVAL_NOTICE = "e.subject ~ '" + ConsumerSubjectMath.REMOVAL_NOTICE + "'";
+
     /** A claimed event as the claim returns it. */
     interface ClaimedRow {
         long getId();
@@ -75,6 +78,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
         long getEvents();
 
         long getOldestDueSeconds();
+
+        long getNewestDeadEpochSeconds();
     }
 
     @WorkspaceAgnostic("The inbox backlog of the whole instance; its gauges name no workspace")
@@ -82,7 +87,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             SELECT provider, state, count(*) AS events,
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(available_at)
                        FILTER (WHERE state = 'QUEUED' AND available_at <= clock_timestamp())) AS bigint), 0)
-                       AS "oldestDueSeconds"
+                       AS "oldestDueSeconds",
+                   COALESCE(CAST(EXTRACT(EPOCH FROM max(ended_at) FILTER (WHERE state = 'DEAD')) AS bigint), 0)
+                       AS "newestDeadEpochSeconds"
             FROM provider_event WHERE state IN ('QUEUED', 'LEASED', 'DEAD')
             GROUP BY provider, state
             """, nativeQuery = true)
@@ -174,7 +181,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                 AND e.provider IN (:providers)
                 AND\s""" + MaintenanceBarrier.LIFTED + """
                 AND (e.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspace w
-                                                       WHERE w.id = e.workspace_id AND w.status = 'ACTIVE'))
+                                                       WHERE w.id = e.workspace_id AND (w.status = 'ACTIVE'
+                                                         OR (w.status = 'SUSPENDED' AND\s""" + IS_REMOVAL_NOTICE + """
+                ))))
                 AND NOT EXISTS (SELECT 1 FROM provider_event o
                                 WHERE o.scope_key = e.scope_key AND o.state IN ('QUEUED', 'LEASED')
                                   AND (o.state = 'LEASED' OR o.id < e.id))
@@ -244,8 +253,20 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             """, nativeQuery = true)
     int release(@Param("id") long id, @Param("epoch") int epoch);
 
+    interface ReapedRow {
+        long getId();
+
+        @Nullable
+        Long getWorkspaceId();
+
+        String getSubject();
+
+        int getAttempt();
+
+        String getState();
+    }
+
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
-    @Modifying
     @Query(value = """
             WITH expired AS (
               SELECT id FROM provider_event WHERE state = 'LEASED' AND leased_until < clock_timestamp()
@@ -256,8 +277,10 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                    error_class = CASE WHEN failures + 1 >= :maxAttempts THEN 'LeaseExpired' END,
                    available_at = clock_timestamp()
             FROM expired WHERE e.id = expired.id
+            RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.subject AS subject, e.attempt AS attempt,
+                      e.state AS state
             """, nativeQuery = true)
-    int reapExpired(@Param("maxAttempts") int maxAttempts);
+    List<ReapedRow> reapExpired(@Param("maxAttempts") int maxAttempts);
 
     interface LeaseRow {
         String getState();
@@ -355,9 +378,10 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @Modifying
     @Query(value = """
             DELETE FROM provider_event
-            WHERE workspace_id = :workspaceId AND provider = :provider AND state = 'DONE' AND headers->>:key = :value
+            WHERE workspace_id = :workspaceId AND provider = :provider
+              AND (state = 'QUEUED' OR (state = 'DONE' AND headers->>:key = :value))
             """, nativeQuery = true)
-    int deleteHandledByHeader(
+    int deleteQueuedAndHandledByHeader(
             @Param("workspaceId") long workspaceId,
             @Param("provider") String provider,
             @Param("key") String key,

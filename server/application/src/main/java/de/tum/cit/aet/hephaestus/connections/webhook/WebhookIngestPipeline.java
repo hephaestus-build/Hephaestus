@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.Webhoo
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -65,6 +66,9 @@ public class WebhookIngestPipeline {
     static final String BUSY_REASON = "busy";
     static final String BUSY_RETRY_AFTER_SECONDS = "30";
 
+    /** The verifier did not accept the delivery: usually no configured secret made its signature. */
+    static final String UNVERIFIED_REASON = "unverified";
+
     private final Map<IntegrationKind, WebhookSignatureVerifier> verifiersByKind;
     private final Map<IntegrationKind, SubjectKeyDeriver> deriversByKind;
     private final Map<IntegrationKind, WebhookPublishGate> publishGatesByKind;
@@ -102,6 +106,17 @@ public class WebhookIngestPipeline {
         this.receiver = receiver;
         this.dispatcher = dispatcher;
         this.objectMapper = objectMapper;
+        // Exists from the start, so that the alert on it also counts the first refusal.
+        verifiersByKind.keySet().forEach(this::unverified);
+    }
+
+    private Counter unverified(IntegrationKind kind) {
+        return meterRegistry.counter(
+                IntegrationCoreMetrics.WEBHOOK_REJECTED,
+                "provider",
+                kind.name().toLowerCase(Locale.ROOT),
+                "reason",
+                UNVERIFIED_REASON);
     }
 
     public ResponseEntity<?> handle(IntegrationKind kind, HttpServletRequest req) throws IOException {
@@ -141,6 +156,7 @@ public class WebhookIngestPipeline {
                 yield problem(HttpStatus.UNAUTHORIZED, "stale-timestamp");
             }
             case VerificationResult.Invalid i -> {
+                unverified(kind).increment();
                 log.warn("Webhook rejected for kind={}: {}", kind, i.reason());
                 yield problem(HttpStatus.UNAUTHORIZED, "invalid");
             }

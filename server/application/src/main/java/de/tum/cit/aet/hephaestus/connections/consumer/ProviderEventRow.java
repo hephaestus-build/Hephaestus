@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * One stored provider delivery for one workspace, or for the installation when {@code workspaceId} is null.
  * {@link ProviderEventStore} and {@link ProviderEventIntake} write through the repository on the database clock.
- * This entity maps the table for the schema check. {@code scope_key} names the workspace and the subject without its event token: at most
+ * This entity maps the table for the schema check. {@code scope_key} names the workspace and the subject without its event token, with a scope of its own for removal notices: at most
  * one event of a scope is leased at a time, and a scope's events are claimed in the order they arrived.
  */
 @Entity

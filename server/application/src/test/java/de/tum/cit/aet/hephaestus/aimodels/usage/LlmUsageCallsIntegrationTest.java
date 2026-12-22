@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -31,12 +32,16 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -60,6 +65,9 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             new BigDecimal("8.00"),
             null,
             null);
+
+    @Autowired
+    private LlmUsageAdminService admin;
 
     @Autowired
     private LlmUsageRecorder recorder;
@@ -845,14 +853,77 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 deadline))));
     }
 
+    @Test
+    void shouldHoldOnlyOneConcurrentDraftAndReportItsBoundApartFromMeasuredSpend() throws Exception {
+        jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', 0.27, 'ADMIN', 0)");
+        UUID probe = openProbe(null, Instant.now().plusSeconds(60));
+        transactions.executeWithoutResult(
+                tx -> recorder.complete(probe, null, new LlmUsageRecorder.CallUsage(10_000, 0, 0, 0, 0, 0)));
+        var workspace = leasedRun("installation-control");
+        open(workspace, workspace.epoch(), PRICED);
+        var first = draftRequest().row();
+        var second = draftRequest().row();
+        var holder = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(recorder.openInstallation(first, recorder.lockInstallationBudget()))
+                        .isPresent());
+        var follower = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(
+                tx -> assertThat(recorder.openInstallation(second, recorder.lockInstallationBudget()))
+                        .isEmpty()));
+        holder.commitAfter(
+                follower, () -> assertThat(holder.blockedStatements()).anyMatch(sql -> sql.contains("llm_budget")));
+        follower.get(10, TimeUnit.SECONDS);
+        assertThat(jdbc.queryForList(
+                        "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?) AND call_state='OPEN'",
+                        UUID.class,
+                        first.sourceId(),
+                        second.sourceId()))
+                .containsExactly(first.sourceId());
+        var month = YearMonth.now(ZoneOffset.UTC);
+        var report = admin.getReport(month).installation();
+        assertThat(report.resetsAt())
+                .isEqualTo(LlmBudgetService.MonthWindow.of(month).to());
+        assertThat(admin.getReport(month.minusMonths(1)).installation().resetsAt())
+                .isNull();
+        assertThat(report.choice()).isEqualTo(AdminLlmUsageReportDTO.InstallationBudgetChoice.ADMIN);
+        assertThat(report.monthlyBudgetUsd()).isEqualByComparingTo("0.27");
+        assertThat(report.confirmedCostUsd()).isEqualByComparingTo("0.02");
+        assertThat(report.unmeasured().upperBoundUsd()).isEqualByComparingTo("0.25");
+        assertThat(report.unknown()).isFalse();
+    }
+
+    @Test
+    void shouldRefuseABoundedDraftWhenAnEarlierProbeHasUnknownCost() {
+        jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', 10, 'ADMIN', 0)");
+        openUnpricedProbe();
+        var call = draftRequest().row();
+        transactions.executeWithoutResult(
+                tx -> assertThat(recorder.openInstallation(call, recorder.lockInstallationBudget()))
+                        .isEmpty());
+        assertThat(jdbc.queryForList("SELECT id FROM llm_usage_event WHERE source_id=?", call.sourceId()))
+                .isEmpty();
+        assertThat(admin.getReport(YearMonth.now(ZoneOffset.UTC)).installation().unknown())
+                .isTrue();
+    }
+
+    private record DraftRequest(LlmUsageRecorder.OpenCall row, AgentRunLease lease) {}
+
     private DraftCall openInstanceDraft() {
+        return Objects.requireNonNull(transactions.execute(tx -> {
+            var request = draftRequest();
+            return new DraftCall(recorder.open(request.row()), request.lease());
+        }));
+    }
+
+    private DraftRequest draftRequest() {
         UUID report = UUID.randomUUID();
         String key = "draft:" + report + ":1";
         return Objects.requireNonNull(transactions.execute(tx -> {
             runs.enqueueReportDraft(key, Duration.ofMinutes(1));
             var lease = runs.claimSubject(AgentRunRef.INSTANCE_SCOPE, key, Set.of(AgentRunKind.DRAFT_REPORT))
                     .orElseThrow();
-            UUID call = recorder.open(new LlmUsageRecorder.OpenCall(
+            var row = new LlmUsageRecorder.OpenCall(
                     null,
                     lease.runId(),
                     lease.epoch(),
@@ -865,8 +936,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     null,
                     "draft-model",
                     PRICED,
-                    new BigDecimal("0.25")));
-            return new DraftCall(call, lease);
+                    new BigDecimal("0.25"));
+            return new DraftRequest(row, lease);
         }));
     }
 

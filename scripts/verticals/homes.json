@@ -94,7 +94,7 @@
 		"integration.core.egress": "connections.egress",
 		"integration.core.events": "reviews.events",
 		"integration.core.framework": "work.framework",
-		"integration.core.graphql": "connections.graphql",
+		"integration.core.graphql": "work.scm.common",
 		"integration.core.handler": "connections.handler",
 		"integration.core.metrics": "platform.metrics",
 		"integration.core.spi": "connections.spi",
@@ -526,6 +526,11 @@
 		"work.integration.core.spi.ProviderReply": "connections.spi",
 		"work.integration.core.spi.SubjectKeyDeriver": "connections.spi",
 		"work.integration.core.spi.SubjectParser": "connections.spi",
+		"operations.practices.usage.UsageCount": "operations.usage.spi",
+		"operations.practices.usage.UsageReleaseRepository": "reviews.adapter",
+		"operations.usage.UsageCount": "operations.usage.spi",
+		"operations.usage.UsageReleaseRepository": "reviews.adapter",
+		"reviews.spi.ReviewHistoryStart": "operations.settings.spi",
 		"work.integration.core.spi.VerifiedWebhookHandoff": "connections.spi"
 	},
 	"testPackages": {
