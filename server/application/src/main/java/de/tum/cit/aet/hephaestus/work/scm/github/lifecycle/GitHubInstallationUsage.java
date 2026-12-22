@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationReports;
 import java.util.List;

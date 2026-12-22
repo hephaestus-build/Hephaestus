@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.figma.adapter;
 
-import de.tum.cit.aet.hephaestus.connections.spi.FigmaNodes;
+import de.tum.cit.aet.hephaestus.connections.api.FigmaNodes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;

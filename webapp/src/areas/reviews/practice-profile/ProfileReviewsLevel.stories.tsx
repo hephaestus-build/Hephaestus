@@ -214,10 +214,11 @@ export const TrackAWorksReviews = meta.story({
 			themeColor(firstTrack, "button-outline"),
 		);
 		await userEvent.hover(firstTrack);
+		// UI SDK takes `hidden` off before React writes `data-open`, so the query waits for both.
 		const tip = await screen.findByText("Track this work", {
-			selector: "[data-slot=tooltip-content]",
+			selector: "[data-slot=tooltip-content][data-open]",
 		});
-		await expect(tip).toHaveAttribute("data-open");
+		await expect(tip).toBeVisible();
 		await userEvent.unhover(firstTrack);
 		const table = screen.getByRole("table", { name: "Reviews of your work" });
 		const legend = screen.getByText(/show only its reviews/u).closest("p");

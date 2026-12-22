@@ -39,8 +39,9 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final String PILOT = "1797584400000-1";
     private static final String ALL = "1797584401000-1";
     private static final String TWELVE_OWNERS = "1797757201000-1";
+    private static final String CONNECTIONS_FOLDERS = "1797930001000-1";
     /** Every move in the order in which a database runs them. A later move can rename a class again. */
-    private static final List<String> MOVES = List.of("pilot", "all", "twelve-owners");
+    private static final List<String> MOVES = List.of("pilot", "all", "twelve-owners", "connections-folders");
 
     private static final String UNMOVED = "de.tum.cit.aet.hephaestus.core.event.Unmoved";
 
@@ -60,6 +61,11 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldResolveEveryPublicationWhenTheTwelveOwnersArrive() throws Exception {
         verifyMove("twelve-owners", TWELVE_OWNERS, 23, 21, "moved", UnaryOperator.identity());
+    }
+
+    @Test
+    void shouldResolveEveryPublicationWhenTheFoldersOfConnectionsMove() throws Exception {
+        verifyMove("connections-folders", CONNECTIONS_FOLDERS, 3, 3, "moved", UnaryOperator.identity());
     }
 
     // These two tests run the same checks on a broken change set. They show that the checks can fail.

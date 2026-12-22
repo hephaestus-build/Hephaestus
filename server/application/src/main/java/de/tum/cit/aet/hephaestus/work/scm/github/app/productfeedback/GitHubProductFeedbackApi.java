@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback;
 
-import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.egress.EgressExemption;
+import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
+import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Held;

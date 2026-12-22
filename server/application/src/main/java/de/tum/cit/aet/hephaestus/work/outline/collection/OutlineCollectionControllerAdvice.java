@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitedException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import java.time.Duration;

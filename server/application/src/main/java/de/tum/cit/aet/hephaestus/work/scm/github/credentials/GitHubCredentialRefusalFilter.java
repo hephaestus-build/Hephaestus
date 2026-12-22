@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.credentials;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;

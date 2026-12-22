@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.SubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
  * ({@code documents.update}, …) has its dots replaced by {@code ~} so it never collides with the
  * subject token boundary ({@code documents~update}). Neither token is case-folded: the subscription id
  * is passed through byte-for-byte so the derived subject matches the consumer's subscription filter
- * ({@link de.tum.cit.aet.hephaestus.connections.consumer.ConsumerSubjectMath#subscriptionFilter}),
+ * ({@link de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath#subscriptionFilter}),
  * mirroring the Slack sibling deriver.
  *
  * <p>Dedup key: {@code "outline-" + <delivery id>} — the top-level {@code id} of the delivery
