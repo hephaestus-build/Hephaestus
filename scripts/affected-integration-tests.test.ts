@@ -198,6 +198,36 @@ void test("the checkout selects tagged tests and Spring Data interfaces regardle
 	assert.match(select(), /^repository=false$/mu);
 });
 
+void test("the step warns about the classes above the time budget and logs each name", (t) => {
+	const cwd = mkdtempSync(path.join(tmpdir(), "affected-tests-"));
+	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+	const env = environmentForGitFixture({ GITHUB_OUTPUT: undefined });
+	const git = (...args: string[]) =>
+		execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org", ...args], {
+			cwd,
+			env,
+		});
+	git("init", "--quiet");
+	git("commit", "-qm", "base", "--allow-empty");
+	const names = Array.from({ length: BUDGET_SECONDS / 30 + 1 }, (_, index) => `Wide${index}`);
+	mkdirSync(path.join(cwd, path.dirname(tests("wide/x"))), { recursive: true });
+	for (const name of names) {
+		writeFileSync(path.join(cwd, tests(`wide/${name}IntegrationTest.java`)), "class X {}");
+	}
+	git("add", ".");
+	git("commit", "-qm", "change");
+	const log = execFileSync(
+		process.execPath,
+		[path.join(import.meta.dirname, "affected-integration-tests.ts"), "--from", "HEAD^"],
+		{ cwd, env, encoding: "utf8" },
+	);
+	assert.match(log, /^::warning title=Integration classes not run::/mu);
+	for (const name of names) {
+		assert.match(log, new RegExp(`^  left out: de\\.tum\\.wide\\.${name}IntegrationTest$`, "mu"));
+	}
+	assert.match(log, /^classes=$/mu);
+});
+
 void test("above the time budget only the classes that the change touches run, and the rest is named", () => {
 	const wide = Array.from({ length: BUDGET_SECONDS / 30 + 1 }, (_, index) =>
 		tests(`wide/Wide${index}IntegrationTest.java`),
@@ -208,7 +238,10 @@ void test("above the time budget only the classes that the change touches run, a
 	const moved = select([main("wide/Moved.java")]);
 	assert.deepEqual(moved.classes, []);
 	assert.equal(moved.leftOut.length, wide.length);
-	assert.match(annotation(moved) ?? "", /^::warning .*runs none of them.*de\.tum\.wide\.Wide0Int/u);
+	assert.match(
+		annotation(moved) ?? "",
+		/^::warning .*runs none of them\. The merge group runs the other 31,/u,
+	);
 
 	// A deleted class is in the change and not in the checkout.
 	const own = select([

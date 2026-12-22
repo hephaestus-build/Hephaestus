@@ -10,8 +10,8 @@
  *   application, main or test, comma-separated. The `Integration (affected)` job runs them
  *   (`HEPHAESTUS_INTEGRATION_AFFECTED`). When their recorded time is above `BUDGET_SECONDS`, only
  *   the classes that the pull request itself adds or changes stay. When these are above it too, none
- *   does. The merge group runs every class, and an annotation on the pull request names what waits
- *   for it: a green pull request must not hide a skipped class.
+ *   does. The merge group runs every class, and a warning on the pull request says how many wait for
+ *   it: a green pull request must not hide a skipped class. The log of the step names them.
  * - `repository`: whether a Spring Data repository or a fragment that one extends changed. The
  *   database tests then run on the pull request, as they do for a migration.
  *
@@ -125,7 +125,10 @@ export function affected(
 	};
 }
 
-/** The workflow command that shows on the pull request what the budget left out, or none. */
+/**
+ * The workflow command that shows on the pull request that the budget left classes out, or none. It has no
+ * names: a runner cuts an annotation at 4096 characters without a word, which is about 45 classes.
+ */
 export function annotation({ classes, leftOut, seconds }: Affected): string | undefined {
 	if (leftOut.length === 0) {
 		return undefined;
@@ -136,7 +139,7 @@ export function annotation({ classes, leftOut, seconds }: Affected): string | un
 		classes.length === 0
 			? "The job Integration (affected) runs none of them"
 			: `The job Integration (affected) runs only those that this pull request adds or changes (${classes.length})`;
-	return `::warning title=Integration classes not run::${reason} ${runs}. The merge group runs the rest (${leftOut.length}): ${leftOut.join(", ")}. The label ci:full runs them before the queue.`;
+	return `::warning title=Integration classes not run::${reason} ${runs}. The merge group runs the other ${leftOut.length}, and the log of this step names them. The label ci:full runs them before the queue.`;
 }
 
 function git(...args: string[]): string[] {
@@ -226,6 +229,9 @@ function main(): void {
 	const warning = annotation(result);
 	if (warning !== undefined) {
 		console.log(warning);
+		for (const name of result.leftOut) {
+			console.log(`  left out: ${name}`);
+		}
 	}
 	console.log(`A repository changed: ${result.repository}`);
 	const lines = `classes=${result.classes.join(",")}\nrepository=${result.repository}\n`;

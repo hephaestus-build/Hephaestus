@@ -1213,7 +1213,8 @@ It leaves out abstract base classes, live tests and classes tagged `database`.
 
 When these classes take more than 15 minutes of recorded time, the job runs only those that the pull request adds or changes.
 When these alone take more than 15 minutes, the job does not run.
-In both cases, a warning in the checks of the pull request names each class that the job leaves out.
+In both cases, a warning in the checks of the pull request says how many classes the job leaves out.
+The log of the Changes job names them.
 The merge group runs every class.
 
 **Database migrations** runs when the pull request changes a Spring Data repository.
