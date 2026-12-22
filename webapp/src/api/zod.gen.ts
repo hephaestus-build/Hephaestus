@@ -682,20 +682,6 @@ export const zConsentStatus = z.object({
 });
 
 /**
- * A provider event that failed for good: its provider, why, and whether someone replayed it.
- */
-export const zConsumerDeadLetter = z.object({
-	earliestRetryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	errorClass: z.string(),
-	failedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.int(),
-	provider: z.string(),
-	receivedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	replayedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	replayedBy: z.int().optional(),
-});
-
-/**
  * Information about a contributor to the Hephaestus project
  */
 export const zContributor = z.object({
@@ -964,14 +950,6 @@ export const zCursorPageDtoAuthEventView = z.object({
  */
 export const zCursorPageDtoConfigAuditEntryView = z.object({
 	content: z.array(zConfigAuditEntryView),
-	nextCursor: z.string().optional(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoConsumerDeadLetter = z.object({
-	content: z.array(zConsumerDeadLetter),
 	nextCursor: z.string().optional(),
 });
 
@@ -2083,6 +2061,28 @@ export const zIntegrationFamily = z.string();
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zIntegrationKind = z.string();
+
+/**
+ * A provider event that failed for good: its provider, why, and whether someone replayed it.
+ */
+export const zConsumerDeadLetter = z.object({
+	earliestRetryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	errorClass: z.string(),
+	failedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.int(),
+	provider: zIntegrationKind,
+	receivedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	replayedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	replayedBy: z.int().optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoConsumerDeadLetter = z.object({
+	content: z.array(zConsumerDeadLetter),
+	nextCursor: z.string().optional(),
+});
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.

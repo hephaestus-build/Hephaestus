@@ -304,7 +304,7 @@ public class GitLabWebhookClient {
         try {
             next = Integer.parseInt(header);
         } catch (NumberFormatException malformed) {
-            throw new DecodingException("Invalid GitLab hook page");
+            throw new DecodingException("Invalid GitLab hook page", malformed);
         }
         if (next != 0 && next <= page) throw new DecodingException("Invalid GitLab hook page");
         return next;

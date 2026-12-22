@@ -122,10 +122,11 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         assertThat(message.unsubscribeUrl()).isEqualTo("https://example.org/unsubscribe/token");
     }
 
-    /** Every alert that the event can carry, so a new tool or problem needs a page that exists. */
+    /** Every alert that an email tells of, so a new tool or problem needs a page that exists. */
     static Stream<Arguments> alerts() {
         return Arrays.stream(IntegrationKind.values())
                 .flatMap(kind -> Arrays.stream(Problem.values())
+                        .filter(problem -> problem != Problem.WEBHOOK_AT_OTHER_ADDRESS)
                         .flatMap(problem ->
                                 Stream.of(false, true).map(recovered -> Arguments.of(kind, problem, recovered))));
     }

@@ -1236,7 +1236,7 @@ export type ConsumerDeadLetter = {
 	errorClass: string;
 	failedAt: Date;
 	id: number;
-	provider: string;
+	provider: IntegrationKind;
 	receivedAt: Date;
 	replayedAt?: Date;
 	replayedBy?: number;

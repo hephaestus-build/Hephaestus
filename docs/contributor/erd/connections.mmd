@@ -16,7 +16,6 @@ erDiagram
         VARCHAR(128) instance_key UK
         VARCHAR(256) display_name
         VARCHAR(32) state "NOT NULL"
-        VARCHAR(512) state_reason
         JSONB config "NOT NULL"
         BYTEA credentials_encrypted
         VARCHAR(64) credentials_alg
@@ -31,7 +30,14 @@ erDiagram
         TIMESTAMPTZ provider_teardown_requested_at
         BIGINT lifecycle_generation "NOT NULL"
         BIGINT provider_repair_capture_generation
-        VARCHAR(512) outline_origin
+        VARCHAR(512) origin
+        VARCHAR(512) server_url
+        BIGINT github_app_id
+        BIGINT github_installation_id
+        BIGINT gitlab_group_id
+        VARCHAR(64) slack_team_id
+        TIMESTAMPTZ activated_at
+        BIGINT binding_generation "NOT NULL"
     }
 
     ConnectionAudit {
@@ -47,6 +53,24 @@ erDiagram
         TIMESTAMPTZ occurred_at "NOT NULL"
         BIGINT actor_account_id FK
         BIGINT workspace_id FK "NOT NULL"
+    }
+
+    ConnectionHook {
+        UUID id PK
+        UUID registration_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(16) target FK "NOT NULL"
+        BIGINT project_id UK
+        VARCHAR(255) native_id "NOT NULL"
+        VARCHAR(64) ownership_hash
+    }
+
+    ConnectionHookRegistration {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(16) target UK "NOT NULL"
+        VARCHAR(255) route
     }
 
     ConnectionProviderRepair {
@@ -139,26 +163,19 @@ erDiagram
         VARCHAR(64) observed_token_fingerprint
     }
 
-    SlackBindingGuard {
-        BIGINT connection_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(64) team_id
-        BOOLEAN active "NOT NULL"
-        BIGINT generation "NOT NULL"
-    }
-
     Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
-    Connection ||--|| SlackBindingGuard : has
+    Connection ||--|| ConnectionHookRegistration : has
 
     %% One-to-Many relationships
     Workspace ||--o{ Connection : has
     Connection ||--o{ ConnectionAudit : connection_id
     Account ||--o{ ConnectionAudit : has
     Connection ||--o{ ConnectionAudit : connection_id
+    ConnectionHookRegistration ||--o{ ConnectionHook : has
     ProviderResourceRepair ||--o{ ConnectionProviderRepair : has
     Connection ||--o{ ConnectionProviderRepair : has
     Workspace ||--o{ ConnectionProviderRepair : has

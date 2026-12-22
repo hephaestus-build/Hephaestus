@@ -25188,7 +25188,7 @@ components:
           type: integer
           format: int64
         provider:
-          type: string
+          $ref: "#/components/schemas/IntegrationKind"
         receivedAt:
           type: string
           format: date-time
@@ -29181,6 +29181,7 @@ components:
       - CREDENTIAL_REVOKED
       - PROVIDER_SUSPENDED
       - WEBHOOK_UNAVAILABLE
+      - WEBHOOK_AT_OTHER_ADDRESS
     IntegrationCatalogEntry:
       type: object
       description: Integration kind availability + connection status for this workspace

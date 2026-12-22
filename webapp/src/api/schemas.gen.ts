@@ -2559,7 +2559,7 @@ export const ConsumerDeadLetterSchema = {
 			format: "int64",
 		},
 		provider: {
-			type: "string",
+			$ref: "#/components/schemas/IntegrationKind",
 		},
 		receivedAt: {
 			type: "string",
@@ -7204,6 +7204,7 @@ export const IntegrationAttentionChangedEventProblemSchema = {
 		"CREDENTIAL_REVOKED",
 		"PROVIDER_SUSPENDED",
 		"WEBHOOK_UNAVAILABLE",
+		"WEBHOOK_AT_OTHER_ADDRESS",
 	],
 } as const;
 
