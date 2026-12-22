@@ -2,9 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -34,7 +37,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.dao.CannotAcquireLockException;
@@ -114,30 +116,41 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         assertThat(grant.serverUrl()).isEqualTo(SERVER_URL);
     }
 
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = "key/other-route")
-    void shouldDropADeliveryThatCameInOnAnotherRoute(@Nullable String route) {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
+    @Test
+    void shouldGiveTheDeliveryToTheConnectionOfItsRouteWhenTwoHoldTheSameSubscriptionId() {
+        registered("sub-1", holder(72L, 43L, "key/other-route"), holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
         connected(SERVER_URL);
         stored(ConnectionHookFixtures.subscription("sub-1", ROUTE));
 
-        assertThat(resolver().forDelivery("sub-1", route)).isEmpty();
+        var grant = resolver().forDelivery("sub-1", ROUTE).orElseThrow();
+
+        assertThat(grant.workspaceId()).isEqualTo(WORKSPACE_ID);
+        assertThat(grant.connectionId()).isEqualTo(CONNECTION_ID);
+        verify(hooks, never()).find(eq(43L), anyLong());
+        verify(connections, never()).findConnected(43L, IntegrationKind.OUTLINE);
     }
 
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = " ")
-    void shouldDropADeliveryWhenTheSubscriptionHasNoStoredRoute(@Nullable String route) {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, null));
-        connected(SERVER_URL);
-        stored(new HookSet(
-                UUID.randomUUID(),
-                Target.SUBSCRIPTION,
-                null,
-                List.of(new Hook(UUID.randomUUID(), null, "sub-1", null))));
+    @Test
+    void shouldDropADeliveryThatCameInOnAnotherRoute() {
+        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
 
-        assertThat(resolver().forDelivery("sub-1", route)).isEmpty();
+        assertThat(resolver().forDelivery("sub-1", "key/other-route")).isEmpty();
+    }
+
+    @Test
+    void shouldDropADeliveryWhenTheRouteWasReplacedDuringTheRead() {
+        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
+        connected(SERVER_URL);
+        stored(ConnectionHookFixtures.subscription("sub-1", "key/other-route"));
+
+        assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
+    }
+
+    @Test
+    void shouldDropADeliveryWhenTheSubscriptionHasNoStoredRoute() {
+        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, null));
+
+        assertThat(resolver().forDelivery("sub-1", " ")).isEmpty();
     }
 
     @Test
@@ -145,14 +158,6 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         registered("forged");
 
         assertThat(resolver().forDelivery("forged", ROUTE)).isEmpty();
-    }
-
-    @Test
-    void shouldDropADeliveryWhenTwoConnectionsHaveItsSubscription() {
-        registered("sub-1", holder(CONNECTION_ID, WORKSPACE_ID, ROUTE), holder(CONNECTION_ID, WORKSPACE_ID, ROUTE));
-        connected(SERVER_URL);
-
-        assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
     }
 
     @Test
@@ -223,5 +228,12 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 .doesNotThrowAnyException();
 
         verify(attention).observeCredential(IntegrationKind.OUTLINE, WORKSPACE_ID, "ol_api_key", refused);
+    }
+
+    @Test
+    void shouldNotReadTheDatabaseForADeliveryWithoutARoute() {
+        assertThat(resolver().forDelivery("sub-1", null)).isEmpty();
+
+        verifyNoInteractions(connections, hooks);
     }
 }

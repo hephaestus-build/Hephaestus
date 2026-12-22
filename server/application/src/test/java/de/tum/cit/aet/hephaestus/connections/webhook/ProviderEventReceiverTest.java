@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -190,7 +191,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     @Test
     void shouldDropAStaleSubscriptionWhoseConnectionNoLongerExists() {
-        when(subscriptions.subscribers(subject(IntegrationKind.SLACK)))
+        when(subscriptions.subscribers(eq(subject(IntegrationKind.SLACK)), anyMap()))
                 .thenReturn(List.of(new ProviderEventSubscriptions.Subscription(WORKSPACE, CONNECTION)));
         assertThat(receiver()
                         .receive(IntegrationKind.SLACK, subject(IntegrationKind.SLACK), "delivery", Map.of(), BODY))
@@ -352,7 +353,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                         .receive(IntegrationKind.GITHUB, subject(IntegrationKind.GITHUB), "delivery", Map.of(), BODY))
                 .isZero();
         rejected(IntegrationKind.GITHUB, "work-event-without-source");
-        verify(subscriptions, never()).subscribers(any());
+        verify(subscriptions, never()).subscribers(any(), any());
         verify(store, never()).store(anyList());
     }
 
@@ -378,7 +379,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         var arrival = onlyArrival();
         assertThat(arrival.workspaceId()).isNull();
         assertThat(arrival.headers()).containsEntry(ProviderEvent.SOURCE_SERVER_URL, "https://github.com");
-        verify(subscriptions, never()).subscribers(any());
+        verify(subscriptions, never()).subscribers(any(), any());
     }
 
     @Test
@@ -399,7 +400,8 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     @Test
     void shouldPropagateTheDatabaseFailureSoThePipelineCanReturn503() {
         var failure = new DataAccessResourceFailureException("database unavailable");
-        when(subscriptions.subscribers(subject(IntegrationKind.SLACK))).thenThrow(failure);
+        when(subscriptions.subscribers(eq(subject(IntegrationKind.SLACK)), anyMap()))
+                .thenThrow(failure);
         assertThatThrownBy(() -> receiver()
                         .receive(IntegrationKind.SLACK, subject(IntegrationKind.SLACK), "delivery", Map.of(), BODY))
                 .isSameAs(failure);
@@ -454,7 +456,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     private Connection candidate(IntegrationKind kind, ConnectionConfig config, IntegrationState state) {
         var connection = connection(CONNECTION, kind, config, state);
-        when(subscriptions.subscribers(subject(kind)))
+        when(subscriptions.subscribers(eq(subject(kind)), anyMap()))
                 .thenReturn(List.of(new ProviderEventSubscriptions.Subscription(WORKSPACE, CONNECTION)));
         when(connections.findByIdAndWorkspaceId(CONNECTION, WORKSPACE)).thenReturn(Optional.of(connection));
         when(connections.findAndLockLifecycleConnection(CONNECTION, WORKSPACE)).thenReturn(Optional.of(CONNECTION));

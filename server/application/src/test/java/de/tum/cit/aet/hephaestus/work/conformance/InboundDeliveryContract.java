@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -342,13 +343,18 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     }
 
     protected final Connection connect(IntegrationState state) {
+        return connect(state, this::connection, hooks());
+    }
+
+    protected final Connection connect(
+            IntegrationState state, Function<Workspace, Connection> connecting, HookSet hooks) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("inbound-" + UUID.randomUUID()));
         workspace.setAccountLogin("inbound-" + workspace.getId());
-        var connection = connection(workspaces.save(workspace));
+        var connection = connecting.apply(workspaces.save(workspace));
         ConnectionFixtures.reachState(connection, state);
         var saved = connections.saveAndFlush(connection);
         ConnectionHookFixtures.store(
-                transactions, connections, connectionHooks, saved.getWorkspaceId(), saved.getId(), hooks());
+                transactions, connections, connectionHooks, saved.getWorkspaceId(), saved.getId(), hooks);
         return saved;
     }
 

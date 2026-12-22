@@ -72,8 +72,10 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
     void shouldReachTheWorkspaceThatMonitorsTheRepository() {
         monitorsGitHubRepository();
 
-        assertThat(subscriptions.subscribers("github.acme.app.issues")).containsExactly(new Subscription(WS, 42L));
-        assertThat(subscriptions.subscribers("github.acme.other.issues")).isEmpty();
+        assertThat(subscriptions.subscribers("github.acme.app.issues", Map.of()))
+                .containsExactly(new Subscription(WS, 42L));
+        assertThat(subscriptions.subscribers("github.acme.other.issues", Map.of()))
+                .isEmpty();
     }
 
     @Test
@@ -81,12 +83,14 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
         monitorsGitHubRepository();
         when(workspaces.ofAccount("acme")).thenReturn(List.of(WS));
 
-        assertThat(subscriptions.subscribers("github.acme.?.organization")).containsExactly(new Subscription(WS, 42L));
+        assertThat(subscriptions.subscribers("github.acme.?.organization", Map.of()))
+                .containsExactly(new Subscription(WS, 42L));
     }
 
     @Test
     void shouldReachNoWorkspaceWithAnInstallationEvent() {
-        assertThat(subscriptions.subscribers("github.?.?.installation")).isEmpty();
+        assertThat(subscriptions.subscribers("github.?.?.installation", Map.of()))
+                .isEmpty();
     }
 
     @Test
@@ -94,15 +98,18 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
         monitorsGitHubRepository();
         when(workspaces.admitted(WS)).thenReturn(Optional.empty());
 
-        assertThat(subscriptions.subscribers("github.acme.app.issues")).isEmpty();
+        assertThat(subscriptions.subscribers("github.acme.app.issues", Map.of()))
+                .isEmpty();
     }
 
     @Test
     void shouldReachTheWorkspaceOfTheGitLabConnectionAlone() {
         connection(IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.test", 1L, null));
 
-        assertThat(subscriptions.subscribers("gitlab.?connection.42.push")).containsExactly(new Subscription(WS, 42L));
-        assertThat(subscriptions.subscribers("gitlab.?connection.43.push")).isEmpty();
+        assertThat(subscriptions.subscribers("gitlab.?connection.42.push", Map.of()))
+                .containsExactly(new Subscription(WS, 42L));
+        assertThat(subscriptions.subscribers("gitlab.?connection.43.push", Map.of()))
+                .isEmpty();
     }
 
     @Test
@@ -111,7 +118,8 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
         subscriptions = new WorkspaceEventSubscriptions(
                 workspaces, connections, List.of(new GitHubDeliveryRoute(workspaces), new SlackDeliveryRoute()));
 
-        assertThat(subscriptions.subscribers("gitlab.?connection.42.push")).isEmpty();
+        assertThat(subscriptions.subscribers("gitlab.?connection.42.push", Map.of()))
+                .isEmpty();
     }
 
     @Test
@@ -119,8 +127,9 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
         connection(IntegrationKind.FIGMA, new FigmaConfig());
         subscriptions = new WorkspaceEventSubscriptions(workspaces, connections, List.of(new FileRoute()));
 
-        assertThat(subscriptions.subscribers("figma.file-42.update")).containsExactly(new Subscription(WS, 42L));
-        assertThat(subscriptions.subscribers("figma.file-43.update")).isEmpty();
+        assertThat(subscriptions.subscribers("figma.file-42.update", Map.of()))
+                .containsExactly(new Subscription(WS, 42L));
+        assertThat(subscriptions.subscribers("figma.file-43.update", Map.of())).isEmpty();
     }
 
     /** A provider whose adapter exists only here. */
@@ -142,27 +151,44 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReachTheWorkspacesThatHoldTheOutlineSubscription() {
-        lenient().when(hooks.holders(HookSet.Target.SUBSCRIPTION, "sub-1")).thenReturn(List.of(holder(9L), holder(WS)));
+    void shouldReachTheWorkspaceThatHoldsTheOutlineSubscriptionOnTheVerifiedRoute() {
+        var admitted = holder(WS, "key/route");
+        lenient()
+                .when(hooks.holders(HookSet.Target.SUBSCRIPTION, "sub-1"))
+                .thenReturn(List.of(holder(8L, "key/other-route"), holder(9L, "key/refused-route"), admitted));
+        lenient().when(workspaces.admitted(8L)).thenReturn(Optional.of(new Admitted(8L, "other")));
 
-        assertThat(subscriptions.subscribers("outline.sub-1.documents~update"))
-                .as("workspace 9 is not admitted")
+        assertThat(subscriptions.subscribers("outline.sub-1.documents~update", verified("key/route")))
                 .containsExactly(new Subscription(WS, 42L));
-        assertThat(subscriptions.subscribers("outline.sub-2.documents~update")).isEmpty();
-        assertThat(subscriptions.subscribers("outline.sub-1.documents.update")).isEmpty();
+        assertThat(subscriptions.subscribers("outline.sub-1.documents~update", verified("key/refused-route")))
+                .as("workspace 9 is not admitted")
+                .isEmpty();
+        assertThat(subscriptions.subscribers("outline.sub-1.documents~update", verified("key/no-route")))
+                .isEmpty();
+        assertThat(subscriptions.subscribers("outline.sub-1.documents~update", Map.of()))
+                .isEmpty();
+        assertThat(subscriptions.subscribers("outline.sub-2.documents~update", verified("key/route")))
+                .isEmpty();
+        assertThat(subscriptions.subscribers("outline.sub-1.documents.update", verified("key/route")))
+                .isEmpty();
     }
 
-    private static ConnectionHooks.Holder holder(long workspaceId) {
+    private static Map<String, String> verified(String route) {
+        return Map.of(OutlineDeliveryRoute.ROUTE, route);
+    }
+
+    private static ConnectionHooks.Holder holder(long workspaceId, String route) {
         return new ConnectionHooks.Holder(
-                workspaceId, 42L, new HookSet.Hook(UUID.randomUUID(), null, "sub-1", null), "key/route");
+                workspaceId, 42L, new HookSet.Hook(UUID.randomUUID(), null, "sub-1", null), route);
     }
 
     @Test
     void shouldReachTheWorkspaceOfTheSlackTeam() {
         connection(IntegrationKind.SLACK, new SlackConfig("T1", null, null));
 
-        assertThat(subscriptions.subscribers("slack.T1.C1.message")).containsExactly(new Subscription(WS, 42L));
-        assertThat(subscriptions.subscribers("slack.T2.C1.message")).isEmpty();
+        assertThat(subscriptions.subscribers("slack.T1.C1.message", Map.of()))
+                .containsExactly(new Subscription(WS, 42L));
+        assertThat(subscriptions.subscribers("slack.T2.C1.message", Map.of())).isEmpty();
     }
 
     @Test
@@ -171,9 +197,9 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
         when(workspaces.admitted(WS)).thenReturn(Optional.empty());
         when(workspaces.admittedForRemoval(WS)).thenReturn(Optional.of(new Admitted(WS, "acme")));
 
-        assertThat(subscriptions.subscribers("slack.T1.workspace.app_uninstalled"))
+        assertThat(subscriptions.subscribers("slack.T1.workspace.app_uninstalled", Map.of()))
                 .containsExactly(new Subscription(WS, 42L));
-        assertThat(subscriptions.subscribers("slack.T1.C1.message")).isEmpty();
+        assertThat(subscriptions.subscribers("slack.T1.C1.message", Map.of())).isEmpty();
     }
 
     private void connection(IntegrationKind kind, ConnectionConfig config) {

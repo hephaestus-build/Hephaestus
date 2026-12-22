@@ -71,8 +71,10 @@ public interface DeliveryRoute {
     /**
      * The connections, in any state, that the subject names by a hook that they store. {@link Optional#empty()} when the
      * subjects of this provider name no hook: {@link #workspaces} and {@link #filters} then decide.
+     *
+     * @param headers the headers that the inbox stores with the delivery
      */
-    default Optional<List<Subscription>> holders(String subject) {
+    default Optional<List<Subscription>> holders(String subject, Map<String, String> headers) {
         return Optional.empty();
     }
 

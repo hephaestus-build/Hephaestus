@@ -154,7 +154,7 @@ public class ProviderEventReceiver {
                         null, kind, subject, deliveryKey, from(installation.serverUrl(), stored), body)));
             }
             List<EventIntake.Arrival> arrivals = new ArrayList<>();
-            var candidates = subscriptions.subscribers(subject);
+            var candidates = subscriptions.subscribers(subject, stored);
             if (candidates.isEmpty()) {
                 rejected(provider, "no-subscription");
             }

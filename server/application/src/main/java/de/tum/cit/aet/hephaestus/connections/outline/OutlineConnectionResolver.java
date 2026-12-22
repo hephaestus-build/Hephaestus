@@ -118,34 +118,29 @@ public class OutlineConnectionResolver implements OutlineAccess {
      */
     @Override
     public Optional<Grant> forDelivery(String subscriptionId, @Nullable String route) {
-        if (subscriptionId.isBlank()) return Optional.empty();
+        if (subscriptionId.isBlank() || route == null) return Optional.empty();
+        // Each subscription has its own random route, so at most one connection has it.
         var usable = hooks.holders(HookSet.Target.SUBSCRIPTION, subscriptionId).stream()
+                .filter(holder -> route.equals(holder.route()))
                 .flatMap(holder -> find(
                         new IntegrationRef(IntegrationKind.OUTLINE, holder.workspaceId(), null, holder.connectionId()))
                         .map(Install::grant)
                         .filter(grant -> originPolicy.allows(grant.serverUrl()))
                         .stream())
-                .toList();
-        if (usable.size() > 1) {
-            // Outline gives each subscription its own ID. A choice between two rows could refresh the wrong workspace.
-            // Never log the ID: the sender supplies it.
-            log.error(
-                    "outline.consumer: {} ACTIVE connections have the subscription of a delivery, dropping",
-                    usable.size());
-            return Optional.empty();
-        }
+                .findFirst();
         if (usable.isEmpty()) {
-            log.debug("outline.consumer: no usable connection has the subscription of a delivery, dropping");
+            log.debug(
+                    "outline.consumer: no usable connection has the subscription and the route of a delivery, dropping");
             return Optional.empty();
         }
-        var grant = usable.getFirst();
+        var grant = usable.get();
         // A reconnect, also at another address, forgets the subscription as it changes the grant. So the
         // subscription is read after the grant: the new server must not receive work of the old one.
         HookSet stored = hooks.find(grant.workspaceId(), grant.connectionId());
         boolean current = stored.single()
                 .filter(subscription -> subscription.nativeId().equals(subscriptionId))
                 .isPresent();
-        if (!current || stored.route() == null || !stored.route().equals(route)) {
+        if (!current || !route.equals(stored.route())) {
             log.warn("outline.consumer: delivery route does not match its subscription, dropping");
             return Optional.empty();
         }

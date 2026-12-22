@@ -39,15 +39,15 @@ public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Subscription> subscribers(String subject) {
+    public List<Subscription> subscribers(String subject, Map<String, String> headers) {
         return EventSubject.kindFromSubjectPrefix(subject)
                 .flatMap(kind -> Optional.ofNullable(routes.get(kind)))
-                .map(route -> subscribers(route, subject))
+                .map(route -> subscribers(route, subject, headers))
                 .orElse(List.of());
     }
 
-    private List<Subscription> subscribers(DeliveryRoute route, String subject) {
-        var holders = route.holders(subject);
+    private List<Subscription> subscribers(DeliveryRoute route, String subject, Map<String, String> headers) {
+        var holders = route.holders(subject, headers);
         if (holders.isPresent()) {
             return holders.get().stream()
                     .filter(holder ->

@@ -26,6 +26,7 @@ import org.springframework.http.HttpStatus;
 
 class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private static final String ORIGIN = "https://wiki.example.com";
+    private static final String OTHER_ORIGIN = "https://other-wiki.example.com";
 
     private static final String PAYLOAD = """
             {"id":"private-document","text":"private work"}""";
@@ -46,7 +47,11 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Connection connection(Workspace workspace) {
-        var connection = connection(workspace, ORIGIN, new OutlineConfig(ORIGIN));
+        return connection(workspace, ORIGIN);
+    }
+
+    private Connection connection(Workspace workspace, String origin) {
+        var connection = connection(workspace, origin, new OutlineConfig(origin));
         connection.setCredentials(new BearerToken("synthetic-token", null), credentials);
         return connection;
     }
@@ -133,9 +138,32 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Test
+    void shouldStoreTheEventForTheWorkspaceOfTheRouteWhenTwoConnectionsHoldTheSameSubscriptionId() {
+        String subscription = UUID.randomUUID().toString();
+        var first = connect(
+                IntegrationState.ACTIVE,
+                this::connection,
+                ConnectionHookFixtures.subscription(subscription, routes.issue().route()));
+        var second = connect(
+                IntegrationState.ACTIVE,
+                workspace -> connection(workspace, OTHER_ORIGIN),
+                ConnectionHookFixtures.subscription(subscription, routes.issue().route()));
+
+        var forFirst = delivery(first, handledEvent(), UUID.randomUUID().toString());
+        assertThat(post(forFirst)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(storedPayloads(first)).containsExactly(forFirst.body());
+        assertThat(storedPayloads(second)).isEmpty();
+
+        var forSecond = delivery(second, handledEvent(), UUID.randomUUID().toString());
+        assertThat(post(forSecond)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(storedPayloads(first)).containsExactly(forFirst.body());
+        assertThat(storedPayloads(second)).containsExactly(forSecond.body());
+    }
+
+    @Test
     void shouldStoreNothingWhenAnotherValidRouteNamesTheSubscription() {
         var connection = connect(IntegrationState.ACTIVE);
-        double before = rejected("connection-route-mismatch");
+        double before = rejected("no-subscription");
         var foreign = signed(
                 connection,
                 routes.issue().route(),
@@ -145,7 +173,7 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
         assertThat(post(foreign)).isEqualTo(HttpStatus.ACCEPTED);
 
-        assertThat(rejected("connection-route-mismatch")).isEqualTo(before + 1);
+        assertThat(rejected("no-subscription")).isEqualTo(before + 1);
         assertThat(storedPayloads(connection)).isEmpty();
     }
 }

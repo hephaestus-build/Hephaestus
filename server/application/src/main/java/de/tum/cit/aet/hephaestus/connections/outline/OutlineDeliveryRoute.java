@@ -30,19 +30,22 @@ public class OutlineDeliveryRoute implements DeliveryRoute {
         return IntegrationKind.OUTLINE;
     }
 
-    /** {@code <stream>.<subscriptionId>.<event>} */
+    /** {@code <stream>.<subscriptionId>.<event>}, for the connection whose subscription posts to the verified route. */
     @Override
-    public Optional<List<Subscription>> holders(String subject) {
+    public Optional<List<Subscription>> holders(String subject, Map<String, String> headers) {
         String[] tokens = subject.split("\\.", -1);
-        if (tokens.length != 3) return Optional.of(List.of());
+        String route = headers.get(ROUTE);
+        if (tokens.length != 3 || route == null) return Optional.of(List.of());
         return Optional.of(hooks.holders(HookSet.Target.SUBSCRIPTION, tokens[1]).stream()
+                .filter(holder -> route.equals(holder.route()))
                 .map(holder -> new Subscription(holder.workspaceId(), holder.connectionId()))
                 .toList());
     }
 
     /**
-     * Each subscription has its own random route. Under the lock another route is final: the adoption of a replacement
-     * retired the subscription that sent this, so Outline need not send it again.
+     * Each subscription has its own random route. Selection compared it before the lock, and this reads it again. Under
+     * the lock another route is final: the adoption of a replacement retired the subscription that sent this, so Outline
+     * need not send it again.
      */
     @Override
     public boolean matches(ConnectionConfig config, IntegrationRef connection, Map<String, String> headers) {
