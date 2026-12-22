@@ -217,6 +217,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         var instanceB = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + "/gitlab-b/"));
         var bareOrigin = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
+        long otherAccount = accountId(users.saveAndFlush(TestUserFactory.createUser(42L, "other-path", instanceB)));
         var identity = new PersonIdentity(Objects.requireNonNull(instanceA.getId()), "42", null);
         var request = requests.saveAndFlush(new PersonDataRequest());
 
@@ -228,6 +229,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         assertThat(suppression.isSuppressed(Objects.requireNonNull(bareOrigin.getId()), "42", null))
                 .as("login registration stores the bare origin of the same instance")
                 .isTrue();
+        assertThat(suppression.isAccountSuppressed(otherAccount)).isFalse();
         assertThat(suppression.isSuppressed(Objects.requireNonNull(instanceB.getId()), "42", null))
                 .as("another path on the same host is another instance, whose person 42 is someone else")
                 .isFalse();

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -9,14 +10,18 @@ import org.jspecify.annotations.Nullable;
 @SourceControlContract
 public interface InstallationTokenProvider {
 
-    /** The scope's connection settings, from one read of its active GitHub or GitLab connection. Reads no credential. */
-    ScmConnection connection(Long scopeId);
+    /**
+     * The settings of the scope's active connection to {@code kind}, from one read. Reads no credential. {@link
+     * ScmConnection#NONE} without such a connection, also while the scope is connected to another tool.
+     */
+    ScmConnection connection(Long scopeId, IntegrationKind kind);
 
     /**
-     * The scope's access, from one read of the workspace and one of its active GitHub or GitLab connection. The stored
-     * token is read only for an active scope.
+     * The scope's access to {@code kind}, from one read of the workspace and one of its active connection. The stored
+     * token is read only for an active scope. A scope that is connected to another tool has no connection here, so a
+     * client never sends one tool the token of another.
      */
-    ScmAccess access(Long scopeId);
+    ScmAccess access(Long scopeId, IntegrationKind kind);
 
     /**
      * @param authMode       how the scope authenticates; {@code INSTALLATION_APP} when it has no SCM connection

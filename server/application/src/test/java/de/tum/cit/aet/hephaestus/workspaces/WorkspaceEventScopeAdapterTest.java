@@ -16,7 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
-/** A provider event reaches only an active workspace inside the instance's scope filter. */
+/** A provider event reaches only an active workspace inside the scope filter, a removal notice also a paused one. */
 class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
 
     private static final long WS = 7L;
@@ -61,10 +61,25 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldAdmitAPausedWorkspaceForARemovalAlone() {
+        when(workspace.getStatus()).thenReturn(Workspace.WorkspaceStatus.SUSPENDED);
+
+        assertThat(scope.admittedForRemoval(WS)).contains(new Admitted(WS, "acme"));
+    }
+
+    @Test
+    void shouldNotAdmitAPurgedWorkspaceForARemoval() {
+        when(workspace.getStatus()).thenReturn(Workspace.WorkspaceStatus.PURGED);
+
+        assertThat(scope.admittedForRemoval(WS)).isEmpty();
+    }
+
+    @Test
     void shouldNotAdmitAWorkspaceOutsideTheScopeFilter() {
         when(scopeFilter.isWorkspaceAllowed(workspace)).thenReturn(false);
 
         assertThat(scope.admitted(WS)).isEmpty();
+        assertThat(scope.admittedForRemoval(WS)).isEmpty();
     }
 
     @Test
