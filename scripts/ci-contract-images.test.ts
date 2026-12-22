@@ -32,7 +32,7 @@ void describe("ci-contract: images", () => {
 			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 		);
 		const build = namedStep(reusable, ["jobs", "build"], "Build and push the Dockerfile images");
-		assert.equal(String(build.getIn(["with", "files"])).split("\n")[0], "./docker/docker-bake.hcl");
+		assert.equal(build.getIn(["with", "files"]), "./docker/docker-bake.hcl");
 		// Only trusted runs write the shared cache: main, and the merge group whose images main reuses.
 		assert.equal(
 			build.getIn(["env", "WRITE_CACHE"]),
@@ -53,7 +53,7 @@ void describe("ci-contract: images", () => {
 		const dockerfiles = new Set(await posixGlob("docker/**/Dockerfile"));
 		assert.ok(dockerfiles.size > 0);
 		for (const { name, body } of targets) {
-			assert.match(body, new RegExp(`inherits\\s*= \\["image", "${name}-metadata"\\]`, "u"));
+			assert.match(body, /inherits\s*= \["image"\]/u);
 			assert.ok(
 				body.includes(
 					`cache-from = ["type=registry,ref=\${repository("${name}")}:cache-main-\${PLATFORM_PAIR}"]`,
@@ -364,22 +364,27 @@ void describe("ci-contract: images", () => {
 		const reusable = parseDocument(
 			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 		);
-		const declared = reusable.getIn(["env", "STANDARD_IMAGE_TAGS"]);
+		const declared = reusable.getIn(["env", "EVENT_IMAGE_TAGS"]);
 		assert.equal(typeof declared, "string");
-		// Native metadata-action entries keep the event guard alongside the value. A tag names
-		// the artifact, not a run attempt that a re-run could never resolve.
-		const guard =
-			/^type=raw,value=\$\{\{ (?<value>.+?) \}\},enable=\$\{\{ github\.event_name (?<operator>==|!=) '(?<event>\w+)' \}\}$/u;
+		assert.equal(
+			reusable.getIn(["env", "IMAGE_COMMIT"]),
+			`\${{ github.event.pull_request.head.sha || github.sha }}`,
+		);
+		// Each line keeps the event guard alongside the value. A tag names the artifact, not a run
+		// attempt that a re-run could never resolve.
+		const guard = /^\$\{\{ github\.event_name == '(?<event>\w+)' && (?<value>.+) \|\| '' \}\}$/u;
 		const lines = String(declared)
 			.split("\n")
 			.filter((line) => line.length > 0);
-		const publishedOn = (event: string): string[] =>
-			lines.flatMap((line) => {
+		const publishedOn = (event: string): string[] => [
+			...lines.flatMap((line) => {
 				const parsed = guard.exec(line);
 				assert.ok(parsed, `image tag "${line}" is published under every event`);
-				const { value, operator, event: guarded } = parsed.groups ?? {};
-				return (operator === "==") === (guarded === event) ? [String(value)] : [];
-			});
+				return parsed.groups?.event === event ? [String(parsed.groups.value)] : [];
+			}),
+			// The commit: only a pull request event has a pull request.
+			event === "pull_request" ? "github.event.pull_request.head.sha" : "github.sha",
+		];
 
 		assert.deepEqual(publishedOn("push"), [
 			"github.ref_name",
@@ -387,21 +392,23 @@ void describe("ci-contract: images", () => {
 			"github.sha",
 		]);
 		assert.deepEqual(publishedOn("pull_request"), [
-			"github.event.pull_request.head.sha",
 			"format('pr-{0}', github.event.number)",
+			"github.event.pull_request.head.sha",
 		]);
 		for (const event of ["merge_group", "workflow_dispatch"]) {
 			assert.deepEqual(publishedOn(event), ["github.sha"]);
 		}
-		// Only the merge job tags: a platform build pushes by digest alone, and its metadata reads the
-		// commit only for the version label, which a merge group and the push that reuses it share.
-		assert.equal(
-			step(reusable, ["jobs", "merge"], "docker/metadata-action").get("tags"),
-			`\${{ env.STANDARD_IMAGE_TAGS }}`,
+		// Only the merge job tags: a platform build pushes by digest alone, and its labels name the commit.
+		assert.match(
+			String(namedStep(reusable, ["jobs", "merge"], "Publish verified image tags").get("run")),
+			/for tag in \$EVENT_IMAGE_TAGS "\$IMAGE_COMMIT"; do/u,
 		);
 		assert.equal(
-			step(reusable, ["jobs", "build"], "docker/metadata-action").get("tags"),
-			`type=raw,value=\${{ github.event.pull_request.head.sha || github.sha }}`,
+			namedStep(reusable, ["jobs", "build"], "Build and push the Dockerfile images").getIn([
+				"env",
+				"COMMIT",
+			]),
+			`\${{ env.IMAGE_COMMIT }}`,
 		);
 		assert.doesNotMatch(String(reusable), /steps\.tags\.outputs|Prepare tag configuration/u);
 

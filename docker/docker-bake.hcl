@@ -1,7 +1,7 @@
 # The Dockerfile images that `.github/workflows/reusable-docker-build.yml` builds for one platform
 # in one job. The workflow sets the variables below from the environment and the platform with
-# `--set *.platform=…`. Each `<image>-metadata` target comes from docker/metadata-action and carries
-# the standard OCI labels; a target's own labels override them.
+# `--set *.platform=…`. The labels are written here and not by docker/metadata-action, which needs the
+# GitHub API to learn the repository and the commit, so the build would fail with that API.
 
 variable "REGISTRY" {
   default = "ghcr.io"
@@ -22,6 +22,11 @@ variable "WRITE_CACHE" {
   default = "false"
 }
 
+# The commit that the images are built from.
+variable "COMMIT" {
+  default = ""
+}
+
 function "repository" {
   params = [name]
   result = "${REGISTRY}/hephaestus-build/${name}"
@@ -30,15 +35,23 @@ function "repository" {
 target "image" {
   # A refreshed package stage does not invalidate cached descendants in BuildKit.
   no-cache-filter = ["os-packages", "runtime"]
+  # Each image adds its own title and description.
+  labels = {
+    "org.opencontainers.image.url" = "https://github.com/hephaestus-build/Hephaestus"
+    "org.opencontainers.image.source" = "https://github.com/hephaestus-build/Hephaestus"
+    "org.opencontainers.image.version" = COMMIT
+    "org.opencontainers.image.revision" = COMMIT
+    "org.opencontainers.image.created" = timestamp()
+    "org.opencontainers.image.vendor" = "AET TUM"
+    "org.opencontainers.image.licenses" = "MIT"
+  }
 }
 
 target "agent" {
-  inherits   = ["image", "agent-metadata"]
+  inherits   = ["image"]
   labels = {
     "org.opencontainers.image.title" = "Hephaestus Agent - Pi"
     "org.opencontainers.image.description" = "Sandboxed runtime that reviews work against engineering practices"
-    "org.opencontainers.image.vendor" = "AET TUM"
-    "org.opencontainers.image.licenses" = "MIT"
     "hephaestus.component" = "agent"
   }
   context    = "docker/agents"
@@ -51,12 +64,10 @@ target "agent" {
 }
 
 target "postgres" {
-  inherits   = ["image", "postgres-metadata"]
+  inherits   = ["image"]
   labels = {
     "org.opencontainers.image.title" = "Hephaestus Postgres"
     "org.opencontainers.image.description" = "PostgreSQL + pg_partman for all environments (dev, staging and production)"
-    "org.opencontainers.image.vendor" = "AET TUM"
-    "org.opencontainers.image.licenses" = "MIT"
     "hephaestus.component" = "postgres"
   }
   context    = "docker/postgres"

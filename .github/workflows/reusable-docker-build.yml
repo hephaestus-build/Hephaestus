@@ -119,16 +119,16 @@ env:
   # follows. Each job selects the images whose input is true.
   IMAGE_NAMES: '["server","agent","postgres"]'
   INPUTS: ${{ toJSON(inputs) }}
-  # Every tag is guarded on the event that started the run, so a consumer can derive from its own
-  # event which tag exists. The commit tag is the one every consumer resolves through: `github.sha`
-  # is the commit a push, dispatch or merge group built, and a pull request uses its head commit
-  # because `github.sha` there is a merge commit no other run can name.
-  STANDARD_IMAGE_TAGS: |
-    type=raw,value=${{ github.ref_name }},enable=${{ github.event_name == 'push' }}
-    type=raw,value=${{ format('ci-{0}', github.run_number) }},enable=${{ github.event_name == 'push' }}
-    type=raw,value=${{ github.sha }},enable=${{ github.event_name != 'pull_request' }}
-    type=raw,value=${{ github.event.pull_request.head.sha }},enable=${{ github.event_name == 'pull_request' }}
-    type=raw,value=${{ format('pr-{0}', github.event.number) }},enable=${{ github.event_name == 'pull_request' }}
+  # The commit that names the images: the tag that every consumer resolves through, and the version
+  # and revision labels. `github.sha` is the commit a push, dispatch or merge group built, and a pull
+  # request uses its head commit because `github.sha` there is a merge commit no other run can name.
+  IMAGE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+  # The further tags. Each is guarded on the event that started the run, so a consumer can derive from
+  # its own event which tag exists.
+  EVENT_IMAGE_TAGS: |
+    ${{ github.event_name == 'push' && github.ref_name || '' }}
+    ${{ github.event_name == 'push' && format('ci-{0}', github.run_number) || '' }}
+    ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || '' }}
 
 jobs:
   build:
@@ -190,24 +190,6 @@ jobs:
           echo "images=$images" >> "$GITHUB_OUTPUT"
           echo "bake-targets=$(jq -r '[.[] | select(. != "server")] | join(",")' <<< "$images")" >> "$GITHUB_OUTPUT"
 
-      # Each produces the standard OCI labels for its bake target; only the version label reads the
-      # tag: the commit, which a merge group and its push share.
-      - name: Extract agent metadata
-        id: meta-agent
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ inputs.registry }}/hephaestus-build/agent
-          tags: type=raw,value=${{ github.event.pull_request.head.sha || github.sha }}
-          bake-target: agent-metadata
-
-      - name: Extract postgres metadata
-        id: meta-postgres
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ inputs.registry }}/hephaestus-build/postgres
-          tags: type=raw,value=${{ github.event.pull_request.head.sha || github.sha }}
-          bake-target: postgres-metadata
-
       # One BuildKit invocation builds the Dockerfile images in parallel and pushes each by digest.
       - name: Build and push the Dockerfile images
         id: bake
@@ -218,14 +200,12 @@ jobs:
           REGISTRY: ${{ inputs.registry }}
           PLATFORM_PAIR: ${{ steps.prep.outputs.platform_pair }}
           PUBLISH: ${{ inputs.publish }}
+          COMMIT: ${{ env.IMAGE_COMMIT }}
           # A push reuses the images its merge group built, so the merge group keeps the cache warm.
           WRITE_CACHE: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
         with:
           source: .
-          files: |
-            ./docker/docker-bake.hcl
-            ${{ steps.meta-agent.outputs.bake-file-labels }}
-            ${{ steps.meta-postgres.outputs.bake-file-labels }}
+          files: ./docker/docker-bake.hcl
           targets: ${{ steps.prep.outputs.bake-targets }}
           set: "*.platform=${{ env.IMAGE_PLATFORM }}"
 
@@ -596,17 +576,6 @@ jobs:
           done
           echo "digests=$digests" >> "$GITHUB_OUTPUT"
 
-      # One tag set per repository; the publish step selects each image's own tags.
-      - name: Extract metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: |
-            ${{ inputs.registry }}/hephaestus-build/server
-            ${{ inputs.registry }}/hephaestus-build/agent
-            ${{ inputs.registry }}/hephaestus-build/postgres
-          tags: ${{ env.STANDARD_IMAGE_TAGS }}
-
       - name: Create manifests and push
         if: steps.prep.outputs.built != '[]'
         working-directory: ${{ runner.temp }}/digests
@@ -814,6 +783,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          [[ "$IMAGE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           # Runs on main do not wait for each other, so an older commit's run can finish last. The branch
           # tag moves only forward: it stays when the commit it names already descends from this one. A
           # run moves all three branch tags together, so the agent image's revision label names that
@@ -835,10 +805,10 @@ jobs:
           for name in $(jq -r '.[]' <<< "$IMAGES"); do
             repository="$INPUTS_REGISTRY/hephaestus-build/$name"
             reference="$repository@$(jq -er --arg name "$name" '.[$name]' <<< "$DIGESTS")"
-            tags=$(jq -er --arg prefix "$repository:" --arg stale "$repository:$stale" \
-              '.tags[] | select(startswith($prefix)) | select(. != $stale)' <<< "$DOCKER_METADATA_OUTPUT_JSON")
             args=()
-            while IFS= read -r tag; do args+=(--tag "$tag"); done <<< "$tags"
+            for tag in $EVENT_IMAGE_TAGS "$IMAGE_COMMIT"; do
+              [ "$tag" = "$stale" ] || args+=(--tag "$repository:$tag")
+            done
             docker buildx imagetools create --prefer-index=false "${args[@]}" \
               --metadata-file "$RUNNER_TEMP/published-$name.json" "$reference"
             published=$(jq -er '."containerimage.descriptor".digest' "$RUNNER_TEMP/published-$name.json")

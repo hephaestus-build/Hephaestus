@@ -186,8 +186,7 @@ for (const site of verificationSites) {
 					...exitCodes,
 					publication: 11,
 					changedDigest: 1,
-					emptyTags: 4,
-					invalidMetadata: 5,
+					noCommit: 1,
 				};
 	for (const [failure, exitCode] of Object.entries(failures)) {
 		void test(
@@ -260,12 +259,8 @@ if (tool === 'docker' && args.includes('inspect')) process.stdout.write(process.
 						RUNNER_TEMP: directory,
 						// Not a push, so the publication reads no branch head from the network.
 						GITHUB_EVENT_NAME: "merge_group",
-						DOCKER_METADATA_OUTPUT_JSON:
-							failure === "invalidMetadata"
-								? "{"
-								: JSON.stringify({
-										tags: failure === "emptyTags" ? [] : [`${image}:commit`, `${image}:ci`],
-									}),
+						EVENT_IMAGE_TAGS: "\n\npr-42\n",
+						IMAGE_COMMIT: failure === "noCommit" ? "" : "c".repeat(40),
 						IMAGES: JSON.stringify(["agent"]),
 						DIGESTS: JSON.stringify({ agent: digest }),
 						INPUTS_REGISTRY: "ghcr.io",
@@ -319,8 +314,7 @@ if (tool === 'docker' && args.includes('inspect')) process.stdout.write(process.
 					site.job !== "tag-unchanged-images" &&
 					failure !== "signature" &&
 					failure !== "attestation" &&
-					failure !== "emptyTags" &&
-					failure !== "invalidMetadata"
+					failure !== "noCommit"
 				) {
 					expected.push([
 						"docker",
@@ -329,9 +323,9 @@ if (tool === 'docker' && args.includes('inspect')) process.stdout.write(process.
 						"create",
 						"--prefer-index=false",
 						"--tag",
-						`${image}:commit`,
+						`${image}:pr-42`,
 						"--tag",
-						`${image}:ci`,
+						`${image}:${"c".repeat(40)}`,
 						"--metadata-file",
 						path.join(directory, "published-agent.json"),
 						immutable,
@@ -525,7 +519,7 @@ void test("canonical tags are withheld until verification for both image builder
 		String(staging.run),
 		/--tag "\$repository:ci-\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT-index"/u,
 	);
-	assert.doesNotMatch(String(staging.run), /DOCKER_METADATA_OUTPUT_JSON/u);
+	assert.doesNotMatch(String(staging.run), /IMAGE_COMMIT|EVENT_IMAGE_TAGS/u);
 });
 
 /** How a scenario's registry answers reads of the pushed index, and the waits that it expects; none by default. */
@@ -1193,7 +1187,6 @@ fs.writeFileSync(args[index + 1], JSON.stringify({ 'containerimage.descriptor': 
 			["merge_group", tagged, "ahead", [`${agent}:${commit}`]],
 		] as const) {
 			await writeFile(log, "");
-			const metadata = event === "push" ? all : [`${agent}:${commit}`];
 			const result: SpawnSyncReturns<string> = spawnSync(
 				"bash",
 				["-e", "-c", String(publication.get("run"))],
@@ -1211,7 +1204,8 @@ fs.writeFileSync(args[index + 1], JSON.stringify({ 'containerimage.descriptor': 
 						GITHUB_REPOSITORY: "hephaestus-build/Hephaestus",
 						GITHUB_REF_NAME: "main",
 						GITHUB_SHA: commit,
-						DOCKER_METADATA_OUTPUT_JSON: JSON.stringify({ tags: metadata }),
+						EVENT_IMAGE_TAGS: event === "push" ? "main\nci-7\n\n" : "\n\n\n",
+						IMAGE_COMMIT: commit,
 						IMAGES: JSON.stringify(["agent"]),
 						DIGESTS: JSON.stringify({ agent: published }),
 						INPUTS_REGISTRY: "ghcr.io",
