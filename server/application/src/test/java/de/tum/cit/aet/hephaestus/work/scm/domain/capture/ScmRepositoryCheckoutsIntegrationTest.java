@@ -99,7 +99,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRows;
 
     @Autowired
-    private ConnectionQueries connections;
+    private ConnectionQueries.ActiveSources connections;
 
     @Autowired
     private PullRequestRepository pullRequests;

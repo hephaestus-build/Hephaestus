@@ -10,9 +10,9 @@ import org.springframework.stereotype.Component;
 @Component
 class GitHubSuspensionResumeGuard implements WorkspaceResumeGuard {
 
-    private final ConnectionQueries connections;
+    private final ConnectionQueries.ActiveSources connections;
 
-    GitHubSuspensionResumeGuard(ConnectionQueries connections) {
+    GitHubSuspensionResumeGuard(ConnectionQueries.ActiveSources connections) {
         this.connections = connections;
     }
 

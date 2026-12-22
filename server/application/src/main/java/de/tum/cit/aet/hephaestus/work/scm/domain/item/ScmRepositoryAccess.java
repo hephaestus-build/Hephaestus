@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 @RequiredArgsConstructor
 public class ScmRepositoryAccess {
-    private final ConnectionQueries connections;
+    private final ConnectionQueries.ActiveSources connections;
     private final ScmItemAccess items;
     private final RepositoryRepository repositories;
     private final List<ScmTokenSource> tokens;

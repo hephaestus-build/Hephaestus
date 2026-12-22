@@ -63,7 +63,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     @Override
     public abstract IntegrationManifest manifest();
 
-    private final ConnectionQueries connections = mock(ConnectionQueries.class);
+    private final ConnectionQueries.ActiveSources connections = mock(ConnectionQueries.ActiveSources.class);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ScmItemAccess items = mock(ScmItemAccess.class);
     private final ScmRepositoryAccess access =

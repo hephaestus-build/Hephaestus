@@ -37,6 +37,9 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
     private ConnectionQueries queries;
 
     @Autowired
+    private ConnectionQueries.ActiveSources activeSources;
+
+    @Autowired
     private SyncConnections syncConnections;
 
     @PersistenceContext
@@ -111,10 +114,10 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .contains(new ConnectionQueries.ConnectionSnapshot(
                         active.getId(), active.getVersion(), active.getConfig()));
         assertThat(queries.findActive(mine.getId(), IntegrationKind.OUTLINE)).isEmpty();
-        assertThat(queries.findActiveSource(mine.getId(), IntegrationKind.SLACK))
+        assertThat(activeSources.findActiveSource(mine.getId(), IntegrationKind.SLACK))
                 .contains(new ConnectionQueries.ActiveSource(
                         active.getId(), active.getInstanceKey(), Optional.of("https://slack.com")));
-        assertThat(queries.findActiveSource(mine.getId(), IntegrationKind.OUTLINE))
+        assertThat(activeSources.findActiveSource(mine.getId(), IntegrationKind.OUTLINE))
                 .isEmpty();
         assertThat(queries.findActiveOrSuspendedConfig(mine.getId(), IntegrationKind.OUTLINE))
                 .contains(paused.getConfig());

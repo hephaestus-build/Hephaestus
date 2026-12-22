@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
     private final ScmItemQueryRepository queries;
-    private final ConnectionQueries connections;
+    private final ConnectionQueries.ActiveSources connections;
 
     @Override
     @Transactional(readOnly = true)

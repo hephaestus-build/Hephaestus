@@ -24,6 +24,7 @@ public class ConnectionQuery
         implements ConnectionQueries,
                 ConnectionQueries.SourceRemoval,
                 ConnectionQueries.Activity,
+                ConnectionQueries.ActiveSources,
                 SyncConnections,
                 IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;

@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmItemUrlResolver implements ItemUrlResolver {
-    private final ConnectionQueries connections;
+    private final ConnectionQueries.ActiveSources connections;
     private final List<ScmTokenSource> sources;
     private final ScmItemQueryRepository items;
 

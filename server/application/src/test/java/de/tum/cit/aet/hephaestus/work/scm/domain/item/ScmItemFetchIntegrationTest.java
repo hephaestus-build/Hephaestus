@@ -143,7 +143,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private ConnectionQueries.ActiveSources activeSources;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -271,9 +271,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     /** The item source and its fingerprint reader on {@code git}, with this test's provider double. */
     private Pipeline pipeline(GitRepositoryManager git) {
-        var access = new ScmRepositoryAccess(connectionQueries, items, repositories, List.of(tokens), git);
-        var preparer = new ReviewRepositoryPreparer(
-                git, pulls, connectionQueries, List.of(tokens), repositories, providerLookup);
+        var access = new ScmRepositoryAccess(activeSources, items, repositories, List.of(tokens), git);
+        var preparer =
+                new ReviewRepositoryPreparer(git, pulls, activeSources, List.of(tokens), repositories, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
         var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent);
         var discussions = new GitLabDiscussionSyncService(

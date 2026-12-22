@@ -80,7 +80,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRows;
 
     @Autowired
-    private ConnectionQueries connections;
+    private ConnectionQueries.ActiveSources connections;
 
     @Autowired
     private PullRequestReviewCommentRepository comments;

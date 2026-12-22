@@ -36,7 +36,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
-    private final ConnectionQueries connections = mock(ConnectionQueries.class);
+    private final ConnectionQueries.ActiveSources connections = mock(ConnectionQueries.ActiveSources.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final ScmTokenSource tokens = mock(ScmTokenSource.class);
     private ScmCaptureContext context;

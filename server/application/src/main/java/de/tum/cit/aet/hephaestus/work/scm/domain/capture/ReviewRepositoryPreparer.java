@@ -33,7 +33,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class ReviewRepositoryPreparer {
     private final GitRepositoryManager git;
     private final PullRequestRepository pullRequests;
-    private final ConnectionQueries connections;
+    private final ConnectionQueries.ActiveSources connections;
     private final List<ScmTokenSource> tokenSources;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
