@@ -139,7 +139,9 @@ A candidate that code decided stops with the stop reason `unread-evidence` after
 
 Core verifies the quote against captured text and fills coordinates.
 An ambiguous quote is refused.
-A duty basis must quote the practice criteria, or give the exact text of one of its pinned questions, and cite the captured event.
+A duty basis must quote the words of the practice criteria, or give the whole text of one of its pinned questions.
+It must also cite the captured event.
+[Practice review pipeline](./practice-review-pipeline.mdx) names the differences in form that such a quote can have.
 Domain citation verifiers own change-side, version and basis checks.
 
 In `submit_result`, cite the source you read with `path`, `startLine`, optional `endLine`, and a required exact `quote`.
@@ -252,7 +254,7 @@ The first answer that is not `yes` ends the questions, and the host derives the 
 | All `yes` | `MET`, citing the lines of every answer |
 | `no` | `NOT_MET` with one problem: its basis is a duty whose `criterionQuote` is the question's text |
 | `open` | `COULD_NOT_DETERMINE`, with the question as the open question |
-| `inapplicable` at the first question, with a `prerequisite` quoted verbatim from the criteria | `DOES_NOT_APPLY`. The summary is `ruledOutBy`. |
+| `inapplicable` at the first question, with a `prerequisite` quoted from the criteria | `DOES_NOT_APPLY`. The summary is `ruledOutBy`. |
 | `inapplicable` at a later question, or without a verified prerequisite | `COULD_NOT_DETERMINE` |
 
 Admission checks the kept result again as any result.
