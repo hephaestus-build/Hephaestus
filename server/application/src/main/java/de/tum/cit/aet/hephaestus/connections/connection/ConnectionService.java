@@ -405,24 +405,33 @@ public class ConnectionService {
      * Upsert the workspace's GitHub App binding to {@code installationId}. Retires
      * any non-matching SCM-side row first (clearing its credentials via the
      * {@link IntegrationState#UNINSTALLED} transition), then activates the
-     * {@code (workspace, GITHUB, installationId)} row. Idempotent on
-     * {@code correlationId}.
+     * {@code (workspace, GITHUB, installationId)} row. An active binding keeps its state and
+     * generation. A row that an admin suspended follows the account's name, but it stays suspended and retires nothing.
+     *
+     * @return whether the row is active
+     * @throws IllegalStateException if an admin disconnected the row, or ended it after it was read
+     * @throws org.springframework.web.server.ResponseStatusException if the removal of the installation at GitHub is
+     *     still unresolved
      */
     @Transactional
-    public Connection upsertGitHubAppConnection(
+    public boolean upsertGitHubAppConnection(
             Workspace workspace, long appId, long installationId, @Nullable String accountLogin, String correlationId) {
         String instanceKey = Long.toString(installationId);
         // It may retire one connection and then activate this one, which registers its namespace.
         sourceNamespaces.holdBeforeConnection();
+        var ref = new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), instanceKey);
         resourceRepairs.requireAdoptable(
-                new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), instanceKey),
-                new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()),
-                null);
+                ref, new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()), null);
+
+        boolean suspended = connectionRepository
+                .findByWorkspaceIdAndKindAndInstanceKey(ref.workspaceId(), ref.kind(), instanceKey)
+                .filter(row -> row.getState() == IntegrationState.SUSPENDED)
+                .isPresent();
 
         // Invariant: one ACTIVE GitHub Connection per workspace.
         for (Connection existing : connectionRepository.findByWorkspaceIdAndStateAndKindIn(
                 workspace.getId(), IntegrationState.ACTIVE, List.of(IntegrationKind.GITHUB))) {
-            if (instanceKey.equals(existing.getInstanceKey())) {
+            if (suspended || instanceKey.equals(existing.getInstanceKey())) {
                 continue;
             }
             applyTransition(
@@ -459,13 +468,14 @@ public class ConnectionService {
             connection.setDisplayName(accountLogin);
             connection = connectionRepository.save(connection);
         }
+        if (suspended) return false;
 
         if (connection.getState() != IntegrationState.ACTIVE) {
             connection = applyTransition(
                     connection,
                     new TransitionRequest(
                             IntegrationState.ACTIVE,
-                            "INSTALL_BIND",
+                            Connection.AUTOMATIC_BIND,
                             "GITHUB_WEBHOOK",
                             "github-install-" + installationId,
                             correlationId,
@@ -473,9 +483,13 @@ public class ConnectionService {
                     null,
                     /* fenceOnActiveSyncJob */ false, /* retainForTeardown */
                     false);
+            // An admin can end the connection after the caller looked. A bind that the history already holds then
+            // changes nothing, so roll back what the caller wrote for it.
+            if (connection.getState() != IntegrationState.ACTIVE)
+                throw new IllegalStateException("Only a person can connect installation " + installationId + " again");
         }
 
-        return connection;
+        return true;
     }
 
     /**
