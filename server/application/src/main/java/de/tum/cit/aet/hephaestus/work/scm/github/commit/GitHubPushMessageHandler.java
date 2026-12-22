@@ -167,7 +167,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
 
         // Only an active workspace with a GitHub connection has a clone. The payload serves every other repository.
         Long scopeId = resolveScopeId(repository);
-        SourceGrant grant = scopeId == null || !gitRepositoryManager.isEnabled()
+        SourceGrant grant = !gitRepositoryManager.isEnabled() || scopeId == null
                 ? null
                 : sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
         if (grant == null) {

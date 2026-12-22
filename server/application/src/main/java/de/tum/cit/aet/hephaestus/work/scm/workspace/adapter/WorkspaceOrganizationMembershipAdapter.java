@@ -183,12 +183,12 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
             return;
         }
 
-        Workspace workspace = workspaceOpt.get();
-        Optional<ProviderSync> sync = syncLocks.lockUsers(workspace.getId(), grantedUsers(event.organizationId()));
+        long workspaceId = workspaceOpt.get().getId();
+        Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, grantedUsers(event.organizationId()));
         if (sync.isEmpty()
-                || !holdConnection(workspace.getId(), organization.get())
+                || !holdConnection(workspaceId, organization.get())
                 || !mayApplyGroupGrants(sync.get(), organization.get())) {
-            log.debug("Skipped member sync: reason=noGroupGrantAuthority, workspaceId={}", workspace.getId());
+            log.debug("Skipped member sync: reason=noGroupGrantAuthority, workspaceId={}", workspaceId);
             return;
         }
 
@@ -197,13 +197,13 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
             log.info(
                     "Synced workspace members after scheduled org sync: workspaceId={},"
                             + " organizationId={}, memberCount={}",
-                    workspace.getId(),
+                    workspaceId,
                     event.organizationId(),
                     synced);
         } catch (Exception e) {
             log.error(
                     "Failed to sync workspace members after scheduled sync: workspaceId={}, organizationId={}",
-                    workspace.getId(),
+                    workspaceId,
                     event.organizationId(),
                     e);
         }

@@ -32,7 +32,7 @@ de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x38
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamLabelService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x7
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScopeResolver -> de.tum.cit.aet.hephaestus.workspaces.Workspace x5
-de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.workspaces.Workspace x13
+de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.workspaces.Workspace x10
 de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
 de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabManualRepositoryMonitor -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x1
 de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabManualRepositoryMonitor -> de.tum.cit.aet.hephaestus.workspaces.Workspace x6

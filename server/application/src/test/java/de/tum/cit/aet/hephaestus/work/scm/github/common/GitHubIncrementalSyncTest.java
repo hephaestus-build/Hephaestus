@@ -44,8 +44,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.transaction.TransactionStatus;
-import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
@@ -96,10 +94,6 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
         repository.setId(2L);
         repository.setNameWithOwner("test-org/test-repo");
         when(repositories.findById(2L)).thenReturn(Optional.of(repository));
-        when(transactions.execute(any())).thenAnswer(invocation -> {
-            TransactionCallback<?> callback = invocation.getArgument(0);
-            return callback.doInTransaction(mock(TransactionStatus.class));
-        });
         when(clients.forScope(1L)).thenReturn(client);
         when(client.documentName(anyString())).thenAnswer(invocation -> {
             documents.add(invocation.getArgument(0));

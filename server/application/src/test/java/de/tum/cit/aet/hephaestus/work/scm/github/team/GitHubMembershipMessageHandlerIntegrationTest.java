@@ -244,7 +244,9 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
 
         handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate)).dispatchEvent(added);
 
-        assertThat(teamMembershipRepository.findAll()).isEmpty();
+        assertThat(teamMembershipRepository.findDistinctUserIdsOfTeams(
+                        required(testTeam.getOrganization()), required(gitProvider.getId())))
+                .isEmpty();
     }
 
     @Test

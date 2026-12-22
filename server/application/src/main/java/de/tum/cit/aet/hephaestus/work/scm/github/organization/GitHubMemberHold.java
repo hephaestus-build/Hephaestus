@@ -34,7 +34,7 @@ class GitHubMemberHold {
      * {@link ProviderSyncLocks}. False when the grant ended.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    boolean hold(SourceGrant grant, PersonIdentity person) {
+    public boolean hold(SourceGrant grant, PersonIdentity person) {
         return syncLocks.lock(grant.workspaceId(), List.of(person)).isPresent()
                 && grants.hold(grant.workspaceId(), grant.connection()).isPresent();
     }
