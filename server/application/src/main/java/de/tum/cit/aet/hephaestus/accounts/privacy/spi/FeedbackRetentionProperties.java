@@ -17,6 +17,7 @@ public record FeedbackRetentionProperties(
         @DefaultValue("P400D") Duration feedbackRetention) {
     public FeedbackRetentionProperties {
         // The conversation sweep erases up to two weeks early, so a shorter retention could not be kept.
+        // delete_feedback_copy_locations enforces the same minimum.
         if (feedbackRetention.compareTo(Duration.ofDays(15)) < 0) {
             throw new IllegalArgumentException("hephaestus.feedback-retention must be at least 15 days");
         }

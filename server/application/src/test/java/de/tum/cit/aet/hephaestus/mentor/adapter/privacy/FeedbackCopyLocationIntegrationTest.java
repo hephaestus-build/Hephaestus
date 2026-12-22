@@ -159,6 +159,23 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         assertThat(places()).isZero();
     }
 
+    /** Only an admitted purge deletes a new place. */
+    @Test
+    void shouldKeepANewPlaceWhateverCutoffTheApplicationGives() {
+        commented(deliveredLongAgo(QUOTED), COMMENT);
+        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+
+        for (String cutoff : List.of("infinity", "now"))
+            assertThat(jdbc.queryForObject(
+                            "SELECT public.delete_feedback_copy_locations(?, CAST(? AS timestamptz))",
+                            Long.class,
+                            result.getWorkspaceId(),
+                            cutoff))
+                    .isZero();
+
+        assertThat(places()).isEqualTo(2);
+    }
+
     /** The erasure of a quoted person deletes feedback of a colleague. The colleague's own erasure still lists it. */
     @Test
     void shouldKeepThePlaceForTheDeveloperWhenAnotherPersonsErasureDeletesTheFeedback() {
@@ -305,7 +322,9 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         var erasure = HeldTransaction.holdIn(transactions, jdbc, () -> copies().erase(selected, person));
         var claim = CompletableFuture.runAsync(
                 () -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity)));
-        erasure.commitAfter(claim);
+        erasure.commitAfter(claim, () -> assertThat(erasure.blockedStatements())
+                .as("the claim waits for the feedback")
+                .anySatisfy(statement -> assertThat(statement).containsIgnoringCase("update feedback ")));
         claim.get(30, TimeUnit.SECONDS);
 
         assertThat(listed(account(claiming)))
