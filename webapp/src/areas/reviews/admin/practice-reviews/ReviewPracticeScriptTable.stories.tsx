@@ -173,7 +173,8 @@ export const NotFinished = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
 		const row = scriptRow(table, "Decisions are written down");
-		await expect(row.getByText("Not recorded")).toBeVisible();
+		await expect(cellUnder(table, row, "Run")).toHaveTextContent(/^Not recorded/u);
+		await expect(cellUnder(table, row, "Review calls")).toHaveTextContent(/^Not recorded$/u);
 		await expect(cellUnder(table, row, "Time")).toHaveTextContent("—none");
 		const guide = row.getByRole("link", {
 			name: /^Why scripts stop early for Decisions are written down/u,
