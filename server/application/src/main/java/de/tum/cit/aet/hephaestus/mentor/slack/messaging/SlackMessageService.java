@@ -21,7 +21,6 @@ import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.BoundBot;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialPr
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;

@@ -266,6 +266,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private SqlReadMeasurement reads;
 
     @Autowired
+    private OpenWorkService openWorkService;
+
+    @Autowired
     private ActivityAutomationService automationService;
 
     @Autowired
@@ -3880,6 +3883,31 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Nested
     class OpenWork {
+        @Test
+        void shouldKeepTheQueryCountWhenReviewRequestsSpanSeveralRepositories() {
+            long reader = accountId(caller);
+            var first = pullRequest(ada, monitored, requesting(zoe));
+            review(first, zoe, PullRequestReview.State.APPROVED);
+            everyMemberReads();
+            var before = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getLogin(), reader));
+            assertThat(before.value().pullRequests().content())
+                    .extracting(WorkItemDTO::id)
+                    .containsExactly(first.getId());
+
+            var second = pullRequest(ada, repository("activity-org/api", true), requesting(zoe));
+            var third = pullRequest(ada, repository("activity-org/web", true), requesting(zoe));
+            review(second, zoe, PullRequestReview.State.APPROVED);
+            review(third, zoe, PullRequestReview.State.APPROVED);
+            everyMemberReads();
+            var after = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getLogin(), reader));
+            assertThat(after.value().pullRequests().content())
+                    .extracting(WorkItemDTO::id)
+                    .containsExactlyInAnyOrder(first.getId(), second.getId(), third.getId());
+            assertThat(reviewersOf(after.value().pullRequests().content(), third))
+                    .extracting(ReviewerDTO::state)
+                    .containsExactly(ReviewerState.REQUESTED);
+            assertThat(after.cost().statements()).isEqualTo(before.cost().statements());
+        }
 
         @Test
         void shouldListOpenReviewRequestsByOthersInMonitoredRepositoriesWhenAMemberIsAsked() {

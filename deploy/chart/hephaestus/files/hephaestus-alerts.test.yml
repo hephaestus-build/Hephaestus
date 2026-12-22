@@ -508,23 +508,144 @@ tests:
         alertname: HephaestusPrivateRepositoryNotWithdrawn
         exp_alerts: []
 
-  - name: a poison event fires, an unchanged poison count does not
+  - name: the first dead letter of a provider fires for 6 hours
     interval: 1m
     input_series:
-      - series: 'integration_consumer_poison_total{job="hephaestus",instance="server:9090",kind="github"}'
-        values: "0 0 1 1 1"
-      - series: 'integration_consumer_poison_total{job="hephaestus",instance="server:9090",kind="gitlab"}'
-        values: "2x4"
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "0x12 770x380"
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="gitlab"}'
+        values: "0x393"
     alert_rule_test:
-      - eval_time: 1m
+      - eval_time: 12m
         alertname: HephaestusConsumerPoison
         exp_alerts: []
-      - eval_time: 4m
+      - eval_time: 14m
         alertname: HephaestusConsumerPoison
         exp_alerts:
           - exp_labels:
               severity: warning
-              kind: github
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 370m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 375m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+
+  - name: a dead letter around a restart that keeps the labels fires
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "60x400 0 24100x20"
+    alert_rule_test:
+      - eval_time: 380m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+      - eval_time: 403m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a dead letter from just before a two-hour outage fires after it
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "0 _x120 0 60x20"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+      - eval_time: 123m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a scrape gap does not repeat the alert of an old dead letter
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "60x370 _x8 60x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 365m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+      - eval_time: 380m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+      - eval_time: 390m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+
+  - name: a replay ends the alert after the short range
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "0 60x2 0x20"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 7m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 8m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+
+  - name: two servers that read the same dead letter raise one alert
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server-a:9090",provider="github"}'
+        values: "0x12 770x30"
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server-b:9090",provider="github"}'
+        values: "0x12 770x30"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
             exp_annotations:
               summary: An integration event became a dead letter for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
@@ -676,6 +797,30 @@ tests:
               summary: The webhook receiver refuses deliveries because large ones fill its memory
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: deliveries of one provider that no signing secret verifies fire, two strays and other refusals do not
+    interval: 1m
+    input_series:
+      - series: 'webhook_rejected_total{job="hephaestus",namespace="hephaestus",instance="server:9090",provider="github",reason="unverified"}'
+        values: "0+0x30 1 2 3 4x60"
+      - series: 'webhook_rejected_total{job="hephaestus",namespace="hephaestus",instance="server:9090",provider="slack",reason="unverified"}'
+        values: "0+0x30 1 2x60"
+      - series: 'webhook_rejected_total{job="hephaestus",namespace="hephaestus",instance="server:9090",provider="slack",reason="busy"}'
+        values: "0+1x90"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HephaestusWebhookSignatureRefused
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: HephaestusWebhookSignatureRefused
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+              provider: github
+            exp_annotations:
+              summary: The webhook receiver refused at least three deliveries of github in one hour because of their signature
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: continued publish failures fire, successful publishes do not
     interval: 1m
     input_series:
@@ -786,6 +931,8 @@ tests:
     input_series:
       - series: 'llm_budget_blocked_total{job="hephaestus",instance="server:9090",surface="model_call",cap="instance"}'
         values: "0+1x30"
+      - series: 'llm_budget_blocked_total{job="hephaestus",instance="server:9090",surface="model_call",cap="installation"}'
+        values: "0+1x30"
       - series: 'llm_budget_blocked_total{job="hephaestus",instance="server:9090",surface="conversation"}'
         values: "0 0 1x30"
     alert_rule_test:
@@ -801,6 +948,13 @@ tests:
               cap: instance
             exp_annotations:
               summary: LLM budget admission kept refusing work for 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              surface: model_call
+              cap: installation
+            exp_annotations:
+              summary: The installation budget blocked model tests or report drafts for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: personal grants refused as unbounded for 15 minutes fire, other refusals do not

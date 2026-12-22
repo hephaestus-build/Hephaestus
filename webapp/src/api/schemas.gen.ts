@@ -574,12 +574,17 @@ export const AdminAccountViewSchema = {
 
 export const AdminLlmUsageReportSchema = {
 	type: "object",
-	description: "Instance-admin per-workspace month rollup (metadata only, no tenant content)",
+	description: "Monthly installation and workspace spending for instance administrators",
 	properties: {
 		fx: {
 			$ref: "#/components/schemas/FxRateInfo",
 			description:
 				"Display-only conversion when the instance has a display currency. Absent = show USD only. Applies to every USD amount in this response.",
+		},
+		installation: {
+			$ref: "#/components/schemas/InstallationUsage",
+			description:
+				"Current installation budget and the selected month's spending on model tests and report drafts.",
 		},
 		month: {
 			type: "string",
@@ -594,7 +599,12 @@ export const AdminLlmUsageReportSchema = {
 			},
 		},
 	},
-	required: ["month", "workspaces"],
+	required: ["installation", "month", "workspaces"],
+} as const;
+
+export const AdminLlmUsageReportInstallationBudgetChoiceSchema = {
+	type: "string",
+	enum: ["NOT_CHOSEN", "UPGRADE", "ADMIN"],
 } as const;
 
 export const AdminWorkspaceLlmUsageSchema = {
@@ -6981,6 +6991,42 @@ export const InitiateConnectionResponseTypeSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["REDIRECT", "LINKED"],
+} as const;
+
+export const InstallationUsageSchema = {
+	type: "object",
+	description:
+		"The current choice and the selected month's spend on instance model tests and report drafts.",
+	properties: {
+		choice: {
+			$ref: "#/components/schemas/AdminLlmUsageReportInstallationBudgetChoice",
+			description: "Source of the current budget choice. NOT_CHOSEN means nobody set a budget.",
+		},
+		confirmedCostUsd: {
+			type: "number",
+			format: "decimal",
+			description: "Confirmed cost in USD for the selected month, excluding upper bounds.",
+		},
+		monthlyBudgetUsd: {
+			type: "number",
+			format: "decimal",
+			description: "Current monthly limit in USD. Null means no limit.",
+		},
+		resetsAt: {
+			type: "string",
+			format: "date-time",
+			description: "Next budget reset in UTC for the current month. Null for other months.",
+		},
+		unknown: {
+			type: "boolean",
+			description: "True if any call in the selected month has neither a price nor an upper bound.",
+		},
+		unmeasured: {
+			$ref: "#/components/schemas/LlmUnmeasuredUsage",
+			description: "Calls that count at their upper bound in the selected month.",
+		},
+	},
+	required: ["choice", "confirmedCostUsd", "unknown", "unmeasured"],
 } as const;
 
 export const InstalledClientKindSchema = {

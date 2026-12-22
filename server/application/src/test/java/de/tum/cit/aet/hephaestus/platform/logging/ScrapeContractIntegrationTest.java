@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.backup.BackupSchedules;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -105,13 +106,11 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("event_publications_overdue", "the first overdue publication creates it, with its listener"),
             Map.entry("event_publications_exhausted", "the first exhausted publication creates it, with its listener"),
             Map.entry("integration_consumer_retry_total", "the first retry creates it, with its kind"),
-            Map.entry("integration_consumer_poison_total", "the first dead letter creates it"),
             Map.entry("integration_message_lag_seconds_bucket", "the first event creates it, with its kind"),
             Map.entry("integration_message_lag_seconds_count", "the first event creates it, with its kind"),
             Map.entry("practice_review_refused_total", "the first refused review creates it, with its reason"),
             Map.entry("product_feedback_steps_total", "the first step creates it, with its outcome"),
-            Map.entry("webhook_publish_total", "the first delivery creates it, with its provider and outcome"),
-            Map.entry("webhook_rejected_total", "the first rejected delivery creates it, with its reason"));
+            Map.entry("webhook_publish_total", "the first delivery creates it, with its provider and outcome"));
 
     /** The series of a server at start. A meter that registers too many label sets at start grows past it. */
     private static final int SERIES_BUDGET = 3000;
@@ -154,6 +153,16 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
         assertThat(unknown)
                 .as("rule and dashboard metrics without a meter name in the code")
                 .isEmpty();
+    }
+
+    @Test
+    void shouldExportTheInstallationCapForBlockedModelCalls() {
+        prometheus
+                .counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "model_call", "cap", "installation")
+                .increment();
+        assertThat(prometheus.scrape())
+                .containsPattern(
+                        "(?m)^llm_budget_blocked_total[{][^}]*cap=\"installation\"[^}]*surface=\"model_call\"");
     }
 
     @Test

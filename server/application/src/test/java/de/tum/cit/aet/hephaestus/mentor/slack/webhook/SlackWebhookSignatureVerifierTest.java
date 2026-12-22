@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.Webhoo
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackSignatureVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Map;
@@ -20,7 +21,8 @@ class SlackWebhookSignatureVerifierTest extends BaseUnitTest {
     private static final String SECRET = "test-signing-secret";
 
     private final SlackWebhookSignatureVerifier verifier = new SlackWebhookSignatureVerifier(
-            new SlackSignatureVerifier(SECRET), JsonMapper.builder().build());
+            new SlackSignatureVerifier(SECRET, "", "", Clock.systemUTC()),
+            JsonMapper.builder().build());
 
     @Test
     void urlVerificationRespondsWithPlainChallenge() {
@@ -40,6 +42,16 @@ class SlackWebhookSignatureVerifierTest extends BaseUnitTest {
     void validEventCallbackIsVerified() {
         byte[] body = "{\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"
                 .getBytes(StandardCharsets.UTF_8);
+
+        VerificationResult result = verifier.verify(
+                new WebhookRequest(body, signedHeaders(body, Instant.now().getEpochSecond())));
+
+        assertThat(result).isInstanceOf(VerificationResult.Verified.class);
+    }
+
+    @Test
+    void aSignedBodyThatIsNoJsonIsNotARefusedSignature() {
+        byte[] body = "{not json".getBytes(StandardCharsets.UTF_8);
 
         VerificationResult result = verifier.verify(
                 new WebhookRequest(body, signedHeaders(body, Instant.now().getEpochSecond())));
