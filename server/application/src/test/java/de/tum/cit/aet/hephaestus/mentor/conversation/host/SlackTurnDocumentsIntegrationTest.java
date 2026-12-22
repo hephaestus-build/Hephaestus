@@ -26,8 +26,8 @@ import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.PreparedC
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.ResultHistoryContentSource;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.ReviewAttemptsContentSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackPersonalContextService;
+import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -108,6 +109,9 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private SlackPersonalContextService personalContext;
+
+    @Autowired
+    private SlackUserPreferencesService slackPreferences;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -409,7 +413,15 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void grant() {
-        personalContext.grant(workspace, account, SlackPersonalContextGrant.TERMS_VERSION);
+        personalContext.grant(
+                workspace,
+                account,
+                SlackPersonalContextGrant.TERMS_VERSION,
+                slackPreferences.listForAccount(account).workspaces().stream()
+                        .filter(entry -> entry.slackTeamId().equals(team))
+                        .findFirst()
+                        .orElseThrow()
+                        .bindingRevision());
     }
 
     private void submitSlack(String teamId, String channel, String ts) {
@@ -454,9 +466,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
             contexts.document(turn, path).ifPresent(item -> fetched.put(path, item.document()));
         }
         var hits = contexts.search(
-                turn,
-                new ConversationEntryService.SearchQuery(
-                        null, ConversationEntryService.SearchScope.ALL, null, null, 50));
+                turn, new ConversationSearch.SearchQuery(null, ConversationSearch.SearchScope.ALL, null, null, 50));
         var input =
                 json.writeValueAsString(Map.of("context", context, "files", files, "fetched", fetched, "hits", hits));
         assertThat(input)

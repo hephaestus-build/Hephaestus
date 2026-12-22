@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -39,10 +39,10 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
     private ConnectionService connectionService;
 
     @Autowired
-    private ConnectionQueries queries;
+    private SlackStoredBindings slack;
 
     @Autowired
-    private SlackBindings slack;
+    private ConnectionQueries queries;
 
     @Autowired
     private SyncConnections syncConnections;

@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
@@ -543,7 +543,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         UUID seed = pending();
         var source = references.findByRepair_Id(seed).getFirst();
         Workspace workspace = workspaces.findById(source.getWorkspaceId()).orElseThrow();
-        String fingerprint = SlackTokenCheck.fingerprint("test-token-" + seed);
+        String fingerprint = SlackHeldResources.tokenFingerprint("test-token-" + seed);
         long connectionId = Objects.requireNonNull(transactions.execute(status -> {
             String team = "T-" + seed;
             var owner = new Connection(

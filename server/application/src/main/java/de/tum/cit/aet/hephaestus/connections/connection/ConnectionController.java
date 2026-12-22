@@ -81,21 +81,18 @@ public class ConnectionController {
             + "\"expiresAt\":\"2026-12-01T09:10:00Z\"}}";
 
     private final ConnectionAdminService admin;
-    private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionStrategies strategies;
     private final OAuthBrowserBinding browserBinding;
     private final PublicApiUrls publicApiUrls;
 
     public ConnectionController(
             ConnectionAdminService admin,
-            ConnectionLifecycle connectionLifecycle,
             ConnectionStrategies strategies,
             OAuthBrowserBinding browserBinding,
             PublicApiUrls publicApiUrls) {
         this.admin = admin;
         this.browserBinding = browserBinding;
         this.publicApiUrls = publicApiUrls;
-        this.connectionLifecycle = connectionLifecycle;
         this.strategies = strategies;
     }
 
@@ -216,10 +213,11 @@ public class ConnectionController {
     @Operation(
             operationId = "disconnectConnection",
             summary = "Disconnect an integration",
-            description =
-                    "Erases the work that Hephaestus copied from the integration. If the erasure fails, the connection "
-                            + "does not change. Hephaestus then asks the provider to remove what it installed there, and tries again "
-                            + "later if the provider does not confirm. A later read shows the connection in the state `UNINSTALLED`.")
+            description = "Ends the access of the integration first. Hephaestus then erases what it copied from the "
+                    + "integration and asks the provider to remove what it installed there. It tries each of the two "
+                    + "again later if it fails. A later read shows the connection in the state `UNINSTALLED`, with "
+                    + "`eraseAfter` for as long as its data is stored. If the app was removed at the "
+                    + "provider, this erases the data now.")
     @ApiResponse(responseCode = "204", description = "The integration is disconnected")
     @ApiResponse(
             responseCode = "400",
@@ -241,10 +239,6 @@ public class ConnectionController {
             responseCode = "428",
             description = "If-Match is required",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "500",
-            description = "The copied work could not be erased. The connection did not change.",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
     @RecentSignInExempt(
             reason =
@@ -259,7 +253,7 @@ public class ConnectionController {
                     String ifMatch) {
         Connection connection = admin.findInWorkspaceOrThrow(workspace.id(), id);
         EntityTagPrecondition precondition = ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch);
-        connectionLifecycle.disconnect(
+        admin.disconnect(
                 connection,
                 Cause.byAccount(
                         "DISCONNECT",

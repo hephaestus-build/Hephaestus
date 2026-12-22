@@ -51,9 +51,6 @@ class ConversationMessageDeletionJournalTest extends BaseUnitTest {
     @Mock
     private ConversationSlackReplies slackReplies;
 
-    @Mock
-    private ConversationBasis basis;
-
     @Test
     void shouldRecordTheDeletedMessageInThePrivacyJournal() {
         var journal = new RecordingPrivacyJournal();
@@ -92,7 +89,6 @@ class ConversationMessageDeletionJournalTest extends BaseUnitTest {
                 runs,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 slackReplies,
-                journal,
-                basis);
+                journal);
     }
 }

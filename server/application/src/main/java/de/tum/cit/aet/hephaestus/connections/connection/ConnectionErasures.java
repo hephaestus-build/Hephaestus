@@ -5,11 +5,17 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure.Rows;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,8 +28,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Erases the local data of a connection that ends, in the transaction that ends it, and records the erasure. Each
- * module erases its own rows ({@link ConnectionDataErasure}); this class owns the order.
+ * Erases the local data of a connection that ended, and records the end and the erasure. Each module erases its own rows
+ * ({@link ConnectionDataErasure}); this class owns the order.
  */
 @Component
 public class ConnectionErasures implements SmartInitializingSingleton {
@@ -34,16 +40,28 @@ public class ConnectionErasures implements SmartInitializingSingleton {
     private final ObjectProvider<ConnectionStrategy> strategies;
     private final ConversationContextLocks context;
     private final PrivacyJournal journal;
+    private final ConnectionRepository connections;
+    private final ConnectionAuditRepository audits;
+    private final WorkspaceSummaryQuery workspaces;
+    private final Clock clock;
 
     public ConnectionErasures(
             ObjectProvider<ConnectionDataErasure> owners,
             ObjectProvider<ConnectionStrategy> strategies,
             ConversationContextLocks context,
-            PrivacyJournal journal) {
+            PrivacyJournal journal,
+            ConnectionRepository connections,
+            ConnectionAuditRepository audits,
+            WorkspaceSummaryQuery workspaces,
+            Clock clock) {
         this.owners = owners;
         this.strategies = strategies;
         this.context = context;
         this.journal = journal;
+        this.connections = connections;
+        this.audits = audits;
+        this.workspaces = workspaces;
+        this.clock = clock;
     }
 
     /** A provider that this server can connect, but whose data nobody erases, stops the start. */
@@ -58,6 +76,10 @@ public class ConnectionErasures implements SmartInitializingSingleton {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void erase(IntegrationRef ref) {
+        eraseAndRecord(ref);
+    }
+
+    private void eraseAndRecord(IntegrationRef ref) {
         long connectionId = ref.connectionId();
         var ordered = ownersOf(ref.kind());
         ordered.forEach(owner -> owner.hold(ref));
@@ -68,7 +90,7 @@ public class ConnectionErasures implements SmartInitializingSingleton {
                 .addKeyValue("event.name", "connection.erased")
                 .addKeyValue("connection.id", connectionId)
                 .addKeyValue(StructuredLogKeys.WORKSPACE_ID, ref.workspaceId())
-                .log("Connection disconnected and its local data erased"));
+                .log("The local data of an ended connection is erased"));
     }
 
     /** Confirms the record of an erasure that an earlier transaction committed. */
@@ -92,5 +114,84 @@ public class ConnectionErasures implements SmartInitializingSingleton {
 
     private static Map<String, Object> target(long workspaceId, long connectionId) {
         return Map.of("workspaceId", workspaceId, "connectionId", connectionId);
+    }
+
+    /**
+     * Records that the connection ended and until when its data stays. An erasure recovery manifest lists this record, so
+     * a restore ends the connection again also when its erasure had not run yet.
+     *
+     * @param removalOwed whether the end also has to remove what the connection installed at the provider
+     */
+    void recordEnd(long workspaceId, long connectionId, Instant eraseAfter, boolean removalOwed) {
+        journal.record(
+                PrivacyJournalKind.CONNECTION_REMOVED,
+                Map.of(
+                        "workspaceId",
+                        workspaceId,
+                        "connectionId",
+                        connectionId,
+                        "eraseAfter",
+                        eraseAfter,
+                        "providerRemovalOwed",
+                        removalOwed));
+        TransactionCallbacks.afterCommit(() -> log.atInfo()
+                .addKeyValue("event.name", "connection.removed")
+                .addKeyValue("connection.id", connectionId)
+                .addKeyValue("connection.erase_after", eraseAfter)
+                .addKeyValue("connection.provider_removal_owed", removalOwed)
+                .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspaceId)
+                .log("Connection ended; its local data waits for its erasure"));
+    }
+
+    /** Records that a reconnect keeps the data of a connection that had ended, so a restore does not erase it. */
+    void recordKept(long workspaceId, long connectionId) {
+        journal.record(PrivacyJournalKind.CONNECTION_KEPT, target(workspaceId, connectionId));
+    }
+
+    /**
+     * The second step of an ending, in its own transaction: erases the data of a connection whose date has come. The
+     * caller found it without a lock, so this checks it again: a reconnect or an erasure that committed first cleared the
+     * date.
+     *
+     * @return whether it erased
+     */
+    @Transactional
+    public boolean eraseDue(long workspaceId, long connectionId) {
+        // The order of the transition that ended the connection: the workspace, the connection, the rows.
+        if (workspaces.findStateForUpdate(workspaceId).isEmpty()) return false;
+        if (connections
+                .findAndLockLifecycleConnection(connectionId, workspaceId)
+                .isEmpty()) return false;
+        Connection ended = connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Connection", connectionId));
+        Instant due = ended.getEraseAfter();
+        if (due == null || due.isAfter(clock.instant())) return false;
+        requireNoLiveConnection(ended, workspaceId);
+        eraseAndRecord(new IntegrationRef(ended.getKind(), workspaceId, ended.getInstanceKey(), connectionId));
+        audits.save(ConnectionAudit.of(
+                ended,
+                IntegrationState.UNINSTALLED,
+                IntegrationState.UNINSTALLED,
+                new Cause(
+                        "DATA_ERASED",
+                        "SYSTEM",
+                        "connection-erasure",
+                        "erasure-" + connectionId + "-" + ended.getLifecycleGeneration(),
+                        "Erased after the connection ended")));
+        ended.finishErasure();
+        connections.save(ended);
+        return true;
+    }
+
+    /** The owners erase by workspace, so an erasure would also take the data of a live connection of the same family. */
+    private void requireNoLiveConnection(Connection ended, long workspaceId) {
+        boolean shared = connections.findByWorkspaceId(workspaceId).stream()
+                .anyMatch(other -> other.getKind().family() == ended.getKind().family()
+                        && other.getState() == IntegrationState.ACTIVE);
+        if (shared)
+            throw new IllegalStateException(
+                    "The erasure would also take the data of the live connection. Disconnect it: "
+                            + "this erases the data of both");
     }
 }

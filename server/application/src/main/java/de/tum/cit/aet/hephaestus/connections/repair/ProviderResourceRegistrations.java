@@ -80,29 +80,12 @@ public class ProviderResourceRegistrations {
     @Transactional(propagation = Propagation.MANDATORY)
     public Connection prepareCredentialCompletion(
             Connection expected, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        return prepareCompletion(expected, config, credential, null);
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Connection prepareCredentialCompletion(
-            Connection expected,
-            ConnectionConfig config,
-            @Nullable CredentialBundle credential,
-            @Nullable UUID exchangeAttempt) {
-        return prepareCompletion(expected, config, credential, exchangeAttempt);
-    }
-
-    private Connection prepareCompletion(
-            Connection expected,
-            ConnectionConfig config,
-            @Nullable CredentialBundle credential,
-            @Nullable UUID exchangeAttempt) {
         long expectedGeneration = expected.getLifecycleGeneration();
         Long expectedVersion = expected.getVersion();
         Connection current = connections
                 .findByIdAndWorkspaceId(expected.getId(), expected.getWorkspaceId())
                 .orElseThrow();
-        coordination.lockAdoptableChange(current, config, credential, exchangeAttempt);
+        coordination.requireAdoptableChange(current, config, credential);
         connections.acquireLifecycleLock(current.getId(), current.getWorkspaceId());
         Objects.requireNonNull(entityManager).refresh(current);
         if (current.getLifecycleGeneration() != expectedGeneration
@@ -121,6 +104,16 @@ public class ProviderResourceRegistrations {
     @Transactional(propagation = Propagation.MANDATORY)
     public void requestRemoval(Connection connection) {
         removals.capture(connection);
+    }
+
+    /** Refuses a call to a provider while a database migration runs or waits. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNoMigration() {
+        refuseDuringMigration();
+    }
+
+    private void refuseDuringMigration() {
+        if (!repairs.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
     }
 
     /**
@@ -142,7 +135,7 @@ public class ProviderResourceRegistrations {
             throw new IllegalArgumentException("A registration requires an ownership marker");
         }
         // A registration writes to the provider across transactions, so none starts during a migration.
-        if (!repairs.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
+        refuseDuringMigration();
         Connection owner =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElseThrow();
         lockAsRead(owner, lifecycleGeneration, credentialsGeneration, read, List.of(registration));

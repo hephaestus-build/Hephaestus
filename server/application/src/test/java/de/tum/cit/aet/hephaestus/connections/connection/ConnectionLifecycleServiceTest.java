@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EntityManager;
@@ -44,6 +45,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -54,6 +56,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -62,7 +65,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.dao.QueryTimeoutException;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -86,6 +88,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Mock
     private PlatformTransactionManager transactionManager;
+
+    private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
+    private static final Instant ERASE_AFTER = Instant.parse("2026-11-10T12:00:00Z");
 
     @Mock
     private ProviderResourceRepairs resourceRepairs;
@@ -118,7 +123,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 eventPublisher,
                 activeSyncJobs,
                 mock(SourceProviderNamespaces.class),
-                Clock.fixed(Instant.parse("2026-11-03T12:00:00Z"), ZoneOffset.UTC),
+                Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(ConnectionResources.class),
                 resourceRepairs,
                 resourceRegistrations,
@@ -340,7 +345,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     @ExtendWith(OutputCaptureExtension.class)
     void shouldEndARestoredConnectionOfAToolThatNoWorkspaceCanConnectAndSayThatNothingWasErased(CapturedOutput output) {
         var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig());
-        var recovery = new RestoredConnectionErasure(connectionRepository, connectionLifecycle, erasures, tools);
+        var recovery = new RestoredConnectionErasure(
+                connectionRepository, connectionLifecycle, erasures, tools, Clock.fixed(NOW, ZoneOffset.UTC));
         assertThat(recovery.disconnectAgain(7L, 55L)).isTrue();
         assertThat(output).contains("ends without an erasure", "kind=FIGMA", "connectionId=55");
         assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
@@ -357,12 +363,11 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void disconnect_erasesUnderTheFenceAndKeepsTheFootprintForTheProviderTeardown() {
+    void shouldEndAccessAndMakeTheErasureDueWithoutErasing() {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken("xoxb-secret", null), credentialConverter);
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), "100", connection.getId());
-        InOrder order = inOrder(connectionRepository, activeSyncJobs, erasures, auditRepository);
+        InOrder order = inOrder(connectionRepository, activeSyncJobs, auditRepository, erasures);
 
         connectionLifecycle.disconnect(connection, adminCause(), strategy);
 
@@ -370,33 +375,17 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         // between the check and the state write.
         order.verify(connectionRepository).acquireLifecycleLock(connection.getId(), workspace.getId());
         order.verify(activeSyncJobs).requestCancelForTeardown(workspace.getId(), connection.getId());
-        order.verify(erasures).erase(ref);
         order.verify(auditRepository).save(any(ConnectionAudit.class));
+        order.verify(erasures).recordEnd(workspace.getId(), connection.getId(), NOW, true);
+        verify(erasures, never()).erase(any());
+        assertThat(connection.getEraseAfter()).isEqualTo(NOW);
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
-        assertThat(connection.getProviderTeardownRequestedAt()).isEqualTo(Instant.parse("2026-11-03T12:00:00Z"));
+        assertThat(connection.getProviderTeardownRequestedAt()).isEqualTo(NOW);
         verify(eventPublisher).publishEvent(new ProviderTeardownRequested(connection.getId(), workspace.getId()));
         // Conversations drop what the connection made readable when they hear this.
         verify(eventPublisher)
                 .publishEvent(new ConnectionLifecycleEvent.Deactivated(connection.getId(), 7L, IntegrationKind.GITHUB));
-    }
-
-    @Test
-    void disconnect_eraseFails_propagatesBeforeTouchingTheProviderOrTheConnection() {
-        Connection connection = connectionInState(IntegrationState.ACTIVE);
-        connection.setCredentials(new BearerToken("xoxb-secret", null), credentialConverter);
-        ConnectionStrategy strategy = mock(ConnectionStrategy.class);
-        doThrow(new QueryTimeoutException("statement timeout erasing workspace mirror"))
-                .when(erasures)
-                .erase(any());
-
-        assertThatThrownBy(() -> connectionLifecycle.disconnect(connection, adminCause(), strategy))
-                .isInstanceOf(QueryTimeoutException.class);
-
-        verify(eventPublisher, never()).publishEvent(any(ProviderTeardownRequested.class));
-        assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(connection.getCredentialsEncrypted()).isNotNull();
-        verify(auditRepository, never()).save(any());
     }
 
     /** An admin who disconnects an earlier state must not stop the running sync of the current one. */
@@ -434,7 +423,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void disconnect_withActiveSyncRejectsBeforeErasing() {
+    void disconnect_withActiveSyncRejectsBeforeEndingAccess() {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
         when(activeSyncJobs.requestCancelForTeardown(workspace.getId(), connection.getId()))
                 .thenReturn(Optional.of(99L));
@@ -457,7 +446,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         var refused = connection.grant();
         connection.setCredentials(null, credentialConverter);
 
-        assertThatThrownBy(() -> connectionLifecycle.uninstallFromProvider(connection, cause("queued"), refused))
+        assertThatThrownBy(() ->
+                        connectionLifecycle.uninstallFromProvider(connection, cause("queued"), refused, ERASE_AFTER))
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
         verify(connectionRepository).acquireLifecycleLock(55L, 7L);
@@ -466,18 +456,148 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void authorizesLocalCleanupOnlyOnceForTheCurrentInstallation() {
+    void shouldSetTheErasureDateOnceWhenTheProviderRemovedTheInstallation() {
         var connection = connectionInState(IntegrationState.ACTIVE);
         var refused = connection.grant();
         var request = cause("current");
 
-        assertThat(connectionLifecycle.uninstallFromProvider(connection, request, refused))
+        assertThat(connectionLifecycle.uninstallFromProvider(connection, request, refused, ERASE_AFTER))
                 .isTrue();
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        assertThat(connectionLifecycle.uninstallFromProvider(connection, request, refused))
+        assertThat(connection.hasCredentials()).isFalse();
+        assertThat(connection.getEraseAfter()).isEqualTo(ERASE_AFTER);
+        assertThat(connectionLifecycle.uninstallFromProvider(connection, request, refused, ERASE_AFTER.plusSeconds(1)))
                 .isFalse();
+        assertThat(connection.getEraseAfter()).isEqualTo(ERASE_AFTER);
+        verify(erasures).recordEnd(7L, 55L, ERASE_AFTER, false);
         verify(connectionRepository).save(any(Connection.class));
-        verify(eventPublisher).publishEvent(any(ConnectionLifecycleEvent.Deactivated.class));
+        verify(eventPublisher).publishEvent(new ConnectionLifecycleEvent.Removed(55L, 7L, IntegrationKind.GITHUB));
+    }
+
+    @Test
+    void shouldMakeTheErasureOfARemovedConnectionDueNowWhenAnAdminAsks() {
+        var connection = removedConnection();
+        var strategy = mock(ConnectionStrategy.class);
+
+        connectionLifecycle.disconnect(connection, adminCause(), strategy);
+        connectionLifecycle.disconnect(connection, adminCause(), strategy);
+
+        assertThat(connection.getEraseAfter()).isEqualTo(NOW);
+        verify(erasures).recordEnd(7L, 55L, NOW, false);
+        verify(erasures, never()).erase(any());
+        verify(eventPublisher, never()).publishEvent(any(ProviderTeardownRequested.class));
+    }
+
+    @Test
+    void shouldRefuseANewConnectionWhileTheErasureOfAnEndedOneIsDue() {
+        var ended = removedConnection();
+        ended.keepDataUntil(NOW);
+        when(connectionRepository.findByWorkspaceId(7L)).thenReturn(List.of(ended));
+
+        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, "100"))
+                .isInstanceOf(ConnectionDataKeptException.class)
+                .hasMessageContaining("still erasing")
+                // The event of a GitHub installation that meets this waits longer than the few tries of an unknown
+                // failure.
+                .satisfies(refused ->
+                        assertThat(TransientFailures.isTransient(refused)).isTrue());
+        // The erasure takes the repositories of the whole workspace, also those of another source control provider.
+        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITLAB, "42"))
+                .isInstanceOf(ConnectionDataKeptException.class);
+        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.SLACK, "100"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldLetOnlyTheSameInstanceReturnBeforeTheDate() {
+        var ended = removedConnection();
+        when(connectionRepository.findByWorkspaceId(7L)).thenReturn(List.of(ended));
+
+        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.GITHUB, "200"))
+                .isInstanceOf(ConnectionDataKeptException.class)
+                .hasMessageContaining("Erase now");
+        ConnectionFixtures.connect(connectionLifecycle, ended);
+
+        assertThat(ended.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(ended.getEraseAfter()).isNull();
+        verify(erasures).recordKept(7L, 55L);
+    }
+
+    @Test
+    void shouldEraseAnEndedConnectionOfAPurgedWorkspaceAndClearItsDate() {
+        var connection = removedConnection();
+        var erase = mock(Runnable.class);
+
+        connectionLifecycle.disconnectForErasure(connection, cause("purge"), erase);
+        connectionLifecycle.disconnectForErasure(connection, cause("purge"), erase);
+
+        verify(erase).run();
+        assertThat(connection.getEraseAfter()).isNull();
+    }
+
+    @Test
+    void shouldGiveARestoredConnectionTheDateOfItsEnd() {
+        var connection = removedConnection();
+
+        assertThat(connectionLifecycle.endAgain(connection, cause("restore"), NOW, true))
+                .isTrue();
+        assertThat(connection.getEraseAfter()).isEqualTo(NOW);
+        assertThat(connectionLifecycle.endAgain(connection, cause("restore"), NOW, true))
+                .isFalse();
+
+        connection.finishErasure();
+        assertThat(connectionLifecycle.endAgain(connection, cause("restore"), ERASE_AFTER, true))
+                .as("the restored data was erased already")
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheRestoredCredentialOnlyForARemovalThatTheEndOwes(boolean owed) {
+        var connection = connectionInState(IntegrationState.ACTIVE);
+        connection.setCredentials(new BearerToken("glpat-secret", null), credentialConverter);
+
+        assertThat(connectionLifecycle.endAgain(connection, cause("restore"), ERASE_AFTER, owed))
+                .isTrue();
+
+        verify(resourceRegistrations, times(owed ? 1 : 0)).requestRemoval(connection);
+        assertThat(connection.hasCredentials()).isEqualTo(owed);
+        assertThat(connection.getProviderTeardownRequestedAt()).isEqualTo(owed ? NOW : null);
+        assertThat(connection.getEraseAfter()).isEqualTo(ERASE_AFTER);
+        verify(erasures).recordEnd(7L, 55L, ERASE_AFTER, owed);
+    }
+
+    @Test
+    void shouldOnlyMoveTheDateOfARestoredConnectionToALaterDay() {
+        var connection = removedConnection();
+        var later = ERASE_AFTER.plusSeconds(60);
+
+        assertThat(connectionLifecycle.keepAgain(connection, NOW)).isFalse();
+        assertThat(connection.getEraseAfter()).isEqualTo(ERASE_AFTER);
+        assertThat(connectionLifecycle.keepAgain(connection, later)).isTrue();
+        assertThat(connection.getEraseAfter()).isEqualTo(later);
+
+        connection.finishErasure();
+        assertThat(connectionLifecycle.keepAgain(connection, later))
+                .as("nothing waits for an erasure")
+                .isFalse();
+        assertThat(connection.getEraseAfter()).isNull();
+    }
+
+    @Test
+    void shouldLeaveNoDateWhenThePurgeErasesTheDataItself() {
+        var connection = removedConnection();
+
+        connectionLifecycle.disconnectForErasure(connection, cause("purge"));
+
+        assertThat(connection.getEraseAfter()).isNull();
+        verify(erasures, never()).erase(any());
+    }
+
+    private Connection removedConnection() {
+        var connection = connectionInState(IntegrationState.ACTIVE);
+        connectionLifecycle.uninstallFromProvider(connection, cause("removed"), connection.grant(), ERASE_AFTER);
+        return connection;
     }
 
     private enum Ending {
@@ -491,7 +611,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     private boolean endWith(Ending ending, Connection connection, Cause cause, ConnectionGrant refused) {
         return switch (ending) {
             case REPLACEMENT -> connectionLifecycle.replace(connection, cause);
-            case REFUSED_CREDENTIAL -> connectionLifecycle.uninstallFromProvider(connection, cause, refused);
+            case REFUSED_CREDENTIAL ->
+                connectionLifecycle.uninstallFromProvider(connection, cause, refused, ERASE_AFTER);
             case PROVIDER_REMOVAL -> {
                 lenient()
                         .when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(

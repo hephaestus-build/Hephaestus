@@ -140,7 +140,8 @@ Ask your instance operator to update the Slack app, then select **Reconnect Slac
 
 The documents of each collection appear after its first sync.
 In the actions menu of a collection, **Pause** and **Resume** stop and start its sync.
-**Remove and erase…** removes the collection and erases its mirrored documents.
+**Remove and erase…** removes the collection. It erases its mirrored documents and the practice results about them.
+A result about other work that quotes a document stays.
 
 A workspace holds one Outline connection at a time.
 To use another Outline server or team, disconnect the current one first.
@@ -170,6 +171,9 @@ Hephaestus refuses a key of another Outline team.
 
 Disconnecting erases the data that Hephaestus stored for the integration in this workspace.
 Reconnecting does not restore it, and starts a new first sync.
+Access ends first, then Hephaestus erases the data.
+If the erasure does not finish, Hephaestus tries again every ten minutes.
+Until then, you cannot connect the integration again.
 
 | Integration | Hephaestus erases | Hephaestus removes at the provider |
 | --- | --- | --- |
@@ -193,9 +197,17 @@ To use GitLab again, [reconnect it with a new token](./workspace#replace-a-refus
 
 To replace only the Slack token, use [Reconnect Slack](#reconnect-slack) instead.
 If someone removes the Hephaestus app in Slack, or Slack revokes its token, Hephaestus asks Slack if the token has ended.
-When Slack confirms it, Hephaestus erases the same Slack data as a disconnect.
-It then emails the workspace admins who receive integration alerts.
+When Slack confirms it, Hephaestus disconnects Slack at once and stops using the Slack data of the workspace.
+It erases the same Slack data as a disconnect 7 days after Slack told it about the removal.
+It emails the workspace admins who receive integration alerts, and the **Slack** page shows the date.
 Hephaestus does this also while the workspace is suspended.
+
+Until that date, an admin can:
+
+- **Keep the data.** Select **Connect Slack** and choose the same Slack workspace.
+- **Erase the data now.** Select **Erase now**, read the dialog, and confirm.
+
+To connect a different Slack workspace before that date, erase the data first.
 
 If your instance operator turned the integration off, you cannot disconnect it until it is on again.
 

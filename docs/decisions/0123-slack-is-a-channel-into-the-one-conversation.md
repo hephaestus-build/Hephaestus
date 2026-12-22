@@ -4,7 +4,7 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) for decisions 4–5 and the DM fallback. The [ADR 0132 amendment of 2026-12-05](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md#amendment-of-2026-12-05-a-persons-own-records-and-mentoring-history-belong-to-the-account) (accepted, Felix 12-05 call) retires noted records, so decision 5 no longer lists them. The [amendment of 2026-12-06](#amendment-of-2026-12-06-slack-provided-content-leaves-when-slack-access-ends) (proposed: it records Slack's developer policy) deletes Slack-provided content when Slack access ends.
+**Amended by:** [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) for decisions 4–5 and the DM fallback. The [ADR 0132 amendment of 2026-12-05](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md#amendment-of-2026-12-05-a-persons-own-records-and-mentoring-history-belong-to-the-account) (accepted, Felix 12-05 call) retires noted records, so decision 5 no longer lists them. The [amendment of 2026-12-06](#amendment-of-2026-12-06-slack-provided-content-leaves-when-slack-access-ends) (accepted by Felix on 2026-12-22, with a waiting time of 7 days) deletes Slack-provided content when Slack access ends.
 
 **Builds on:** [ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (one route for each turn), [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) (the audience rule and shared threads), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (delivery keys and readback)
 
@@ -147,7 +147,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 ## Amendment of 2026-12-06: Slack-provided content leaves when Slack access ends
 
-**Status of this amendment:** Proposed. It records a constraint of the [Slack App Developer Policy](https://docs.slack.dev/developer-policy/) § Use of Data (effective 2024-12-10). It is not a reversal of V1. V1 still holds for everything that is not Slack-provided content ([ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), amendment of 2026-12-05).
+**Status of this amendment:** Accepted. Felix decided it on 2026-12-22, with the waiting time and the reconnect rule below. It records a constraint of the [Slack App Developer Policy](https://docs.slack.dev/developer-policy/) § Use of Data (effective 2024-12-10). It is not a reversal of V1. V1 still holds for everything that is not Slack-provided content ([ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), amendment of 2026-12-05).
 
 When a user removes the app, the policy requires deletion of the data that users provided through Slack. Messages are included, and the limit is 14 business days.
 
@@ -158,6 +158,13 @@ When a user removes the app, the policy requires deletion of the data that users
   - An uninstall: every direct message, channel thread and file of that Slack workspace.
   - A person's disconnect: that person's direct messages and the messages that they posted through Slack.
   - The deletion is a privacy fact in the journal of [ADR 0140](0140-privacy-facts-go-to-a-journal-and-a-restore-reapplies-them.md), so a restore applies it again.
+- **An uninstall or a revoked token waits for 7 days.** Access closes and the token goes at once. The erasure follows 7 days after Hephaestus received the notice from Slack, well inside the 14 business days.
+  - The date counts from the receipt of the notice. A notice that Hephaestus handles late does not move Slack's limit.
+  - Until the date, nothing uses the data: no sync, no review and no answer. A person can still read their own conversation in the app.
+  - A verified reconnect of the same Slack workspace before the date keeps the data. An uninstall by mistake then loses nothing.
+  - Another Slack workspace cannot connect before the date, because the erasure covers the whole Hephaestus workspace. An admin first erases the data.
+  - An admin can erase the data at once. An admin's disconnect of an active connection has no waiting time.
+  - A request of one person, such as an erasure or an opt-out, does not wait for the date. The retention limits do not wait either.
 - **What stays.** An account-owned item that the person saved or confirmed in the app stays. Examples are a goal or a next step.
   [ADR 0129](0129-learning-travels-as-the-persons-own-words-to-authorized-workspaces.md), amendment of 2026-12-05 (C3), owns this. An item that exists only as Slack text is Slack-provided content and leaves.
 - **No special download.** The normal account export applies. Nothing asks the person to save their Slack history first.

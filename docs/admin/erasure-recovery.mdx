@@ -5,7 +5,7 @@ page_type: how-to
 ---
 
 A database restore brings back the data that Hephaestus erased after the recovery point.
-That is disconnected connections, purged workspaces, erased Outline collections, deleted conversation messages, forgotten personal goals and erased people.
+That is removed and disconnected connections, purged workspaces, erased Outline collections, deleted conversation messages, forgotten personal goals and erased people.
 It is also erased Slack channels, and the old words of Slack messages that their authors edited or deleted in Slack.
 It is also work that a team project submitted and that was withdrawn, and a team project or a team member that was removed.
 And it brings back an earlier default project end or project end, and the later end dates of team work that came with it.
@@ -21,7 +21,7 @@ The server's `erasure-recovery` startup profile turns background work off: no sc
 Startup stops if a setting turns background work on beside the profile.
 The profile then reapplies each privacy fact in a manifest, in order.
 
-The order is disconnects, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
+The order is ends of a connection, erasures of its data, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
 Then come removed teams and team members, changed default project ends and project ends, erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
 Then come membership ends.
 Then come people, account blocks, session revocations and research consent withdrawals.
@@ -94,6 +94,8 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 
 | Kind | References | Cross-check event |
 | --- | --- | --- |
+| `CONNECTION_REMOVED` | `workspaceId`, `connectionId`, `eraseAfter`, `providerRemovalOwed` | `connection.removed` |
+| `CONNECTION_KEPT` | `workspaceId`, `connectionId` | the journal event |
 | `CONNECTION_ERASED` | `workspaceId`, `connectionId` | `connection.erased` |
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
@@ -127,7 +129,17 @@ The log events never carry the words of a message, a goal or a document.
 
 Rules for these kinds:
 
-- `CONNECTION_ERASED`: include each disconnect that a provider caused, such as a Slack app uninstall.
+- `CONNECTION_REMOVED`: a connection ended, by a disconnect or by a removal of the Slack app. `eraseAfter` is the erasure date as an instant in UTC.
+  For a disconnect, it is the time of the disconnect. For a removal, it is 7 days after the notice.
+  The event carries it as `connection.erase_after`.
+  `providerRemovalOwed` says whether recovery must also remove what the connection installed at the provider.
+  It is `true` for a disconnect, and `false` for a removal of the Slack app.
+  The event carries it as `connection.provider_removal_owed`.
+- `CONNECTION_KEPT`: an admin connected the same Slack workspace again before the erasure date, so the data stays.
+  Give `recordedAt` for this fact and for each `CONNECTION_REMOVED` of its connection.
+  Recovery does not repeat a removal that a later `CONNECTION_KEPT` of the connection undid.
+  If the backup holds the connection as ended, recovery keeps its data for 7 more days. An admin must connect it again in that time.
+- `CONNECTION_ERASED`: include each erasure that followed the end of a connection.
 - `CONVERSATION_DELETED`: for a fact without `entryIds`, recovery erases messages by time, up to `through`.
   A fact that you build from the log events has no `entryIds`.
   A replay by time can leave two kinds of message in place:
@@ -354,7 +366,12 @@ The manifest has this structure:
 
 What each fact does:
 
-- A disconnect erases the local data of the connection and releases its credential.
+- The end of a connection happens again, with the same erasure date.
+  If the original end had to remove what the connection installed at the provider, the server removes that again.
+  It keeps the restored credential only for this removal, for about 24 hours. In all other cases, recovery deletes the credential at once.
+  The local data stays until that date. If the date is past, the first pass after recovery, within ten minutes, erases the data.
+  If the manifest also has the `CONNECTION_ERASED` fact of the connection, recovery erases the data at once.
+- An erasure of a connection erases its local data and releases its credential.
   It also records the removal of what the connection installed at the provider.
   The server tries that removal at once. It fails while provider egress is closed, and the server tries it again after egress opens.
   The erasure does not wait for it.
@@ -798,7 +815,6 @@ It does not quote the manifest or the identities.
    - For `ID_SEQUENCES`, give the runtime role `UPDATE` on each ID sequence that [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) names, as `database-roles.sql` does. The recovery replayed no fact.
    - For `BACKGROUND_WORK`, remove the setting that turns background work on beside the profile, such as `HEPHAESTUS_BACKGROUND_WORK_ENABLED`.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
-   - For `ERASURE_INCOMPLETE` on a disconnect, turn on the integration of that connection for the recovery run. Without it, nothing can erase its data.
    - For `ERASURE_INCOMPLETE` on a message deletion, check that the entry ID names a message that a developer wrote. A manifest that names another entry stops the recovery.
      For a fact with `beforeRevision`, check that the entry is a question from a Slack direct message.
    - For `ERASURE_INCOMPLETE` after `person_data.restricted_sweep.deferred` records, the sweep could not repair the store that `person_data.store` names.

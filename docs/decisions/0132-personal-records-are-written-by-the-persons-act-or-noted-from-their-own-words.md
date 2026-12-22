@@ -172,7 +172,7 @@ This amendment says where they live and which kinds exist. It changes decisions 
 - **Decision 10.** A person's own records stay until the person deletes them or the account is erased.
   - Leaving a workspace, the end of a workspace and a removal do not delete them. A Closed policy does not delete them either.
   - Slack-provided content is the exception. It leaves when Slack access ends, with Hephaestus's replies there.
-  - A goal or a next step that the person saved in the app stays ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), proposed amendment of 2026-12-06).
+  - A goal or a next step that the person saved in the app stays ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), amendment of 2026-12-06).
   - A passage can come from a source that the person can no longer read.
     [ADR 0129](0129-learning-travels-as-the-persons-own-words-to-authorized-workspaces.md), amendment of 2026-12-05 (C3), decides what happens to it.
   - Whether an operator maximum of at least three years still applies to them stays open (ADR 0157, amendment of 2026-12-06).

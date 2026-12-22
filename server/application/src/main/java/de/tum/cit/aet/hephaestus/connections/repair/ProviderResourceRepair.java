@@ -39,8 +39,6 @@ public class ProviderResourceRepair {
      */
     static final Duration REGISTRATION_OPEN = Duration.ofMinutes(30);
 
-    static final Duration OAUTH_EXCHANGE_OPEN = Duration.ofMinutes(10);
-
     @Id
     private UUID id;
 
@@ -86,15 +84,6 @@ public class ProviderResourceRepair {
     @Column(name = "removal_attempts", nullable = false)
     private long removalAttempts;
 
-    @Column(name = "observed_team_id", length = 256)
-    private @Nullable String observedTeamId;
-
-    @Column(name = "observed_bot_user_id", length = 256)
-    private @Nullable String observedBotUserId;
-
-    @Column(name = "observed_token_fingerprint", length = 64)
-    private @Nullable String observedTokenFingerprint;
-
     @Version
     private long version;
 
@@ -109,15 +98,10 @@ public class ProviderResourceRepair {
         this.parentId = resource.parentId();
         this.resourceId = resource.resourceId();
         this.ownershipHash = resource.ownershipHash();
-        Duration open = switch (resource.type()) {
-            case REGISTRATION -> REGISTRATION_OPEN;
-            case OAUTH_EXCHANGE -> OAUTH_EXCHANGE_OPEN;
-            default -> Duration.ZERO;
-        };
-        this.state = open.isZero() ? State.PENDING : State.REGISTERING;
+        this.state = resource.type() == ResourceType.REGISTRATION ? State.REGISTERING : State.PENDING;
         this.createdAt = now;
         this.updatedAt = now;
-        this.nextAttemptAt = now.plus(open);
+        this.nextAttemptAt = resource.type() == ResourceType.REGISTRATION ? now.plus(REGISTRATION_OPEN) : now;
     }
 
     /**
@@ -169,25 +153,6 @@ public class ProviderResourceRepair {
             default -> 60;
         };
         nextAttemptAt = now.plusSeconds(delay);
-    }
-
-    public void observeOAuth(String teamId, @Nullable String botUserId, String tokenFingerprint, Instant now) {
-        if (resourceType != ResourceType.OAUTH_EXCHANGE) throw new IllegalStateException("Not an OAuth exchange");
-        if (observedTokenFingerprint != null && !observedTokenFingerprint.equals(tokenFingerprint))
-            throw new IllegalStateException("An exchange cannot change its token identity");
-        observedTeamId = teamId;
-        observedBotUserId = botUserId;
-        observedTokenFingerprint = tokenFingerprint;
-        updatedAt = now;
-    }
-
-    public boolean matchesOAuthIdentity(HeldResources.AuthorizedBot bot) {
-        return resourceType == ResourceType.OAUTH_EXCHANGE
-                && observedTeamId != null
-                && observedTeamId.equals(bot.teamId())
-                && observedTokenFingerprint != null
-                && observedTokenFingerprint.equals(bot.tokenFingerprint())
-                && (observedBotUserId == null || observedBotUserId.equals(bot.botUserId()));
     }
 
     public UUID getId() {

@@ -36,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
@@ -61,6 +62,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     private static final long WS = 7L;
     private static final String CHANNEL = "C1";
     private static final Instant DELETED_AT = Instant.parse("2026-01-02T00:00:00Z");
+    private static final Instant LEFT_AT = Instant.parse("2026-07-02T00:00:00Z");
 
     @Mock
     private SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -465,7 +467,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         SlackMonitoredChannel c = channel(state, null);
         stubChannel(c);
 
-        service().pauseForPlatformEvent(WS, CHANNEL, "bot removed from channel");
+        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed from channel");
 
         verify(monitoredChannelRepository, never()).save(any());
         verify(consentEventRepository, never()).save(any());
@@ -476,7 +478,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         SlackMonitoredChannel c = channel(ConsentState.ACTIVE, Instant.parse("2026-07-01T00:00:00Z"));
         stubChannel(c);
 
-        service().pauseForPlatformEvent(WS, CHANNEL, "channel archived");
+        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "channel archived");
 
         assertThat(c.getConsentState()).isEqualTo(ConsentState.PAUSED);
         verify(monitoredChannelRepository).save(c);
@@ -487,11 +489,24 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         assertThat(captor.getValue().getReason()).isEqualTo("channel archived");
     }
 
+    @ParameterizedTest(name = "an event {0} s after the last request of an admin pauses {1}")
+    @CsvSource({"-60, ACTIVE, ACTIVE", "60, ACTIVE, PAUSED", "-60, ACTIVATING, ACTIVATING", "60, ACTIVATING, FAILED"})
+    void pauseForPlatformEvent_appliesOnlyAnEventAfterTheLastRequestOfAnAdmin(
+            long secondsAfter, ConsentState before, ConsentState after) {
+        SlackMonitoredChannel c = channel(before, null);
+        stubChannel(c);
+        when(consentEventRepository.findLatestReadRequestTime(WS, CHANNEL)).thenReturn(LEFT_AT);
+
+        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT.plusSeconds(secondsAfter), "bot removed from channel");
+
+        assertThat(c.getConsentState()).isEqualTo(after);
+    }
+
     @Test
     void channelRemovalDuringActivationFailsItAndCancelsPendingAnnouncement() {
         var c = channel(ConsentState.ACTIVATING, null);
         stubChannel(c);
-        service().pauseForPlatformEvent(WS, CHANNEL, "bot removed");
+        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed");
         assertThat(c.getConsentState()).isEqualTo(ConsentState.FAILED);
         verify(announcements).cancel(WS, CHANNEL);
         verify(eventPublisher, never()).publishEvent(ACTIVATION_KICK);
@@ -501,7 +516,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     void pauseForPlatformEvent_absentChannel_isANoOp() {
         when(monitoredChannelRepository.findForUpdate(WS, CHANNEL)).thenReturn(Optional.empty());
 
-        service().pauseForPlatformEvent(WS, CHANNEL, "bot removed from channel");
+        service().pauseForPlatformEvent(WS, CHANNEL, LEFT_AT, "bot removed from channel");
 
         verify(consentEventRepository, never()).save(any());
     }

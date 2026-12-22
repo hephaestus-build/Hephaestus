@@ -64,6 +64,9 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationEntryService entries;
 
     @Autowired
+    private ConversationSearch searches;
+
+    @Autowired
     private ConversationEntryRepository entryRepository;
 
     @Autowired
@@ -871,34 +874,29 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         entries.append(
                 workspace.getId(), main.getId(), summary("Rebase summary", ConversationLedgerFixtures.piIdOf(answer)));
 
-        List<ConversationEntryService.SearchHit> all = entries.search(
+        List<ConversationSearch.SearchHit> all = searches.search(
                 workspace.getId(),
                 thread.getId(),
-                new ConversationEntryService.SearchQuery(
-                        "rebase", ConversationEntryService.SearchScope.ALL, null, null, 20),
+                new ConversationSearch.SearchQuery("rebase", ConversationSearch.SearchScope.ALL, null, null, 20),
                 EVERY_SURFACE);
-        List<ConversationEntryService.SearchHit> mainOnly = entries.search(
+        List<ConversationSearch.SearchHit> mainOnly = searches.search(
                 workspace.getId(),
                 thread.getId(),
-                new ConversationEntryService.SearchQuery(
-                        "rebase", ConversationEntryService.SearchScope.MAIN, null, null, 20),
+                new ConversationSearch.SearchQuery("rebase", ConversationSearch.SearchScope.MAIN, null, null, 20),
                 EVERY_SURFACE);
-        List<ConversationEntryService.SearchHit> recent = entries.search(
+        List<ConversationSearch.SearchHit> recent = searches.search(
                 workspace.getId(),
                 thread.getId(),
-                new ConversationEntryService.SearchQuery(
-                        null, ConversationEntryService.SearchScope.THIS, null, null, 20),
+                new ConversationSearch.SearchQuery(null, ConversationSearch.SearchScope.THIS, null, null, 20),
                 EVERY_SURFACE);
 
         assertThat(all)
-                .extracting(ConversationEntryService.SearchHit::entryId)
+                .extracting(ConversationSearch.SearchHit::entryId)
                 .containsExactlyInAnyOrder(answer.getId(), inThread.getId());
         assertThat(all).allSatisfy(hit -> assertThat(hit.excerpt()).containsIgnoringCase("rebase"));
-        assertThat(mainOnly)
-                .extracting(ConversationEntryService.SearchHit::entryId)
-                .containsExactly(answer.getId());
+        assertThat(mainOnly).extracting(ConversationSearch.SearchHit::entryId).containsExactly(answer.getId());
         assertThat(recent)
-                .extracting(ConversationEntryService.SearchHit::kind)
+                .extracting(ConversationSearch.SearchHit::kind)
                 .containsOnly(ConversationEntry.Kind.ANSWER, ConversationEntry.Kind.USER);
     }
 
@@ -912,7 +910,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .satisfies(hit -> assertThat(hit.excerpt()).contains("Reword").doesNotContain("fixup"));
         assertThat(search(""))
                 .filteredOn(hit -> hit.entryId().equals(answers.shown()))
-                .extracting(ConversationEntryService.SearchHit::excerpt)
+                .extracting(ConversationSearch.SearchHit::excerpt)
                 .containsExactly("Reword the title.");
         assertThat(search("fixup")).isEmpty();
         assertThat(search("flaky")).isEmpty();
@@ -972,11 +970,11 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         Long.class,
                         Collection.class,
                         Collection.class,
-                        String.class,
-                        Instant.class,
+                        ConversationSearch.SearchQuery.class,
                         Instant.class)
                 .getAnnotation(Query.class)
-                .value();
+                .value()
+                .replaceAll(":#\\{#search\\.(\\w+)\\(\\)}", ":$1");
 
         List<@Nullable String> plan = named.queryForList(
                 "EXPLAIN " + search,
@@ -986,12 +984,13 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         .addValue("surfaces", List.of("APP", "SLACK", "SYSTEM"))
                         .addValue("query", "reword", Types.VARCHAR)
                         .addValue("before", null, Types.TIMESTAMP_WITH_TIMEZONE)
-                        .addValue("after", null, Types.TIMESTAMP_WITH_TIMEZONE),
+                        .addValue("after", null, Types.TIMESTAMP_WITH_TIMEZONE)
+                        .addValue("removedAt", null, Types.TIMESTAMP_WITH_TIMEZONE),
                 String.class);
 
         assertThat(String.join("\n", plan)).contains("ix_conversation_entry_text_search");
         assertThat(search("reword"))
-                .extracting(ConversationEntryService.SearchHit::entryId)
+                .extracting(ConversationSearch.SearchHit::entryId)
                 .containsExactly(answers.shown());
     }
 
@@ -1049,12 +1048,11 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         return new LinkAnswers(answers.getFirst().getId(), answers.getLast().getId());
     }
 
-    private List<ConversationEntryService.SearchHit> search(String query) {
-        return entries.search(
+    private List<ConversationSearch.SearchHit> search(String query) {
+        return searches.search(
                 workspace.getId(),
                 main.getId(),
-                new ConversationEntryService.SearchQuery(
-                        query, ConversationEntryService.SearchScope.ALL, null, null, 20),
+                new ConversationSearch.SearchQuery(query, ConversationSearch.SearchScope.ALL, null, null, 20),
                 EVERY_SURFACE);
     }
 

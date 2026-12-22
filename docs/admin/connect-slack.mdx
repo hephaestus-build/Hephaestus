@@ -107,17 +107,28 @@ After that, the server ignores the client ID and secret of the chart for account
 ## Undo
 
 1. In each workspace with a Slack connection, select **Disconnect Slack** if its Slack data must be erased.
-   A connection cannot disconnect while Slack is off for the instance.
+   If the page shows an erasure date, select **Erase now** instead.
+   Neither works while Slack is off for the instance.
 2. Set `config.slack.enabled` to `false` in `site.yaml`.
 3. Apply `site.yaml`.
 4. Delete the app on [api.slack.com/apps](https://api.slack.com/apps) if no other instance uses it.
 
 If someone removes the app in Slack while Slack is on for the instance, Hephaestus asks Slack if the stored token has ended.
-If it has, Hephaestus disconnects the workspace and erases its Slack data.
+If it has, Hephaestus disconnects the workspace at once and deletes its tokens.
+From then on, Hephaestus reads no Slack data of the workspace for an answer, a review or a sync.
 
-Hephaestus does this also while the workspace is suspended.
+Hephaestus erases the Slack data 7 days after it received the notice from Slack.
+Slack allows 14 business days.
+The page **Slack** of the workspace shows the date.
 
-If Slack gives no clear answer, Hephaestus erases nothing and tries the event again. After the retry budget runs out, the event becomes a dead letter, and the data stays.
+- To keep the data, a workspace admin connects the same Slack workspace again before that date.
+- To erase the data earlier, a workspace admin selects **Erase now**.
+- To connect another Slack workspace before that date, a workspace admin first selects **Erase now**.
+
+Hephaestus also erases the data while the workspace is suspended, or while Slack is off for the instance.
+If the erasure fails, the alert `HephaestusPrivacyJobFailing` fires.
+
+If Slack gives no clear answer, Hephaestus changes nothing and tries the event again. After the retry budget runs out, the event becomes a dead letter, and the data stays.
 The row `HephaestusConsumerPoison` in the [runbook](./production-operations-runbook#alert-response) gives the steps and the deadline.
 
 ## What the app can read

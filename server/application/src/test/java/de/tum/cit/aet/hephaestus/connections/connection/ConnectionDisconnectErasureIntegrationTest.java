@@ -113,6 +113,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private ConnectionErasures erasures;
 
     @Autowired
+    private ConnectionDataSweeper sweeper;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -248,7 +251,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     @WithAdminUser
-    void shouldKeepConnectionActiveWithCredentialsWhenLocalEraseFails() {
+    void shouldEndAccessAndEraseLaterWhenAnOwnerOfTheDataFails() {
         createBlockFunction();
         schemaOwner.execute("CREATE TRIGGER "
                 + BLOCK
@@ -259,10 +262,34 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 + BLOCK
                 + "()");
 
-        assertThat(disconnectReturningProviderWarnings()).isEmpty();
+        disconnectRequest(connection, etag()).expectStatus().isNoContent().expectBody(Void.class);
 
-        assertConnectionUntouched();
-        assertThat(ownedRepairCount()).isZero();
+        var ended = connectionRepository.findById(connection.getId()).orElseThrow();
+        assertThat(ended.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(ended.getEraseAfter()).as("the erasure stays due").isBeforeOrEqualTo(Instant.now());
+        assertThat(ownedRepairCount())
+                .as("the removal at the provider does not wait")
+                .isOne();
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
+                .hasSize(1);
+        assertThatThrownBy(() -> connect.toInstallation(
+                        workspace.getId(),
+                        1L,
+                        System.nanoTime(),
+                        workspace.getAccountLogin(),
+                        UUID.randomUUID().toString()))
+                .isInstanceOf(ConnectionDataKeptException.class);
+
+        dropBlockers();
+        sweeper.sweepNow();
+
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
+                .isEmpty();
+        assertThat(connectionRepository
+                        .findById(connection.getId())
+                        .orElseThrow()
+                        .getEraseAfter())
+                .isNull();
     }
 
     @Test
@@ -540,7 +567,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private List<ILoggingEvent> disconnectReturningProviderWarnings() {
         return captureProviderWarnings(() -> {
-            disconnectRequest(connection, etag())
+            // The specification declares no answer for a fault, so this request goes without the comparison.
+            disconnectRequest(webTestClient.mutate().filters(List::clear).build(), connection, etag())
                     .expectStatus()
                     .is5xxServerError()
                     .expectBody(Void.class);
@@ -562,8 +590,12 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private WebTestClient.ResponseSpec disconnectRequest(Connection target, @Nullable String ifMatch) {
-        return webTestClient
-                .delete()
+        return disconnectRequest(webTestClient, target, ifMatch);
+    }
+
+    private WebTestClient.ResponseSpec disconnectRequest(
+            WebTestClient client, Connection target, @Nullable String ifMatch) {
+        return client.delete()
                 .uri("/workspaces/{slug}/connections/{id}", workspace.getWorkspaceSlug(), target.getId())
                 .headers(TestAuthUtils.withCurrentUser())
                 .headers(headers -> {
@@ -578,7 +610,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private void disconnect(Connection target) {
         var actor = persistAccount("disconnect administrator " + UUID.randomUUID());
-        connectionLifecycle.disconnect(
+        ConnectionFixtures.disconnect(
+                connectionLifecycle,
+                erasures,
                 target,
                 Cause.byAccount(
                         "DISCONNECT", "ADMIN", actor.getId(), UUID.randomUUID().toString(), null),

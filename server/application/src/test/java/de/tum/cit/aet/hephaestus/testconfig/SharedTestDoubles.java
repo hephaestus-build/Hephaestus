@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineTokenClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;

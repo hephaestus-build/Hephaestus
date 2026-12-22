@@ -191,7 +191,7 @@ It hosts its own runs and owns their gateway routes and tools.
 No other module may depend on the Mentor.
 `ModulithVerificationTest` checks every module's declaration.
 The Mentor can depend on Operations, and implements its part of the research export ([ADR 0192](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0192-instance-is-a-low-module-and-other-owners-implement-its-report-contracts.md)).
-Its Slack adapter uses Connections to receive events and read credentials.
+Connections connects Slack, checks and stores its deliveries, and ends the connection. The Slack adapter of the Mentor handles the messages.
 
 These tests apply the module rules:
 
@@ -411,7 +411,7 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | `workspaces` | Tenant lifecycle, membership and workspace policies | Customer/Supplier: product modules and the provider lifecycle | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 
 Each provider adapter is a folder of the owner that uses it. Work, Delivery and Connections each have a `scm/github` and a `scm/gitlab` folder.
-Apollon and Figma are in Work. Slack is mainly in the Mentor, and Outline is mainly in Work.
+Apollon and Figma are in Work. Connections has the Slack connection, and the Mentor has the Slack conversation. Outline is mainly in Work.
 [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) requires one adapter for each provider behind neutral contracts.
 
 The architecture tests guard provider isolation. [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) owns the declaration and repository-ownership rules.
@@ -452,7 +452,8 @@ The adapter contract exposes the `ConnectionConfig` value used in both inline re
 The connection record and its repository stay internal.
 For an inline connection, the controller passes the result of the check to `ConnectionAdminService`.
 
-For a source reconnect, the service locks the workspace and checks that no other source remains connected.
+The service locks the workspace, so two connects of one workspace wait for each other.
+For a source reconnect, it checks that no other source remains connected.
 It checks resource ownership before it locks the connection.
 It then reads the connection again and rejects a change to its version or state.
 For GitLab, the service keeps the current configuration without the old token metadata and group hook ID.
@@ -461,7 +462,7 @@ This preserves the project exclusions.
 The service stores the encrypted credential and requests activation in the same transaction.
 `ConnectionLifecycle` owns the transition, audit record and events.
 Suspension retains the credential.
-A disconnect erases local data and records the work that remains at the provider.
+A disconnect ends access and records the work that remains at the provider. A second transaction erases the local data.
 A verified reinstall can reuse the row with a new lifecycle generation.
 
 ### Apollon snapshot indexer

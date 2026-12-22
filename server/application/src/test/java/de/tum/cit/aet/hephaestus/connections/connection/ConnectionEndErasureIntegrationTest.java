@@ -41,6 +41,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectionLifecycle service;
 
     @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
     private List<ConnectionStrategy> strategies;
 
     @Autowired
@@ -88,7 +91,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void disconnect(Connection connection) {
-        service.disconnect(
+        ConnectionFixtures.disconnect(
+                service,
+                erasures,
                 connection,
                 new Cause("DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
                 strategies.stream()

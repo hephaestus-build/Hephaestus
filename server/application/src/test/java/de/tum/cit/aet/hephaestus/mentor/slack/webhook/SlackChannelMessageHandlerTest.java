@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -56,7 +56,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     private static final Instant INGEST_AFTER_BEFORE = Instant.ofEpochSecond(50);
 
     @Mock
-    private SlackBindings workspaceResolver;
+    private SlackStoredBindings workspaceResolver;
 
     @Mock
     private SlackMonitoredChannelRepository monitoredChannelRepository;

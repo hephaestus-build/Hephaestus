@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>The server binds a source in the transaction that reads it, and that transaction commits before the bytes
  *       leave: the turn's context ({@link ConversationContextPathBuilder#forTurn}), the entries that its situation
  *       quotes ({@link ConversationSituation#render}) and each {@code search_conversation} call ({@link
- *       ConversationEntryService#searchForTurn}). Each reads under a shared lock of the tree's main conversation row,
+ *       ConversationSearch#searchForTurn}). Each reads under a shared lock of the tree's main conversation row,
  *       which every redaction locks first ({@link ConversationRedaction}).
  *   <li>A removal that takes back a source erases every entry whose basis holds it, and every entry derived from those,
  *       in its own transaction ({@link ConversationEntryRepository#redactWithCopies}).

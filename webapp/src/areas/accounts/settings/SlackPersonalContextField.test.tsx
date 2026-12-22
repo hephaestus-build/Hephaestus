@@ -14,6 +14,7 @@ function field(props: Partial<Omit<SlackPersonalContextFieldProps, "onGrant" | "
 		slackWorkspaceName: "hephaestus-test",
 		granted: false,
 		currentTermsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION,
+		canGrant: true,
 		pending: false,
 		onGrant: vi.fn(),
 		onRevoke: vi.fn(),
@@ -58,7 +59,11 @@ describe("SlackPersonalContextField", () => {
 	});
 
 	it("offers no turning on when the terms changed after the page loaded", () => {
-		render(<SlackPersonalContextField {...field({ problem: { kind: "termsChanged" } })} />);
+		render(
+			<SlackPersonalContextField
+				{...field({ currentTermsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION + 1 })}
+			/>,
+		);
 
 		screen.getByText("The terms changed");
 		expect(screen.getByRole("switch", SWITCH).getAttribute("aria-disabled")).toBe("true");

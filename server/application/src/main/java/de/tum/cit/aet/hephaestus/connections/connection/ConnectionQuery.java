@@ -61,6 +61,11 @@ public class ConnectionQuery
     }
 
     @Override
+    public List<ConnectionView> findAwaitingErasure(long workspaceId, IntegrationKind kind) {
+        return connections.findViewsAwaitingErasure(workspaceId, kind);
+    }
+
+    @Override
     public Optional<Source> findForSync(long workspaceId, long connectionId) {
         return connections.findSyncSource(workspaceId, connectionId);
     }

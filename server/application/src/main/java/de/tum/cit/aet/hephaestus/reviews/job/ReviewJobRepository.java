@@ -718,14 +718,21 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     List<UUID> findReviewsHoldingOutput(
             @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
-    /** Clears the output that can quote an ended submitted version; the capture receipt stays for admission replay. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    /**
+     * Clears the output that can quote work that is gone; the capture receipt stays for admission replay. It leaves the
+     * persistence context alone, because an erasure still writes entities of its own.
+     */
+    @Modifying(flushAutomatically = true)
     @Query(
-            value = "UPDATE review_job SET output = NULL WHERE workspace_id = :workspaceId AND review_id = :reviewId"
-                    + " AND output IS NOT NULL AND status IN ('COMPLETED','FAILED','TIMED_OUT','CANCELLED')"
-                    + " AND processing_status IN ('DONE','FAILED')",
+            value = "UPDATE review_job SET output = NULL WHERE workspace_id = :workspaceId"
+                    + " AND review_id = ANY(CAST(:reviewIds AS uuid[]))"
+                    + " AND output IS NOT NULL AND processing_status IN ('DONE','FAILED')",
             nativeQuery = true)
-    int clearSettledOutputs(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+    int clearSettledOutputs(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    @Query("SELECT COUNT(r) > 0 FROM Review r"
+            + " WHERE r.workspaceId = :workspaceId AND r.id = :reviewId AND r.cancelRequested = true")
+    boolean isReviewCancelled(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     /** Settlement reads the capture and output of a job that is not yet DONE or FAILED, so only a settled job loses them. */
     @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")

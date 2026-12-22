@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -77,6 +79,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Mock
     private ConnectableKinds connectable;
 
+    @Mock
+    private ConnectionDataSweeper dataSweeper;
+
     private CredentialBundleConverter credentialConverter;
     private ConnectionAdminService service;
 
@@ -94,11 +99,26 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 repairs,
                 registrations,
                 namespaces,
-                connectable);
+                connectable,
+                dataSweeper);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
         lenient()
                 .when(providerNames.connectableKinds())
                 .thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
+    }
+
+    @Test
+    void shouldEraseTheDataOnlyAfterTheConnectionEnded() {
+        var connection =
+                new Connection(42L, IntegrationKind.OUTLINE, "team-1", new OutlineConfig("https://wiki.example.com"));
+        ReflectionTestUtils.setField(connection, "id", 7L);
+        var cause = ConnectionLifecycle.Cause.credentialReplaced(7L, 1L);
+
+        service.disconnect(connection, cause, null, locked -> {});
+
+        var order = inOrder(connectionLifecycle, dataSweeper);
+        order.verify(connectionLifecycle).disconnect(same(connection), same(cause), isNull(), any());
+        order.verify(dataSweeper).eraseNow(42L, 7L);
     }
 
     @Test
@@ -118,6 +138,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 true,
                 null,
                 Problem.CREDENTIAL_REVOKED,
+                null,
                 4L);
         var removed = new SummaryRow(
                 13,
@@ -128,6 +149,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 Instant.EPOCH.plusSeconds(1),
                 true,
                 false,
+                null,
                 null,
                 null,
                 2L);
@@ -147,6 +169,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 true,
                                 null,
                                 Problem.CREDENTIAL_REVOKED,
+                                null,
                                 "\"4\""),
                         new IntegrationCatalogEntryDTO(
                                 IntegrationKind.SLACK,
@@ -159,7 +182,35 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 false,
                                 null,
                                 null,
+                                null,
                                 null));
+    }
+
+    @Test
+    void catalogShowsWhenTheDataOfARemovedConnectionIsErased() {
+        var eraseAfter = Instant.EPOCH.plusSeconds(7);
+        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
+        when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
+        when(connectionRepository.findSummaryRows(1L))
+                .thenReturn(List.of(new SummaryRow(
+                        8,
+                        IntegrationKind.SLACK,
+                        IntegrationState.UNINSTALLED,
+                        null,
+                        Instant.EPOCH,
+                        Instant.EPOCH,
+                        false,
+                        false,
+                        null,
+                        Problem.CREDENTIAL_REVOKED,
+                        eraseAfter,
+                        2L)));
+
+        when(connectable.all()).thenReturn(Set.of(IntegrationKind.SLACK));
+        assertThat(service.catalog(1L))
+                .singleElement()
+                .extracting(IntegrationCatalogEntryDTO::connectionId, IntegrationCatalogEntryDTO::eraseAfter)
+                .containsExactly(8L, eraseAfter);
     }
 
     @Test
@@ -177,6 +228,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 false,
                 null,
                 null,
+                null,
                 2L);
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(removed));
 
@@ -191,6 +243,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         IntegrationState.UNINSTALLED,
                         false,
                         false,
+                        null,
                         null,
                         null,
                         "\"2\""));
@@ -212,6 +265,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 true,
                 null,
                 null,
+                null,
                 2L);
         // Older versions could store an installation identity in the credential column.
         var latest = new SummaryRow(
@@ -224,6 +278,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 true,
                 true,
                 Instant.EPOCH,
+                null,
                 null,
                 6L);
         when(connectionRepository.findSummaryRows(1L)).thenReturn(List.of(older, latest));
@@ -242,6 +297,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 false,
                                 null,
                                 null,
+                                null,
                                 "\"6\""),
                         new IntegrationCatalogEntryDTO(
                                 IntegrationKind.GITLAB,
@@ -252,6 +308,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 null,
                                 false,
                                 false,
+                                null,
                                 null,
                                 null,
                                 null));
@@ -273,6 +330,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 true,
                                 failed,
                                 null,
+                                null,
                                 4L),
                         new SummaryRow(
                                 12,
@@ -285,6 +343,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 true,
                                 failed,
                                 Problem.CREDENTIAL_REVOKED,
+                                null,
                                 5L)));
 
         assertThat(service.listForWorkspace(7L))
@@ -299,6 +358,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 Instant.EPOCH.plusSeconds(1),
                                 null,
                                 null,
+                                null,
                                 "\"4\""),
                         new ConnectionSummaryDTO(
                                 12L,
@@ -310,6 +370,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                                 Instant.EPOCH.plusSeconds(2),
                                 failed,
                                 Problem.CREDENTIAL_REVOKED,
+                                null,
                                 "\"5\""));
     }
 
@@ -341,7 +402,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void createInlineConnection_happyPath() {
         long workspaceId = 17L;
-        when(workspaces.findState(workspaceId))
+        when(workspaces.findStateForUpdate(workspaceId))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(workspaceId, "test", "ACTIVE", true)));
         when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> {
             Connection saved = inv.getArgument(0);
@@ -378,7 +439,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void createInlineConnection_missingWorkspace_throws() {
-        when(workspaces.findState(99L)).thenReturn(Optional.empty());
+        when(workspaces.findStateForUpdate(99L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.createInlineConnection(
                         99L,
                         IntegrationKind.OUTLINE,
@@ -390,7 +451,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAWorkspaceCredentialForAReaderOnlyIntegration() {
-        when(workspaces.findState(17L))
+        when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
         var install = new ConnectInitiation.Install(new BearerToken("token", null), "file", new FigmaConfig());
 
@@ -401,7 +462,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRejectAnInstallThatWouldSkipTheSourceReconnectLock() {
-        when(workspaces.findState(17L))
+        when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
         String origin = "https://gitlab.example.test";
         var install = new ConnectInitiation.Install(

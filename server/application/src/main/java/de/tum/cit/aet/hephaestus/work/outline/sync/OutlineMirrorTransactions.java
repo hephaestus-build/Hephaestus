@@ -150,7 +150,8 @@ public class OutlineMirrorTransactions {
                     OutlineDocument written = documentRepository.saveAndFlush(doc);
                     // Published after the row is held: the listener erases the readers of its words.
                     if (live && written.isDeleted())
-                        events.publishEvent(new OutlineDocumentsErasedEvent(workspaceId, List.of(written.getId())));
+                        events.publishEvent(
+                                new OutlineDocumentsErasedEvent(workspaceId, List.of(written.getId()), false));
                     return OutlineDocumentSnapshot.of(written);
                 })
                 .orElse(null);

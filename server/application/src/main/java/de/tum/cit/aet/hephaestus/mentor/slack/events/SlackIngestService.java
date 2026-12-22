@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -32,7 +32,7 @@ public class SlackIngestService {
 
     private static final Logger log = LoggerFactory.getLogger(SlackIngestService.class);
 
-    private final SlackBindings workspaceResolver;
+    private final SlackStoredBindings workspaceResolver;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackChannelConsentGate consentGate;
     private final SlackParticipantConsentGate participantConsentGate;
@@ -54,7 +54,7 @@ public class SlackIngestService {
     private final PrivacyJournal journal;
 
     public SlackIngestService(
-            SlackBindings workspaceResolver,
+            SlackStoredBindings workspaceResolver,
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelConsentGate consentGate,
             SlackParticipantConsentGate participantConsentGate,
@@ -190,6 +190,16 @@ public class SlackIngestService {
     }
 
     /**
+     * The workspace whose stored messages a change applies to. The data of a removed app stays until its erasure date and
+     * a reconnect keeps it, so a change that Slack sent before the removal still applies.
+     */
+    private Optional<Long> storedWorkspace(String teamId) {
+        return workspaceResolver
+                .resolveWorkspaceId(teamId)
+                .or(() -> workspaceResolver.resolveRemovedWorkspaceId(teamId));
+    }
+
+    /**
      * Slack {@code message_deleted}: tombstone the stored message (stamp {@code deleted_at}, null its text). Keyed
      * on the deleted message's {@code ts} (the caller passes {@code deleted_ts}, falling back to
      * {@code previous_message.ts}) — NOT the tombstone event's own {@code ts}.
@@ -199,7 +209,7 @@ public class SlackIngestService {
         if (!conversationIngestEnabled || channelId.isEmpty() || deletedTs.isEmpty()) {
             return;
         }
-        Optional<Long> workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
+        Optional<Long> workspaceOpt = storedWorkspace(teamId);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -272,7 +282,7 @@ public class SlackIngestService {
         if (!conversationIngestEnabled || channelId.isEmpty() || ts.isEmpty() || editedAt == null) {
             return;
         }
-        Optional<Long> workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
+        Optional<Long> workspaceOpt = storedWorkspace(teamId);
         if (workspaceOpt.isEmpty()) {
             return;
         }

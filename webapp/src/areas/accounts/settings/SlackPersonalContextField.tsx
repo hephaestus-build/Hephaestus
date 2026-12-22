@@ -12,12 +12,10 @@ export const SLACK_PERSONAL_CONTEXT_TERMS_VERSION = 1;
 
 /**
  * Why the last change did not apply. `notConnected`: the Slack account is not linked to this Slack
- * workspace, or Hephaestus is no longer installed there. `termsChanged`: the terms changed after the
- * page loaded.
+ * workspace, or Hephaestus is no longer installed there.
  */
 export type SlackPersonalContextProblem =
 	| { kind: "notConnected" }
-	| { kind: "termsChanged" }
 	| { kind: "failed"; error: unknown };
 
 export interface SlackPersonalContextFieldProps {
@@ -29,6 +27,8 @@ export interface SlackPersonalContextFieldProps {
 	grantedAt?: Date;
 	/** The version of the terms that Hephaestus holds as current. */
 	currentTermsVersion: number;
+	/** The displayed choice is bound to the current Slack account and workspace. */
+	canGrant: boolean;
 	/** A change is on its way to the server. */
 	pending: boolean;
 	problem?: SlackPersonalContextProblem;
@@ -48,14 +48,14 @@ export function SlackPersonalContextField({
 	granted,
 	grantedAt,
 	currentTermsVersion,
+	canGrant,
 	pending,
 	problem,
 	onGrant,
 	onRevoke,
 }: SlackPersonalContextFieldProps) {
 	const id = `slack-personal-context-${workspaceSlug}`;
-	const termsChanged =
-		problem?.kind === "termsChanged" || currentTermsVersion > SLACK_PERSONAL_CONTEXT_TERMS_VERSION;
+	const termsChanged = currentTermsVersion !== SLACK_PERSONAL_CONTEXT_TERMS_VERSION;
 	return (
 		<div className="space-y-3">
 			<Field orientation="horizontal">
@@ -73,7 +73,7 @@ export function SlackPersonalContextField({
 					id={id}
 					checked={granted}
 					// Turning on needs the terms that the person can read here; turning off always works.
-					disabled={!granted && termsChanged}
+					disabled={!granted && (!canGrant || termsChanged)}
 					pending={pending}
 					aria-busy={pending}
 					aria-describedby={`${id}-state ${id}-use ${id}-terms`}
@@ -83,7 +83,9 @@ export function SlackPersonalContextField({
 						// The switch shows the saved grant: it moves when the server has the change.
 						details.cancel();
 						if (checked) {
-							onGrant(SLACK_PERSONAL_CONTEXT_TERMS_VERSION);
+							if (canGrant && !termsChanged) {
+								onGrant(SLACK_PERSONAL_CONTEXT_TERMS_VERSION);
+							}
 						} else {
 							onRevoke();
 						}
@@ -108,7 +110,7 @@ export function SlackPersonalContextField({
 				</p>
 			</div>
 			{termsChanged && (
-				<Alert urgent={problem?.kind === "termsChanged"}>
+				<Alert urgent>
 					<AlertTitle>The terms changed</AlertTitle>
 					<AlertDescription>
 						Reload Hephaestus to read the new terms. Then you can turn this on.

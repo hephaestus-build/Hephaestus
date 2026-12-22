@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -224,7 +224,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, u2MemberId, Membership.WorkspaceRole.MEMBER);
         practice = savePractice(workspace);
 
-        SlackBindings bindings = mock(SlackBindings.class);
+        SlackStoredBindings bindings = mock(SlackStoredBindings.class);
         when(bindings.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         when(bindings.whileConnected(eq(workspaceId), eq(TEAM), any()))
                 .thenAnswer(inv -> Optional.ofNullable(new TransactionTemplate(transactionManager)

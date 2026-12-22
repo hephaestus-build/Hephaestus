@@ -54,10 +54,8 @@ A connection without an earlier hook keeps the project hooks that GitLab accepts
 
 Before the redirect, OAuth state similarly binds the active connection and its lifecycle generation.
 If no connection of that kind is active, the state binds none, also when a disconnected one exists. It then binds the sum of the generations of the workspace's connections of that kind.
-A Slack exchange without an active connection therefore has evidence without an owner, and only an instance admin sees and releases it.
-A Slack exchange commits intent before dispatch and stores the returned team, bot-user ID and token fingerprint before `auth.test`.
-A crash or ambiguous error keeps that attempt for admin repair. A deterministic refusal creates no resource fence.
-Successful adoption removes the attempt in the same transaction.
+An authorization that does not finish leaves no record. It never removes anything at the provider, so it blocks nothing.
+The person starts again, and that attempt stores its own token.
 
 ## Separate inspection, dispatch and completion
 
@@ -95,7 +93,6 @@ The log and the metric outcome `internal_error` record the fault. The log has it
 Discovery of a registration has three answers: the resources that it found, not authorized, and unconfirmed.
 An empty list means that the provider gave its complete listing. A missing client, credential or adapter is not authorized.
 
-An uncertain Slack exchange does not block reauthorization by the existing ACTIVE team holder. It never dispatches revocation.
 Before DELETE or revocation, a short transaction records that this attempt can reach the provider.
 An epoch prevents an old inspection from acquiring a new dispatch permit after a competing claim or release.
 A crash after the permit is uncertain even if no request left the process.

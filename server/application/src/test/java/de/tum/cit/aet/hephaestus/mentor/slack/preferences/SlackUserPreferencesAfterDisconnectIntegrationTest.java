@@ -179,6 +179,26 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     @Test
     @WithMentorUser
+    void shouldEraseThePersonsMessagesWhileTheDataOfTheRemovedAppWaits() {
+        insertMessage("own.1", account, SLACK_USER);
+        insertMessage("other.1", otherAccount, "UOTHER");
+        var removed = connections.findByWorkspaceId(workspace.getId()).getFirst();
+        ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
+        connections.saveAndFlush(removed);
+        assertThat(preferencesOfTeam())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.removed()).isTrue());
+
+        patch(false).expectStatus().isOk();
+
+        assertThat(messageTimestamps()).containsExactly("other.1");
+        patch(true).expectStatus().isNotFound();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+                .isTrue();
+    }
+
+    @Test
+    @WithMentorUser
     void shouldRefuseAllowingMessagesWhileSlackIsDisconnected() {
         patch(false).expectStatus().isOk();
 
@@ -231,6 +251,26 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(preferencesOfTeam())
                 .singleElement()
                 .satisfies(entry -> assertThat(entry.channelMessagesAllowed()).isFalse());
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldKeepWithdrawalWhenAnOldPageTriesToAllowMessagesAfterReauthorization() {
+        link("UNEW", account, null);
+        patch(false).expectStatus().isOk();
+        String previous = Objects.requireNonNull(preferencesOfTeam().getFirst().bindingRevision());
+        assertThat(jdbc.update("""
+                UPDATE connection SET credentials_generation=credentials_generation+1
+                WHERE workspace_id=? AND kind='SLACK' AND instance_key=?
+                """, workspace.getId(), team)).isOne();
+        patch(true, null).expectStatus().isEqualTo(409);
+        patch(true, previous).expectStatus().isEqualTo(409);
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
+                .isTrue();
+        patch(true).expectStatus().isOk();
+        patch(false, previous).expectStatus().isOk();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
+                .isTrue();
     }
 
     @Test
@@ -413,10 +453,23 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     private WebTestClient.ResponseSpec patch(boolean allowed) {
+        String revision = allowed
+                ? preferencesOfTeam().stream()
+                        .findFirst()
+                        .map(SlackUserWorkspacePreferencesDTO::bindingRevision)
+                        .orElse(null)
+                : null;
+        return patch(allowed, revision);
+    }
+
+    private WebTestClient.ResponseSpec patch(boolean allowed, @Nullable String revision) {
         return http.patch()
                 .uri("/workspaces/{slug}/slack/me/preferences", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
-                .bodyValue(Map.of("channelMessagesAllowed", allowed))
+                .bodyValue(
+                        revision == null
+                                ? Map.of("channelMessagesAllowed", allowed)
+                                : Map.of("channelMessagesAllowed", allowed, "bindingRevision", revision))
                 .exchange();
     }
 

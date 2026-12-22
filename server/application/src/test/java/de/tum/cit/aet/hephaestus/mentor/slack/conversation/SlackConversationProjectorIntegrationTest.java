@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
@@ -54,7 +56,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
@@ -138,6 +139,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ConversationEntryService entries;
+
+    @Autowired
+    private ConversationSearch searches;
 
     @Autowired
     private ConversationSlackMessages messages;
@@ -946,12 +950,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var where = inThread ? conversations.openThread(workspace.getId(), read) : main;
         var asked = ask(where, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
-        assertThat(entries.searchForTurn(
+        assertThat(searches.searchForTurn(
                         workspace.getId(),
                         running.getId(),
-                        new ConversationEntryService.SearchQuery(
-                                "reviews", ConversationEntryService.SearchScope.ALL, null, null, 20)))
-                .extracting(ConversationEntryService.SearchHit::entryId)
+                        new ConversationSearch.SearchQuery(
+                                "reviews", ConversationSearch.SearchScope.ALL, null, null, 20)))
+                .extracting(ConversationSearch.SearchHit::entryId)
                 .contains(read);
         end(running, "Reply that repeats the earlier message");
         Runnable delete = () -> entries.deleteMessage(workspace.getId(), read);

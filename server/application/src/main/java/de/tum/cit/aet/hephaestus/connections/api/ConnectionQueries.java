@@ -15,6 +15,9 @@ public interface ConnectionQueries {
 
     List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state);
 
+    /** The workspace's connections that their provider removed and whose data is not erased yet, the latest date first. */
+    List<ConnectionView> findAwaitingErasure(long workspaceId, IntegrationKind kind);
+
     /** The connection that is active now. A step that waits after this keeps the ID that it got. */
     Optional<ConnectionSnapshot> findActive(long workspaceId, IntegrationKind kind);
 

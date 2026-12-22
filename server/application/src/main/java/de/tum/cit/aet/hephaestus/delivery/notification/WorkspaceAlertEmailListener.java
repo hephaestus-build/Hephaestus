@@ -129,7 +129,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         return text.formatted(tool.name());
     }
 
-    /** The data of an ended connection is erased with it. Until then, a refused token erases nothing. */
+    /** The end of a connection also starts the erasure of its data. Until then, a refused token erases nothing. */
     private boolean hasEnded(IntegrationAttentionChangedEvent change, Tool tool) {
         return !tool.ended().isEmpty()
                 && change.problem() == Problem.CREDENTIAL_REVOKED
@@ -200,9 +200,10 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                             "Slack",
                             "/slack",
                             "Slack refuses the token that Hephaestus uses. " + CONNECT_AGAIN,
-                            "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. "
+                            // The data of an ended connection waits for the erasure date.
+                            "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus no longer uses the messages, channels and conversations that it stored from Slack for this workspace. It deletes them, and the practice results and feedback that came from them, on the date that Administration → Integrations → Slack shows. To keep them, connect the same Slack workspace before that date. "
                                     + CONNECT_AGAIN,
-                            " If Slack ended the access, a new connection has no channels: add each channel that you want, then select Activate monitoring in its menu.");
+                            " If Hephaestus had already deleted the Slack data, add each channel that you want again, then select Activate monitoring in its menu.");
                 case OUTLINE ->
                     new Tool(
                             "Outline",

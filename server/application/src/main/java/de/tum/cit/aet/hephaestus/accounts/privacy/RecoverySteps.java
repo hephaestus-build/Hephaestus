@@ -40,6 +40,14 @@ class RecoverySteps {
     void reapply(List<Replay> replays, Instant restorePoint) {
         // Whatever the manifest lists: a backup cannot know which grants were revoked after it.
         var _ = personalContext.revokeAllAgain();
+        for (var fact : RecoveryOrder.connectionEnds(replays))
+            disconnects.endAgain(
+                    RecoveryOrder.id(fact, "workspaceId"),
+                    RecoveryOrder.id(fact, "connectionId"),
+                    RecoveryOrder.instant(fact, "eraseAfter"),
+                    Boolean.TRUE.equals(fact.refs().get("providerRemovalOwed")));
+        for (var fact : RecoveryOrder.connectionsKept(replays))
+            disconnects.keepAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONNECTION_ERASED))
             disconnects.disconnectAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_PURGED))

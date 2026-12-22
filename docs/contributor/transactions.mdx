@@ -216,6 +216,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   It locks only an active account, because the steps of an erasure hold the account row while they wait for others.
   The connection row comes after both.
   Each way to end a connection locks the workspace row first, then the connection row.
+  The erasure after it uses the same order.
   The sync admits only the people whose keys it holds.
   A departure writes without a key, but a member-removed event still holds its person's key first.
   To end the membership of a person that it does not hold, it share-locks the account row with `SKIP LOCKED`.
@@ -258,6 +259,15 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
 
   An eraser that only needs the order takes the fence without a revocation.
   `DerivedResultEraser` refuses to run without it, except for a retention.
+  It locks every review of the erased work in id order and cancels the open ones before it selects the results.
+  So a result that commits first is selected, and an attempt that comes later finds its review cancelled.
+  It also stops the resumed composition of a review that has ended.
+  A new review tries to share the fence in the transaction that records it, after its workspace row (`ReviewServiceImpl.request`).
+  It never waits there, because two erasures use that row in the opposite order.
+  A code host disconnect writes the workspace row under the fence.
+  A person erasure holds the row while it waits for the fence.
+  If the fence is held, the request rolls back and tries again a few times without a lock.
+  Under the shared fence it reads its source again, because the first read ran without a lock.
   An eraser of several workspaces takes the fence of all of them before its first practices row.
   The result step of a person erasure is the one exception.
   After it locks the results, it can find copied feedback in one more workspace, and it then takes that fence too.

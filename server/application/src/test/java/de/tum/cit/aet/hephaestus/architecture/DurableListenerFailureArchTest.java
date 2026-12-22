@@ -137,7 +137,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "platform.errors.InvalidInputException",
                                     "connections.outline.OutlineApiException",
                                     "connections.outline.OutlineRateLimitedException",
-                                    "mentor.slack.connect.SlackOAuthException"),
+                                    "connections.slack.SlackOAuthException"),
                             "#5196: provider failures outside the recorded removal")),
             Map.entry(
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
@@ -155,10 +155,16 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
             Map.entry(
                     "mentor.slack.events.SlackPersonErasureService.onOptOutResultErasure(mentor.slack.events.SlackPersonErasureService$OptOutResultErasure)",
                     new Escape(
-                            Set.of("accounts.privacy.spi.PersonDataCopyUnresolved"),
+                            Set.of(
+                                    "accounts.privacy.spi.PersonDataCopyUnresolved",
+                                    "platform.errors.InvalidInputException",
+                                    "work.spi.ItemCaptureException"),
                             "#5196: kept on purpose. A copy of feedback on the person's results has a provider"
                                     + " write or an answer that nothing settled yet. The erasure must not delete the"
-                                    + " feedback past it, and a later attempt finds the copy settled")),
+                                    + " feedback past it, and a later attempt finds the copy settled. The other two"
+                                    + " come from the read of an item's current version when the review of that item"
+                                    + " ends. This erasure ends only item reviews of threads, and ProductItemQuery"
+                                    + " reads no source for the version of a thread, but the walk cannot tell")),
             Map.entry(
                     "mentor.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(mentor.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(

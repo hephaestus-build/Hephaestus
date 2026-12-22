@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
@@ -29,7 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -56,7 +54,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Which provider resources count as the same thing, which of them an adoption locks, and which credential may remove
@@ -65,8 +62,8 @@ import org.springframework.web.server.ResponseStatusException;
 class ProviderResourcePairsTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-22T00:00:00Z");
     private static final String TOKEN = "xoxb-stored";
-    private static final String PRINT = SlackTokenCheck.fingerprint(TOKEN);
-    private static final String OTHER_PRINT = SlackTokenCheck.fingerprint("xoxb-other");
+    private static final String PRINT = SlackHeldResources.tokenFingerprint(TOKEN);
+    private static final String OTHER_PRINT = SlackHeldResources.tokenFingerprint("xoxb-other");
 
     private static final Map<String, Resource> RESOURCES = resources();
 
@@ -232,24 +229,6 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 Arguments.of(IntegrationKind.FIGMA, null, new FigmaConfig(), null, List.of()));
     }
 
-    /** The result of an earlier authorization is unknown, so its bot user may still be in the team. */
-    @Test
-    void shouldRefuseATeamWhoseEarlierAuthorizationIsOpen() {
-        when(rows.hasUnresolvedSlackExchange(ResourceType.OAUTH_EXCHANGE, "T", "U1", PRINT, null))
-                .thenReturn(true);
-        when(rows.hasUnresolvedSlackExchange(ResourceType.OAUTH_EXCHANGE, "T", "*", "", null))
-                .thenReturn(true);
-        var target = new ConnectionTarget(IntegrationKind.SLACK, 7L, "T", null);
-
-        for (var config : List.of(
-                new SlackConfig("T", "U1", PRINT, "Team", null), new SlackConfig("T", null, null, "Team", null)))
-            assertThatThrownBy(() -> coordination.requireAdoptable(target, config, null))
-                    .isInstanceOf(ResponseStatusException.class);
-        assertThatCode(() -> coordination.requireAdoptable(
-                        target, new SlackConfig("T2", "U1", PRINT, "Other team", null), null))
-                .doesNotThrowAnyException();
-    }
-
     @ParameterizedTest
     @MethodSource("hooks")
     void shouldNameTheHooksThatAConnectionStores(
@@ -379,7 +358,6 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         all.put("slack token - a", slack(ResourceType.BOT_TOKEN, "", PRINT));
         all.put("slack token T/U1 b", slack(ResourceType.BOT_TOKEN, "T/U1", OTHER_PRINT));
         all.put("slack token T1/U1 b", slack(ResourceType.BOT_TOKEN, "T1/U1", OTHER_PRINT));
-        all.put("slack exchange T", slack(ResourceType.OAUTH_EXCHANGE, "T", "attempt"));
         all.put("outline s1", outline("https://outline.example.test", "s1"));
         all.put("outline s2", outline("https://outline.example.test", "s2"));
         all.put("outline elsewhere s1", outline("https://other.example.test", "s1"));

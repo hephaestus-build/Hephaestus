@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.DeliveredFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.ShownConversationAnswers;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackPersonalContextService;
+import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -114,6 +115,9 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private SlackPersonalContextService personalContext;
+
+    @Autowired
+    private SlackUserPreferencesService slackPreferences;
 
     private final Set<String> seededResources = new LinkedHashSet<>();
 
@@ -248,8 +252,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         }
         var hits = contexts.search(
                 attempt,
-                new ConversationEntryService.SearchQuery(
-                        CANARY, ConversationEntryService.SearchScope.ALL, null, null, 50));
+                new ConversationSearch.SearchQuery(CANARY, ConversationSearch.SearchScope.ALL, null, null, 50));
         return mapper.writeValueAsString(Map.of("context", context, "files", files, "fetched", fetched, "hits", hits));
     }
 
@@ -265,7 +268,15 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         String team = "TCANARY" + TEAMS.incrementAndGet();
         connectSlack(workspace, account, team);
         if (granted) {
-            personalContext.grant(workspace.getId(), account, SlackPersonalContextGrant.TERMS_VERSION);
+            personalContext.grant(
+                    workspace.getId(),
+                    account,
+                    SlackPersonalContextGrant.TERMS_VERSION,
+                    slackPreferences.listForAccount(account).workspaces().stream()
+                            .filter(entry -> entry.slackTeamId().equals(team))
+                            .findFirst()
+                            .orElseThrow()
+                            .bindingRevision());
         }
         return new Developer(workspace, account, team, conversations.findOrCreateMain(workspace.getId(), account));
     }

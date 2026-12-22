@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
@@ -185,7 +185,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     private SlackInteractivityHandler handler;
     private SlackConversationIdentityResolver identityResolver;
-    private SlackBindings connections;
+    private SlackStoredBindings connections;
     private GitProviderRegistry providers;
     private long slackProviderId;
     private long workspaceId;
@@ -213,7 +213,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, otherMemberId, Membership.WorkspaceRole.MEMBER);
         practice = savePractice(workspace);
 
-        connections = mock(SlackBindings.class);
+        connections = mock(SlackStoredBindings.class);
         when(connections.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         identityResolver = mock(SlackConversationIdentityResolver.class);
         when(identityResolver.resolveAccountId(anyLong(), anyString(), anyString()))
@@ -231,6 +231,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(invocation -> accountIdentities.resolveHolderAccountId(
                         slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));
         when(connections.findActiveTeamId(workspaceId)).thenReturn(Optional.of(TEAM));
+        when(connections.findStoredTeamId(workspaceId)).thenReturn(Optional.of(TEAM));
         providers = mock(GitProviderRegistry.class);
         when(providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL))
                 .thenReturn(Optional.of(slackProviderId));

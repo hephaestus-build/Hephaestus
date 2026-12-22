@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import java.net.URI;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -64,18 +63,8 @@ public interface ConnectionStrategy extends CapabilityImplementation {
                 @Nullable CredentialBundle credentials,
                 @Nullable String displayName,
                 @Nullable ConnectionConfig config,
-                @Nullable UUID exchangeAttemptId,
                 @Nullable Evidence evidence)
                 implements ConnectFinalization {
-            public Completed(
-                    String instanceKey,
-                    @Nullable CredentialBundle credentials,
-                    @Nullable String displayName,
-                    @Nullable ConnectionConfig config,
-                    @Nullable UUID exchangeAttemptId) {
-                this(instanceKey, credentials, displayName, config, exchangeAttemptId, null);
-            }
-
             public Completed(
                     String instanceKey,
                     @Nullable CredentialBundle credentials,

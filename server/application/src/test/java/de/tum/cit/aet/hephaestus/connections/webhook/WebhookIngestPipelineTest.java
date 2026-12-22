@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.V
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectParser;
-import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;

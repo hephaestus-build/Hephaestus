@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +45,7 @@ public class ReviewJobCompletionService {
     private final ReviewJobRepository jobs;
     private final ReviewWriteGuard writeGuard;
     private final ReviewJobAssignments assignments;
+    private final ReviewJobOutputs outputs;
     private final ReviewAssignmentStore members;
     private final ReviewService reviews;
     private final ReviewJobLifecycleService lifecycle;
@@ -186,6 +189,7 @@ public class ReviewJobCompletionService {
         }
         job.setProcessingStatus(completed ? ProcessingStatus.DONE : ProcessingStatus.FAILED);
         jobs.saveAndFlush(job);
+        clearIfCancelled(job);
         if (kind == ReviewKind.SCAN) return;
         boolean authorityChanged = reason == ReviewStopReason.AUTHORITY_CHANGED;
         // A review stopped for its access before it admitted anything says so, never that it failed. A review that the
@@ -221,6 +225,16 @@ public class ReviewJobCompletionService {
                 job.getWorkspaceId(),
                 job.getReviewId(),
                 new ReviewCompletion(status, stop, clock.instant(), job.getAvailableAt()));
+    }
+
+    /**
+     * A cancelled review stores no result, so nothing reads the output of its job or the copy of the work after this
+     * settlement. An erasure cancels the reviews of the work that it removes, and it cannot clear what an active job
+     * still writes.
+     */
+    private void clearIfCancelled(ReviewJob job) {
+        if (jobs.isReviewCancelled(job.getWorkspaceId(), job.getReviewId()))
+            outputs.clearSettled(job.getWorkspaceId(), List.of(job.getReviewId()));
     }
 
     /** Whether the job keeps a result for its review: one that its seal wrote, or one that capture reused. */

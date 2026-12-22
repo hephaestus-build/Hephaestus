@@ -9,7 +9,6 @@ import com.slack.api.methods.request.chat.ChatDeleteRequest;
 import com.slack.api.methods.request.chat.ChatPostEphemeralRequest;
 import com.slack.api.methods.request.chat.ChatPostMessageRequest;
 import com.slack.api.methods.request.chat.ChatUpdateRequest;
-import com.slack.api.methods.response.auth.AuthTestResponse;
 import com.slack.api.methods.response.chat.ChatPostMessageResponse;
 import com.slack.api.methods.response.conversations.ConversationsInfoResponse;
 import com.slack.api.methods.response.conversations.ConversationsListResponse;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackApiAddress;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBots.BoundBot;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswers;
@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversati
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics.MembershipStatus;
@@ -48,8 +47,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -106,7 +103,6 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
     private final OutboundEgressGuard egressGuard;
     private final SlackMetrics metrics;
     private final SlackTime time;
-    private final ConcurrentMap<Long, BotIdentity> botCache = new ConcurrentHashMap<>();
 
     @Autowired
     public SlackMessageService(
@@ -115,9 +111,9 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
             SlackRateLimitTracker rateLimitTracker,
             OutboundEgressGuard egressGuard,
             SlackMetrics metrics,
-            SlackProperties properties) {
+            SlackApiAddress slackApi) {
         this(
-                SlackSendFence.client(nativeConfig(properties)),
+                SlackSendFence.client(nativeConfig(slackApi)),
                 credentialProvider,
                 tokenAnswers,
                 rateLimitTracker,
@@ -159,13 +155,13 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
 
     /**
      * The configuration of this gateway's own Slack client, with a deadline for each HTTP call
-     * ({@link #NATIVE_CALL_TIMEOUT_MS}) and the methods under the API origin of {@code properties}. The SDK's shared
+     * ({@link #NATIVE_CALL_TIMEOUT_MS}) and the methods under the API origin of {@code slackApi}. The SDK's shared
      * default client and its configuration stay unchanged.
      */
-    static SlackConfig nativeConfig(SlackProperties properties) {
+    static SlackConfig nativeConfig(SlackApiAddress slackApi) {
         SlackConfig config = new SlackConfig();
         config.setHttpClientCallTimeoutMillis(NATIVE_CALL_TIMEOUT_MS);
-        config.setMethodsEndpointUrlPrefix(properties.apiBase() + "/api/");
+        config.setMethodsEndpointUrlPrefix(slackApi.apiBase() + "/api/");
         // SDK statistics can issue auth.test before a method call. An admitted post must make only its own request.
         config.getMethodsConfig().setStatsEnabled(false);
         return config;
@@ -463,57 +459,6 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
     /** Whether the workspace has an active Slack connection whose bot token Hephaestus can use. */
     public boolean isConnected(long workspaceId) {
         return resolveToken(workspaceId).isPresent();
-    }
-
-    /** Evict the cached bot identity, e.g. on uninstall — a later reconnect may install a different app. */
-    public void evictBot(long workspaceId) {
-        botCache.remove(workspaceId);
-    }
-
-    /**
-     * The app's bot in a workspace, as {@code auth.test} names it.
-     *
-     * @param userId the bot user ({@code U…}), which a member event names
-     * @param botId the bot ({@code B…}), which every message the app posts carries as {@code bot_id}
-     */
-    public record BotIdentity(String userId, @Nullable String botId) {}
-
-    /**
-     * The app's own bot in this workspace via {@code auth.test}, or empty when it cannot be resolved (no active
-     * connection / Slack failure). Best-effort and never throws: an unresolved bot degrades to "cannot confirm that it is
-     * the bot" rather than blocking the caller.
-     *
-     * <p>Positive results are cached per workspace: the bot is stable for an installation, and this runs on
-     * the serial event-consumer thread for every {@code member_joined_channel}, so an uncached remote call per join
-     * would stall unrelated workspaces' events. Failures are not cached (retried on the next event).
-     */
-    public Optional<BotIdentity> resolveBot(long workspaceId) {
-        BotIdentity cached = botCache.get(workspaceId);
-        if (cached != null) {
-            return Optional.of(cached);
-        }
-        Optional<String> token = resolveToken(workspaceId);
-        if (token.isEmpty()) {
-            return Optional.empty();
-        }
-        try {
-            AuthTestResponse r = callHonoringRateLimit(
-                    SlackBackoff.interactive(time, rateLimitTracker, workspaceId),
-                    () -> methods(workspaceId, token.get()).authTest(req -> req));
-            if (r.isOk() && r.getUserId() != null && !r.getUserId().isBlank()) {
-                BotIdentity bot = new BotIdentity(r.getUserId(), r.getBotId());
-                botCache.put(workspaceId, bot);
-                return Optional.of(bot);
-            }
-            log.debug("Slack auth.test not ok for workspaceId={}: error={}", workspaceId, r.getError());
-            return Optional.empty();
-        } catch (SlackApiException | IOException e) {
-            log.debug(
-                    "Slack auth.test failed for workspaceId={}: {}",
-                    workspaceId,
-                    e.getClass().getSimpleName());
-            return Optional.empty();
-        }
     }
 
     private interface WriteCall<T extends SlackApiTextResponse> {

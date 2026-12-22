@@ -137,6 +137,11 @@ public class Connection {
     @Column(name = "provider_teardown_requested_at")
     private @Nullable Instant providerTeardownRequestedAt;
 
+    // Set when the connection ends: the local data stays until this date, and the erasure or a reconnect clears it.
+    // An older server can leave it on a connection that it reconnected, so it counts only while UNINSTALLED.
+    @Column(name = "erase_after")
+    private @Nullable Instant eraseAfter;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private @Nullable Instant createdAt;
@@ -322,9 +327,25 @@ public class Connection {
 
     private void changeState(IntegrationState next) {
         state = next;
+        eraseAfter = null;
         lifecycleGeneration++;
         // An alert that still waits for delivery asks for a repair that a disconnected connection no longer offers.
         if (next == IntegrationState.UNINSTALLED) attentionRevision++;
+    }
+
+    /** When the data of the ended connection is due for its erasure; null when nothing waits for an erasure. */
+    public @Nullable Instant getEraseAfter() {
+        return state == IntegrationState.UNINSTALLED ? eraseAfter : null;
+    }
+
+    void keepDataUntil(Instant date) {
+        if (state != IntegrationState.UNINSTALLED)
+            throw new IllegalStateException("Only an ended connection waits for its erasure");
+        eraseAfter = date;
+    }
+
+    void finishErasure() {
+        eraseAfter = null;
     }
 
     public void setConfig(ConnectionConfig config) {

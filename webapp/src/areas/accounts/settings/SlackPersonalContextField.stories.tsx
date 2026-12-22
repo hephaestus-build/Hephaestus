@@ -26,6 +26,7 @@ const meta = preview.meta({
 		slackWorkspaceName: "hephaestus-test",
 		granted: false,
 		currentTermsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION,
+		canGrant: true,
 		pending: false,
 		onGrant: fn(),
 		onRevoke: fn(),
@@ -43,6 +44,14 @@ export const Off = meta.story({
 		);
 		await userEvent.click(canvas.getByRole("switch", SWITCH));
 		await expect(args.onGrant).toHaveBeenCalledWith(SLACK_PERSONAL_CONTEXT_TERMS_VERSION);
+	},
+});
+
+/** The server cannot verify the current connection. Existing grants can still be withdrawn. */
+export const Unverified = meta.story({
+	args: { canGrant: false },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("switch", SWITCH)).toHaveAttribute("aria-disabled", "true");
 	},
 });
 
@@ -101,7 +110,7 @@ export const NotConnected = meta.story({
 
 /** The terms changed after the page loaded (409): turning on waits for the new terms. */
 export const TermsChanged = meta.story({
-	args: { problem: { kind: "termsChanged" } },
+	args: { currentTermsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION + 1 },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("The terms changed");
 		await expect(canvas.getByRole("switch", SWITCH)).toHaveAttribute("aria-disabled", "true");

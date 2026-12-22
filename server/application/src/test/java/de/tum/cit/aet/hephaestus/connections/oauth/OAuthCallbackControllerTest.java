@@ -408,13 +408,10 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAnswerThatHephaestusIsUpdatingWhenAMigrationKeptTheExchangeFromStarting() {
+    void shouldAnswerThatHephaestusIsUpdatingWhileAMigrationRuns() {
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
         when(oauthStateService.consume("s")).thenReturn(binding);
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
-        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
-
-        slackStrategy.throwOnFinalize = new MaintenanceInProgressException();
+        when(callbackService.findAttemptConnection(any())).thenThrow(new MaintenanceInProgressException());
 
         ResponseEntity<?> response = controller.handleCallback(
                 "slack", "s", null, Map.of("code", "c", "state", "s"), jsonRequest(), servletResponse);

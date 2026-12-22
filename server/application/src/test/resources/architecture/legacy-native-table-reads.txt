@@ -87,7 +87,7 @@ work de.tum.cit.aet.hephaestus.work.scm.privacy.InstallationAccountPersonDataSto
 work de.tum.cit.aet.hephaestus.work.scm.privacy.InstallationAccountPersonDataStore reads workspace of workspaces x1
 work de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor reads review of reviews x3
 work de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor reads review of reviews x3
-reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads item of work x6
+reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads item of work x4
 operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads item of work x1
 operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads membership of workspaces x1
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultHistoryRepository reads item of work x4

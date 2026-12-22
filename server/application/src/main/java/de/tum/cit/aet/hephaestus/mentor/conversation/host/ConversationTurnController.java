@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
@@ -147,22 +147,22 @@ public class ConversationTurnController {
     public SearchResponse search(SandboxRun run, @Valid @RequestBody SearchRequest request) {
         return turns.write(run, false, turn -> {
             String branch = request.branch();
-            ConversationEntryService.SearchScope scope;
+            ConversationSearch.SearchScope scope;
             try {
                 scope = branch == null
-                        ? ConversationEntryService.SearchScope.ALL
-                        : ConversationEntryService.SearchScope.valueOf(branch.toUpperCase(Locale.ROOT));
+                        ? ConversationSearch.SearchScope.ALL
+                        : ConversationSearch.SearchScope.valueOf(branch.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException unknown) {
                 throw new ResponseStatusException(
                         HttpStatus.UNPROCESSABLE_CONTENT, "branch is one of main, this or all", unknown);
             }
             Integer limit = request.limit();
-            var query = new ConversationEntryService.SearchQuery(
+            var query = new ConversationSearch.SearchQuery(
                     request.query(),
                     scope,
                     request.before(),
                     request.after(),
-                    limit == null ? ConversationEntryService.MAX_SEARCH_HITS : limit);
+                    limit == null ? ConversationSearch.MAX_SEARCH_HITS : limit);
             return ConversationToolCalls.logged(
                     turn, "search_conversation", () -> new SearchResponse(contexts.search(turn, query)), found -> "ok");
         });

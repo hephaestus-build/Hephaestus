@@ -498,10 +498,18 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * A turn can copy any message it could read. Until those dependencies are known, a removal withholds all earlier
      * model output from replay. Developer messages and digest stimuli are source entries. Old admissions start at zero.
+     *
+     * <p>While the data of a removed tool waits for its erasure date, {@code :removedAt} withholds every entry from
+     * outside Hephaestus and the output of each turn from before the removal, which can copy one. A turn that ran during
+     * the removal had read them too, so the time of the turn counts. A reconnect makes them readable again.
      */
     String MODEL_HISTORY = """
-            (e.kind IN ('USER', 'DIGEST')
-             OR COALESCE(CAST(t.admission ->> 'historyEpoch' AS bigint), 0) = scope.scope_epoch)
+            ((e.kind IN ('USER', 'DIGEST')
+              OR COALESCE(CAST(t.admission ->> 'historyEpoch' AS bigint), 0) = scope.scope_epoch)
+             AND (CAST(:removedAt AS timestamptz) IS NULL
+                  OR (e.surface IN ('APP', 'SYSTEM')
+                      AND (e.kind IN ('USER', 'DIGEST')
+                           OR COALESCE(t.created_at, e.created_at) > CAST(:removedAt AS timestamptz)))))
             """;
 
     String MODEL_HISTORY_JOINS = """
@@ -527,7 +535,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             ORDER BY e.seq
             """, nativeQuery = true)
     List<Head> findHeadsByWorkspaceIdAndConversationId(
-            @Param("workspaceId") Long workspaceId, @Param("conversationId") UUID conversationId);
+            @Param("workspaceId") Long workspaceId,
+            @Param("conversationId") UUID conversationId,
+            @Param("removedAt") @Nullable Instant removedAt);
 
     interface ModelAnchor {
         UUID getId();
@@ -551,7 +561,10 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """ + MODEL_HISTORY_JOINS + """
             WHERE e.workspace_id = :workspaceId AND e.id IN (:ids)
             """, nativeQuery = true)
-    List<ModelAnchor> findModelAnchors(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+    List<ModelAnchor> findModelAnchors(
+            @Param("workspaceId") long workspaceId,
+            @Param("ids") Collection<UUID> ids,
+            @Param("removedAt") @Nullable Instant removedAt);
 
     /** A search hit: the message and an excerpt of its text around the query's words. */
     interface SearchHit {
@@ -578,8 +591,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             value = """
             SELECT e.id AS "id", e.conversation_id AS "conversationId", e.created_at AS "createdAt",
                    e.surface AS "surface", e.kind AS "kind",
-                   CASE WHEN CAST(:query AS text) IS NULL THEN left(e.search_text, 300)
-                        ELSE ts_headline('simple', e.search_text, websearch_to_tsquery('simple', CAST(:query AS text)),
+                   CASE WHEN CAST(:#{#search.query()} AS text) IS NULL THEN left(e.search_text, 300)
+                        ELSE ts_headline('simple', e.search_text, websearch_to_tsquery('simple', CAST(:#{#search.query()} AS text)),
                                          'StartSel="",StopSel="",MaxFragments=1,MaxWords=50,MinWords=20')
                    END AS "excerpt"
             FROM conversation_entry e
@@ -592,25 +605,24 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """ + UNPROVEN + """
               AND
             """ + MODEL_HISTORY + """
-              AND (CAST(:query AS text) IS NULL
-                   OR to_tsvector('simple', e.search_text) @@ websearch_to_tsquery('simple', CAST(:query AS text)))
-              AND (CAST(:before AS timestamptz) IS NULL OR e.created_at < CAST(:before AS timestamptz))
-              AND (CAST(:after AS timestamptz) IS NULL OR e.created_at > CAST(:after AS timestamptz))
-            ORDER BY CASE WHEN CAST(:query AS text) IS NULL THEN 0
+              AND (CAST(:#{#search.query()} AS text) IS NULL
+                   OR to_tsvector('simple', e.search_text) @@ websearch_to_tsquery('simple', CAST(:#{#search.query()} AS text)))
+              AND (CAST(:#{#search.before()} AS timestamptz) IS NULL OR e.created_at < CAST(:#{#search.before()} AS timestamptz))
+              AND (CAST(:#{#search.after()} AS timestamptz) IS NULL OR e.created_at > CAST(:#{#search.after()} AS timestamptz))
+            ORDER BY CASE WHEN CAST(:#{#search.query()} AS text) IS NULL THEN 0
                           ELSE ts_rank(to_tsvector('simple', e.search_text),
-                                       websearch_to_tsquery('simple', CAST(:query AS text))) END DESC,
+                                       websearch_to_tsquery('simple', CAST(:#{#search.query()} AS text))) END DESC,
                      e.created_at DESC, e.id
             LIMIT
             """
-                    + ConversationEntryService.MAX_SEARCH_HITS,
+                    + ConversationSearch.MAX_SEARCH_HITS,
             nativeQuery = true)
     List<SearchHit> searchByWorkspaceId(
             @Param("workspaceId") Long workspaceId,
             @Param("conversationIds") Collection<UUID> conversationIds,
             @Param("surfaces") Collection<String> surfaces,
-            @Param("query") @Nullable String query,
-            @Param("before") @Nullable Instant before,
-            @Param("after") @Nullable Instant after);
+            @Param("search") ConversationSearch.SearchQuery search,
+            @Param("removedAt") @Nullable Instant removedAt);
 
     /** The entries of a conversation tree that still hold words, of every kind and surface. */
     @Query(value = """

@@ -68,14 +68,12 @@ de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorHandoff -> de.tum.cit.
 # Connections has no interface with connections.repair.ProviderResourceRepairs yet.
 
 # Connections has no interface with connections.oauth.OAuthStateService yet.
-de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService x3
 
 # Connections has no interface with connections.scm.gitlab.GitLabRouteCredential yet.
 
 # Connections has no interface with connections.scm.gitlab.GitLabRouteCredential$Issued yet.
 
 # Connections has no interface with connections.slack.SlackCredentialProvider yet.
-de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackScopesController -> de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider x3
 de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService -> de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider x7
 
 # Delivery has no interface with delivery.review.dto.DeliveredFeedbackPracticeDTO yet.

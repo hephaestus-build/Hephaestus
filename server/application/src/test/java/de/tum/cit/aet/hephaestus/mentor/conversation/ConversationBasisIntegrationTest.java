@@ -56,6 +56,9 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ConversationEntryService entries;
 
     @Autowired
+    private ConversationSearch searches;
+
+    @Autowired
     private ConversationEntryRepository entryRepository;
 
     @Autowired
@@ -140,10 +143,10 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         context(searching);
         Set<UUID> before = sources(searching);
 
-        List<ConversationEntryService.SearchHit> hits = search(searching, marker);
+        List<ConversationSearch.SearchHit> hits = search(searching, marker);
 
         assertThat(hits)
-                .extracting(ConversationEntryService.SearchHit::entryId)
+                .extracting(ConversationSearch.SearchHit::entryId)
                 .containsExactlyInAnyOrder(sibling.question(), sibling.answer());
         Set<UUID> bound = new HashSet<>(sources(searching));
         bound.removeAll(before);
@@ -221,7 +224,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         ConversationTurn searching = claim(ask(thread, "Find the code from Slack"));
         String prompt = context(searching).prompt();
         assertThat(search(searching, marker))
-                .extracting(ConversationEntryService.SearchHit::entryId)
+                .extracting(ConversationSearch.SearchHit::entryId)
                 .containsExactly(slackAnswer);
         assertThat(sources(searching)).contains(slackAnswer).doesNotContain(source.question(), source.answer());
         UUID derived = end(searching, prompt, "Finch has code " + marker);
@@ -252,7 +255,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         ConversationTurn searching = claim(ask(thread, "Find the code from Slack"));
         String prompt = context(searching).prompt();
         assertThat(search(searching, marker))
-                .extracting(ConversationEntryService.SearchHit::entryId)
+                .extracting(ConversationSearch.SearchHit::entryId)
                 .containsExactly(slackAnswer);
         UUID derived = end(searching, prompt, "The code is " + marker);
 
@@ -508,7 +511,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 running.getId());
 
         assertThat(search(running, marker))
-                .extracting(ConversationEntryService.SearchHit::entryId)
+                .extracting(ConversationSearch.SearchHit::entryId)
                 .containsExactly(earlier.answer());
 
         UUID answer = end(running, context(running).prompt(), "Pin by digest.");
@@ -772,12 +775,11 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         return paths.forTurn(workspace.getId(), turn.getId(), BERLIN);
     }
 
-    private List<ConversationEntryService.SearchHit> search(ConversationTurn turn, String query) {
-        return entries.searchForTurn(
+    private List<ConversationSearch.SearchHit> search(ConversationTurn turn, String query) {
+        return searches.searchForTurn(
                 workspace.getId(),
                 turn.getId(),
-                new ConversationEntryService.SearchQuery(
-                        query, ConversationEntryService.SearchScope.ALL, null, null, 20));
+                new ConversationSearch.SearchQuery(query, ConversationSearch.SearchScope.ALL, null, null, 20));
     }
 
     /** Ends the turn with its question's Pi entry and one answer, and returns the answer's entry id. */

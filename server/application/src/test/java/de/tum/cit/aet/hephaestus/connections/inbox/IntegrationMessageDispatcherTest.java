@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectParser;
-import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Optional;

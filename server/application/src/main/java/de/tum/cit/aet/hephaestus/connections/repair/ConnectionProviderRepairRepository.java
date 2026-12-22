@@ -15,7 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface ConnectionProviderRepairRepository extends JpaRepository<ConnectionProviderRepair, UUID> {
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairView(r.id, r.identityHash, r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash, r.state, r.createdAt, r.observedTeamId) FROM ConnectionProviderRepair ref JOIN ref.repair r WHERE ref.workspaceId = :workspaceId AND ref.connection.id = :connectionId")
+            "SELECT new de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairView(r.id, r.identityHash, r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash, r.state, r.createdAt) FROM ConnectionProviderRepair ref JOIN ref.repair r WHERE ref.workspaceId = :workspaceId AND ref.connection.id = :connectionId")
     Page<ProviderResourceRepairView> readForConnection(long workspaceId, long connectionId, Pageable pageable);
 
     record OwnerRow(

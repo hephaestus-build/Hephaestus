@@ -49,11 +49,11 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackHeldResources;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthException;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -1214,7 +1214,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                     new SlackConfig(
                             team(),
                             fresh && !sameBot ? freshBot() : oldBot(),
-                            SlackTokenCheck.fingerprint(fresh ? freshRemoteKey() : oldRemoteKey()),
+                            SlackHeldResources.tokenFingerprint(fresh ? freshRemoteKey() : oldRemoteKey()),
                             "Team",
                             null);
                 case OUTLINE -> new OutlineConfig(origin());

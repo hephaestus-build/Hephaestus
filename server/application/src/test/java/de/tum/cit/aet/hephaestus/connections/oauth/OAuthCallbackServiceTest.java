@@ -6,28 +6,28 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -107,7 +108,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         lenient()
-                .when(registrations.prepareCredentialCompletion(any(), any(), any(), any()))
+                .when(registrations.prepareCredentialCompletion(any(), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         lenient().when(workspaceAdmins.hold(anyLong(), anyLong())).thenReturn(true);
@@ -129,7 +130,6 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 new ConnectedElsewhere(connectionRepository, workspaces, membershipQuery, names),
                 transactionManager,
                 registrations,
-                mock(OAuthExchangeRepair.class),
                 namespaces,
                 List.of(slack, figma));
     }
@@ -163,7 +163,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         // The role is asked under the workspace row, which each role change locks first.
         order.verify(workspaceRoots).beginConnection(42L);
         order.verify(workspaceAdmins).hold(42L, 42L);
-        order.verify(registrations).prepareCredentialCompletion(any(), any(), any(), any());
+        order.verify(registrations).prepareCredentialCompletion(any(), any(), any());
         order.verify(connectionLifecycle).connect(unconnected, completed, 42L);
     }
 
@@ -175,7 +175,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.completeConnection(active, slackCompletion(), 5L))
                 .isInstanceOf(OAuthCallbackService.NotAllowedException.class);
 
-        verify(registrations, never()).prepareCredentialCompletion(any(), any(), any(), any());
+        verify(registrations, never()).prepareCredentialCompletion(any(), any(), any());
         verify(connectionRepository, never()).saveAndFlush(any());
         verify(connectionLifecycle, never()).connect(any(), any(ConnectFinalization.Completed.class), anyLong());
     }
@@ -304,7 +304,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                         + " workspace \"Acme Engineering\" (acme-eng). Disconnect Figma there"
                         + " before you connect it here.");
         verify(connectionRepository, never()).saveAndFlush(any());
-        verifyNoInteractions(connectionLifecycle);
+        verify(connectionLifecycle, never()).connect(any(), any(ConnectFinalization.Completed.class), anyLong());
     }
 
     @Test
@@ -388,9 +388,25 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         var callback = Map.of("team", "4343");
         when(figma.claimedInstance(callback)).thenReturn(Optional.of("4343"));
 
-        assertThatThrownBy(() -> service.validateKnownCallbackTarget(active, callback))
+        assertThatThrownBy(() -> service.validateKnownCallbackTarget(attempt(IntegrationKind.FIGMA), active, callback))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Disconnect the current connection");
+    }
+
+    @Test
+    void shouldRefuseAFirstConnectionBeforeItsCodeIsUsedWhenTheDataOfAnotherInstanceIsKept() {
+        var callback = Map.of("team", "4343");
+        when(figma.claimedInstance(callback)).thenReturn(Optional.of("4343"));
+        doThrow(ConnectionDataKeptException.class)
+                .when(connectionLifecycle)
+                .requireNothingToErase(42L, IntegrationKind.FIGMA, "4343");
+
+        assertThatThrownBy(() -> service.validateKnownCallbackTarget(attempt(IntegrationKind.FIGMA), null, callback))
+                .isInstanceOf(ConnectionDataKeptException.class);
+    }
+
+    private static StateBinding attempt(IntegrationKind kind) {
+        return new StateBinding(42L, kind, Instant.now(), 42L);
     }
 
     @Test
@@ -398,7 +414,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         Connection active = newConnection(8L, 42L, IntegrationKind.FIGMA, "4242", IntegrationState.ACTIVE);
         when(figma.claimedInstance(Map.of())).thenReturn(Optional.empty());
 
-        assertThatCode(() -> service.validateKnownCallbackTarget(active, Map.of()))
+        assertThatCode(() -> service.validateKnownCallbackTarget(attempt(IntegrationKind.FIGMA), active, Map.of()))
                 .doesNotThrowAnyException();
     }
 

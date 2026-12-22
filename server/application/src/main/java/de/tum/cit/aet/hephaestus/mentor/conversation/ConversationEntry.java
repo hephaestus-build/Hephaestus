@@ -86,7 +86,12 @@ public class ConversationEntry implements Persistable<UUID> {
         APP,
         SLACK,
         /** Written by the server, not by the developer or by Hephaestus on their behalf. */
-        SYSTEM,
+        SYSTEM;
+
+        /** Whether the entry was written in Hephaestus itself, not in a connected tool. */
+        public boolean isOwn() {
+            return this == APP || this == SYSTEM;
+        }
     }
 
     /** How a Slack post stands, as its outbox action shows it ({@link ConversationSlackReplies}). */

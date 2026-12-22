@@ -24,7 +24,9 @@ class ReviewJobOutputsAdapter implements ReviewJobOutputs {
 
     @Override
     @Transactional
-    public int clearSettled(long workspaceId, UUID reviewId) {
-        return jobs.clearSettledOutputs(workspaceId, reviewId) + bases.deleteOfSettledJobs(workspaceId, reviewId);
+    public int clearSettled(long workspaceId, Collection<UUID> reviewIds) {
+        if (reviewIds.isEmpty()) return 0;
+        var ids = reviewIds.toArray(UUID[]::new);
+        return jobs.clearSettledOutputs(workspaceId, ids) + bases.deleteOfSettledJobs(workspaceId, ids);
     }
 }

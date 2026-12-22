@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationPartialUpdates;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationReplica;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
@@ -640,11 +641,11 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var active = ask(consumer, "Search the other fork").turn();
         var activeRun = claim(consumer);
         var idleSourceCopy = sandbox(source);
-        var query = new ConversationEntryService.SearchQuery(
-                null, ConversationEntryService.SearchScope.ALL, null, null, 20);
+        var query = new ConversationSearch.SearchQuery(null, ConversationSearch.SearchScope.ALL, null, null, 20);
+        var searches = beans.getBean(ConversationSearch.class);
         var hits = held.read(
                 activeRun,
-                turn -> entries.search(
+                turn -> searches.search(
                         workspaceId, turn.conversationId(), query, Set.of(ConversationEntry.Surface.values())));
         assertThat(hits).anyMatch(hit -> hit.entryId().equals(removed.getId()));
 

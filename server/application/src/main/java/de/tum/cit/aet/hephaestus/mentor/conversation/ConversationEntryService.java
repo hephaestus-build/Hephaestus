@@ -9,12 +9,10 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -29,16 +27,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Appends to and changes the Hephaestus conversation ledger: sequence numbers, votes, Slack edits, redaction and
- * past-conversation search. Callers authorize the developer before they call.
+ * Appends to and changes the Hephaestus conversation ledger: sequence numbers, votes, Slack edits and redaction.
+ * Callers authorize the developer before they call.
  */
 @Service
 @RequiredArgsConstructor
 public class ConversationEntryService {
     private static final Logger log = LoggerFactory.getLogger(ConversationEntryService.class);
-
-    /** The most hits {@code search_conversation} returns. */
-    public static final int MAX_SEARCH_HITS = 20;
 
     private @Nullable EvaluationObservations evaluation;
 
@@ -58,36 +53,6 @@ public class ConversationEntryService {
     private final Clock clock;
     private final ConversationSlackReplies slackReplies;
     private final PrivacyJournal journal;
-    private final ConversationBasis basis;
-
-    public enum SearchScope {
-        MAIN,
-        /** The conversation the search runs in. */
-        THIS,
-        /** The main conversation and all its threads. */
-        ALL,
-    }
-
-    /**
-     * What {@code search_conversation} asks for.
-     *
-     * @param query websearch syntax; {@code null} or blank lists the newest messages
-     * @param limit capped at {@link #MAX_SEARCH_HITS}
-     */
-    public record SearchQuery(
-            @Nullable String query,
-            SearchScope scope,
-            @Nullable Instant before,
-            @Nullable Instant after,
-            int limit) {}
-
-    public record SearchHit(
-            UUID entryId,
-            UUID conversationId,
-            Instant createdAt,
-            ConversationEntry.Surface surface,
-            ConversationEntry.Kind kind,
-            String excerpt) {}
 
     /**
      * Appends an entry with the conversation's next sequence number, under the locks of {@link #lockWithTree}.
@@ -287,78 +252,6 @@ public class ConversationEntryService {
         return results.stream()
                 .map(ConversationEntryRepository.CopyingToolResult::getCreatedAt)
                 .max(Instant::compareTo);
-    }
-
-    /**
-     * {@code search_conversation} of a turn's started attempt: {@link #search} in the turn's conversation, over the
-     * surfaces the turn can read ({@link ConversationTurn.Surface#readable}), with each hit
-     * bound to the attempt's basis before the hits leave ({@link ConversationBasis}). It reads under a shared lock of
-     * the tree's main conversation row, as the turn's context does, so no redaction commits between the read and the
-     * binding. An attempt that started before attempts recorded their basis has none: it searches unbound, and what it
-     * stores has unknown sources ({@link ConversationEntryRepository#UNPROVEN}).
-     */
-    @Transactional
-    public List<SearchHit> searchForTurn(long workspaceId, UUID turnId, SearchQuery search) {
-        ConversationTurn turn = turns.findByIdAndWorkspaceId(turnId, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
-        UUID attemptBasis = turn.getBasisId();
-        Conversation conversation = conversations
-                .findByIdAndWorkspaceId(turn.getConversationId(), workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Conversation", turn.getConversationId().toString()));
-        conversations.shareByIdAndWorkspaceId(conversation.rootId(), workspaceId);
-        List<SearchHit> hits = search(
-                workspaceId, turn.getConversationId(), search, turn.getSurface().readable());
-        if (attemptBasis != null) {
-            basis.bind(
-                    workspaceId,
-                    attemptBasis,
-                    hits.stream().map(SearchHit::entryId).toList());
-        }
-        return hits;
-    }
-
-    /**
-     * Full-text search over the entries on these surfaces of a conversation tree ({@link
-     * ConversationEntryRepository#searchByWorkspaceId}). It reads in the caller's transaction, if there is one: {@link
-     * #searchForTurn} holds the tree's lock through it.
-     */
-    public List<SearchHit> search(
-            long workspaceId, UUID conversationId, SearchQuery search, Set<ConversationEntry.Surface> surfaces) {
-        Conversation conversation = conversations
-                .findByIdAndWorkspaceId(conversationId, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
-        List<UUID> scoped = new ArrayList<>();
-        switch (search.scope()) {
-            case MAIN -> scoped.add(conversation.rootId());
-            case THIS -> scoped.add(conversation.getId());
-            case ALL -> {
-                scoped.add(conversation.rootId());
-                conversations.findByWorkspaceIdAndParentConversationId(workspaceId, conversation.rootId()).stream()
-                        .map(Conversation::getId)
-                        .forEach(scoped::add);
-            }
-        }
-        String asked = search.query();
-        String query = asked == null || asked.isBlank() ? null : asked;
-        return entries
-                .searchByWorkspaceId(
-                        workspaceId,
-                        scoped,
-                        surfaces.stream().map(Enum::name).toList(),
-                        query,
-                        search.before(),
-                        search.after())
-                .stream()
-                .limit(Math.clamp(search.limit(), 1, MAX_SEARCH_HITS))
-                .map(hit -> new SearchHit(
-                        hit.getId(),
-                        hit.getConversationId(),
-                        hit.getCreatedAt(),
-                        ConversationEntry.Surface.valueOf(hit.getSurface()),
-                        ConversationEntry.Kind.valueOf(hit.getKind()),
-                        hit.getExcerpt()))
-                .toList();
     }
 
     ConversationEntry require(long workspaceId, UUID entryId) {

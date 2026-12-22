@@ -64,17 +64,17 @@ public interface ReviewCompositionBasisRepository extends Repository<ReviewCompo
     int deleteForJob(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
 
     /**
-     * Deletes the inputs of the review's settled jobs, which copy the reviewed work. A job that measured its
+     * Deletes the inputs of the reviews' settled jobs, which copy the reviewed work. A job that measured its
      * results deletes its own; one that ended without them, such as a cancelled job, leaves them.
      */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying(flushAutomatically = true)
     @Query(value = """
         DELETE FROM review_composition_basis b USING review_job j
          WHERE b.workspace_id = :workspaceId AND j.workspace_id = b.workspace_id AND j.id = b.job_id
-           AND j.review_id = :reviewId AND j.status IN ('COMPLETED', 'FAILED', 'TIMED_OUT', 'CANCELLED')
+           AND j.review_id = ANY(CAST(:reviewIds AS uuid[]))
            AND j.processing_status IN ('DONE', 'FAILED')
         """, nativeQuery = true)
-    int deleteOfSettledJobs(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+    int deleteOfSettledJobs(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
 
     /**
      * Removes expired capsules and ended recovery inputs. Pending delivery and a tool trace retain the capsule

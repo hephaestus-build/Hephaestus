@@ -4,9 +4,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBindin
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -37,7 +38,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Application-layer facade for the OAuth callback flow. Owns all repository access so
@@ -60,7 +60,6 @@ public class OAuthCallbackService {
     private final ConnectionRepository connectionRepository;
     private final ConnectionLifecycle connectionLifecycle;
     private final ProviderResourceRegistrations registrations;
-    private final OAuthExchangeRepair exchangeRepairs;
     private final SourceProviderNamespaces sourceNamespaces;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceRoots workspaceRoots;
@@ -87,14 +86,12 @@ public class OAuthCallbackService {
             ConnectedElsewhere connectedElsewhere,
             PlatformTransactionManager transactionManager,
             ProviderResourceRegistrations registrations,
-            OAuthExchangeRepair exchangeRepairs,
             SourceProviderNamespaces sourceNamespaces,
             List<RedirectConnectionStrategy> strategies) {
         this.strategies = strategies.stream()
                 .collect(Collectors.toUnmodifiableMap(RedirectConnectionStrategy::kind, Function.identity()));
         this.registrations = registrations;
         this.sourceNamespaces = sourceNamespaces;
-        this.exchangeRepairs = exchangeRepairs;
         this.connectionRepository = connectionRepository;
         this.connectionLifecycle = connectionLifecycle;
         this.workspaces = workspaces;
@@ -126,9 +123,14 @@ public class OAuthCallbackService {
         return strategy;
     }
 
-    /** The connection that the person reconnects, or null for a first connection. Both only while the attempt counts. */
+    /**
+     * The connection that the person reconnects, or null for a first connection. Both only while the attempt counts.
+     *
+     * @throws MaintenanceInProgressException while a database migration runs, before the code of the provider is used
+     */
     @Transactional(readOnly = true)
     public @Nullable Connection findAttemptConnection(StateBinding binding) {
+        registrations.requireNoMigration();
         if (binding.connectionId() == null) {
             var sameKind = connectionsOfKind(binding);
             // Which instance the person chose is not known yet. An active one can be the same.
@@ -156,7 +158,6 @@ public class OAuthCallbackService {
             throw superseded();
     }
 
-    /** Not a {@link TargetRefusedException}: after an exchange, the evidence of the issued token must stay. */
     private static IllegalStateException superseded() {
         return new IllegalStateException("This connection request was superseded. Start a new connection.");
     }
@@ -202,10 +203,10 @@ public class OAuthCallbackService {
      * Finalize the successful OAuth flow of a connection that the attempt named: stamp instance_key + display_name,
      * store the credential, and activate it with an audit row attributed to {@code actorAccountId}.
      *
-     * <p>Throws {@link InstanceConnectedElsewhereException} if another workspace holds the
-     * verified instance, and {@link IllegalStateException} if the workspace was connected
-     * in the meantime. The controller translates both into HTTP 409. Throws {@link NotAllowedException} if the
-     * account may no longer connect tools in the workspace.
+     * <p>Throws {@link ConnectionDataKeptException} if this workspace still stores the data of another removed
+     * instance, {@link InstanceConnectedElsewhereException} if another workspace holds the verified instance, and
+     * {@link IllegalStateException} if the workspace was connected in the meantime. The controller translates each into
+     * HTTP 409. Throws {@link NotAllowedException} if the account may no longer connect tools in the workspace.
      */
     public Connection completeConnection(
             Connection named, ConnectFinalization.Completed completed, long actorAccountId) {
@@ -222,16 +223,9 @@ public class OAuthCallbackService {
             return Objects.requireNonNull(transactionTemplate.execute(
                     status -> completeLocked(strategy, workspaceId, completed, actorAccountId, chosen)));
         } catch (RuntimeException rejected) {
-            RuntimeException failure = completionFailure(strategy, workspaceId, completed, actorAccountId, rejected);
-            boolean deterministic = failure instanceof TargetRefusedException
-                    || failure instanceof InstanceConnectedElsewhereException
-                    || failure instanceof ResponseStatusException;
-            if (completed.exchangeAttemptId() != null) {
-                if (deterministic) exchangeRepairs.discard(completed.exchangeAttemptId());
-                else exchangeRepairs.uncertain(completed.exchangeAttemptId());
-            }
-            // Without an exchange, the instance predates this callback. A local failure needs no removal upstream.
-            throw failure;
+            // The provider keeps what the person approved, and the next attempt takes it over. So nothing is removed
+            // there.
+            throw completionFailure(strategy, workspaceId, completed, actorAccountId, rejected);
         }
     }
 
@@ -243,7 +237,7 @@ public class OAuthCallbackService {
             RuntimeException rejected) {
         if (!(rejected instanceof DataIntegrityViolationException taken)
                 || !DataIntegrityViolationConstraints.isDuplicateIn(taken, "connection")) return rejected;
-        // Two connections at once: the one that commits first decides, and the evidence of the other's token stays.
+        // Two connections at once: the one that commits first decides.
         try {
             return connectedElsewhere
                     .refusal(strategy, workspaceId, completed.instanceKey(), actorAccountId)
@@ -287,23 +281,29 @@ public class OAuthCallbackService {
         holdAdmin(workspaceId, actorAccountId);
         Connection row = chosen.get();
         Connection current = registrations.prepareCredentialCompletion(
-                row,
-                completed.config() == null ? row.getConfig() : completed.config(),
-                completed.credentials(),
-                completed.exchangeAttemptId());
+                row, completed.config() == null ? row.getConfig() : completed.config(), completed.credentials());
         Connection connection = resolveCompletionTarget(strategy, current, completed, actorAccountId);
-        if (completed.exchangeAttemptId() != null) exchangeRepairs.discard(completed.exchangeAttemptId());
         applyVendorMetadata(strategy, connection, completed);
         return storedCredentials.store(
                 connection, completed.credentials(), Cause.credentialReplaced(connection.getId(), actorAccountId));
     }
 
-    /** Callback hints are unverified: preflight checks only this workspace's target before exchange. */
+    /**
+     * Refuses the instance that the callback names, before its code gives access at the provider. The name is
+     * unverified, so this checks only what the person's own workspace stores.
+     *
+     * @param connection the connection that the person reconnects, or null for a first connection
+     */
     @Transactional(readOnly = true)
-    public void validateKnownCallbackTarget(Connection connection, Map<String, String> params) {
-        strategy(connection.getKind())
+    public void validateKnownCallbackTarget(
+            StateBinding attempt, @Nullable Connection connection, Map<String, String> params) {
+        strategy(attempt.kind())
                 .claimedInstance(params)
-                .ifPresent(claimed -> validateLocalTarget(connection, claimed));
+                .filter(claimed -> !claimed.isBlank())
+                .ifPresent(claimed -> {
+                    if (connection != null) validateLocalTarget(connection, claimed);
+                    else connectionLifecycle.requireNothingToErase(attempt.workspaceId(), attempt.kind(), claimed);
+                });
     }
 
     private void validateTarget(
@@ -321,13 +321,14 @@ public class OAuthCallbackService {
         var existing = connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(
                 workspaceId, connection.getKind(), instanceKey);
         if (existing.isPresent() && !Objects.equals(existing.get().getId(), connection.getId())) {
-            throw new TargetRefusedException(
+            throw new IllegalStateException(
                     "This authorization does not belong to that connection. Start the connection again.");
         }
+        connectionLifecycle.requireNothingToErase(workspaceId, connection.getKind(), instanceKey);
         if (connection.getInstanceKey() != null
                 && !instanceKey.equals(connection.getInstanceKey())
                 && connection.getState() != IntegrationState.UNINSTALLED) {
-            throw new TargetRefusedException(
+            throw new IllegalStateException(
                     "Disconnect the current connection before connecting a different provider instance.");
         }
     }
@@ -357,29 +358,18 @@ public class OAuthCallbackService {
         if (completed.displayName() != null) {
             connection.setDisplayName(completed.displayName());
         }
-        // A null config keeps the config of the row. An uninstalled row starts over, because disconnecting erased what
+        // A null config keeps the config of the row. A row without stored data starts over, because the erasure took
+        // what
         // its settings governed.
         if (completed.config() != null) {
             connection.setConfig(
-                    connection.getState() == IntegrationState.ACTIVE
+                    connection.getState() == IntegrationState.ACTIVE || connection.getEraseAfter() != null
                             ? strategy.reauthorized(connection.getConfig(), completed.config())
                             : completed.config());
         }
     }
 
-    private static final class TargetRefusedException extends IllegalStateException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        private TargetRefusedException(String message) {
-            super(message);
-        }
-    }
-
-    /**
-     * The account that started the flow may no longer connect tools in the workspace. The evidence of a token that the
-     * exchange issued stays, because no connection holds it.
-     */
+    /** The account that started the flow may no longer connect tools in the workspace. */
     static final class NotAllowedException extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;

@@ -102,14 +102,6 @@ public class ProviderResourceRepairs {
     }
 
     void checkAdoption(ConnectionTarget target, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        checkAdoption(target, config, credential, null);
-    }
-
-    private void checkAdoption(
-            ConnectionTarget target,
-            ConnectionConfig config,
-            @Nullable CredentialBundle credential,
-            @Nullable UUID exchangeAttempt) {
         List<Resource> targets =
                 resources.withLessExact(resources.namedBy(target.kind(), target.instanceKey(), config, credential));
         lockIdentities(targets);
@@ -119,19 +111,7 @@ public class ProviderResourceRepairs {
                         .filter(owner -> !owner.providerRepairWasCaptured())
                         .flatMap(owner -> resources.namedBy(owner.toRef(), owner.getConfig(), null).stream())
                         .anyMatch(old -> targets.stream().anyMatch(candidate -> resources.overlaps(candidate, old)));
-
-        boolean pendingExchange = resources
-                .authorizedBot(config)
-                .filter(bot -> !alreadyHoldsTeam(target, bot))
-                .filter(bot -> repairs.hasUnresolvedSlackExchange(
-                        ProviderResourceAdapter.ResourceType.OAUTH_EXCHANGE,
-                        bot.teamId(),
-                        bot.botUserId() == null ? "*" : bot.botUserId(),
-                        bot.tokenFingerprint() == null ? "" : bot.tokenFingerprint(),
-                        exchangeAttempt))
-                .isPresent();
         if (uncapturedRemoval
-                || pendingExchange
                 || targets.stream()
                         .anyMatch(resource ->
                                 repairs.findByIdentityHash(resource.identity()).isPresent())) {
@@ -159,17 +139,6 @@ public class ProviderResourceRepairs {
         }
     }
 
-    private boolean alreadyHoldsTeam(ConnectionTarget target, HeldResources.AuthorizedBot next) {
-        if (target.connectionId() == null) return false;
-        // Exchange intent cannot revoke anything. It must not stop the existing team holder from reauthorizing.
-        return connections
-                .findByIdAndWorkspaceId(target.connectionId(), target.workspaceId())
-                .filter(owner -> owner.getState() == IntegrationState.ACTIVE)
-                .flatMap(owner -> resources.authorizedBot(owner.getConfig()))
-                .filter(current -> Objects.equals(current.teamId(), next.teamId()))
-                .isPresent();
-    }
-
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireCoordinated(List<Resource> acquired, List<Resource> current) {
         var coordinated = acquired.stream().map(Resource::identity).collect(Collectors.toSet());
@@ -187,7 +156,6 @@ public class ProviderResourceRepairs {
         Objects.requireNonNull(entityManager).clear();
         var pending = references.findByWorkspaceIdAndConnection_Id(workspaceId, connectionId).stream()
                 .map(ConnectionProviderRepair::getRepair)
-                .filter(repair -> repair.resource().type() != ProviderResourceAdapter.ResourceType.OAUTH_EXCHANGE)
                 .toList();
         if (pending.stream()
                 .anyMatch(repair -> repair.getState() == ProviderResourceRepair.State.CHECKING
@@ -203,37 +171,10 @@ public class ProviderResourceRepairs {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireAdoptableChange(Connection owner, ConnectionConfig next, @Nullable CredentialBundle credential) {
-        lockAdoptableChange(owner, next, credential);
-    }
-
-    private void lockAdoptableChange(Connection owner, ConnectionConfig next, @Nullable CredentialBundle credential) {
-        lockAdoptableChange(owner, next, credential, null);
-    }
-
-    void lockAdoptableChange(
-            Connection owner,
-            ConnectionConfig next,
-            @Nullable CredentialBundle credential,
-            @Nullable UUID exchangeAttempt) {
         var targets = new ArrayList<>(resources.held(owner));
         targets.addAll(resources.namedBy(owner.toRef(), next, credential));
-        if (exchangeAttempt != null) {
-            var attempt = repairs.findById(exchangeAttempt).orElseThrow();
-            // The exchange of a first connection has no owner. One with an owner completes only that connection.
-            boolean ownedElsewhere = references.findByRepair_Id(exchangeAttempt).stream()
-                    .anyMatch(reference ->
-                            !Objects.equals(reference.getConnection().getId(), owner.getId()));
-            if (ownedElsewhere
-                    || resources
-                            .authorizedBot(next)
-                            .filter(attempt::matchesOAuthIdentity)
-                            .isEmpty()) {
-                throw new IllegalStateException("The authorization result does not match its exchange attempt");
-            }
-            targets.add(attempt.resource());
-        }
         lockIdentities(resources.withLessExact(targets));
-        checkAdoption(ConnectionTarget.of(owner.toRef()), next, credential, exchangeAttempt);
+        checkAdoption(ConnectionTarget.of(owner.toRef()), next, credential);
     }
 
     public Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {

@@ -19,7 +19,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -114,11 +113,6 @@ public class ConnectionResources {
                                         .identity()
                                         .equals(hook.identity())))
                 .toList();
-    }
-
-    /** The bot user that a connection with {@code config} signed in, if its kind records its authorizations. */
-    Optional<HeldResources.AuthorizedBot> authorizedBot(ConnectionConfig config) {
-        return held(config.kind()).authorizedBot(config);
     }
 
     /** Whether a removal of {@code target} can take {@code owned} away. */

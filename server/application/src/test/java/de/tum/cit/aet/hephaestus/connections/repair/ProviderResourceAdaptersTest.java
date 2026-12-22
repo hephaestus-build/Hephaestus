@@ -40,11 +40,10 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackHeldResources;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthException;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -89,7 +88,7 @@ class ProviderResourceAdaptersTest {
             "https://slack.com",
             ResourceType.BOT_TOKEN,
             "T1/U1",
-            SlackTokenCheck.fingerprint(TOKEN.token()),
+            SlackHeldResources.tokenFingerprint(TOKEN.token()),
             null);
     private static final Resource INSTALLATION =
             new Resource(IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
@@ -397,7 +396,7 @@ class ProviderResourceAdaptersTest {
         SlackOAuthClient client = mock(SlackOAuthClient.class);
         var adapter = new SlackResourceAdapter(
                 new StaticListableBeanFactory(Map.of("slack", client)).getBeanProvider(SlackOAuthClient.class));
-        String fingerprint = SlackTokenCheck.fingerprint(TOKEN.token());
+        String fingerprint = SlackHeldResources.tokenFingerprint(TOKEN.token());
         var config = new SlackConfig("T1", "U1", fingerprint, "Team", null);
         List<Resource> identities = new SlackHeldResources().of("instance", config, TOKEN);
         assertThat(identities)
@@ -419,7 +418,8 @@ class ProviderResourceAdaptersTest {
                     assertThat(context).hasNotFailed().hasSingleBean(SlackResourceAdapter.class);
                     assertThat(context).doesNotHaveBean(SlackOAuthClient.class);
                     var adapter = context.getBean(SlackResourceAdapter.class);
-                    var config = new SlackConfig("T1", "U1", SlackTokenCheck.fingerprint(TOKEN.token()), "Team", null);
+                    var config = new SlackConfig(
+                            "T1", "U1", SlackHeldResources.tokenFingerprint(TOKEN.token()), "Team", null);
                     var identities = new SlackHeldResources().of("instance", config, null);
                     assertThat(identities).hasSize(2);
                     assertThat(adapter.remove(identities.get(1), TOKEN, () -> true))
@@ -439,7 +439,7 @@ class ProviderResourceAdaptersTest {
                 "https://slack.com",
                 ResourceType.BOT_TOKEN,
                 "T1/U1",
-                SlackTokenCheck.fingerprint("old-token"),
+                SlackHeldResources.tokenFingerprint("old-token"),
                 null);
         assertThat(adapter.remove(old, new BearerToken("replacement-token", null), () -> true))
                 .isEqualTo(Removal.NEEDS_AUTHORIZATION);

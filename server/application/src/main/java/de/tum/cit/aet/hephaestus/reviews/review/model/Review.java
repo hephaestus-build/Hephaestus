@@ -250,6 +250,13 @@ public class Review {
         return true;
     }
 
+    /** Stops the resumed composition of a review that has ended. The review keeps its status. */
+    public boolean stopResumed() {
+        if (!status.isTerminal() || cancelRequested) return false;
+        cancelRequested = true;
+        return true;
+    }
+
     /** Ends once, with the reason and time implied by the final state. */
     public void end(ReviewStatus next, @Nullable ReviewStopReason reason, Instant at) {
         if (!next.isTerminal()) throw new IllegalArgumentException("A review must end in a terminal status.");

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.SurfaceRemovals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -21,6 +22,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -29,6 +31,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
     private static final HistoryCustody CUSTODY = new HistoryCustody(true, false, List.of(), List.of(), List.of());
+
+    private final SurfaceRemovals removals = mock(SurfaceRemovals.class);
 
     @ParameterizedTest
     @EnumSource(FeedbackResolution.class)
@@ -53,7 +57,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(copies.of(CUSTODY)).thenReturn(copy);
         when(copies.record(copy)).thenReturn(true);
         var source = new DeliveredFeedbackContentSource(
-                feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
+                feedback, copies, mock(ConversationConsentGate.class), removals, new JsonMapper());
         var payload = source.buildPayload(1L, 2L, true);
         assertThat(payload.path("deliveredFeedback").get(0).path("body").asString())
                 .isEqualTo("Confirmed shown words");
@@ -98,7 +102,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(copies.of(any())).thenReturn(copy);
         when(copies.record(copy)).thenReturn(true);
         var source = new DeliveredFeedbackContentSource(
-                feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
+                feedback, copies, mock(ConversationConsentGate.class), removals, new JsonMapper());
         var oneSurface = ConversationContextRequest.Sources.NONE;
         var appSources = mock(ConversationContextRequest.Sources.class);
         when(appSources.everySurface()).thenReturn(true);
@@ -123,7 +127,50 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
                 .isEqualTo("Words of an app answer");
     }
 
+    /** An answer from before the removal can repeat Slack data, which nothing uses until its erasure. */
+    @Test
+    void shouldWithholdConversationWordsFromBeforeTheRemovalOfSlackWhileItsDataWaits() {
+        var feedback = mock(FeedbackHistoryQuery.class);
+        var copies = mock(HistoryCopies.class);
+        Instant removedAt = Instant.now().minusSeconds(60);
+        var before = delivered(FeedbackDestination.CONVERSATION, "Words from before", removedAt);
+        var running = delivered(
+                FeedbackDestination.CONVERSATION,
+                "Words that a running turn finished after the removal",
+                removedAt.plusSeconds(1),
+                removedAt.minusSeconds(1));
+        var upgraded =
+                delivered(FeedbackDestination.CONVERSATION, "Words of a 0.x receipt", removedAt.minusSeconds(1), null);
+        var after = delivered(FeedbackDestination.CONVERSATION, "Words from after", removedAt.plusSeconds(1));
+        var onWork = delivered(FeedbackDestination.ON_WORK, "Words posted on the work", removedAt);
+        when(feedback.forDeveloper(eq(1L), eq(2L), any(), eq(31)))
+                .thenReturn(List.of(before, running, upgraded, after, onWork));
+        when(feedback.find(1L, running.feedbackId(), 2L)).thenReturn(Optional.of(running));
+        when(removals.removedAt(1L)).thenReturn(Optional.of(removedAt));
+        var copy = new HistoryCopy(true, List.of(), List.of(), List.of());
+        when(copies.of(any())).thenReturn(copy);
+        when(copies.record(copy)).thenReturn(true);
+        var source = new DeliveredFeedbackContentSource(
+                feedback, copies, mock(ConversationConsentGate.class), removals, new JsonMapper());
+        var sources = mock(ConversationContextRequest.Sources.class);
+        when(sources.everySurface()).thenReturn(true);
+
+        assertThat(source.buildPayload(1L, 2L, true).path("deliveredFeedback"))
+                .extracting(row -> row.path("body").asString())
+                .containsExactly("Words from after", "Words posted on the work");
+        assertThat(source.read(1L, 2L, DeliveredFeedbackContentSource.resourceOf(running.feedbackId()), sources)
+                        .orElseThrow()
+                        .path("status")
+                        .asString())
+                .isEqualTo("NOT_FOUND");
+    }
+
     private static FeedbackHistoryEntry delivered(FeedbackDestination destination, String body, Instant at) {
+        return delivered(destination, body, at, destination == FeedbackDestination.CONVERSATION ? at : null);
+    }
+
+    private static FeedbackHistoryEntry delivered(
+            FeedbackDestination destination, String body, Instant at, @Nullable Instant turnAt) {
         return new FeedbackHistoryEntry(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -146,7 +193,8 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
                 true,
                 null,
                 true,
-                true);
+                true,
+                turnAt);
     }
 
     @Test
@@ -179,7 +227,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
 
         when(feedback.find(1L, feedbackId, 2L)).thenReturn(Optional.of(entry));
         var source = new DeliveredFeedbackContentSource(
-                feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
+                feedback, copies, mock(ConversationConsentGate.class), removals, new JsonMapper());
 
         var row = source.buildPayload(1L, 2L, true).path("deliveredFeedback").get(0);
 
@@ -216,7 +264,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(feedback.find(1L, feedbackId, 2L)).thenReturn(Optional.of(entry));
         when(entry.deliveredAt()).thenReturn(null);
         var source = new DeliveredFeedbackContentSource(
-                feedback, mock(HistoryCopies.class), mock(ConversationConsentGate.class), new JsonMapper());
+                feedback, mock(HistoryCopies.class), mock(ConversationConsentGate.class), removals, new JsonMapper());
 
         assertThat(source.read(
                                 1L,
@@ -259,7 +307,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         lenient().when(copies.of(CUSTODY)).thenReturn(copy);
         lenient().when(copies.record(copy)).thenReturn(true);
         var payload = new DeliveredFeedbackContentSource(
-                        feedback, copies, mock(ConversationConsentGate.class), new JsonMapper())
+                        feedback, copies, mock(ConversationConsentGate.class), removals, new JsonMapper())
                 .buildPayload(1L, 2L, true);
 
         assertThat(payload.path("deliveredFeedback")).isEmpty();
@@ -292,7 +340,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(copies.record(denied)).thenReturn(false);
 
         var payload = new DeliveredFeedbackContentSource(
-                        feedback, copies, mock(ConversationConsentGate.class), new JsonMapper())
+                        feedback, copies, mock(ConversationConsentGate.class), removals, new JsonMapper())
                 .buildPayload(1L, 2L, true);
 
         assertThat(payload.path("deliveredFeedback")).isEmpty();
@@ -306,7 +354,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         var copies = mock(HistoryCopies.class);
         when(feedback.forDeveloper(eq(1L), eq(2L), any(), eq(31))).thenReturn(List.of());
         var source = new DeliveredFeedbackContentSource(
-                feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
+                feedback, copies, mock(ConversationConsentGate.class), removals, new JsonMapper());
         assertThat(source.buildPayload(1L, 2L, true).path("deliveredFeedback").size())
                 .isZero();
     }

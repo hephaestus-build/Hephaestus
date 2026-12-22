@@ -211,28 +211,3 @@ export const InstanceOverviewWithOwner = meta.story({
 		await expect(canvas.queryByText(/An instance admin can release/u)).not.toBeInTheDocument();
 	},
 });
-
-export const UncertainSlackAuthorization = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			items: [
-				{
-					repair: {
-						...repair,
-						kind: "SLACK",
-						resourceType: "OAUTH_EXCHANGE",
-						origin: "https://slack.com",
-						parentId: "T-EXAMPLE",
-						resourceId: "authorization-attempt",
-						state: "CONFIRMATION_REQUIRED",
-					},
-					release: "available",
-				},
-			],
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack authorization")).toBeVisible();
-	},
-});

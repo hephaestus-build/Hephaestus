@@ -13,12 +13,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -145,7 +145,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
     /** The inbox handler over the real ingest, consent gates and identity resolver; only Slack itself is scripted. */
     private SlackChannelMessageHandler handler(SlackMessageService gateway) {
-        SlackBindings workspaceResolver = mock(SlackBindings.class);
+        SlackStoredBindings workspaceResolver = mock(SlackStoredBindings.class);
         when(workspaceResolver.resolveWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
                 workspaceResolver,

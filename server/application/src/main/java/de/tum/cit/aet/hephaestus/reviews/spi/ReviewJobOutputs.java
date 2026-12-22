@@ -13,10 +13,10 @@ public interface ReviewJobOutputs {
     Set<UUID> reviewsHoldingOutput(long workspaceId, Collection<UUID> reviewIds);
 
     /**
-     * Clears the output of the review's settled jobs and deletes their copy of the work. A job that is queued, running
-     * or not yet settled can still read them, so it keeps them.
+     * Clears the output of the reviews' settled jobs and deletes their copy of the work. A job that is not settled can
+     * still read them, so it keeps them. A settled job that is queued or running again, to compose, loses them.
      *
      * @return the outputs cleared plus the copies deleted
      */
-    int clearSettled(long workspaceId, UUID reviewId);
+    int clearSettled(long workspaceId, Collection<UUID> reviewIds);
 }

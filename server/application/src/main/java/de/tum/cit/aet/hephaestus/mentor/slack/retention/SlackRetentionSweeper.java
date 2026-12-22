@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CopyingSourceRetention;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
  * Bounded-retention sweep for ingested Slack messages.
  *
  * <p>Enumerates every workspace that currently holds at least one {@code slack_message} row, resolves
- * that workspace's retention window (its {@link SlackBindings#retentionDays(long)},
+ * that workspace's retention window (its {@link SlackStoredBindings#retentionDays(long)},
  * hard-capped at {@value #MAX_RETENTION_DAYS} days no matter how it is configured), and delegates the
  * actual delete to {@link SlackRetentionPurger} — a separate bean whose {@code REQUIRES_NEW}
  * boundary keeps each workspace's prune isolated. A failure in one workspace is logged and the sweep
@@ -52,13 +52,13 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
 
     private final SlackMessageRepository slackMessageRepository;
     private final ConnectionQueries connectionQueries;
-    private final SlackBindings bindings;
+    private final SlackStoredBindings bindings;
     private final SlackRetentionPurger retentionPurger;
 
     public SlackRetentionSweeper(
             SlackMessageRepository slackMessageRepository,
             ConnectionQueries connectionQueries,
-            SlackBindings bindings,
+            SlackStoredBindings bindings,
             SlackRetentionPurger retentionPurger) {
         this.slackMessageRepository = slackMessageRepository;
         this.connectionQueries = connectionQueries;
@@ -99,14 +99,15 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
 
     /**
      * Each workspace whose conversation tool results could have copied a channel message keeps that copy at most one
-     * Slack retention: a workspace with ingested messages, or one whose connection lasts. An uninstall erased them with
-     * the rest of the Slack content.
+     * Slack retention: a workspace with ingested messages, one whose connection lasts, or one that Slack removed and
+     * whose data is not erased yet.
      */
     @Override
     public Map<Long, Duration> retentionByWorkspace() {
         Set<Long> workspaceIds = new TreeSet<>(slackMessageRepository.findDistinctWorkspaceIds());
         workspaceIds.addAll(
                 connectionQueries.findWorkspaceIdsByKindAndState(IntegrationKind.SLACK, IntegrationState.ACTIVE));
+        workspaceIds.addAll(bindings.findRemovedWorkspaceIds());
         Map<Long, Duration> retention = new TreeMap<>();
         workspaceIds.forEach(workspaceId -> retention.put(workspaceId, retentionWindow(workspaceId)));
         return retention;

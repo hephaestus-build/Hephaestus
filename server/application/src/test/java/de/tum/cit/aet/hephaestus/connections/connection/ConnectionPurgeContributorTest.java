@@ -204,6 +204,34 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         teardowns.addBean("providerTeardown", teardown);
     }
 
+    @Test
+    void purge_erasesTheDataOfARemovedConnectionAndLeavesNoDate() throws Exception {
+        Connection connection = removedConnection();
+
+        contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
+
+        verify(erasures).erase(erasureRef(connection));
+        assertThat(connection.getEraseAfter()).isNull();
+    }
+
+    @Test
+    void purge_leavesNoDateWhenTheProviderOfARemovedConnectionIsTurnedOff() throws Exception {
+        Connection connection = removedConnection();
+
+        contributor(List.of()).deleteWorkspaceData(WORKSPACE_ID);
+
+        assertThat(connection.getEraseAfter()).isNull();
+        verify(erasures, never()).erase(any());
+    }
+
+    private Connection removedConnection() throws Exception {
+        Connection connection = activeConnectionWithCredentials();
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        connection.keepDataUntil(Instant.parse("2026-11-10T12:00:00Z"));
+        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
+        return connection;
+    }
+
     private ConnectionPurgeContributor contributor(List<ConnectionStrategy> strategies) {
         return new ConnectionPurgeContributor(
                 connectionRepository,

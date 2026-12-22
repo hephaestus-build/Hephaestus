@@ -239,6 +239,22 @@ stateDiagram-v2
 
 A reconnect reuses the connection row and its audit history.
 It advances the lifecycle generation so that work from an earlier connection lifetime cannot apply to it.
+
+A disconnect has two steps.
+The first ends access, records what remains at the provider and sets `connection.erase_after`.
+A Slack removal notice also deletes the credential. A disconnect can keep it for about 24 hours, for the removal at the provider (`ProviderTeardown`).
+It calls no other module, so the data of another module cannot stop it.
+The date is the time of an admin's disconnect, and 7 days after a Slack removal notice.
+The second step erases the data in a transaction of its own (`ConnectionErasures#eraseDue`).
+The admin's request tries it at once, and `ConnectionDataSweeper` tries each due erasure every ten minutes.
+While an erasure is due, the workspace cannot connect a tool of the same family.
+This date is a fact of an `UNINSTALLED` connection, not a state of its own.
+Each accepted transition clears it, so a reconnect before the date keeps the data.
+A disconnect request for a connection that still has a future date makes the erasure due at once.
+The column has no CHECK that ties it to `UNINSTALLED`.
+During an upgrade, the last release can reconnect such a row without clearing a column that it does not know, and a CHECK would refuse that reconnect.
+Each reader of the date also asks for `UNINSTALLED`, so a date that is left on another state has no effect.
+
 Thus this lifecycle has no terminal state; it declares the reason with `@ContinuingLifecycle`.
 Only the result of a check at the provider authorizes a reconnect: `ConnectionLifecycle.connect` takes what the strategy returned.
 That result must name the instance of the connection.

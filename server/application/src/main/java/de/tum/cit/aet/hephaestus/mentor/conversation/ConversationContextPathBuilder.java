@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.SurfaceRemovals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -56,6 +57,7 @@ public class ConversationContextPathBuilder {
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
     private final ConversationBasis basis;
+    private final SurfaceRemovals removals;
 
     /**
      * What a host needs to run a turn: the path through everything before the turn, and the turn's question
@@ -181,7 +183,12 @@ public class ConversationContextPathBuilder {
     }
 
     private List<Head> heads(long workspaceId, UUID conversationId) {
-        return entries.findHeadsByWorkspaceIdAndConversationId(workspaceId, conversationId).stream()
+        return entries
+                .findHeadsByWorkspaceIdAndConversationId(
+                        workspaceId,
+                        conversationId,
+                        removals.removedAt(workspaceId).orElse(null))
+                .stream()
                 .map(row -> {
                     String piId = row.getPiId();
                     return new Head(

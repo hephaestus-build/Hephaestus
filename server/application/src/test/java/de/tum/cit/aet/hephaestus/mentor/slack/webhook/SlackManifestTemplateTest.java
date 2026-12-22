@@ -5,7 +5,9 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackAppUninstalledMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokensRevokedMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackUninstallService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLifecycleService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
@@ -93,7 +95,7 @@ class SlackManifestTemplateTest extends BaseUnitTest {
     private static Set<String> handlerEventTypes() {
         EventPayloadDeserializer deserializer = mock(EventPayloadDeserializer.class);
         SlackChannelLifecycleService lifecycle = mock(SlackChannelLifecycleService.class);
-        SlackRemoval uninstall = mock(SlackRemoval.class);
+        SlackUninstallService uninstall = mock(SlackUninstallService.class);
         List<IntegrationMessageHandler> handlers = List.of(
                 new SlackChannelMessageHandler(
                         mock(SlackIngestService.class), deserializer, mock(TransactionTemplate.class)),

@@ -86,5 +86,5 @@ If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to
 
 | Message | API answer | Cause |
 | --- | --- | --- |
-| **We could not replay event …** | `404` | The record is not a dead letter of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. |
+| **We could not replay event …** | `404` | The record is not a dead letter of that workspace. Someone replayed it already, its retention time ended, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. A [closed workspace](/user/workspace#a-closed-workspace) has no resume: it must be reopened first. |
 | **The replay could not be recorded.** | `503` on an installation replay | The server could not write the audit record. It queued nothing. Try again. |

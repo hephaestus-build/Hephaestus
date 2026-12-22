@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +30,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -37,6 +40,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewServiceImpl implements ReviewService {
+    /** An erasure mostly ends within seconds. The request waits for it here, with no transaction and no lock. */
+    private static final RetryPolicy ERASURE_WAIT = RetryPolicy.builder()
+            .maxRetries(3)
+            .delay(Duration.ofMillis(500))
+            .multiplier(2)
+            .predicate(failure -> failure instanceof ReviewRequestRejected rejected
+                    && rejected.reason() == ReviewRequestRejected.Reason.ERASURE_RUNNING)
+            .build();
+
     private final ReviewStart starts;
     private final ReviewSnapshotQueryService snapshots;
     private final WorkspaceQueries workspaces;
@@ -54,6 +66,9 @@ public class ReviewServiceImpl implements ReviewService {
      * Admits the request without a lock. Then it pins the item, judges the item's results and reads the sources that
      * the plan queues with no transaction, since each can fetch from the provider. It records the review under the
      * workspace lock, which admits and plans the request again. A replay returns its review without a pin.
+     *
+     * <p>That last step also shares the workspace's context fence, which every erasure of reviewed work holds. The
+     * erasure thus sees the review, or the review reads what the erasure left and is refused.
      */
     @Override
     public UUID request(ReviewRequest request) {
@@ -65,29 +80,45 @@ public class ReviewServiceImpl implements ReviewService {
             case ReviewRequestAdmission.Admission.Admitted admitted -> {
                 var pinned = pin(request, admitted.item());
                 var unlocked = unlockedRead(request, admitted.item(), pinned);
-                yield transactions.write(() -> {
-                    var workspace =
-                            workspaces.findByIdForUpdate(request.workspaceId()).orElseThrow();
-                    return switch (requestAdmission.admit(request, workspace)) {
-                        case ReviewRequestAdmission.Admission.Replay replay -> {
-                            settleReplayed(request);
-                            yield replay.reviewId();
-                        }
-                        case ReviewRequestAdmission.Admission.Admitted locked -> {
-                            requirePinnedVersion(request, pinned);
-                            var reviewId = recorder.record(
-                                    request,
-                                    workspace,
-                                    pinned,
-                                    planner.plan(request, workspace, locked.item(), pinned, unlocked.currentness()),
-                                    unlocked);
-                            settleRecorded(request);
-                            yield reviewId;
-                        }
-                    };
-                });
+                yield new RetryTemplate(ERASURE_WAIT)
+                        .invoke(() -> transactions.write(() -> {
+                            var workspace = workspaces
+                                    .findByIdForUpdate(request.workspaceId())
+                                    .orElseThrow();
+                            shareContext(request.workspaceId());
+                            return switch (requestAdmission.admit(request, workspace)) {
+                                case ReviewRequestAdmission.Admission.Replay replay -> {
+                                    settleReplayed(request);
+                                    yield replay.reviewId();
+                                }
+                                case ReviewRequestAdmission.Admission.Admitted locked -> {
+                                    requirePinnedVersion(request, pinned);
+                                    requireSource(request, locked.item());
+                                    var reviewId = recorder.record(
+                                            request,
+                                            workspace,
+                                            pinned,
+                                            planner.plan(
+                                                    request, workspace, locked.item(), pinned, unlocked.currentness()),
+                                            unlocked);
+                                    settleRecorded(request);
+                                    yield reviewId;
+                                }
+                            };
+                        }));
             }
         };
+    }
+
+    /**
+     * Never waits for the fence: the caller holds the workspace row, and an erasure can write that row after it took
+     * the fence.
+     */
+    private void shareContext(long workspaceId) {
+        if (!transactions.tryShareContext(workspaceId))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ERASURE_RUNNING,
+                    "The workspace is being updated. Ask for the review again in a minute.");
     }
 
     /**
@@ -165,6 +196,15 @@ public class ReviewServiceImpl implements ReviewService {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.VERSION_CHANGED,
                     "The work changed while the review was requested. Ask for the review again.");
+    }
+
+    /**
+     * The first pin ran without the fence, so an erasure may have removed the source since. The item of a thread or a
+     * document stays then, so the pin reads the source again. It reads only stored rows. A scan pins a repository, which
+     * fetches its mirror, but the erasure removes that item, so the admission under the fence refused it.
+     */
+    private void requireSource(ReviewRequest request, ItemRef item) {
+        if (request.kind() == ReviewKind.ITEM) pin(request, item);
     }
 
     private ReviewWorkspace workspace(ReviewRequest request) {

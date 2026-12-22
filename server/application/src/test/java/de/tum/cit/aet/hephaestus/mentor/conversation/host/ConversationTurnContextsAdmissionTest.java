@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
@@ -51,7 +51,7 @@ class ConversationTurnContextsAdmissionTest extends BaseUnitTest {
                 paths,
                 mock(TurnSituation.class),
                 turns,
-                mock(ConversationEntryService.class),
+                mock(ConversationSearch.class),
                 mock(ConversationService.class),
                 mock(WorkspaceContextBuilder.class),
                 mock(AssessmentPort.class),

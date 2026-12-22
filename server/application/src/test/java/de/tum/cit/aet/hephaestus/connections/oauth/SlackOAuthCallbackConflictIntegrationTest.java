@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackHeldResources;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient.OAuthV2Access;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -44,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -216,8 +217,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         Connection refreshed = reauthorize(workspace, admin, existing);
 
         assertThat(refreshed.getConfig())
-                .isEqualTo(
-                        new SlackConfig(team, "U-BOT", SlackTokenCheck.fingerprint("xoxb-test"), "Intro Course", 90));
+                .isEqualTo(new SlackConfig(
+                        team, "U-BOT", SlackHeldResources.tokenFingerprint("xoxb-test"), "Intro Course", 90));
     }
 
     @Test
@@ -280,8 +281,65 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         Connection revived = reauthorize(workspace, admin, existing);
 
         assertThat(revived.getConfig())
-                .isEqualTo(
-                        new SlackConfig(team, "U-BOT", SlackTokenCheck.fingerprint("xoxb-test"), "Intro Course", null));
+                .isEqualTo(new SlackConfig(
+                        team, "U-BOT", SlackHeldResources.tokenFingerprint("xoxb-test"), "Intro Course", null));
+    }
+
+    @Test
+    void shouldKeepTheSettingsAndClearTheDateWhenARemovedTeamIsReauthorized() {
+        User admin = accountHolder("admin");
+        Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
+        Connection existing = removedSlack(workspace, team);
+
+        Connection revived = reauthorize(workspace, admin, existing);
+
+        assertThat(revived.getEraseAfter()).isNull();
+        assertThat(revived.getConfig()).isInstanceOfSatisfying(SlackConfig.class, config -> {
+            assertThat(config.retentionDays()).isEqualTo(90);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAnotherTeamWhileTheDataOfARemovedTeamIsStored(boolean callbackNamesTheTeam) {
+        User admin = accountHolder("another-team");
+        Workspace workspace = workspaceOwnedBy(admin, "Removed Slack team");
+        long removed = Objects.requireNonNull(
+                removedSlack(workspace, team + "-removed").getId());
+        String issued = state(workspace, admin);
+
+        webTestClient
+                .get()
+                .uri(uri -> {
+                    uri.path("/oauth/callback/slack")
+                            .queryParam("state", issued)
+                            .queryParam("code", "code");
+                    if (callbackNamesTheTeam) uri.queryParam("team_id", team);
+                    return uri.build();
+                })
+                .cookie(OAuthBrowserBinding.cookieName(issued), OAuthBrowserBinding.cookieValue(issued))
+                .accept(MediaType.APPLICATION_JSON)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.callbackError")
+                .isEqualTo("removed_data_kept")
+                .jsonPath("$.detail")
+                .value(
+                        String.class,
+                        detail -> assertThat(detail)
+                                .contains("Connect that one again")
+                                .contains("Erase now"));
+
+        if (callbackNamesTheTeam) verifyNoInteractions(slackOAuthClient);
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
+                .singleElement()
+                .satisfies(kept -> {
+                    assertThat(kept.getId()).isEqualTo(removed);
+                    assertThat(kept.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+                    assertThat(kept.getEraseAfter()).isNotNull();
+                });
     }
 
     @Test
@@ -306,9 +364,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
                 .expectBody(Void.class);
         verifyNoInteractions(slackOAuthClient);
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM provider_resource_repair WHERE kind = 'SLACK' AND (parent_id = ? OR observed_team_id = ?)",
+                        "SELECT count(*) FROM provider_resource_repair WHERE kind = 'SLACK' AND parent_id = ?",
                         Long.class,
-                        differentTeam,
                         differentTeam))
                 .isZero();
     }
@@ -378,7 +435,6 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         assertNotAllowed(jsonCallback(state(workspace, admin), 403));
 
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId())).isEmpty();
-        assertThat(unconfirmedExchanges()).isEqualTo(1);
     }
 
     @Test
@@ -539,15 +595,6 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         return new OAuthV2Access(true, null, "xoxb-test", new OAuthV2Access.Team(team, "Intro Course"), null, null);
     }
 
-    /** The provider has issued a token that no connection holds, so its evidence must stay. */
-    private long unconfirmedExchanges() {
-        return Objects.requireNonNull(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM provider_resource_repair WHERE kind = 'SLACK' AND observed_team_id = ?"
-                        + " AND state = 'AWAITING_CONFIRMATION'",
-                Long.class,
-                team));
-    }
-
     private static void assertNotAllowed(ProblemDetail problem) {
         assertThat(problem.getProperties()).containsEntry("callbackError", "not_allowed");
         assertThat(problem.getDetail())
@@ -636,6 +683,13 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     private Workspace workspaceOwnedBy(User owner, String displayName) {
         String slug = "slack-oauth-" + System.nanoTime();
         return createWorkspace(slug, displayName, slug, AccountType.ORG, owner);
+    }
+
+    private Connection removedSlack(Workspace workspace, String removedTeam) {
+        Connection connection = new Connection(
+                workspace.getId(), IntegrationKind.SLACK, removedTeam, new SlackConfig(removedTeam, null, 90));
+        ConnectionFixtures.removeAndKeepData(connection, Instant.now().plus(Duration.ofDays(7)));
+        return connectionRepository.save(connection);
     }
 
     private Connection connectSlack(Workspace workspace, IntegrationState state) {

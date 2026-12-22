@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import java.time.Instant;
 import java.util.Objects;
@@ -17,6 +18,23 @@ import java.util.Objects;
  */
 public final class ConnectionFixtures {
     private ConnectionFixtures() {}
+
+    /** A connection that its provider removed and whose data stays until {@code eraseAfter}. */
+    public static void removeAndKeepData(Connection connection, Instant eraseAfter) {
+        reachState(connection, IntegrationState.UNINSTALLED);
+        connection.keepDataUntil(eraseAfter);
+    }
+
+    /** Both steps of a disconnect, as its endpoint runs them: the connection ends, and then its data is erased. */
+    public static void disconnect(
+            ConnectionLifecycle lifecycle,
+            ConnectionErasures erasures,
+            Connection connection,
+            Cause cause,
+            ConnectionStrategy strategy) {
+        lifecycle.disconnect(connection, cause, strategy);
+        erasures.eraseDue(connection.getWorkspaceId(), connection.getId());
+    }
 
     public static void reachState(Connection connection, IntegrationState target) {
         boolean active = connection.getState() == IntegrationState.ACTIVE;

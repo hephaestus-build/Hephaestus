@@ -610,7 +610,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .map(OutlineDocument::getBodyMarkdown)
                 .contains("new body");
         assertThat(events.of(OutlineDocumentsErasedEvent.class, OutlineDocumentsErasedEvent::workspaceId, workspaceId))
-                .containsExactly(new OutlineDocumentsErasedEvent(workspaceId, List.of(first)));
+                .containsExactly(new OutlineDocumentsErasedEvent(workspaceId, List.of(first), true));
         verifyNoInteractions(outlineApiClient, outlineWebhookClient);
     }
 

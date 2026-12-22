@@ -65,6 +65,7 @@ final class PrivacyJournalReferences {
             "removedAt",
             "closedAt",
             "erasedAt",
+            "eraseAfter",
             "copiesErasedThrough");
     private static final Set<String> LONGS = Set.of(
             "workspaceId",
@@ -79,7 +80,7 @@ final class PrivacyJournalReferences {
             "endsOnDay",
             "keepUntilDay");
     private static final Set<String> BOOLEANS =
-            Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected", "cleared");
+            Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected", "cleared", "providerRemovalOwed");
     private static final Set<String> TEXTS = Set.of(
             "scope",
             "target",
@@ -184,10 +185,11 @@ final class PrivacyJournalReferences {
         }
     }
 
-    /** A use deadline and the exclusive end of today's UTC period are not times when an event happened. */
+    /** An erasure date, a use deadline and the exclusive end of today's UTC period are not times when an event happened. */
     static boolean hasFutureEvent(PrivacyJournalKind kind, Map<String, Object> refs, Instant now) {
         for (var entry : refs.entrySet()) {
             if (!(entry.getValue() instanceof Instant time) || !time.isAfter(now)) continue;
+            if (kind == PrivacyJournalKind.CONNECTION_REMOVED && entry.getKey().equals("eraseAfter")) continue;
             if (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED) {
                 if (entry.getKey().equals("useUntil")) continue;
                 if (entry.getKey().equals("windowTo")
@@ -295,6 +297,7 @@ final class PrivacyJournalReferences {
                     "removedAt",
                     "closedAt",
                     "erasedAt",
+                    "eraseAfter",
                     "copiesErasedThrough" -> value instanceof Instant;
             case "scope" -> "MONITORED_CHANNELS".equals(value);
             case "beforeRevision" -> value instanceof Long revision && revision > 0 && revision <= Integer.MAX_VALUE;
@@ -353,7 +356,7 @@ final class PrivacyJournalReferences {
                     "grantId",
                     "versionId",
                     "teamId" -> value instanceof UUID;
-            case "externalCopiesRemoved", "collected", "cleared" -> value instanceof Boolean;
+            case "externalCopiesRemoved", "collected", "cleared", "providerRemovalOwed" -> value instanceof Boolean;
             // At least one listed copy is not confirmed gone; never written as a removal.
             case "externalCopiesUnconfirmed" -> Boolean.TRUE.equals(value);
             case "identities" ->

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Optional;
@@ -40,7 +39,7 @@ public class SlackChannelJoinNoticeHandler {
     private final SlackBindings workspaceResolver;
     private final SlackChannelConsentGate consentGate;
     private final SlackParticipantConsentGate participantConsentGate;
-    private final SlackMessageService messageService;
+    private final SlackBindings bindings;
     private final SlackInteractiveReplyAdapter replies;
     private final SlackChannelConsentService consentService;
 
@@ -48,13 +47,13 @@ public class SlackChannelJoinNoticeHandler {
             SlackBindings workspaceResolver,
             SlackChannelConsentGate consentGate,
             SlackParticipantConsentGate participantConsentGate,
-            SlackMessageService messageService,
+            SlackBindings bindings,
             SlackInteractiveReplyAdapter replies,
             SlackChannelConsentService consentService) {
         this.workspaceResolver = workspaceResolver;
         this.consentGate = consentGate;
         this.participantConsentGate = participantConsentGate;
-        this.messageService = messageService;
+        this.bindings = bindings;
         this.replies = replies;
         this.consentService = consentService;
     }
@@ -83,11 +82,7 @@ public class SlackChannelJoinNoticeHandler {
 
         // Adding the app to a channel is Slack-native discovery. Register PENDING only; an admin still has to
         // activate the channel before anything is read.
-        if (messageService
-                .resolveBot(workspaceId)
-                .map(SlackMessageService.BotIdentity::userId)
-                .filter(joinerUserId::equals)
-                .isPresent()) {
+        if (bindings.findBotUserId(workspaceId).filter(joinerUserId::equals).isPresent()) {
             consentService.register(workspaceId, channelId, null);
             return;
         }

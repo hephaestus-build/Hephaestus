@@ -13,8 +13,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.BindingGenerations;
 import java.time.Clock;
+import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,18 +44,27 @@ public class SlackPersonalContextService {
 
     /** Grants under the terms that the owner read; a repeat while the grant is active changes nothing. */
     @Transactional
-    public void grant(long workspaceId, long accountId, int termsVersion) {
+    public void grant(long workspaceId, long accountId, int termsVersion, @Nullable String bindingRevision) {
         OwnBinding own = ownBinding(workspaceId, accountId);
         if (termsVersion != SlackPersonalContextGrant.TERMS_VERSION) {
             throw conflict("The terms changed. Reload Hephaestus to read the new terms.");
         }
-        require(accounts.holdLinked(accountId, own.providerId(), own.slackUserId(), own.teamId()));
+        long generation = require(accounts.holdLinked(accountId, own.providerId(), own.slackUserId(), own.teamId()));
         require(memberships.holdMember(workspaceId, accountId));
-        if (!require(bindings.holdActive(workspaceId, own.connectionId()))
-                .teamId()
-                .equals(own.teamId())) {
-            throw notFound("Slack is not connected for this workspace.");
+        var current = require(bindings.holdActive(workspaceId, own.connectionId()));
+        if (!current.teamId().equals(own.teamId()) || !own.equals(ownBinding(workspaceId, accountId))) {
+            throw SlackBindingRevision.changed();
         }
+        SlackBindingRevision.requireCurrent(
+                bindingRevision,
+                SlackBindingRevision.of(
+                        workspaceId,
+                        own.connectionId(),
+                        current,
+                        accountId,
+                        generation,
+                        own.slackUserId(),
+                        own.connectedUsers()));
         // A repeat while the grant is active changes no value, but the upsert still locks the row, so a reader at that
         // moment gets Busy and asks again.
         var _ = grants.grant(
@@ -73,7 +84,8 @@ public class SlackPersonalContextService {
     }
 
     /** The workspace's active Slack connection and the account's Slack link for its team. */
-    private record OwnBinding(long connectionId, long providerId, String teamId, String slackUserId) {}
+    private record OwnBinding(
+            long connectionId, long providerId, String teamId, String slackUserId, List<String> connectedUsers) {}
 
     private OwnBinding ownBinding(long workspaceId, long accountId) {
         var connection = connections
@@ -84,12 +96,20 @@ public class SlackPersonalContextService {
             throw notFound("Slack is not connected for this workspace.");
         }
         long providerId = providers.resolveProviderId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL);
-        var link = identities.activeLinksForAccount(accountId).stream()
+        var users = identities.activeLinksForAccount(accountId).stream()
                 .filter(found -> Objects.equals(found.providerId(), providerId))
                 .filter(found -> Objects.equals(found.teamKey(), teamId))
-                .findFirst()
-                .orElseThrow(() -> notFound("Slack account is not linked for this workspace."));
-        return new OwnBinding(connection.id(), providerId, teamId, link.providerUserKey());
+                .map(AccountIdentityQuery.IdentityView::providerUserKey)
+                .filter(key -> !key.isBlank())
+                .distinct()
+                .toList();
+        if (users.isEmpty()) throw notFound("Slack account is not linked for this workspace.");
+        return new OwnBinding(
+                connection.id(),
+                providerId,
+                teamId,
+                users.getFirst(),
+                users.stream().sorted().toList());
     }
 
     private static <T> T require(Hold<T> hold) {

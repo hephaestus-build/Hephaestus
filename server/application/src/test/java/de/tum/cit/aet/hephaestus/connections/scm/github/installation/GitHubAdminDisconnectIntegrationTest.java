@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -87,6 +88,9 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ConnectionErasures erasures;
 
     @Autowired
     private GitHubConnectionStrategy strategy;
@@ -459,8 +463,12 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     private void disconnect(Connection connection) {
-        connectionLifecycle.disconnect(
-                reload(connection), Cause.byAccount("DISCONNECT", "ADMIN", null, null, null), strategy);
+        ConnectionFixtures.disconnect(
+                connectionLifecycle,
+                erasures,
+                reload(connection),
+                Cause.byAccount("DISCONNECT", "ADMIN", null, null, null),
+                strategy);
     }
 
     private Workspace workspace(Connection connection) {

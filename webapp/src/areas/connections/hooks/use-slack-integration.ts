@@ -181,6 +181,18 @@ export function useSlackIntegration(workspaceSlug: string) {
 		},
 	});
 
+	// The disconnect of a connection that Slack already removed makes the erasure of its data due now.
+	const eraseRemoved = useMutation({
+		...disconnectConnectionMutation(),
+		onSuccess: () => {
+			toast.success("Erasing the Slack data");
+			void queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey });
+		},
+		onError: (e) => {
+			toast.error("We could not erase the Slack data", { description: problemDetailOf(e) });
+		},
+	});
+
 	// Connecting and reconnecting are one OAuth start: the server refreshes this workspace's active
 	// connection when Slack returns the team it already holds.
 	const startSlackOAuth = () => {
@@ -235,6 +247,27 @@ export function useSlackIntegration(workspaceSlug: string) {
 	const disconnectSlack = async ({ connectionId: id, etag }: DisconnectTarget) => {
 		await disconnect.mutateAsync({ path: { workspaceSlug, id }, headers: { "If-Match": etag } });
 	};
+
+	function removedErasure(): Extract<
+		WorkspaceSlackConnectionSettingsProps,
+		{ state: "disconnected" }
+	>["erasure"] {
+		const target = entry && disconnectTargetOf(entry);
+		if (entry?.eraseAfter === undefined || target === undefined) {
+			return undefined;
+		}
+		return {
+			eraseAfter: entry.eraseAfter,
+			onEraseNow: async () => {
+				await eraseRemoved.mutateAsync({
+					path: { workspaceSlug, id: target.connectionId },
+					headers: { "If-Match": target.etag },
+				});
+			},
+			pending: eraseRemoved.isPending,
+		};
+	}
+
 	function connectionSettings(): WorkspaceSlackConnectionSettingsProps {
 		if (isConnectionActive) {
 			return {
@@ -252,9 +285,14 @@ export function useSlackIntegration(workspaceSlug: string) {
 			};
 		}
 		if (entry?.connectable === false) {
-			return { state: "not-enabled" };
+			return { state: "not-enabled", eraseAfter: entry.eraseAfter };
 		}
-		return { state: "disconnected", onConnect: startSlackOAuth, pending: connect.isPending };
+		return {
+			state: "disconnected",
+			onConnect: startSlackOAuth,
+			pending: connect.isPending,
+			erasure: removedErasure(),
+		};
 	}
 
 	return {

@@ -62,6 +62,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             boolean credentialPresent,
             @Nullable Instant rotationFailedAt,
             @Nullable Problem attentionProblem,
+            @Nullable Instant eraseAfter,
             long lifecycleGeneration) {}
 
     @Query("""
@@ -70,7 +71,10 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                 CASE WHEN cast(function('jsonb_extract_path_text', c.config.settings, 'mode') as String) = 'GITHUB_APP'
                      THEN true ELSE false END,
                 CASE WHEN c.credentialsEncrypted IS NULL THEN false ELSE true END,
-                c.credentialsRotationFailedAt, c.attentionProblem, c.lifecycleGeneration)
+                c.credentialsRotationFailedAt, c.attentionProblem,
+                CASE WHEN c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+                     THEN c.eraseAfter END,
+                c.lifecycleGeneration)
             FROM Connection c WHERE c.workspaceId = :workspaceId
             ORDER BY c.id
             """)
@@ -298,6 +302,59 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("SELECT DISTINCT c.workspaceId FROM Connection c WHERE c.kind = :kind AND c.state = :state")
     List<Long> findWorkspaceIdsByKindAndState(
             @Param("kind") IntegrationKind kind, @Param("state") IntegrationState state);
+
+    /** A connection that its provider removed and whose data is still stored. */
+    record AwaitingErasure(long workspaceId, long connectionId, IntegrationKind kind) {}
+
+    /**
+     * The removed connections whose erasure date has come, in every workspace, the oldest date first. The emitted SQL
+     * selects {@code workspace_id}, so it satisfies the tenancy inspector without a bypass.
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$AwaitingErasure(
+                c.workspaceId, c.id, c.kind)
+            FROM Connection c
+            WHERE c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+              AND c.eraseAfter <= :now
+            ORDER BY c.eraseAfter, c.id
+            """)
+    List<AwaitingErasure> findDueErasures(@Param("now") Instant now);
+
+    @Query("""
+            SELECT DISTINCT c.workspaceId FROM Connection c
+            WHERE c.kind = :kind AND c.eraseAfter IS NOT NULL
+              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+            """)
+    List<Long> findWorkspaceIdsAwaitingErasure(@Param("kind") IntegrationKind kind);
+
+    /** The workspaces that still store the data of a removed connection to this provider instance. */
+    @Query("""
+            SELECT DISTINCT c.workspaceId FROM Connection c
+            WHERE c.kind = :kind AND c.instanceKey = :instanceKey AND c.eraseAfter IS NOT NULL
+              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+            """)
+    List<Long> findWorkspaceIdsAwaitingErasure(
+            @Param("kind") IntegrationKind kind, @Param("instanceKey") String instanceKey);
+
+    /** When the workspace's latest connection whose data is still stored was removed; null without one. */
+    @Query("""
+            SELECT max(c.updatedAt) FROM Connection c
+            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.eraseAfter IS NOT NULL
+              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+            """)
+    @Nullable
+    Instant findRemovedAt(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries$ConnectionView(
+                c.id, c.kind, c.state, c.config, c.instanceKey, c.displayName)
+            FROM Connection c
+            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.eraseAfter IS NOT NULL
+              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+            ORDER BY c.eraseAfter DESC, c.id DESC
+            """)
+    List<ConnectionQueries.ConnectionView> findViewsAwaitingErasure(
+            @Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
     /**
      * Ids of the workspaces holding a {@code kind} connection in {@code state} for one provider instance — how a

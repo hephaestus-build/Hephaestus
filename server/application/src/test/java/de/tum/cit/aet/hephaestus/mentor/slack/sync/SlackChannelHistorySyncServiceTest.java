@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -70,7 +70,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     private SlackIngestService ingestService;
 
     @Mock
-    private SlackBindings bindings;
+    private SlackStoredBindings bindings;
 
     @Mock
     private SlackMessageRepository messageRepository;

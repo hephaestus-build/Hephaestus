@@ -423,9 +423,13 @@ The Slack app subscribes to no session-stop event.
 
 ### Slack disconnect
 
-A Slack disconnect, an uninstall of the app, or a revoked token erases every Hephaestus entry of the workspace that was written in Slack.
+A Slack disconnect erases every Hephaestus entry of the workspace that was written in Slack.
 It also stops their running turns (`SlackWorkspaceContentEraser`).
-A disconnect takes the lifecycle lock of the Slack connection before it erases.
+An uninstall of the app or a revoked token closes access at once, and the same erasure runs 7 days later (`ConnectionDataSweeper`).
+Until then, the model gets no entry written in Slack and no tool result that can copy Slack data (`ConversationEntryRepository.MODEL_HISTORY`).
+It also gets no answer from before the removal, because such an answer can repeat Slack data.
+
+A disconnect and the erasure after it each take the lifecycle lock of the Slack connection.
 A Slack question is stored in one transaction that takes the same lock and checks that the connection is still active for the Slack team (`SlackBindings.whileConnected`).
 Thus, a question that arrives during a disconnect is either not stored or erased by it.
 

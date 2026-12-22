@@ -22,4 +22,10 @@ public sealed interface ConnectionLifecycleEvent {
 
     /** The Connection just left ACTIVE: it was uninstalled. */
     record Deactivated(long connectionId, long workspaceId, IntegrationKind kind) implements ConnectionLifecycleEvent {}
+
+    /**
+     * The Connection ended and its data waits for its erasure. Whatever must not outlive the connection ends in this
+     * transaction.
+     */
+    record Removed(long connectionId, long workspaceId, IntegrationKind kind) implements ConnectionLifecycleEvent {}
 }

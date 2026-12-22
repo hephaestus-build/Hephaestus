@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.slack;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -11,95 +15,62 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.ArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.core.task.TaskExecutor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.TaskRejectedException;
 
 class SlackTokenAnswerRecorderTest extends BaseUnitTest {
 
     private static final String TOKEN = "xoxb-stored";
+    private static final SlackTokenEndedEvent ENDED = new SlackTokenEndedEvent(17L, new BearerToken(TOKEN, null));
 
     private final IntegrationAttention attention = mock(IntegrationAttention.class);
-    private final SlackRemoval removal = mock(SlackRemoval.class);
-
-    private SlackTokenAnswers recorder(@Nullable SlackRemoval check, TaskExecutor checks) {
-        var beans = new StaticListableBeanFactory();
-        if (check != null) beans.addBean("removal", check);
-        return new SlackTokenAnswerRecorder(
-                attention, beans.getBeanProvider(SlackRemoval.class), Runnable::run, checks);
-    }
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final SlackTokenAnswers answers = new SlackTokenAnswerRecorder(attention, events, Runnable::run);
 
     @ParameterizedTest
     @CsvSource({"ACCEPTED,false", "REFUSED,true"})
     void shouldRecordWhetherSlackAcceptsTheTokenAndEndNothing(SlackTokenAnswer answer, boolean refused) {
-        recorder(removal, Runnable::run).answered(17L, TOKEN, answer);
+        answers.answered(17L, TOKEN, answer);
 
         verify(attention).observeCredential(IntegrationKind.SLACK, 17L, TOKEN, refused);
-        verifyNoInteractions(removal);
+        verifyNoInteractions(events);
     }
 
     @Test
-    void shouldStartTheRemovalCheckInsteadOfAWarningForAnEndedToken() {
-        recorder(removal, Runnable::run).answered(17L, TOKEN, SlackTokenAnswer.ENDED);
+    void shouldWarnAboutAnEndedTokenBeforeItPublishesTheEnd() {
+        answers.answered(17L, TOKEN, SlackTokenAnswer.ENDED);
 
-        verify(removal).onEndedToken(17L, new BearerToken(TOKEN, null));
-        verifyNoInteractions(attention);
+        var order = inOrder(attention, events);
+        order.verify(attention).observeCredential(IntegrationKind.SLACK, 17L, TOKEN, true);
+        order.verify(events).publishEvent(ENDED);
     }
 
     @Test
-    void shouldWarnWhenTheRemovalCheckFailsOrIsAbsent() {
-        doThrow(new IllegalStateException("no answer")).when(removal).onEndedToken(17L, new BearerToken(TOKEN, null));
-
-        recorder(removal, Runnable::run).answered(17L, TOKEN, SlackTokenAnswer.ENDED);
-        recorder(null, Runnable::run).answered(17L, TOKEN, SlackTokenAnswer.ENDED);
-
-        verify(attention, times(2)).observeCredential(IntegrationKind.SLACK, 17L, TOKEN, true);
-    }
-
-    @Test
-    void shouldWarnWhenTheRemovalCheckCannotStart() {
-        var full = new AtomicBoolean(true);
-        var answers = recorder(removal, task -> {
-            if (full.get()) throw new TaskRejectedException("full");
-            task.run();
-        });
+    void shouldNotFailTheCallerWhenTheCheckCannotStart() {
+        doThrow(new TaskRejectedException("full")).when(events).publishEvent(ENDED);
 
         answers.answered(17L, TOKEN, SlackTokenAnswer.ENDED);
 
         verify(attention).observeCredential(IntegrationKind.SLACK, 17L, TOKEN, true);
-        verifyNoInteractions(removal);
-
-        full.set(false);
-        answers.answered(17L, TOKEN, SlackTokenAnswer.ENDED);
-
-        verify(removal).onEndedToken(17L, new BearerToken(TOKEN, null));
     }
 
     @Test
-    void shouldCheckAWorkspaceOnceAtATime() {
-        var waiting = new ArrayList<Runnable>();
-        var answers = recorder(removal, waiting::add);
-        answers.answered(17L, TOKEN, SlackTokenAnswer.ENDED);
-        answers.answered(17L, TOKEN, SlackTokenAnswer.ENDED);
-        answers.answered(18L, TOKEN, SlackTokenAnswer.ENDED);
-        assertThat(waiting).hasSize(2);
+    void shouldNotFailTheCallerWhenTheAnswerCannotBeRecorded() {
+        doThrow(new IllegalStateException("no database"))
+                .when(attention)
+                .observeCredential(any(), anyLong(), anyString(), anyBoolean());
 
-        waiting.forEach(Runnable::run);
-        answers.answered(17L, TOKEN, SlackTokenAnswer.ENDED);
-
-        assertThat(waiting).hasSize(3);
+        assertThatCode(() -> answers.answered(17L, TOKEN, SlackTokenAnswer.ENDED))
+                .doesNotThrowAnyException();
     }
 
     @Test
     void shouldLeaveTheTokenAloneForAnErrorAboutSomethingElse() {
-        recorder(removal, Runnable::run).answered(17L, TOKEN, SlackTokenAnswer.of("channel_not_found"));
+        answers.answered(17L, TOKEN, SlackTokenAnswer.of("channel_not_found"));
 
-        verifyNoInteractions(attention, removal);
+        verifyNoInteractions(attention, events);
     }
 }

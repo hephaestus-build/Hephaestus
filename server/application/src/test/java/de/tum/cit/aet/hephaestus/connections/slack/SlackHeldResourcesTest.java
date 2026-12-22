@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class SlackHeldResourcesTest extends BaseUnitTest {
-    private static final String PRINT = SlackTokenCheck.fingerprint("xoxb-stored");
+    private static final String PRINT = SlackHeldResources.tokenFingerprint("xoxb-stored");
 
     private final SlackHeldResources held = new SlackHeldResources();
     private final SlackConfig config = new SlackConfig("T", "U1", PRINT, "Team", 30);
@@ -28,7 +28,7 @@ class SlackHeldResourcesTest extends BaseUnitTest {
                 "https://slack.com",
                 ResourceType.BOT_TOKEN,
                 "T/U1",
-                SlackTokenCheck.fingerprint("xoxb-other"),
+                SlackHeldResources.tokenFingerprint("xoxb-other"),
                 null);
 
         assertThat(held.removalCredential(other, config, () -> {
@@ -42,7 +42,7 @@ class SlackHeldResourcesTest extends BaseUnitTest {
     /** Released rows hold this value. It uses no credential encryption key, so it survives a rotation of that key. */
     @Test
     void shouldKeepTheFingerprintOfATokenThatReleasedRowsHold() {
-        assertThat(SlackTokenCheck.fingerprint("test-token"))
+        assertThat(SlackHeldResources.tokenFingerprint("test-token"))
                 .isEqualTo(ProviderResourceAdapter.fingerprint("hephaestus/slack-bot-token/v1test-token"))
                 .hasSize(64)
                 .isNotEqualTo(ProviderResourceAdapter.fingerprint("test-token"));

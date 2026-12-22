@@ -55,27 +55,28 @@ interface EndedVersionRepository extends Repository<Result, UUID> {
     List<UUID> holdingContent(long ws, UUID[] reviews);
 
     /**
-     * Reduces each staged payload of the review to its digest and reason. A staged assignment is withheld with
+     * Reduces each staged payload of the reviews to its digest and reason. A staged assignment is withheld with
      * {@code reason}; any other keeps its state.
      */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying(flushAutomatically = true)
     @Query(
             value = "UPDATE review_item m SET staged_payload=jsonb_build_object('digest', m.staged_payload->>'digest',"
                     + " 'candidate', NULL, 'evidence', '{}'::jsonb, 'reason',"
                     + " CASE WHEN m.state='STAGED' THEN CAST(:reason AS text) ELSE m.reason END),"
                     + " state=CASE WHEN m.state='STAGED' THEN 'WITHHELD' ELSE m.state END,"
                     + " reason=CASE WHEN m.state='STAGED' THEN CAST(:reason AS text) ELSE m.reason END"
-                    + " WHERE m.workspace_id=:ws AND m.review_id=:review AND " + STAGED_CONTENT,
+                    + " WHERE m.workspace_id=:ws AND m.review_id=ANY(CAST(:reviews AS uuid[])) AND "
+                    + STAGED_CONTENT,
             nativeQuery = true)
-    int clearStagedContent(long ws, UUID review, String reason);
+    int clearStagedContent(long ws, UUID[] reviews, String reason);
 
-    /** Clears the report of a trial, which can quote the version it read (ADR 0118). */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    /** Clears the report of each trial, which can quote the work it read (ADR 0118). */
+    @Modifying(flushAutomatically = true)
     @Query(
-            value = "UPDATE review SET report=NULL WHERE workspace_id=:ws AND id=:review AND origin='TRIAL'"
-                    + " AND report IS NOT NULL",
+            value = "UPDATE review SET report=NULL WHERE workspace_id=:ws AND id=ANY(CAST(:reviews AS uuid[]))"
+                    + " AND origin='TRIAL' AND report IS NOT NULL",
             nativeQuery = true)
-    int clearTrialReport(long ws, UUID review);
+    int clearTrialReports(long ws, UUID[] reviews);
 
     /** Locks the review and each review that reuses one of its results, in the ID order of every result deletion. */
     @Query(value = """

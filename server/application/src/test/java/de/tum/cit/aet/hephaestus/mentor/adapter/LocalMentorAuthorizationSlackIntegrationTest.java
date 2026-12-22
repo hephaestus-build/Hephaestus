@@ -19,15 +19,17 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackPersonalContextService;
+import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
@@ -114,6 +116,9 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     private IntegrationAttention attention;
 
     @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
     private OAuthCallbackService callbacks;
 
     @Autowired
@@ -127,6 +132,9 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackPersonalContextService grants;
+
+    @Autowired
+    private SlackUserPreferencesService preferences;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -268,7 +276,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     void shouldMakeAStampFromBeforeADisconnectStale() {
         ScopeStamp before = capture(actor, binding, dm).orElseThrow();
 
-        connectionLifecycle.disconnect(connection(), DISCONNECT, strategy);
+        ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection(), DISCONNECT, strategy);
 
         assertThat(storedBinding()).containsEntry("state", "UNINSTALLED");
         assertThat(current(before, dm)).isFalse();
@@ -436,8 +444,8 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         }));
         int fencePid = holder.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
 
-        var disconnect =
-                CompletableFuture.runAsync(() -> connectionLifecycle.disconnect(connection(), DISCONNECT, strategy));
+        var disconnect = CompletableFuture.runAsync(
+                () -> ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection(), DISCONNECT, strategy));
         try {
             Awaitility.await()
                     .atMost(PATIENCE_SECONDS, TimeUnit.SECONDS)
@@ -463,7 +471,9 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         storedMessage();
         var disconnecting = HeldTransaction.holdIn(
-                transactions, jdbc, () -> connectionLifecycle.disconnect(connection(), DISCONNECT, strategy));
+                transactions,
+                jdbc,
+                () -> ConnectionFixtures.disconnect(connectionLifecycle, erasures, connection(), DISCONNECT, strategy));
 
         try {
             assertThat(inTransaction(() -> authorization.recheck(stamp, dm))).isEqualTo(Recheck.BUSY);
@@ -621,7 +631,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldStampTheGrantGenerationInADirectMessageOnly() {
-        grants.grant(workspaceId(), account, 1);
+        grantPersonalContext();
 
         assertThat(capture(actor, binding, dm).orElseThrow().consentEpoch()).isEqualTo(grantGeneration());
         assertThat(capture(actor, binding, new Audience(Transport.SLACK, connection, channel(), null))
@@ -632,7 +642,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseThePersonalGrantWhenTheAudienceChangesAfterCapture() {
-        grants.grant(workspaceId(), account, 1);
+        grantPersonalContext();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         var shared = new Audience(Transport.SLACK, connection, channel(), null);
 
@@ -644,7 +654,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     /** Grant case 6: the owner's revocation ends the grant, not the request; a new question opens on the default list. */
     @Test
     void shouldEndTheGrantNotTheRequestWhenTheOwnerRevokes() {
-        grants.grant(workspaceId(), account, 1);
+        grantPersonalContext();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
 
         grants.revoke(workspaceId(), account);
@@ -656,7 +666,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     /** Grant case 7: a recheck holds the grant first, so the revocation waits for its commit. */
     @Test
     void shouldHoldARevocationOfTheGrantUntilTheRecheckCommits() throws Exception {
-        grants.grant(workspaceId(), account, 1);
+        grantPersonalContext();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         var reader = HeldTransaction.holdIn(
                 transactions,
@@ -677,7 +687,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     /** Grant case 8: while a revocation is uncommitted, capture and recheck answer busy, never the old generation. */
     @Test
     void shouldAnswerBusyWhileARevocationOfTheGrantIsUncommitted() throws Exception {
-        grants.grant(workspaceId(), account, 1);
+        grantPersonalContext();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         var revoking = HeldTransaction.holdIn(transactions, jdbc, () -> grants.revoke(workspaceId(), account));
 
@@ -695,11 +705,11 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     /** Grant case 9: a grant given again has a higher generation; the old stamp's grant ended, and a new one has it. */
     @Test
     void shouldEndTheOldGrantAndStampTheNewGenerationAfterAGrantAgain() {
-        grants.grant(workspaceId(), account, 1);
+        grantPersonalContext();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         grants.revoke(workspaceId(), account);
 
-        grants.grant(workspaceId(), account, 1);
+        grantPersonalContext();
 
         assertThat(grantGeneration()).isGreaterThan(stamp.consentEpoch());
         assertThat(recheck(stamp)).isEqualTo(Recheck.GRANT_ENDED);
@@ -712,7 +722,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldRefuseALeaverAndOpenTheDefaultListAfterARejoin() {
-        grants.grant(workspaceId(), account, 1);
+        grantPersonalContext();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
 
         memberships.leave(workspaceId(), account);
@@ -730,7 +740,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldRefuseAnUnlinkedAskerAndOpenTheDefaultListAfterARelink() {
-        grants.grant(workspaceId(), account, 1);
+        grantPersonalContext();
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
 
         accountService.unlinkIdentity(account, identity);
@@ -759,6 +769,11 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     /** The recheck's answer, busy included. */
     private Recheck recheck(ScopeStamp stamp) {
         return inTransaction(() -> authorization.recheck(stamp, dm));
+    }
+
+    private void grantPersonalContext() {
+        var displayed = preferences.forWorkspace(account, workspace.getWorkspaceSlug());
+        grants.grant(workspaceId(), account, 1, Objects.requireNonNull(displayed.bindingRevision()));
     }
 
     private long grantGeneration() {

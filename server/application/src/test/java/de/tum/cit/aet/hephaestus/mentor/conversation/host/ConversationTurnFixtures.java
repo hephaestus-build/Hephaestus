@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
@@ -76,7 +76,7 @@ final class ConversationTurnFixtures {
                 // Created through the factory, so its transaction proxy applies as on a worker.
                 beans.getAutowireCapableBeanFactory().createBean(TurnSituation.class),
                 beans.getBean(ConversationTurnContextStore.class),
-                beans.getBean(ConversationEntryService.class),
+                beans.getBean(ConversationSearch.class),
                 beans.getBean(ConversationService.class),
                 beans.getBean(WorkspaceContextBuilder.class),
                 results,

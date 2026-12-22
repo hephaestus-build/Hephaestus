@@ -126,6 +126,7 @@ public class ConnectionAdminService {
                 row != null && !app && row.credentialPresent(),
                 row == null || app ? null : row.rotationFailedAt(),
                 row == null ? null : row.attentionProblem(),
+                row == null ? null : row.eraseAfter(),
                 row == null ? null : EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
     }
 
@@ -189,10 +190,10 @@ public class ConnectionAdminService {
         // The activation below waits for the copy fence, which comes before the workspace and connection rows.
         sourceNamespaces.holdBeforeConnection();
         boolean reconnectSource = inline instanceof ConnectInitiation.ReconnectSource;
-        // Hold the workspace status steady while reconnecting.
-        var workspace = (reconnectSource
-                        ? workspaces.findStateForUpdate(workspaceId)
-                        : workspaces.findState(workspaceId))
+        // Two connects of one workspace wait for each other, and for the erasure of a connection that ended. This also
+        // holds the workspace status steady.
+        var workspace = workspaces
+                .findStateForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
 
         if (!providerNames.connectableKinds().contains(kind)

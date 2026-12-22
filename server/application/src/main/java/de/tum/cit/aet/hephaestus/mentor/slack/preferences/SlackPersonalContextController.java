@@ -63,12 +63,12 @@ class SlackPersonalContextController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The terms changed, or the account or workspace is changing",
+            description = "Reload if the terms, Slack connection or account changed",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<SlackUserWorkspacePreferencesDTO> grant(
             WorkspaceContext workspace, @Valid @RequestBody GrantSlackPersonalContextRequestDTO request) {
         long account = owner();
-        service.grant(workspace.id(), account, request.termsVersion());
+        service.grant(workspace.id(), account, request.termsVersion(), request.bindingRevision());
         return ResponseEntity.ok(preferences.forWorkspace(account, workspace.slug()));
     }
 

@@ -1414,6 +1414,12 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .isEqualTo("Try a focused test.")
                 .isNotEqualTo(row.getBody());
         assertThat(entry.threadId()).isEqualTo(shown.conversation());
+        assertThat(entry.shownByTurnAt())
+                .as("the turn that showed the words, not the delivery")
+                .isEqualTo(Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT created_at FROM conversation_turn WHERE id=?", Timestamp.class, shown.turn()))
+                        .toInstant())
+                .isNotEqualTo(entry.deliveredAt());
         assertThat(entry.publicHistory()).isNull();
 
         long other =
@@ -1499,9 +1505,11 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         authorize(proof);
         answers().unbound(row, "Words that the upgrade kept on the receipt.", null);
 
-        assertThat(ownHistory(row).body())
+        var migrated = ownHistory(row);
+        assertThat(migrated.body())
                 .as("the copy is the only home of a migrated receipt's words")
                 .isEqualTo("Words that the upgrade kept on the receipt.");
+        assertThat(migrated.shownByTurnAt()).isNull();
     }
 
     @Test

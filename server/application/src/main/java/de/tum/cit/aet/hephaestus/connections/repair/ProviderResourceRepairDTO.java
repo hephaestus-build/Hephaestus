@@ -38,7 +38,7 @@ public record ProviderResourceRepairDTO(
                 repair.kind(),
                 resource.origin(),
                 resource.type(),
-                repair.observedTeamId() == null ? resource.parentId() : repair.observedTeamId(),
+                resource.parentId(),
                 resource.type() == ResourceType.BOT_TOKEN ? null : resource.resourceId(),
                 repair.state(),
                 repair.createdAt(),

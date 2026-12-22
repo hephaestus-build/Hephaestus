@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -29,7 +30,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBots;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -42,9 +46,6 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntakeTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
@@ -385,7 +386,9 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         switch (change) {
             case "reinstalled" -> install(connection, team, "second-token-" + suffix);
             case "disconnected" -> {
-                connectionLifecycle.disconnect(
+                ConnectionFixtures.disconnect(
+                        connectionLifecycle,
+                        context.getBean(ConnectionErasures.class),
                         connections.findById(connection).orElseThrow(),
                         new ConnectionLifecycle.Cause(
                                 "DISCONNECT", "SYSTEM", null, UUID.randomUUID().toString(), "Pinned route"),

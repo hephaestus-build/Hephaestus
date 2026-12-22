@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.Application;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackApiAddress;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackRequestSignatures;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswers;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackUninstallService;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -56,9 +58,11 @@ class ModulithVerificationTest {
     void shouldExposeSlackContractsWithoutPublishingTheConnectionStore() {
         var connections = MODULES.getModuleByName("connections").orElseThrow();
         assertThat(connections.isExposed(SlackBindings.class)).isTrue();
-        assertThat(connections.isExposed(SlackRemoval.class)).isTrue();
-        assertThat(connections.isExposed(SlackTokenCheck.class)).isTrue();
         assertThat(connections.isExposed(SlackTokenAnswers.class)).isTrue();
+        assertThat(connections.isExposed(SlackRequestSignatures.class)).isTrue();
+        assertThat(connections.isExposed(SlackApiAddress.class)).isTrue();
+        assertThat(connections.isExposed(SlackUninstallService.class)).isFalse();
+        assertThat(connections.isExposed(SlackOAuthClient.class)).isFalse();
         // Modulith follows public constructors. Exposing a service can hide its callers from the debt report.
         assertThat(connections.isExposed(ConnectionService.class)).isFalse();
         assertThat(connections.isExposed(Connection.class)).isFalse();

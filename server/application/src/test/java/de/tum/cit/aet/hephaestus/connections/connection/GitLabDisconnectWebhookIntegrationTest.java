@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -56,6 +58,9 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private RestoredDisconnects restored;
 
     @Autowired
     private ConnectionRepository connections;
@@ -168,6 +173,31 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         assertThat(gitlab.get(group)).containsKey(21L);
         verify(provider, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
         assertThat(output).doesNotContain(TOKEN);
+    }
+
+    /** A backup from before the disconnect holds the token and the hook that the disconnect removed. */
+    @Test
+    void shouldRemoveTheGroupHookOfAConnectionThatARestoreBroughtBack() {
+        long group = id();
+        long otherGroup = id();
+        Connection disconnected = connected(group, 31L, converter);
+        Connection removedAtProvider = connected(otherGroup, 32L, converter);
+
+        assertThat(restored.endAgain(disconnected.getWorkspaceId(), disconnected.getId(), Instant.now(), true))
+                .isTrue();
+        assertThat(restored.endAgain(
+                        removedAtProvider.getWorkspaceId(), removedAtProvider.getId(), Instant.now(), false))
+                .isTrue();
+
+        assertThat(current(removedAtProvider).hasCredentials()).isFalse();
+        assertThat(repairStates(removedAtProvider)).isEmpty();
+        await().atMost(PATIENCE)
+                .untilAsserted(() -> assertThat(gitlab.get(group)).isEmpty());
+        await().atMost(PATIENCE)
+                .untilAsserted(() -> assertThat(repairStates(disconnected))
+                        .as("the removal is closed once GitLab confirmed it")
+                        .isEmpty());
+        assertThat(gitlab.get(otherGroup)).containsKey(32L);
     }
 
     private void disconnect(Connection connection) {

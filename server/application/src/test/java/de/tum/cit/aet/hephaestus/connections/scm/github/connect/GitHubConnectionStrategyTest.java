@@ -155,7 +155,6 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                         null,
                         "acme",
                         new GitHubAppConfig(4242L, 123L, "acme", null),
-                        null,
                         new VerifiedInstallation(live.data(), RepositorySelection.ALL)));
     }
 

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -55,6 +56,7 @@ import tools.jackson.databind.node.ObjectNode;
 class ReviewJobCompletionServiceTest extends BaseUnitTest {
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
+    private final ReviewJobOutputs outputs = mock(ReviewJobOutputs.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewService reviews = mock(ReviewService.class);
 
@@ -89,6 +91,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 jobs,
                 mock(ReviewWriteGuard.class),
                 assignments,
+                outputs,
                 members,
                 reviews,
                 mock(ReviewJobLifecycleService.class),
@@ -766,6 +769,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 jobs,
                 mock(ReviewWriteGuard.class),
                 assignments,
+                outputs,
                 members,
                 reviews,
                 lifecycle,

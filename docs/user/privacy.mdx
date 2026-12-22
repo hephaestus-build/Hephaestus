@@ -204,11 +204,14 @@ It holds your messages, its answers, the context that it read to answer you, and
 
 Deleting a message erases its text in Hephaestus, also from Hephaestus’s memory of the conversation.
 If a workspace admin disconnects Slack, Hephaestus erases the messages written in Slack in that workspace.
+If someone removes the Hephaestus app in Slack, it erases them 7 days later, unless an admin connects the same Slack workspace again before then.
+Until then, you can still read and delete your own messages in the app.
 
 An answer that you already have stays in your conversation when an admin selects **Stop monitoring** or **Remove synced work** for a repository.
 It also stays when team work that you attached to the question is no longer available.
-It also stays when a document is deleted in Outline or an admin removes its collection.
+It also stays when a document is deleted in Outline.
 This applies only if Hephaestus answered from its feedback on the document, not from the document itself.
+If an admin removes the document’s collection, Hephaestus erases the feedback on the document and each answer that used it.
 
 Hephaestus can use such an answer when it answers your later questions.
 If Hephaestus is still answering at that moment, it does not finish that answer from the removed work.

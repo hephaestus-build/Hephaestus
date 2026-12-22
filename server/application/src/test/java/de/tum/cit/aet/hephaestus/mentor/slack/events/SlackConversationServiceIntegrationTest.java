@@ -22,8 +22,9 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperti
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackProperties;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -44,9 +45,9 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
@@ -67,7 +68,9 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -114,7 +117,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationService conversations;
 
     @Autowired
-    private SlackBindings workspaceResolver;
+    private SlackStoredBindings workspaceResolver;
 
     @Autowired
     private ConversationRepository conversationRepository;
@@ -995,6 +998,52 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(entryRepository.findByWorkspaceIdAndRequestId(
                         workspace.getId(), SlackConversationService.requestId(TEAM, "D10", "200.2")))
                 .isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-60, false", "60, true"})
+    void shouldAnswerOnlyWhatTheDeveloperWroteAfterTheConnectionBecameActive(long secondsAfter, boolean answered) {
+        Instant activated = Instant.now().minusSeconds(600);
+        recordActivation(activated);
+        String ts = SlackTs.ofInstant(activated.plusSeconds(secondsAfter));
+
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", ts, ts);
+        service.supportAfterEdit(TEAM, CHANNEL, SLACK_USER, ts, "I want to die");
+
+        assertThat(maybeQuestion(ts).isPresent()).isEqualTo(answered);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'",
+                        Integer.class,
+                        workspace.getId()))
+                .isEqualTo(answered ? 1 : 0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldApplyAnOldDeletionOrEditWhileTheDataOfTheRemovedAppWaits(boolean deleted) {
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practise?", "100.1", "100.1");
+        var removed = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.SLACK)
+                .orElseThrow();
+        ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
+        connectionRepository.saveAndFlush(removed);
+
+        if (deleted) service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.1");
+        else service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "How is my review practice?");
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "And now?", "100.2", "100.2");
+
+        assertThat(question("100.1").isRedacted()).isEqualTo(deleted);
+        if (!deleted) assertThat(question("100.1").getText()).isEqualTo("How is my review practice?");
+        assertThat(maybeQuestion("100.2"))
+                .as("a removed app takes no new question")
+                .isEmpty();
+    }
+
+    /** The transition row that an activation writes. */
+    private void recordActivation(Instant at) {
+        assertThat(jdbc.update("""
+                        UPDATE connection SET activated_at = ? WHERE workspace_id = ? AND kind = 'SLACK'
+                        """, Timestamp.from(at), workspace.getId())).isOne();
     }
 
     /** What a Slack disconnect does in its transaction: the lifecycle lock, the state, then the erasure. */

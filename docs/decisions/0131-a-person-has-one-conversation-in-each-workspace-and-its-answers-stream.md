@@ -184,7 +184,7 @@ This amendment keeps one history and fixes which sources each turn reads, so tha
    - No project keeps a second transcript or a private chat record of its own. This amends decision 1, which keys each conversation by workspace.
    - Team history stays with the team, in its team place ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
    - Only the person reads this history. No staff role reads it (decision 5).
-   - Slack-provided content is the exception. It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), proposed amendment of 2026-12-06).
+   - Slack-provided content is the exception. It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), amendment of 2026-12-06).
 2. **Each turn has one work context.** The work context is personal, or one workspace, project or item. The server fixes it before the turn reads a source.
    - Hephaestus infers the context and shows it. When the scope is ambiguous, it asks.
    - Only the person's act changes the context for the next turn. A change carries no content of earlier turns into a context where the person cannot read it.

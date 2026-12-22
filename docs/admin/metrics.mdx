@@ -568,10 +568,11 @@ The `job` label below names the job.
 | `privacy_job_completed_total` | Counter | `job`, `outcome` | Terminal privacy-job executions              |
 | `privacy_job_affected_total`  | Counter | `job`            | Rows or subjects the run removed or produced |
 
-`job` is one of `account_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, `support_share_retention`, `team_result_cleanup`, or `team_version_expiry`.
+`job` is one of `account_erasure`, `connection_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, `support_share_retention`, `team_result_cleanup`, or `team_version_expiry`.
 A scrape sets its own `job`, so the store keeps this label as `exported_job`.
 `outcome` is `success`, `incomplete`, or `failure`.
 An empty backlog is a `success`.
+`connection_erasure` erases the data of a connection that ended, on its erasure date. It is a `failure` while a connection is past that date and its data is still stored.
 
 `HephaestusPrivacyJobNotRunning` reports an hourly sweep that ended no run.
 `HephaestusPrivacyJobFailing` reports a job that failed or left work at least twice in 26 hours.
@@ -684,16 +685,17 @@ The server records a refused credential from the answers to its own calls:
 | `kind` | An answer that counts as a refusal |
 | --- | --- |
 | `github`, `gitlab` | Status `401` for a stored token. The tokens of a GitHub App renew automatically and do not count |
-| `slack` | The error `invalid_auth` or `token_expired` |
+| `slack` | The error `invalid_auth`, `token_expired`, `token_revoked` or `account_inactive` |
 | `outline` | Status `401`, or status `403` with the error `user_suspended` |
 
 The Slack errors `token_revoked` and `account_inactive` mean that the token has ended.
-Hephaestus then asks Slack once more, and disconnects Slack if Slack confirms it.
+Hephaestus then asks Slack once more.
+If Slack gives one of these two answers again, or `invalid_auth`, Hephaestus disconnects Slack.
 A disconnected connection does not count.
-If Hephaestus cannot finish this check, the connection counts as refused, and the next refused call starts the check again.
+If Hephaestus cannot finish this check, the next call with one of these two answers starts it again.
 
 After a restore, Hephaestus does not start this check for a connection from before the restore, because the restored token can be an old one.
-The connection then counts as refused, also after the restore [hold on sends](./reconcile-after-restore) ends.
+The connection continues to count as refused, also after the restore [hold on sends](./reconcile-after-restore) ends.
 If an admin holds sends again later, the same applies to each connection from before that hold.
 To start the check again for later refusals, disconnect Slack and connect it again.
 

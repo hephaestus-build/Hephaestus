@@ -62,6 +62,13 @@ public record IntegrationCatalogEntryDTO(
 
         @Schema(
                 description =
+                        "When Hephaestus erases the stored data of a connection that ended. In the past while an erasure "
+                                + "must be tried again. Absent for a live connection and after the erasure")
+        @Nullable
+        Instant eraseAfter,
+
+        @Schema(
+                description =
                         "Names the state of the connection that this entry names. Send it in `If-Match` to disconnect the connection")
         @Nullable
         String connectionEtag) {}

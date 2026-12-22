@@ -11,12 +11,14 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -66,6 +69,9 @@ class ItemEventReviewListenerCaptureTest {
     private final ReviewService reviews = mock(ReviewService.class);
     private final PracticeItemOptions itemOptions = mock(PracticeItemOptions.class);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
+    private final ReviewRepository reviewRows = mock(ReviewRepository.class);
+    private final ReviewStart starts = mock(ReviewStart.class);
+    private final ReviewFreshness freshness = mock(ReviewFreshness.class);
     private final UUID occasion = UUID.randomUUID();
 
     private final ItemEventReviewListener listener = new ItemEventReviewListener(
@@ -73,13 +79,13 @@ class ItemEventReviewListenerCaptureTest {
             items,
             workspaces,
             reviews,
-            mock(ReviewRepository.class),
+            reviewRows,
             mock(ResultCurrentness.class),
             itemOptions,
             Clock.fixed(NOW, ZoneOffset.UTC),
             transactions,
-            mock(ReviewStart.class),
-            mock(ReviewFreshness.class),
+            starts,
+            freshness,
             mock(ApplicationEventPublisher.class));
 
     @ParameterizedTest
@@ -99,6 +105,21 @@ class ItemEventReviewListenerCaptureTest {
                 .doesNotThrowAnyException();
 
         verify(events).decide(WORKSPACE, occasion, ItemEventState.RECORDED, ItemEventState.WITHHELD, reason);
+    }
+
+    /** An erasure holds the fence and locks its reviews before the workspace row, which the replacement holds first. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReplaceAStaleQueuedReviewOnlyWhileNoErasureRuns(boolean shared) {
+        offer(ItemCaptureCode.ITEM_NOT_VISIBLE);
+        var stale = UUID.randomUUID();
+        when(reviewRows.findQueuedEventReviewIds(WORKSPACE, ITEM)).thenReturn(List.of(stale));
+        when(freshness.capturedCurrentness(WORKSPACE, stale)).thenReturn(Currentness.STALE);
+        when(transactions.tryShareContext(WORKSPACE)).thenReturn(shared);
+
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+
+        verify(starts, times(shared ? 1 : 0)).replaceByNewerOccasion(WORKSPACE, stale);
     }
 
     @Test

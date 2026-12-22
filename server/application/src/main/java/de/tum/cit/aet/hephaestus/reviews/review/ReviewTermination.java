@@ -84,6 +84,14 @@ public class ReviewTermination {
         return true;
     }
 
+    /** Stops the resumed composition of an ended review, whose results an erasure removes. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void stopResumed(long workspaceId, UUID reviewId) {
+        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
+        if (review.stopResumed())
+            events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.CANCELLED));
+    }
+
     /**
      * Why a review whose run ended without a reason of its own left practices unmeasured. A practice that the team AI
      * rule withheld names the review {@code TEAM_AI_NOT_PERMITTED}, whatever withheld the others. Otherwise, when

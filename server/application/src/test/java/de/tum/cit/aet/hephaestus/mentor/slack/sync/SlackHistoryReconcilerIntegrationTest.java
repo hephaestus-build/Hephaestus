@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -109,7 +109,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .getId();
         channel = active(workspaceId, TEAM);
         active(otherWorkspaceId, OTHER_TEAM);
-        SlackBindings resolver = mock(SlackBindings.class);
+        SlackStoredBindings resolver = mock(SlackStoredBindings.class);
         when(resolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
                 resolver,

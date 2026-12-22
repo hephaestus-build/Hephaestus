@@ -9,6 +9,14 @@ public enum PrivacyJournalKind {
     /** A person's erasure passed its Slack reply gate: each frozen reply was deleted or an administrator resolved it. */
     SLACK_REPLIES_SETTLED("identities", "replyDigests"),
     WORKSPACE_PURGED("workspaceId"),
+    /**
+     * The connection ended. Its data stays until {@code eraseAfter}, which is now for a disconnect.
+     * {@code providerRemovalOwed} says whether what it installed at the provider still has to go: false when the provider
+     * itself removed the app.
+     */
+    CONNECTION_REMOVED("workspaceId", "connectionId", "eraseAfter", "providerRemovalOwed"),
+    /** The connection was connected again before {@code eraseAfter}, so its data stays. */
+    CONNECTION_KEPT("workspaceId", "connectionId"),
     CONNECTION_ERASED("workspaceId", "connectionId"),
     COLLECTION_ERASED("workspaceId", "connectionId", "collectionId"),
     ENTRY_DELETED("workspaceId", "entryId"),

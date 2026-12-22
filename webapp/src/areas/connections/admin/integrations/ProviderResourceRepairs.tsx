@@ -27,7 +27,6 @@ const RESOURCE_LABELS: Record<ProviderResourceRepair["resourceType"], string> = 
 	BOT_USER: "Bot user",
 	SUBSCRIPTION: "Webhook subscription",
 	REGISTRATION: "Unconfirmed registration",
-	OAUTH_EXCHANGE: "Slack authorization",
 };
 
 const STATE_COPY: Record<ProviderResourceRepair["state"], string> = {
@@ -44,16 +43,6 @@ const STATE_COPY: Record<ProviderResourceRepair["state"], string> = {
 	NEEDS_AUTHORIZATION:
 		"Hephaestus cannot verify removal with the available credentials. An instance admin must check at the provider.",
 };
-
-function repairStateCopy(repair: ProviderResourceRepair) {
-	if (repair.resourceType !== "OAUTH_EXCHANGE") {
-		return STATE_COPY[repair.state];
-	}
-	if (repair.state === "REGISTERING") {
-		return "Slack is completing this authorization. Wait for its result before confirming the outcome.";
-	}
-	return "This authorization has an uncertain outcome. An instance admin must confirm its outcome at Slack before releasing this block.";
-}
 
 /** Why a removal has no release button here. */
 const RELEASE_UNAVAILABLE_COPY = {
@@ -147,7 +136,7 @@ export function ProviderResourceRepairs({
 								<ShieldAlertIcon />
 								<AlertTitle>{RESOURCE_LABELS[repair.resourceType]}</AlertTitle>
 								<AlertDescription className="space-y-2">
-									<p>{repairStateCopy(repair)}</p>
+									<p>{STATE_COPY[repair.state]}</p>
 									{repair.replacementInUse && (
 										<p>A connection is using a different resource while this removal stays open.</p>
 									)}

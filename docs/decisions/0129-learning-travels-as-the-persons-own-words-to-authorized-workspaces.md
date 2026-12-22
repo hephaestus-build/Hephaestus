@@ -126,7 +126,7 @@ It shows the purpose, processor organization and jurisdiction, model, payer, ret
 **C3: what stays when access to a source ends.**
 
 - The conversation, independent guidance, and a confirmed AI-assisted goal that stands on its own stay.
-- Slack-provided content is the exception. It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), proposed amendment of 2026-12-06).
+- Slack-provided content is the exception. It leaves when Slack access ends ([ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md), amendment of 2026-12-06).
 - A link or citation to the source shows "Source unavailable". New answers do not use the source.
 - Only a passage that would itself reveal restricted material is handled. Such a part has the source as its origin.
   Examples are a quote block, an attachment or tool output ([ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md) decision 3).

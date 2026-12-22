@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.repair.HeldResources;
@@ -25,6 +26,11 @@ public class SlackHeldResources implements HeldResources {
     private static final String ORIGIN = "https://slack.com";
     private static final String ANY_BOT = "*";
 
+    /** Names a token without telling it. Stored rows hold this value, so its input never changes. */
+    public static String tokenFingerprint(String token) {
+        return ProviderResourceAdapter.fingerprint("hephaestus/slack-bot-token/v1" + token);
+    }
+
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.SLACK;
@@ -39,17 +45,10 @@ public class SlackHeldResources implements HeldResources {
         List<Resource> held = new ArrayList<>();
         held.add(botUser(ORIGIN, slack.teamId(), bot));
         String fingerprint = credential instanceof BearerToken bearer
-                ? SlackTokenCheck.fingerprint(bearer.token())
+                ? tokenFingerprint(bearer.token())
                 : slack.botTokenFingerprint();
         if (fingerprint != null) held.add(token(ORIGIN, slack.teamId(), bot, fingerprint));
         return List.copyOf(held);
-    }
-
-    @Override
-    public Optional<AuthorizedBot> authorizedBot(ConnectionConfig config) {
-        var slack = (SlackConfig) config;
-        return Optional.ofNullable(slack.teamId())
-                .map(team -> new AuthorizedBot(team, slack.botUserId(), slack.botTokenFingerprint()));
     }
 
     @Override
@@ -92,7 +91,7 @@ public class SlackHeldResources implements HeldResources {
         if (recorded != null && !recorded.equals(target.resourceId())) return Optional.empty();
         return stored.get()
                 .filter(credential -> credential instanceof BearerToken bearer
-                        && SlackTokenCheck.fingerprint(bearer.token()).equals(target.resourceId()));
+                        && tokenFingerprint(bearer.token()).equals(target.resourceId()));
     }
 
     private static Resource botUser(String origin, String team, String bot) {

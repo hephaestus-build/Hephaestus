@@ -87,10 +87,6 @@ public class ProviderResourceRepairDispatcher {
                 "Provider calls require no active transaction");
         Attempt attempt = transactions.execute(status -> claim(repairId));
         if (attempt == null) return;
-        if (attempt.resource().type() == ResourceType.OAUTH_EXCHANGE) {
-            transactions.executeWithoutResult(status -> finish(attempt, repairId, Removal.ADMIN_CONFIRMATION));
-            return;
-        }
         try {
             if (attempt.resource().type() == ResourceType.REGISTRATION) {
                 discover(repairId, attempt);

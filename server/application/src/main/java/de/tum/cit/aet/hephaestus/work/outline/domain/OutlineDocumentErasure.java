@@ -45,7 +45,7 @@ public class OutlineDocumentErasure {
     private long erase(long workspaceId, List<Long> lockedIds) {
         if (lockedIds.isEmpty()) return 0;
         // Published after the rows are held: the listeners take the context fence and the conversation rows after them.
-        events.publishEvent(new OutlineDocumentsErasedEvent(workspaceId, lockedIds));
+        events.publishEvent(new OutlineDocumentsErasedEvent(workspaceId, lockedIds, true));
         return documents.deleteByIds(workspaceId, lockedIds.toArray(Long[]::new));
     }
 }

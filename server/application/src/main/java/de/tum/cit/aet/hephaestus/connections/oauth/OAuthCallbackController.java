@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
@@ -271,6 +272,19 @@ public class OAuthCallbackController {
             // First, so that a person who may no longer connect learns nothing about the connection.
             callbackService.requireAdmin(binding);
             connection = callbackService.findAttemptConnection(binding);
+        } catch (MaintenanceInProgressException updating) {
+            // The provider's code is not used yet, so the person starts again after the update.
+            log.info("OAuth callback for kind={} arrived during a database migration", kind);
+            return workspaceRedirect(
+                    strategy,
+                    failure(
+                            kind.name(),
+                            "maintenance",
+                            "Hephaestus was updating, so the connection did not finish. Start it again in a few"
+                                    + " minutes.",
+                            HttpStatus.SERVICE_UNAVAILABLE,
+                            wantsJson),
+                    binding);
         } catch (EntityNotFoundException e) {
             return failure(
                     kind.name(),
@@ -291,22 +305,11 @@ public class OAuthCallbackController {
                     wantsJson);
         }
         try {
-            if (connection != null)
-                callbackService.validateKnownCallbackTarget(connection, allParams == null ? Map.of() : allParams);
-        } catch (IllegalStateException | OAuthCallbackService.InstanceConnectedElsewhereException refused) {
-            return workspaceRedirect(
-                    strategy,
-                    failure(
-                            kind.name(),
-                            refused instanceof OAuthCallbackService.InstanceConnectedElsewhereException
-                                    ? "connected_elsewhere"
-                                    : "transition_conflict",
-                            refused instanceof OAuthCallbackService.InstanceConnectedElsewhereException elsewhere
-                                    ? elsewhere.getMessage()
-                                    : TRANSITION_CONFLICT,
-                            HttpStatus.CONFLICT,
-                            wantsJson),
-                    binding);
+            callbackService.validateKnownCallbackTarget(binding, connection, allParams == null ? Map.of() : allParams);
+        } catch (IllegalStateException
+                | OAuthCallbackService.InstanceConnectedElsewhereException
+                | ConnectionDataKeptException refused) {
+            return workspaceRedirect(strategy, refusedTarget(kind, refused, wantsJson), binding);
         }
         ConnectionTarget target = connection == null
                 ? new ConnectionTarget(kind, binding.workspaceId(), null, null)
@@ -317,19 +320,6 @@ public class OAuthCallbackController {
             Map<String, String> callbackParams = new HashMap<>(allParams == null ? Map.of() : allParams);
             callbackParams.remove("state");
             result = strategy.finalizeConnect(target, callbackParams);
-        } catch (MaintenanceInProgressException updating) {
-            // The exchange never ran, so nothing reached the provider: the person starts again after the update.
-            log.info("OAuth callback for kind={} arrived during a database migration", kind);
-            return workspaceRedirect(
-                    strategy,
-                    failure(
-                            kind.name(),
-                            "maintenance",
-                            "Hephaestus was updating, so the connection did not finish. Start it again in a few"
-                                    + " minutes.",
-                            HttpStatus.SERVICE_UNAVAILABLE,
-                            wantsJson),
-                    binding);
         } catch (RuntimeException e) {
             log.warn(
                     "Strategy.finalizeConnect threw for kind={} workspace={}: {}",
@@ -372,8 +362,8 @@ public class OAuthCallbackController {
         try {
             if (connection == null) callbackService.completeFirstConnection(binding, completed);
             else callbackService.completeConnection(connection, completed, binding.actorAccountId());
-        } catch (OAuthCallbackService.InstanceConnectedElsewhereException e) {
-            return failure(kind.name(), "connected_elsewhere", e.getMessage(), HttpStatus.CONFLICT, wantsJson);
+        } catch (OAuthCallbackService.InstanceConnectedElsewhereException | ConnectionDataKeptException e) {
+            return refusedTarget(kind, e, wantsJson);
         } catch (ResponseStatusException pendingResource) {
             if (pendingResource.getStatusCode().value() != 409) throw pendingResource;
             return failure(
@@ -388,7 +378,7 @@ public class OAuthCallbackController {
                     binding.workspaceId(),
                     kind,
                     e.getClass().getSimpleName());
-            return failure(kind.name(), "transition_conflict", TRANSITION_CONFLICT, HttpStatus.CONFLICT, wantsJson);
+            return refusedTarget(kind, e, wantsJson);
         }
         return redirect(properties.successRedirect());
     }
@@ -428,6 +418,17 @@ public class OAuthCallbackController {
                         HttpStatus.CONFLICT,
                         wantsJson),
                 binding);
+    }
+
+    /** Only the two refusals whose message is written for this page show it. */
+    private ResponseEntity<?> refusedTarget(IntegrationKind kind, RuntimeException refused, boolean wantsJson) {
+        return switch (refused) {
+            case OAuthCallbackService.InstanceConnectedElsewhereException elsewhere ->
+                failure(kind.name(), "connected_elsewhere", elsewhere.getMessage(), HttpStatus.CONFLICT, wantsJson);
+            case ConnectionDataKeptException kept ->
+                failure(kind.name(), "removed_data_kept", kept.getMessage(), HttpStatus.CONFLICT, wantsJson);
+            default -> failure(kind.name(), "transition_conflict", TRANSITION_CONFLICT, HttpStatus.CONFLICT, wantsJson);
+        };
     }
 
     private ResponseEntity<?> handleFailed(

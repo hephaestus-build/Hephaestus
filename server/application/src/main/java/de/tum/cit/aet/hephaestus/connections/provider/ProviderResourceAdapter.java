@@ -65,8 +65,7 @@ public interface ProviderResourceAdapter {
         BOT_TOKEN,
         BOT_USER,
         SUBSCRIPTION,
-        REGISTRATION,
-        OAUTH_EXCHANGE;
+        REGISTRATION;
 
         /** What a hook of this type is attached to, or empty for a resource that is no hook. */
         public Optional<HookSet.Target> hookTarget() {
@@ -74,7 +73,7 @@ public interface ProviderResourceAdapter {
                 case GROUP_HOOK -> Optional.of(HookSet.Target.GROUP);
                 case PROJECT_HOOK -> Optional.of(HookSet.Target.PROJECT);
                 case SUBSCRIPTION -> Optional.of(HookSet.Target.SUBSCRIPTION);
-                case INSTALLATION, BOT_TOKEN, BOT_USER, REGISTRATION, OAUTH_EXCHANGE -> Optional.empty();
+                case INSTALLATION, BOT_TOKEN, BOT_USER, REGISTRATION -> Optional.empty();
             };
         }
     }

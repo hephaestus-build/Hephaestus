@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackStoredBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -33,7 +33,7 @@ public class SlackPersonErasureService {
     private final SlackThreadRepository threadRepository;
     private final ConversationFeedbackErasure conversationFeedbackErasure;
     private final AgentActions actions;
-    private final SlackBindings connections;
+    private final SlackStoredBindings connections;
     private final GitProviderRegistry providers;
     private final ConversationContextFence contextFence;
     private final ApplicationEventPublisher events;
@@ -44,7 +44,7 @@ public class SlackPersonErasureService {
             SlackThreadRepository threadRepository,
             ConversationFeedbackErasure conversationFeedbackErasure,
             AgentActions actions,
-            SlackBindings connections,
+            SlackStoredBindings connections,
             GitProviderRegistry providers,
             ConversationContextFence contextFence,
             ApplicationEventPublisher events,
@@ -88,7 +88,7 @@ public class SlackPersonErasureService {
     private Optional<PersonIdentity> slackIdentity(long workspaceId, @Nullable String slackUserId) {
         if (slackUserId == null || slackUserId.isBlank()) return Optional.empty();
         return connections
-                .findActiveTeamId(workspaceId)
+                .findStoredTeamId(workspaceId)
                 .filter(team -> !team.isBlank())
                 .flatMap(team -> providers
                         .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)

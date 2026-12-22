@@ -3,28 +3,45 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class ConnectionErasuresTest extends BaseUnitTest {
     private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 7L, "team", 55L);
 
+    private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
+
+    private final ConnectionRepository connections = mock(ConnectionRepository.class);
+    private final ConnectionAuditRepository audits = mock(ConnectionAuditRepository.class);
+    private final WorkspaceSummaryQuery workspaces = mock(WorkspaceSummaryQuery.class);
     private final List<String> steps = new ArrayList<>();
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private final Owner results = new Owner("results", ConnectionDataErasure.Rows.DERIVED, IntegrationKind.OUTLINE);
@@ -83,12 +100,86 @@ class ConnectionErasuresTest extends BaseUnitTest {
         assertThatCode(() -> erasures(List.of()).afterSingletonsInstantiated()).doesNotThrowAnyException();
     }
 
+    @Test
+    void shouldEraseADueConnectionOnceAndClearItsDate() {
+        var ended = ended(NOW);
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+
+        assertThat(erasures.eraseDue(7L, 55L)).isTrue();
+        assertThat(erasures.eraseDue(7L, 55L)).isFalse();
+
+        assertThat(steps)
+                .filteredOn(step -> step.startsWith("erase"))
+                .containsExactly("erase results", "erase documents");
+        assertThat(ended.getEraseAfter()).isNull();
+        var audit = ArgumentCaptor.forClass(ConnectionAudit.class);
+        verify(audits).save(audit.capture());
+        assertThat(audit.getValue().getEventType()).isEqualTo("DATA_ERASED");
+    }
+
+    @Test
+    void shouldEraseNothingBeforeTheDateOrAfterAReconnect() {
+        var ended = ended(NOW.plusSeconds(1));
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+        assertThat(erasures.eraseDue(7L, 55L)).isFalse();
+
+        ConnectionFixtures.reachState(ended, IntegrationState.ACTIVE);
+        assertThat(erasures.eraseDue(7L, 55L)).isFalse();
+
+        assertThat(steps).isEmpty();
+        verifyNoInteractions(audits);
+    }
+
+    @Test
+    void shouldStayDueWhenAnOwnerFails() {
+        var ended = ended(NOW);
+        documents.failure = new IllegalStateException("the documents stay");
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+
+        assertThatThrownBy(() -> erasures.eraseDue(7L, 55L)).hasMessage("the documents stay");
+
+        assertThat(ended.getEraseAfter()).isEqualTo(NOW);
+        verifyNoInteractions(audits);
+    }
+
+    /** Connect refuses while an erasure is due, so this protects only the data of a race. */
+    @Test
+    void shouldNotEraseTheDataOfALiveConnectionOfTheSameTool() {
+        var ended = ended(NOW);
+        var live = outline(56L);
+        ConnectionFixtures.reachState(live, IntegrationState.ACTIVE);
+        when(connections.findByWorkspaceId(7L)).thenReturn(List.of(ended, live));
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+
+        assertThatThrownBy(() -> erasures.eraseDue(7L, 55L)).hasMessageContaining("live connection");
+
+        assertThat(steps).isEmpty();
+        assertThat(ended.getEraseAfter()).isEqualTo(NOW);
+    }
+
+    private Connection ended(Instant eraseAfter) {
+        var connection = outline(55L);
+        ConnectionFixtures.removeAndKeepData(connection, eraseAfter);
+        when(workspaces.findStateForUpdate(7L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(7L, "test", "ACTIVE", true)));
+        when(connections.findAndLockLifecycleConnection(55L, 7L)).thenReturn(Optional.of(55L));
+        when(connections.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(connection));
+        return connection;
+    }
+
+    private static Connection outline(long id) {
+        var connection =
+                new Connection(7L, IntegrationKind.OUTLINE, "team", new OutlineConfig("https://docs.example.test"));
+        ReflectionTestUtils.setField(connection, "id", id);
+        return connection;
+    }
+
     private ConnectionErasures erasures(List<IntegrationKind> connectable, Owner... owners) {
         var beans = new StaticListableBeanFactory();
         for (int i = 0; i < owners.length; i++) beans.addBean("owner" + i, owners[i]);
         for (IntegrationKind kind : connectable) {
             var strategy = mock(ConnectionStrategy.class);
-            when(strategy.kind()).thenReturn(kind);
+            lenient().when(strategy.kind()).thenReturn(kind);
             beans.addBean("strategy" + kind, strategy);
         }
         var fence = new ConversationContextLocks() {
@@ -104,7 +195,11 @@ class ConnectionErasuresTest extends BaseUnitTest {
                 beans.getBeanProvider(ConnectionDataErasure.class),
                 beans.getBeanProvider(ConnectionStrategy.class),
                 fence,
-                journal);
+                journal,
+                connections,
+                audits,
+                workspaces,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private final class Owner implements ConnectionDataErasure {

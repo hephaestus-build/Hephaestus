@@ -196,23 +196,24 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSayWhichSlackDataWasErased() {
+    void shouldSayWhichSlackDataWaitsForItsErasure() {
         slackConnection(IntegrationState.UNINSTALLED);
 
         assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, false)
                         .text())
                 .contains(
-                        "Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them.");
+                        "It deletes them, and the practice results and feedback that came from them, on the date that Administration → Integrations → Slack shows. To keep them, connect the same Slack workspace before that date.");
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldSayThatSlackChannelsNeedToBeAddedAndActivatedAgain(boolean recovered) {
+    void shouldSayWhenSlackChannelsNeedToBeAddedAndActivatedAgain(boolean recovered) {
         slackConnection(recovered ? IntegrationState.ACTIVE : IntegrationState.UNINSTALLED);
 
         assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, recovered)
                         .text())
-                .contains("add each channel that you want, then select Activate monitoring");
+                .contains(
+                        "If Hephaestus had already deleted the Slack data, add each channel that you want again, then select Activate monitoring");
     }
 
     @Test

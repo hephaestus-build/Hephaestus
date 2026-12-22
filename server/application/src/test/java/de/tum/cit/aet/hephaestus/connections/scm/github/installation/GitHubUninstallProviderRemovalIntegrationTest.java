@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
@@ -113,6 +114,9 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ConnectionErasures erasures;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -470,7 +474,9 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
                 .findByWorkspaceIdAndKindAndInstanceKey(
                         workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
                 .orElseThrow();
-        connectionLifecycle.disconnect(
+        ConnectionFixtures.disconnect(
+                connectionLifecycle,
+                erasures,
                 github,
                 ConnectionLifecycle.Cause.byAccount(
                         "DISCONNECT", "ADMIN", null, "disconnect-" + UUID.randomUUID(), null),

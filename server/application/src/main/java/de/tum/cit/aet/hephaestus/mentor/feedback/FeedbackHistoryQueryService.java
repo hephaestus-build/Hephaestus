@@ -290,6 +290,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         private final Map<UUID, FeedbackResponse> responsesOf = new HashMap<>();
         private final Map<UUID, UUID> threads = new HashMap<>();
         private final Map<UUID, String> shownWords = new HashMap<>();
+        private final Map<UUID, Instant> shownByTurnAt = new HashMap<>();
         private final Map<UUID, String> identities = new HashMap<>();
         private final Map<String, NoteThreadState> threadStates = new HashMap<>();
         private final boolean answers;
@@ -384,6 +385,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                 conversationHistory.threads(workspaceId, ownConversation).forEach(thread -> {
                     threads.put(thread.getFeedbackId(), thread.getConversationId());
                     if (thread.getWords() != null) shownWords.put(thread.getFeedbackId(), thread.getWords());
+                    if (thread.getTurnAt() != null) shownByTurnAt.put(thread.getFeedbackId(), thread.getTurnAt());
                 });
                 // The 1.0 upgrade brought a 0.x receipt over with its words and without its answer or write fence:
                 // its copy is the only home of those words. A receipt of this release always has a write fence.
@@ -533,7 +535,8 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     complete,
                     publicHistory,
                     textAllowed,
-                    row.isCopiedIdentitiesRecorded());
+                    row.isCopiedIdentitiesRecorded(),
+                    shownByTurnAt.get(row.getId()));
             return new Facts(visible, support, authorized, withdrawn);
         }
     }

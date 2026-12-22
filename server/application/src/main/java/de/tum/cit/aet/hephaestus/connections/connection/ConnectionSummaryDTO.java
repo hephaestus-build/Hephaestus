@@ -23,6 +23,13 @@ public record ConnectionSummaryDTO(
         @Nullable Instant credentialsUnreadableSince,
         @Nullable Problem attentionProblem,
 
+        @Schema(
+                description =
+                        "When Hephaestus erases the stored data of a connection that ended. In the past while an erasure "
+                                + "must be tried again. Absent for a live connection and after the erasure")
+        @Nullable
+        Instant eraseAfter,
+
         @NonNull
         @Schema(description = "Names the state of the connection. Send it in `If-Match` to disconnect the connection")
         String etag) {
@@ -37,6 +44,7 @@ public record ConnectionSummaryDTO(
                 row.updatedAt(),
                 row.appInstallation() ? null : row.rotationFailedAt(),
                 row.attentionProblem(),
+                row.eraseAfter(),
                 EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
     }
 
@@ -51,6 +59,7 @@ public record ConnectionSummaryDTO(
                 c.getUpdatedAt(),
                 c.credentialsUnreadableSince(),
                 c.getAttentionProblem(),
+                c.getEraseAfter(),
                 EntityTagPrecondition.format(Long.toString(c.getLifecycleGeneration())));
     }
 }

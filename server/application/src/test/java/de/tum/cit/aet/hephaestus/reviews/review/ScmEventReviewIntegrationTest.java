@@ -2729,9 +2729,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         static final Fetch FREE = new Fetch(false, false);
     }
 
-    /** Records each source read and occasion pin of the item, which can fetch from the provider. */
+    /** Records each source read and the first occasion pin of the item, which can fetch from the provider. */
     private List<Fetch> observeFetches(ItemRef item) {
         var fetches = new CopyOnWriteArrayList<Fetch>();
+        var pinned = new AtomicBoolean();
         doAnswer(call -> {
                     fetches.add(fetch(item.workspaceId()));
                     return call.callRealMethod();
@@ -2739,7 +2740,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .when(productItems)
                 .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any(), isNull());
         doAnswer(call -> {
-                    fetches.add(fetch(item.workspaceId()));
+                    // The write pins the item once more under the workspace row. That pin reads only stored rows.
+                    if (pinned.compareAndSet(false, true)) fetches.add(fetch(item.workspaceId()));
                     return call.callRealMethod();
                 })
                 .when(productItems)

@@ -8,6 +8,7 @@ import {
 	standInRequest,
 } from "@/stories/confirm-by-keyboard";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
+import { daysAfter } from "@/stories/story-clock";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
 import { WorkspaceSlackConnectionSettings } from "./WorkspaceSlackConnectionSettings";
@@ -19,6 +20,19 @@ const onRejectedDisconnect = fn(async () => {
 });
 
 const onRetryScopes = fn();
+
+const onConnect = fn();
+const onEraseNow = fn(async () => undefined);
+const onRejectedErasure = fn(async () => {
+	throw new Error("Another Slack connection is live");
+});
+
+const removed = {
+	state: "disconnected",
+	onConnect,
+	pending: false,
+	erasure: { eraseAfter: daysAfter(6), onEraseNow, pending: false },
+} as const;
 
 const connected = {
 	state: "connected",
@@ -125,6 +139,95 @@ export const WithoutConnectionId = meta.story({
 
 export const NotConnected = meta.story({
 	args: { state: "disconnected", onConnect: fn(), pending: false },
+});
+
+/**
+ * Someone removed the app in Slack. The card names the erasure date and both ways out: connect the same
+ * Slack workspace again, or erase the data now, which asks first.
+ */
+export const RemovedInSlack = meta.story({
+	args: removed,
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText(/^Slack data is erased on /u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Connect Slack workspace" }));
+		await expect(onConnect).toHaveBeenCalledOnce();
+		await userEvent.click(canvas.getByRole("button", { name: "Erase now" }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Erase Slack data now?" });
+		await expectSettledVisible(dialog);
+		await expect(onEraseNow).not.toHaveBeenCalled();
+		await userEvent.click(within(dialog).getByRole("button", { name: "Erase Slack data" }));
+		await expect(onEraseNow).toHaveBeenCalledOnce();
+		await expectDismissed("alertdialog");
+	},
+});
+
+/** The page's part: the data is erased, and the page reads no date before the request resolves. */
+function ErasureThatEnds() {
+	const [state, setState] = useState<"waiting" | "erasing" | "erased">("waiting");
+	return (
+		<WorkspaceSlackConnectionSettings
+			{...removed}
+			erasure={
+				state === "erased"
+					? undefined
+					: {
+							...removed.erasure,
+							pending: state === "erasing",
+							onEraseNow: async () => {
+								setState("erasing");
+								await onEraseNow();
+								await standInRequest();
+								setState("erased");
+							},
+						}
+			}
+		/>
+	);
+}
+
+/** Erasing from the keyboard. The notice, its control and the dialog leave, and focus goes to the control beside it. */
+export const EraseNowByKeyboard = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: () => <ErasureThatEnds />,
+	play: async ({ canvas, userEvent }) => {
+		const dialog = await openConfirmByKeyboard(
+			canvas.getByRole("button", { name: "Erase now" }),
+			"Erase Slack data now?",
+		);
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Erase Slack data" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(onEraseNow).toHaveBeenCalledOnce();
+		await expectPendingKeepsFocus(dialog, "Erasing…");
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("button", { name: /Connect Slack workspace/u })).toHaveFocus(),
+		);
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
+		await expect(canvas.queryByText(/^Slack data is erased on /u)).toBeNull();
+	},
+});
+
+/** An erasure that fails keeps the dialog open, so the admin can try again from where they were. */
+export const EraseNowRejected = meta.story({
+	args: { ...removed, erasure: { ...removed.erasure, onEraseNow: onRejectedErasure } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Erase now" }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Erase Slack data now?" });
+		await expectSettledVisible(dialog);
+		await userEvent.click(within(dialog).getByRole("button", { name: "Erase Slack data" }));
+		await expect(onRejectedErasure).toHaveBeenCalledOnce();
+		await expect(screen.getByRole("alertdialog", { name: "Erase Slack data now?" })).toBeVisible();
+	},
+});
+
+/** Slack was turned off on the instance while data waits: nothing can erase it, so the card offers no erasure. */
+export const RemovedAndNotEnabled = meta.story({
+	args: { state: "not-enabled", eraseAfter: daysAfter(6) },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/^Slack data is erased on /u)).toBeVisible();
+		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
+	},
 });
 
 /** This instance has not enabled Slack: the card offers no install, and says why. */

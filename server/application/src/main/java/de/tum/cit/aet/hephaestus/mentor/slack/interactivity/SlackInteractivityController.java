@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.interactivity;
 
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackRequestSignatures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,17 +37,17 @@ public class SlackInteractivityController {
 
     private static final Logger log = LoggerFactory.getLogger(SlackInteractivityController.class);
 
-    private final SlackSignatureVerifier verifier;
+    private final SlackRequestSignatures signatures;
     private final SlackRequestReplayGuard replayGuard;
     private final SlackInteractivityHandler handler;
     private final ObjectMapper objectMapper;
 
     public SlackInteractivityController(
-            SlackSignatureVerifier verifier,
+            SlackRequestSignatures signatures,
             SlackRequestReplayGuard replayGuard,
             SlackInteractivityHandler handler,
             ObjectMapper objectMapper) {
-        this.verifier = verifier;
+        this.signatures = signatures;
         this.replayGuard = replayGuard;
         this.handler = handler;
         this.objectMapper = objectMapper;
@@ -68,9 +68,9 @@ public class SlackInteractivityController {
         }
         String timestamp = headers.getFirst("X-Slack-Request-Timestamp");
         String signature = headers.getFirst("X-Slack-Signature");
-        SlackSignatureVerifier.Verification verification =
-                verifier.check(timestamp, signature, rawBody, Instant.now().getEpochSecond());
-        if (verification.status() != SlackSignatureVerifier.Verification.Status.VALID) {
+        SlackRequestSignatures.Verification verification =
+                signatures.check(timestamp, signature, rawBody, Instant.now().getEpochSecond());
+        if (verification.status() != SlackRequestSignatures.Verification.Status.VALID) {
             log.warn(
                     "Slack interactivity rejected: status={}, driftSeconds={}",
                     verification.status(),

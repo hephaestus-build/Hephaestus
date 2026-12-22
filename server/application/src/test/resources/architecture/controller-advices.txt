@@ -34,7 +34,6 @@ ReviewScheduleController <- ReviewScheduleControllerAdvice -2147483648
 SlackChannelAdminController <- SlackChannelControllerAdvice -2147483648
 SlackInteractivityController <- SlackChannelControllerAdvice -2147483648
 SlackPersonalContextController <- SlackChannelControllerAdvice -2147483648
-SlackScopesController <- SlackChannelControllerAdvice -2147483648
 SlackUserPreferencesUserController <- SlackChannelControllerAdvice -2147483648
 SlackWorkspaceUserPreferencesController <- SlackChannelControllerAdvice -2147483648
 SyncController <- SyncControllerAdvice -2147483648

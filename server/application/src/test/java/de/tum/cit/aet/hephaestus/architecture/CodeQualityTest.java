@@ -501,8 +501,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // runtime proof must leave these actions for a replica that can settle them.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
-                    "SlackTokenAnswerRecorder", // Breaks the Slack client -> this recorder -> removal -> Slack
-                    // connection strategy -> Slack client cycle; the removal is also server-only
                     "SlackPostAdapter", // Breaks the executor -> its adapters -> this adapter -> projector ->
                     // executor cycle; the projector exists only with Slack (@ConditionalOnProperty)
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty

@@ -63,9 +63,6 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Mock
     private ConnectionAdminService admin;
 
-    @Mock
-    private ConnectionLifecycle connectionLifecycle;
-
     private FakeStrategy githubStrategy;
     private FakeStrategy gitlabStrategy;
     private ConnectionController controller;
@@ -91,7 +88,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         githubStrategy = new FakeStrategy(IntegrationKind.GITHUB);
         gitlabStrategy = new FakeStrategy(IntegrationKind.GITLAB);
         controller = new ConnectionController(
-                admin, connectionLifecycle, strategies(githubStrategy, gitlabStrategy), BROWSER_BINDING, PUBLIC_URLS);
+                admin, strategies(githubStrategy, gitlabStrategy), BROWSER_BINDING, PUBLIC_URLS);
     }
 
     private static ConnectionStrategies strategies(ConnectionStrategy... strategies) {
@@ -169,8 +166,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         Connection saved = newConnection(99L, 17L, IntegrationKind.OUTLINE, "team-1", IntegrationState.ACTIVE);
         when(admin.createInlineConnection(17L, IntegrationKind.OUTLINE, install, 42L))
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, true));
-        var withOutline =
-                new ConnectionController(admin, connectionLifecycle, strategies(outline), BROWSER_BINDING, PUBLIC_URLS);
+        var withOutline = new ConnectionController(admin, strategies(outline), BROWSER_BINDING, PUBLIC_URLS);
         var workspace = ctx(17L);
 
         var response = withOutline.createConnection(
@@ -206,7 +202,7 @@ class ConnectionControllerTest extends BaseUnitTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         ArgumentCaptor<Cause> req = ArgumentCaptor.forClass(Cause.class);
-        verify(connectionLifecycle).disconnect(same(c), req.capture(), same(githubStrategy), any());
+        verify(admin).disconnect(same(c), req.capture(), same(githubStrategy), any());
         assertThat(req.getValue().eventType()).isEqualTo("DISCONNECT");
         assertThat(req.getValue().actorKind()).isEqualTo("ADMIN");
     }
@@ -219,7 +215,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         controller.disconnectConnection(
                 ctx(42L), 7L, ConnectionSummaryDTO.from(c).etag());
 
-        verify(connectionLifecycle).disconnect(same(c), any(), isNull(), any());
+        verify(admin).disconnect(same(c), any(), isNull(), any());
     }
 
     @Test

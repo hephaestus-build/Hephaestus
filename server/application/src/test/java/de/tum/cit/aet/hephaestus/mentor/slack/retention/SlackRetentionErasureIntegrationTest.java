@@ -6,6 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
@@ -84,6 +89,9 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository identityProviderRepository;
 
     @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     private Workspace workspace;
@@ -145,6 +153,26 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT count(*) FROM slack_message WHERE slack_ts = 'freshmsg.1'", Long.class))
                 .isEqualTo(1L);
+    }
+
+    @Test
+    void shouldKeepTheWorkspacesRetentionWhileTheDataOfARemovedAppWaits() {
+        var removed = new Connection(workspace.getId(), IntegrationKind.SLACK, "T1", new SlackConfig("T1", null, 10));
+        ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
+        connections.saveAndFlush(removed);
+        assertThat(slackRetentionSweeper.retentionByWorkspace()).containsEntry(workspace.getId(), Duration.ofDays(10));
+        // Older than the workspace's limit, and younger than the default of 30 days.
+        Instant aged = Instant.now().minus(Duration.ofDays(20));
+        insertThread("C1", "aged-root", tsOf(aged));
+        insertMessage("agedmsg.1", "aged-root", aged);
+        insertThread("C1", "fresh-root", tsOf(Instant.now()));
+        insertMessage("freshmsg.1", "fresh-root", Instant.now());
+
+        slackRetentionSweeper.sweepNow();
+
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT slack_ts FROM slack_message WHERE workspace_id = ?", String.class, workspace.getId()))
+                .containsExactly("freshmsg.1");
     }
 
     @Test

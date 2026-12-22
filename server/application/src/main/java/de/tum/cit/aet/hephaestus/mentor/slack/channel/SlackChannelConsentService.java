@@ -351,8 +351,14 @@ public class SlackChannelConsentService {
      * {@code channel_archive} / {@code channel_left} (and the {@code group_*} equivalents): stop ingestion but
      * keep stored data. Active channels pause; an activation in progress fails and must be retried after the
      * channel is available again.
+     *
+     * <p>An event from before an admin last asked for the channel describes the time before that request, so it changes
+     * nothing. The sync pauses the channel if Slack still does not let Hephaestus read it.
+     *
+     * @param occurredAt when the channel became unavailable, or null when Slack names no time
      */
-    public void pauseForPlatformEvent(long workspaceId, String slackChannelId, String reason) {
+    public void pauseForPlatformEvent(
+            long workspaceId, String slackChannelId, @Nullable Instant occurredAt, String reason) {
         runInTx(() -> {
             if (!DeliveryInbox.current().claim("slack.channel.pause." + workspaceId + "." + slackChannelId)) return;
             SlackMonitoredChannel channel = monitoredChannelRepository
@@ -361,6 +367,8 @@ public class SlackChannelConsentService {
             if (channel == null) return;
             var from = channel.getConsentState();
             if (from != ConsentState.ACTIVE && from != ConsentState.ACTIVATING) return;
+            var requestedAt = consentEventRepository.findLatestReadRequestTime(workspaceId, slackChannelId);
+            if (occurredAt != null && requestedAt != null && occurredAt.isBefore(requestedAt)) return;
             var next = from == ConsentState.ACTIVATING ? ConsentState.FAILED : ConsentState.PAUSED;
             channel.setConsentState(next);
             monitoredChannelRepository.save(channel);

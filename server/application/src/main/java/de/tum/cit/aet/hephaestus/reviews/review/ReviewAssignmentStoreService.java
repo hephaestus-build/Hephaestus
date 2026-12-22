@@ -246,12 +246,16 @@ public class ReviewAssignmentStoreService
             long workspaceId, ReviewAssignmentId id, String reason, String message, @Nullable UUID failedBy) {
         boolean terminalFailure = failedBy != null;
         var review = reviews.lockByIdAndWorkspaceId(id.reviewId(), workspaceId).orElseThrow();
+        // The resumed composition of an ended review settles again. That review already recorded its gaps.
+        if (terminalFailure && review.getStatus().isTerminal()) return;
         if (review.getStatus().isTerminal() || (!terminalFailure && review.isCancelRequested()))
             throw new IllegalStateException("This review no longer accepts withholding.");
         if (message.length() > 1000)
             throw new IllegalArgumentException("Use a withholding detail of at most 1000 characters.");
-        var member = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId())
-                .orElseThrow();
+        var listed = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId());
+        // An erased result takes the membership that reused it, and the review still settles.
+        if (terminalFailure && listed.isEmpty()) return;
+        var member = listed.orElseThrow();
         if (member.getState() != ReviewItemState.LISTED
                 && !(terminalFailure && member.getState() == ReviewItemState.STAGED)) return;
         // A practice is staged while its attempt runs (ADR 0063), so the bound invocation may end one as soon as it

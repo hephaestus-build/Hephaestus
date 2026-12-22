@@ -105,6 +105,9 @@ class SlackWorkspaceUserPreferencesController extends SlackUserPreferencesContro
             JwtAuthenticationToken auth,
             @Valid @RequestBody UpdateSlackUserPreferencesRequestDTO request) {
         return ResponseEntity.ok(service.updateChannelMessagesAllowed(
-                workspace.id(), accountId(auth), Boolean.TRUE.equals(request.channelMessagesAllowed())));
+                workspace.id(),
+                accountId(auth),
+                Boolean.TRUE.equals(request.channelMessagesAllowed()),
+                request.bindingRevision()));
     }
 }

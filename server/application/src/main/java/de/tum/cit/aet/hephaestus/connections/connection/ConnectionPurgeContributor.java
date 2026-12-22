@@ -54,7 +54,7 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                 .filter(c -> c.getState() == IntegrationState.UNINSTALLED && c.getProviderTeardownRequestedAt() != null)
                 .forEach(this::tearDownPending);
         for (Connection c : connections) {
-            if (c.getState() == IntegrationState.UNINSTALLED) {
+            if (c.getState() == IntegrationState.UNINSTALLED && c.getEraseAfter() == null) {
                 continue;
             }
             var cause = new Cause(

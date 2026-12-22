@@ -4,10 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -21,12 +23,13 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Transactional(readOnly = true)
-class SlackWorkspaceResolver implements SlackBindings {
+class SlackWorkspaceResolver implements SlackStoredBindings {
 
     private final ConnectionRepository connections;
     private final ConnectionQueries queries;
     private final ActiveConnectionGuard activeConnections;
     private final WorkspaceSummaryQuery workspaces;
+    private final ConnectionMetadataQuery metadata;
 
     @Override
     public List<IntegrationRef> findActiveRefs(long workspaceId) {
@@ -43,10 +46,25 @@ class SlackWorkspaceResolver implements SlackBindings {
     }
 
     @Override
+    public Optional<String> findStoredTeamId(long workspaceId) {
+        return storedConfig(workspaceId).map(SlackConfig::teamId);
+    }
+
+    @Override
+    public Optional<Instant> removedAt(long workspaceId) {
+        return Optional.ofNullable(connections.findRemovedAt(workspaceId, IntegrationKind.SLACK));
+    }
+
+    @Override
     public int retentionDays(long workspaceId) {
-        return activeConfig(workspaceId)
+        return storedConfig(workspaceId)
                 .map(SlackConfig::retentionDaysOrDefault)
                 .orElse(SlackConfig.DEFAULT_RETENTION_DAYS);
+    }
+
+    @Override
+    public Optional<String> findBotUserId(long workspaceId) {
+        return activeConfig(workspaceId).map(SlackConfig::botUserId);
     }
 
     private Optional<SlackConfig> activeConfig(long workspaceId) {
@@ -56,9 +74,36 @@ class SlackWorkspaceResolver implements SlackBindings {
                 .map(SlackConfig.class::cast);
     }
 
+    private Optional<SlackConfig> storedConfig(long workspaceId) {
+        return activeConfig(workspaceId)
+                .or(() -> queries.findAwaitingErasure(workspaceId, IntegrationKind.SLACK).stream()
+                        .map(ConnectionQueries.ConnectionView::config)
+                        .filter(SlackConfig.class::isInstance)
+                        .map(SlackConfig.class::cast)
+                        .findFirst());
+    }
+
     @Override
     public Optional<Long> resolveWorkspaceId(String teamId) {
         return activeConnections.findOwner(IntegrationKind.SLACK, teamId);
+    }
+
+    @Override
+    public Optional<Long> resolveRemovedWorkspaceId(String teamId) {
+        if (teamId.isBlank()) return Optional.empty();
+        List<Long> owners = connections.findWorkspaceIdsAwaitingErasure(IntegrationKind.SLACK, teamId);
+        return owners.size() == 1 ? Optional.of(owners.getFirst()) : Optional.empty();
+    }
+
+    @Override
+    public List<Long> findRemovedWorkspaceIds() {
+        return connections.findWorkspaceIdsAwaitingErasure(IntegrationKind.SLACK);
+    }
+
+    @Override
+    public Optional<Instant> activeSince(long workspaceId) {
+        return queries.findActive(workspaceId, IntegrationKind.SLACK)
+                .flatMap(connection -> metadata.latestActivation(workspaceId, connection.id()));
     }
 
     @Override
@@ -72,5 +117,23 @@ class SlackWorkspaceResolver implements SlackBindings {
     @Transactional
     public <T> Optional<T> whileConnected(long workspaceId, String teamId, Supplier<T> work) {
         return activeConnections.whileActive(workspaceId, IntegrationKind.SLACK, teamId, work);
+    }
+
+    @Override
+    @Transactional
+    public <T> Optional<T> whileStored(long workspaceId, String teamId, Supplier<T> work) {
+        Optional<Long> connectionId = queries.findActive(workspaceId, IntegrationKind.SLACK)
+                .map(ConnectionQueries.ConnectionSnapshot::id)
+                .or(() -> queries.findAwaitingErasure(workspaceId, IntegrationKind.SLACK).stream()
+                        .filter(view -> teamId.equals(view.instanceKey()))
+                        .map(ConnectionQueries.ConnectionView::id)
+                        .findFirst());
+        if (connectionId.isEmpty()) return Optional.empty();
+        connections.acquireLifecycleLock(connectionId.get(), workspaceId);
+        // A removal, a reconnect or the erasure can have committed while this waited. Only the erasure ends the work.
+        if (!resolveWorkspaceId(teamId)
+                .or(() -> resolveRemovedWorkspaceId(teamId))
+                .equals(Optional.of(workspaceId))) return Optional.empty();
+        return Optional.ofNullable(work.get());
     }
 }

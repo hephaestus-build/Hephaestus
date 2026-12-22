@@ -160,7 +160,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
                 .resideInAnyPackage(
-                        "..connections.scm.github.app..", "..work.scm.github.app..", "..mentor.slack.connect..")
+                        "..connections.scm.github.app..", "..work.scm.github.app..", "..connections.slack..")
                 .orShould()
                 .haveFullyQualifiedName(GitLabWebhookClient.class.getName())
                 .orShould()

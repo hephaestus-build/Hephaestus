@@ -2,10 +2,18 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +43,9 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     private ConversationEntryService entries;
 
     @Autowired
+    private ConversationSearch searches;
+
+    @Autowired
     private ConversationEntryRepository entryRepository;
 
     @Autowired
@@ -45,6 +56,12 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private ConversationContextPathBuilder paths;
+
+    @Autowired
+    private ConversationSituation situations;
+
+    @Autowired
+    private ConnectionRepository connections;
 
     private Workspace workspace;
     private Conversation main;
@@ -59,8 +76,16 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     /** Runs one turn to its end: the host's user entry, then {@code answers}, ended as {@code outcome}. */
     private ConversationTurn run(
             ConversationTurnService.Submission submission, ConversationTurn.Status outcome, String... answers) {
+        return end(claim(submission), outcome, answers);
+    }
+
+    private ConversationTurn claim(ConversationTurnService.Submission submission) {
         ConversationTurn turn = claims.claimNext().orElseThrow();
         assertThat(turn.getId()).isEqualTo(submission.turn().getId());
+        return turn;
+    }
+
+    private ConversationTurn end(ConversationTurn turn, ConversationTurn.Status outcome, String... answers) {
         List<JsonNode> appended = new ArrayList<>();
         appended.add(ConversationLedgerFixtures.user(
                 ConversationLedgerFixtures.piId(),
@@ -102,10 +127,7 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     }
 
     private ConversationTurn nextTurn() {
-        ConversationTurnService.Submission next = ask(main, "Next question");
-        ConversationTurn turn = claims.claimNext().orElseThrow();
-        assertThat(turn.getId()).isEqualTo(next.turn().getId());
-        return turn;
+        return claim(ask(main, "Next question"));
     }
 
     private static List<String> texts(List<ObjectNode> path) {
@@ -220,6 +242,78 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
         assertThat(path).hasSize(4).noneMatch(text -> text.startsWith("summary:"));
         assertThat(path.get(0)).endsWith(" App question");
         assertThat(path.get(1)).isEqualTo("App answer");
+    }
+
+    @Test
+    void shouldWithholdSlackAndEarlierAnswersFromTheModelWhileTheDataOfARemovedAppWaits() {
+        run(ask(main, "Early app question"), ConversationTurn.Status.DONE, "Early app answer");
+        run(askInSlack("Slack question"), ConversationTurn.Status.DONE, "Slack answer");
+        var running = claim(ask(main, "Running app question"));
+        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, "T", new SlackConfig("T", null, null));
+        ConnectionFixtures.removeAndKeepData(slack, Instant.now().plus(Duration.ofDays(7)));
+        slack = connections.saveAndFlush(slack);
+        end(running, ConversationTurn.Status.DONE, "Running app answer");
+        run(ask(main, "Later app question"), ConversationTurn.Status.DONE, "Later app answer");
+
+        var turn = nextTurn();
+        var path = texts(paths.forTurn(workspace.getId(), turn.getId(), BERLIN).entries());
+
+        assertThat(path).hasSize(4);
+        assertThat(path.get(0)).endsWith(" Early app question");
+        assertThat(path.get(1)).endsWith(" Running app question");
+        assertThat(path.get(2)).endsWith(" Later app question");
+        assertThat(path.get(3)).isEqualTo("Later app answer");
+        assertThat(found(turn, "slack")).isEmpty();
+        assertThat(found(turn, "early")).containsExactly("Early app question");
+
+        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        connections.saveAndFlush(slack);
+
+        assertThat(texts(paths.forTurn(workspace.getId(), turn.getId(), BERLIN).entries()))
+                .hasSize(8)
+                .contains("Early app answer", "Slack answer", "Running app answer");
+        assertThat(found(turn, "slack")).hasSize(2);
+    }
+
+    @Test
+    void shouldQuoteNoEarlierAnswerAndCountNoSlackMessageWhileTheDataOfARemovedAppWaits() {
+        var early = run(ask(main, "Early app question"), ConversationTurn.Status.DONE, "Early app answer");
+        UUID answer = entryRepository
+                .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
+                        workspace.getId(), early.getId(), ConversationEntry.Kind.ANSWER)
+                .getLast()
+                .getId();
+        var thread = conversations.openThread(workspace.getId(), answer);
+        run(askInSlack("Slack question"), ConversationTurn.Status.DONE, "Slack answer");
+        var inThread = claim(ask(thread, "Why?"));
+        assertThat(situation(inThread)).contains("Early app answer", "The main conversation has 2 newer messages");
+
+        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, "T", new SlackConfig("T", null, null));
+        ConnectionFixtures.removeAndKeepData(slack, Instant.now().plus(Duration.ofDays(7)));
+        connections.saveAndFlush(slack);
+
+        assertThat(situation(inThread))
+                .contains("(its words are not available)", "The main conversation has no newer message.")
+                .doesNotContain("Early app answer");
+        end(inThread, ConversationTurn.Status.DONE, "Thread answer");
+        assertThat(situation(nextTurn()))
+                .contains("- On a message whose words are not available: ")
+                .doesNotContain("Early app answer");
+    }
+
+    private String situation(ConversationTurn turn) {
+        return situations.render(workspace.getId(), turn.getId(), BERLIN);
+    }
+
+    private List<String> found(ConversationTurn turn, String words) {
+        return searches
+                .searchForTurn(
+                        workspace.getId(),
+                        turn.getId(),
+                        new ConversationSearch.SearchQuery(words, ConversationSearch.SearchScope.MAIN, null, null, 10))
+                .stream()
+                .map(ConversationSearch.SearchHit::excerpt)
+                .toList();
     }
 
     @Test

@@ -95,14 +95,16 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     /**
      * The conversation that each piece's first posted chat copy was shown in, to the piece's own developer, and the
      * words that its answer shows for the piece, read from the answer ({@code conversation_receipt_words}) and never
-     * from the copy: once the answer is redacted, they are none. A piece without such a copy is absent.
+     * from the copy: once the answer is redacted, they are none. {@code turnAt} is when the turn of that answer began.
+     * A piece without such a copy is absent.
      */
     @Query(value = """
         SELECT DISTINCT ON (c.feedback_id) c.feedback_id AS "feedbackId",e.conversation_id AS "conversationId",
           conversation_receipt_words(c.workspace_id,c.feedback_id,c.conversation_entry_id,c.conversation_turn_id)
-            AS "words"
+            AS "words",t.created_at AS "turnAt"
         FROM feedback_copy c
         JOIN conversation_entry e ON e.id=c.conversation_entry_id AND e.workspace_id=c.workspace_id
+        LEFT JOIN conversation_turn t ON t.id=e.turn_id AND t.workspace_id=e.workspace_id
         JOIN conversation mc ON mc.id=e.conversation_id AND mc.workspace_id=e.workspace_id
         JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
         WHERE c.workspace_id=:workspaceId AND c.feedback_id IN (:feedbackIds)
@@ -120,6 +122,9 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
 
         @Nullable
         String getWords();
+
+        @Nullable
+        Instant getTurnAt();
     }
 
     @Query(

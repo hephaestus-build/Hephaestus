@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;
@@ -12,26 +11,25 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ConversationFeedbackErasureAdapter implements ConversationFeedbackErasure {
-    private final PracticesPrivacyRepository rows;
     private final DerivedResultEraser eraser;
 
     @Override
     @Transactional
     public int eraseForThreads(long ws, Collection<Long> threads) {
         if (threads.isEmpty()) return 0;
-        return eraser.erase(ws, rows.conversationResultIdsForThreads(ws, threads), AdviceStaleCause.WITHDRAWAL);
+        return eraser.erase(ws, ErasedWork.THREADS.from(threads));
     }
 
     @Override
     @Transactional
     public int expireForThreads(long ws, Collection<Long> threads) {
         if (threads.isEmpty()) return 0;
-        return eraser.erase(ws, rows.conversationResultIdsForThreads(ws, threads), AdviceStaleCause.RETENTION);
+        return eraser.expire(ws, ErasedWork.THREADS.from(threads));
     }
 
     @Override
     @Transactional
     public int eraseConversationFeedbackAboutUser(long ws, long account) {
-        return eraser.erase(ws, rows.conversationResultIdsForDeveloper(ws, account), AdviceStaleCause.WITHDRAWAL);
+        return eraser.erase(ws, ErasedWork.THREADS.about(account));
     }
 }

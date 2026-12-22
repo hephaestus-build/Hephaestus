@@ -18,8 +18,7 @@ public record ProviderResourceRepairView(
         String resourceId,
         @Nullable String ownershipHash,
         ProviderResourceRepair.State state,
-        Instant createdAt,
-        @Nullable String observedTeamId) {
+        Instant createdAt) {
     public Resource resource() {
         return new Resource(kind, origin, resourceType, parentId, resourceId, ownershipHash);
     }
