@@ -53,12 +53,16 @@ A later send can still need a check, for example a reply to a Slack question fro
 
    - If a Slack reply is missing, tell the person to ask again.
    - If feedback on the work is missing, request a new review.
-   - If a comment still shows feedback that was withdrawn, or old words, follow [Withdraw the comment in the web app](./remove-feedback-from-a-provider#withdraw-the-comment-in-the-web-app).
-     Its step 4 covers a comment that does not change.
-   - If a Slack channel shows **Activation failed**, its announcement was not posted.
+   - If a comment still shows feedback that was withdrawn, open the feedback in the web app and select **Retry withdrawal**.
+     If the button is missing or the comment does not change, [find and delete the comment](./remove-feedback-from-a-provider#find-every-copy).
+   - If a comment shows old words, check whether they are still right.
+     If they are wrong, [withdraw the comment](./remove-feedback-from-a-provider#withdraw-the-comment-in-the-web-app).
+   - If a Slack channel shows **Activation failed**, Hephaestus could not confirm its announcement.
+     The announcement can still be in the channel, and a retry looks for it first.
      In Slack, check that the Hephaestus app is in the channel, and add it if it is missing.
      Then a workspace admin selects **Retry activation** on the channel.
-   - If a Slack channel shows **Not started**, no action is necessary. Hephaestus joins the channel when a workspace admin activates it.
+   - If a Slack channel shows **Not started**, ask a workspace admin whether it was active before the restore.
+     If it was, the admin activates it again.
 
 ### Stop the checks
 

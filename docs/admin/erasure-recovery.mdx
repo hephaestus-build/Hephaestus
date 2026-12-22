@@ -804,13 +804,17 @@ It does not quote the manifest or the identities.
    - For `ERASURE_INCOMPLETE` after `person_data.restricted_sweep.deferred` records, the sweep could not repair the store that `person_data.store` names.
      Correct the cause that `error.type` names, then restart the recovery Pod. The sweep repairs only the data that is still left.
    - For another reason, correct the manifest, or complete the unfinished erasure.
+
+   If the correction needs another release or other chart values, do these steps instead of steps 3 to 5:
+
+   - Do steps 1, 2 and 5 of [Return to normal operation](#return-to-normal-operation).
+     Otherwise, the Helm upgrade can fail with a conflict on the patched Deployment.
+   - Upgrade with `server.stopped=true`.
+     For another release, also set `migration.enabled=true`, and wait until its migration Job is `Complete`.
+   - [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) again.
 3. Replace the Secret with the corrected manifest.
 4. Delete the recovery Pod, so that the Deployment starts it again with the corrected manifest.
 5. Wait for the recovery Pod, as step 4 of the recovery start describes.
-
-If the correction needs another release or other chart values, do steps 1, 2 and 5 of [Return to normal operation](#return-to-normal-operation) before the Helm upgrade.
-Otherwise, the upgrade can fail with a conflict on the patched Deployment.
-Keep `server.stopped=true` in that upgrade, and then [start the server with the recovery profile](#start-the-server-with-the-recovery-profile) again.
 
 Do not remove the recovery profile to continue past the failure.
 
@@ -823,6 +827,10 @@ The log has no `restore.hold.raised` or `restore.hold.kept` record after the com
 
 1. Keep the other servers stopped and external egress denied.
 2. Read the startup error of the Pod, and correct its cause.
+   Another release or other chart values can be necessary.
+   Then follow step 2 of the section above instead of the next steps.
 3. Delete the recovery Pod, so that the Deployment starts it again. The facts that it replayed do not replay again.
-4. Run the queries of step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
-   Use their result, not the audit log. The audit log can show that silent mode was turned on by an attempt that failed.
+4. Wait for the recovery Pod, as step 4 of the recovery start describes.
+5. Continue with [Return to normal operation](#return-to-normal-operation).
+   In its step 4, use the result of the queries, not the audit log.
+   The audit log can show that silent mode was turned on by an attempt that failed.
