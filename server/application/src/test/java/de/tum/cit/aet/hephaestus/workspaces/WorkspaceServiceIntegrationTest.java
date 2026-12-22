@@ -10,8 +10,10 @@ import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InvalidWorkspaceSlugException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import java.util.List;
@@ -44,6 +46,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private OrganizationService organizationService;
+
+    @Autowired
+    private PracticeService practiceService;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -238,18 +243,20 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(created.getWorkspaceSlug()).isEqualTo(login);
         assertThat(practices(created)).isNotEmpty();
 
-        // A catalog practice is missing now. A later event of the installation does not bring it back.
-        List<Long> before = practices(created);
-        jdbc.update("UPDATE practice SET slug = 'our-own' WHERE id = ?", before.getFirst());
+        // An admin removes a practice of the catalog. A later event of the installation does not bring it back.
+        List<String> before = practices(created);
+        practiceService.deletePractice(WorkspaceContext.fromWorkspace(created, null, null), before.getFirst());
         assertThat(event.get().getId()).isEqualTo(created.getId());
-        assertThat(practices(created)).isEqualTo(before);
+        assertThat(practices(created)).isEqualTo(before.subList(1, before.size()));
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
     }
 
-    private List<Long> practices(Workspace workspace) {
+    private List<String> practices(Workspace workspace) {
         return jdbc
                 .queryForList(
-                        "SELECT id FROM practice WHERE workspace_id = ? ORDER BY id", Long.class, workspace.getId())
+                        "SELECT slug FROM practice WHERE workspace_id = ? ORDER BY slug",
+                        String.class,
+                        workspace.getId())
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
