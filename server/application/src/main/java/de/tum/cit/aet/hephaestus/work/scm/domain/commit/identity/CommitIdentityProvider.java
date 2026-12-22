@@ -23,15 +23,23 @@ public interface CommitIdentityProvider {
 
     record Batch(Map<Question, Answer> answers, @Nullable Stop stop) {}
 
-    /** The batch ended early for a reason of its credential. A question that it left unanswered spends no attempt. */
+    /** The batch ended early for a reason of its credential. It never uses up the last attempt of a question. */
     sealed interface Stop {}
 
     /** The scope's credential was replaced, removed or became unreadable. Another scope may still answer. */
     record CredentialLost() implements Stop {}
 
-    record Pause(Instant until, CredentialGeneration credential, boolean alreadyStored) implements Stop {
+    record Pause(Instant until, CredentialGeneration credential, Cause cause) implements Stop {
+        public enum Cause {
+            THROTTLE,
+            /** The provider could not be reached. One repository can cause this on every read. */
+            OUTAGE,
+            /** Another read stored this pause before the batch reached its next question. */
+            ALREADY_STORED
+        }
+
         public Pause(Instant until, CredentialGeneration credential) {
-            this(until, credential, false);
+            this(until, credential, Cause.THROTTLE);
         }
     }
 

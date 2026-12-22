@@ -197,6 +197,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
         assertThat(batch.stop()).isInstanceOfSatisfying(Pause.class, pause -> {
             assertThat(pause.credential()).isEqualTo(new CredentialGeneration(10L, 2L));
             assertThat(pause.until()).isAfter(before);
+            assertThat(pause.cause()).isEqualTo(Pause.Cause.OUTAGE);
         });
         verifyNoInteractions(users);
     }

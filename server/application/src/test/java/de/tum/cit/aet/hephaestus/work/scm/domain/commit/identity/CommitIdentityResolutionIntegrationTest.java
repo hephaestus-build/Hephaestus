@@ -161,6 +161,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private IdentityProvider github;
     private Function<Question, @Nullable Answer> provider = question -> null;
     private @Nullable Instant batchDeadline;
+    private Pause.Cause batchCause = Pause.Cause.THROTTLE;
     private @Nullable CommitIdentityResolutionJob job;
 
     /** The workspace that monitors each repository unless a test names another. */
@@ -910,7 +911,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .map(Objects::requireNonNull)
                 .toList();
         resolutions.defer(
-                ids, first.source().connectionId(), first.source().grant().credentialGeneration(), reset);
+                ids,
+                first.source().connectionId(),
+                first.source().grant().credentialGeneration(),
+                reset,
+                false,
+                CommitIdentityResolutionJob.MAX_ATTEMPTS);
         if (rotateAlternate) {
             pauses.pause(
                     alternate,
@@ -1010,7 +1016,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     .filter(question -> question.email().equals(firstEmail))
                     .findFirst()
                     .orElseThrow();
-            return new Batch(Map.of(answered, account), new Pause(reset, generation, true));
+            return new Batch(Map.of(answered, account), new Pause(reset, generation, Pause.Cause.ALREADY_STORED));
         });
         when(adapter.answer(any(), anyLong(), eq(alternate), any(), any())).thenAnswer(call -> {
             Set<Question> questions = call.getArgument(4);
@@ -1171,6 +1177,38 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(until -> assertThat(until.toInstant()).isEqualTo(reset));
         assertThat(attempts()).containsOnly(0);
+    }
+
+    @Test
+    void shouldAnswerTheNextRepositoryWhenTheFirstOneAlwaysFails() throws Exception {
+        User right = user("right");
+        String failing = "failing@example.com";
+        long stuck = commit(repository(), null, null, failing);
+        long healthy = commit(repository(), null, null, EMAIL);
+        seed();
+        provider = question ->
+                question.email().equals(failing) ? outage() : new Answer.Account(id(right), right.getNativeId());
+
+        run(50);
+        assertThat(authorOf(healthy))
+                .as("the outage pauses the credential first")
+                .isNull();
+        endTheWait();
+        run(50);
+
+        assertThat(authorOf(healthy)).isEqualTo(right.getId());
+
+        for (int pass = 0; pass <= CommitIdentityResolutionJob.MAX_ATTEMPTS; pass++) {
+            endTheWait();
+            run(50);
+        }
+        assertThat(jdbc.queryForList(
+                        "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", stuck))
+                .as("an outage never uses up the last attempt")
+                .isNotEmpty()
+                .allSatisfy(row -> assertThat(row)
+                        .containsEntry("state", "PENDING")
+                        .containsEntry("attempts", CommitIdentityResolutionJob.MAX_ATTEMPTS - 1));
     }
 
     @Test
@@ -1341,6 +1379,20 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         return null;
     }
 
+    private @Nullable Answer outage() {
+        batchCause = Pause.Cause.OUTAGE;
+        return throttle(Instant.now().plus(ProviderReply.UNNAMED_WAIT));
+    }
+
+    /** Moves every stored wait into the past, as time would. */
+    private void endTheWait() {
+        Timestamp expired = Timestamp.from(Instant.now().minusSeconds(1));
+        jdbc.update("UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
+        jdbc.update(
+                "UPDATE commit_identity_resolution SET deferred_until = ? WHERE deferred_until > ?", expired, expired);
+        job = null;
+    }
+
     private final class TableProvider implements CommitIdentityProvider {
         @Override
         public IntegrationKind kind() {
@@ -1352,6 +1404,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 String nameWithOwner, long providerId, long scopeId, SourceAccess credential, Set<Question> questions) {
             askedCredentials.add(credential);
             batchDeadline = null;
+            batchCause = Pause.Cause.THROTTLE;
             Map<Question, Answer> answers = new HashMap<>();
             for (var question : questions) {
                 var answer = provider.apply(question);
@@ -1364,7 +1417,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                             ? null
                             : new Pause(
                                     until,
-                                    CredentialGeneration.of(credential.source().grant())));
+                                    CredentialGeneration.of(credential.source().grant()),
+                                    batchCause));
         }
     }
 

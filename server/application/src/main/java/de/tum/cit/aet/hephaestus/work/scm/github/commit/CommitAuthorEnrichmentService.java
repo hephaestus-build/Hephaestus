@@ -543,7 +543,7 @@ public class CommitAuthorEnrichmentService {
                         ? new ProviderReply.Failed(failure.getClass().getSimpleName())
                         : ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now());
                 if (!(reply instanceof ProviderReply.Throttled) && TransientFailures.isTransient(failure)) {
-                    return new CommitActors(actors, Instant.now().plus(ProviderReply.UNNAMED_WAIT));
+                    return new CommitActors(actors, Instant.now().plus(ProviderReply.UNNAMED_WAIT), true);
                 }
             }
             if (reply instanceof ProviderReply.Throttled throttled) return new CommitActors(actors, throttled.until());
@@ -587,10 +587,14 @@ public class CommitAuthorEnrichmentService {
 
     /**
      * The actors that GitHub gave per SHA, and when the scope can retry after a throttle or transport outage. A
-     * question without an answer then waits for that deadline: it is no miss, and spends no attempt.
+     * question without an answer then waits for that deadline: it is no miss.
      */
     public record CommitActors(
-            Map<String, List<CommitActor>> bySha, @Nullable Instant pausedUntil) {
+            Map<String, List<CommitActor>> bySha, @Nullable Instant pausedUntil, boolean outage) {
+        public CommitActors(Map<String, List<CommitActor>> bySha, @Nullable Instant pausedUntil) {
+            this(bySha, pausedUntil, false);
+        }
+
         public boolean paused() {
             return pausedUntil != null;
         }

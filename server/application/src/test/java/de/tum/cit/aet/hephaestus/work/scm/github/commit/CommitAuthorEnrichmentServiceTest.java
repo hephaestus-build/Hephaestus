@@ -353,6 +353,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     refuse(WebClientResponseException.create(503, "Unavailable", new HttpHeaders(), new byte[0], null));
             assertThat(actors.bySha()).isEmpty();
             assertThat(actors.pausedUntil()).isAfter(before);
+            assertThat(actors.outage()).isTrue();
         }
 
         @Test
@@ -383,6 +384,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             var actors = service.fetchCommitActors("owner/repo", 1L, credential, List.of(SHA));
 
             assertThat(actors.paused()).isTrue();
+            assertThat(actors.outage()).isFalse();
             assertThat(actors.pausedUntil()).isAfter(Instant.now().plusSeconds(500));
         }
 

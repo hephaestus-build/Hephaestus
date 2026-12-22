@@ -131,6 +131,7 @@ public class CommitIdentityResolutionJob {
         var triedScopes = new HashSet<Long>();
         List<PendingEmail> unanswered = List.of();
         boolean credentialLost = false;
+        boolean outage = false;
         int reads = 0;
         while (true) {
             var candidates = provider.isEmpty()
@@ -144,7 +145,7 @@ public class CommitIdentityResolutionJob {
                     .orElse(null);
             if (selected == null) {
                 var waiting = reads == 0 ? pendingEmails(repository, false) : unanswered;
-                return new Turn(reads, deferOrMiss(repository, waiting, candidates, reads > 0));
+                return new Turn(reads, deferOrMiss(repository, waiting, candidates, reads > 0, outage));
             }
             if (reads == budget) return new Turn(reads, false);
             if (reads == 0) unanswered = pendingEmails(repository, true);
@@ -166,8 +167,10 @@ public class CommitIdentityResolutionJob {
             var stop = batch.stop();
             if (stop instanceof Pause pause) {
                 var generation = pause.credential();
-                Instant until = pause.alreadyStored() ? pause.until() : bounded(pause.until());
-                if (pause.alreadyStored()
+                boolean alreadyStored = pause.cause() == Pause.Cause.ALREADY_STORED;
+                outage |= pause.cause() == Pause.Cause.OUTAGE;
+                Instant until = alreadyStored ? pause.until() : bounded(pause.until());
+                if (alreadyStored
                         || pauses.pause(selected.scopeId(), generation.connectionId(), generation.generation(), until)
                                 > 0) {
                     pausedThisRun.put(generation, until);
@@ -187,7 +190,8 @@ public class CommitIdentityResolutionJob {
             PendingRepository repository,
             List<PendingEmail> waiting,
             List<RepositoryAccess> candidates,
-            boolean attempted) {
+            boolean attempted,
+            boolean outage) {
         if (candidates.isEmpty() && !attempted) {
             waiting.forEach(this::miss);
             return !waiting.isEmpty();
@@ -195,7 +199,7 @@ public class CommitIdentityResolutionJob {
         if (candidates.stream().allMatch(access -> access.pausedUntil() != null)) {
             candidates.stream()
                     .min(Comparator.comparing(access -> Objects.requireNonNull(access.pausedUntil())))
-                    .ifPresent(access -> defer(repository, waiting, access));
+                    .ifPresent(access -> defer(repository, waiting, access, outage));
         }
         return false;
     }
@@ -258,7 +262,8 @@ public class CommitIdentityResolutionJob {
             CredentialGeneration generation,
             @Nullable Instant pausedUntil) {}
 
-    private void defer(PendingRepository repository, List<PendingEmail> waiting, RepositoryAccess access) {
+    private void defer(
+            PendingRepository repository, List<PendingEmail> waiting, RepositoryAccess access, boolean outage) {
         var due = waiting.stream()
                 .filter(PendingEmail::isDue)
                 .map(PendingEmail::getId)
@@ -266,7 +271,7 @@ public class CommitIdentityResolutionJob {
         if (due.isEmpty()) return;
         var generation = access.generation();
         Instant until = Objects.requireNonNull(access.pausedUntil());
-        resolutions.defer(due, generation.connectionId(), generation.generation(), until);
+        resolutions.defer(due, generation.connectionId(), generation.generation(), until, outage, MAX_ATTEMPTS);
         meterRegistry
                 .counter(ScmMetrics.COMMIT_IDENTITY_RESOLUTIONS, "outcome", "deferred")
                 .increment(due.size());

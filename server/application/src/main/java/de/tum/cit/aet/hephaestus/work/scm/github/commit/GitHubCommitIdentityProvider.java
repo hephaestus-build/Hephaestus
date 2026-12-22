@@ -48,7 +48,10 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
         }
         var pause = until == null
                 ? null
-                : new Pause(until, CredentialGeneration.of(credential.source().grant()));
+                : new Pause(
+                        until,
+                        CredentialGeneration.of(credential.source().grant()),
+                        actors.outage() ? Pause.Cause.OUTAGE : Pause.Cause.THROTTLE);
         return new Batch(answers, pause);
     }
 

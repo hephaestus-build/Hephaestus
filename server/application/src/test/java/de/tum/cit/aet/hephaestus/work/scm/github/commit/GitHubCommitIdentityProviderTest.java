@@ -136,6 +136,16 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldSayThatAnOutageStoppedTheRead() {
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(1));
+        when(commits.fetchCommitActors("o/r", 9L, credential, List.of(SHA)))
+                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), deadline, true));
+
+        assertThat(provider.answer("o/r", 1L, 9L, credential, Set.of(QUESTION)).stop())
+                .isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L), Pause.Cause.OUTAGE));
+    }
+
+    @Test
     void shouldDeferAnEmailThatAThrottledCommitLeftWithoutAnAnswerAndAnswerTheNamedOne() {
         var local = new User();
         local.setId(3L);

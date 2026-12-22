@@ -28,8 +28,10 @@ The correction job runs by default.
    - `erased`: the provider named an erased account, so the links are cleared.
    - `skipped`: another attempt already finished the email. No link changed.
    - `retry` and `unanswered`: no answer came. No link changed. After 5 attempts, the email leaves the queue.
-   - `deferred`: the provider limited its rate or could not be reached, so the email waits and spends no attempt.
-     After a rate limit, the email waits until the provider's reset. After a 5xx reply, a timeout, or a failed connection, it waits five minutes.
+   - `deferred`: the provider limited its rate or could not be reached, so the email waits.
+     After a rate limit, the email waits until the provider's reset and spends no attempt.
+     After a 5xx reply, a timeout, or a failed connection, it waits five minutes.
+     Such a failure spends an attempt, but never the last one. So the other repositories of the connection get their turn first.
      The wait is at least five minutes and at most 24 hours. The upper limit keeps a bad provider clock from parking the queue indefinitely.
      Every server keeps the credential's wait, even when the provider answered every email in a batch.
      The job can read a shared repository through another active connection with no pause.
