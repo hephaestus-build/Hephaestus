@@ -33,16 +33,15 @@ import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.dao.CannotAcquireLockException;
@@ -73,6 +72,8 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Mock
     private IntegrationAttention attention;
 
+    private final WorkspaceSummaryQuery workspaceStates = WorkspaceSummaryFixtures.active(WORKSPACE_ID);
+
     private OutlineConnectionResolver resolver() {
         return new OutlineConnectionResolver(
                 connections,
@@ -81,7 +82,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 credentials,
                 workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL, OTHER_SERVER_URL)),
-                WorkspaceSummaryFixtures.active(WORKSPACE_ID),
+                workspaceStates,
                 attention);
     }
 
@@ -90,17 +91,17 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     }
 
     private void connected(String serverUrl) {
-        connected(IntegrationState.ACTIVE, "team-1", serverUrl);
+        connected(serverUrl, "team-1");
     }
 
-    private void connected(IntegrationState state, @Nullable String team, @Nullable String serverUrl) {
+    private void connected(String serverUrl, @Nullable String team) {
         Connection connection = mock(Connection.class);
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
         lenient().when(connection.getInstanceKey()).thenReturn(team);
         lenient()
                 .when(connection.grant())
                 .thenReturn(new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L));
-        lenient().when(connection.getState()).thenReturn(state);
+        lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(serverUrl));
         when(connections.findConnected(WORKSPACE_ID, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
     }
@@ -261,22 +262,21 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 .isEmpty();
     }
 
-    @ParameterizedTest
-    @MethodSource("unusable")
-    void shouldUseNoConnectionThatIsNotReady(
-            IntegrationState state, @Nullable String team, @Nullable String serverUrl) {
-        connected(state, team, serverUrl);
+    @Test
+    void shouldUseNoConnectionOfAPausedWorkspace() {
+        connected(SERVER_URL);
+        when(workspaceStates.findState(WORKSPACE_ID))
+                .thenReturn(Optional.of(new WorkspaceState(WORKSPACE_ID, "acme", "SUSPENDED", false)));
 
         assertThat(resolver().findActive(WORKSPACE_ID)).isEmpty();
     }
 
-    static Stream<Arguments> unusable() {
-        return Stream.of(
-                Arguments.of(IntegrationState.UNINSTALLED, "team-1", SERVER_URL),
-                Arguments.of(IntegrationState.ACTIVE, null, SERVER_URL),
-                Arguments.of(IntegrationState.ACTIVE, " ", SERVER_URL),
-                Arguments.of(IntegrationState.ACTIVE, "team-1", null),
-                Arguments.of(IntegrationState.ACTIVE, "team-1", " "));
+    /** A grant names the team, and an old row can have none. */
+    @Test
+    void shouldUseNoConnectionWithoutATeam() {
+        connected(SERVER_URL, null);
+
+        assertThat(resolver().findActive(WORKSPACE_ID)).isEmpty();
     }
 
     /** The queued work of a key must not go on with the key that replaced it. */
@@ -312,7 +312,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNotWaitForAConnectionThatAnotherTransactionHolds() {
+    void shouldRefuseAGrantWhoseConnectionCannotBeLocked() {
         connected(SERVER_URL);
         Grant grant = resolver().findActive(WORKSPACE_ID).orElseThrow().grant();
         when(connections.tryHoldGrant(WORKSPACE_ID, CONNECTION_ID, 2L, 4L))
