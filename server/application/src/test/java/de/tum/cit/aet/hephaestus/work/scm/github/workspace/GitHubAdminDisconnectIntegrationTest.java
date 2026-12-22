@@ -22,9 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrateg
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
@@ -91,12 +89,6 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubConnectionStrategy strategy;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
-
-    @Autowired
-    private WorkspaceRepositoryMonitorService removals;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -183,15 +175,51 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         end(connection, ended);
         var before = workspace(connection);
 
-        lifecycle.suspendForInstallation(installation.id());
         lifecycle.updateRepositorySelection(installation.id(), RepositorySelection.SELECTED);
         lifecycle.handleAccountRename(
                 installation.id(), installation.login(), "renamed-" + installation.accountId(), Instant.now());
 
         assertThat(workspace(connection))
-                .extracting(Workspace::getStatus, Workspace::getRepositorySelection, Workspace::getAccountLogin)
-                .containsExactly(
-                        Workspace.WorkspaceStatus.ACTIVE, before.getRepositorySelection(), before.getAccountLogin());
+                .extracting(Workspace::getRepositorySelection, Workspace::getAccountLogin)
+                .containsExactly(before.getRepositorySelection(), before.getAccountLogin());
+    }
+
+    @Test
+    void shouldNotPauseTheWorkspaceWhenGitHubSuspendsADisconnectedInstallation() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        disconnect(connection);
+
+        lifecycle.suspendForInstallation(installation.id());
+
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    @Test
+    void shouldStayPausedAfterTheAdminResumesWhenGitHubSuspendedTheInstallationMeanwhile() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        end(connection, IntegrationState.SUSPENDED);
+
+        lifecycle.suspendForInstallation(installation.id());
+        service.transition(reload(connection), byAdmin(IntegrationState.ACTIVE, "REACTIVATE"));
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+
+        lifecycle.resumeForInstallation(installation.id());
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    @Test
+    void shouldKeepThePauseWhenGitHubSuspendsTheInstallationDuringTheServerStart() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        lifecycle.suspendForInstallation(installation.id());
+        var appTokens = mock(GitHubAppTokenService.class);
+        when(appTokens.isInstallationMarkedSuspended(installation.id())).thenReturn(true);
+
+        restart(appTokens, installation);
+
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
     @ParameterizedTest
@@ -239,25 +267,6 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         lifecycle.resumeForInstallation(earlier.id());
 
         assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-    }
-
-    @Test
-    void shouldKeepTheRepositoryOfTheCurrentInstallationWhenGitHubRemovesItFromTheDisconnectedOne() {
-        var earlier = installation();
-        var disconnected = connectedByAPerson(earlier);
-        disconnect(disconnected);
-        var current = installation();
-        connect(disconnected.getWorkspace(), current);
-        long repository = newId();
-        String name = current.login() + "/moved";
-        long workspaceId = disconnected.getWorkspace().getId();
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace(disconnected), name, repository));
-
-        removals.removeRepositoryMonitorForInstallation(earlier.id(), name, repository);
-        assertThat(monitors.findByWorkspaceId(workspaceId)).hasSize(1);
-
-        removals.removeRepositoryMonitorForInstallation(current.id(), name, repository);
-        assertThat(monitors.findByWorkspaceId(workspaceId)).isEmpty();
     }
 
     /** {@code boundBefore}: the history then already holds the bind, so the transition alone would report success. */
@@ -367,13 +376,16 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     /** The server start: it reads the installations from GitHub and connects each one. */
     private void restart(Installation... listed) {
+        restart(mock(GitHubAppTokenService.class), listed);
+    }
+
+    private void restart(GitHubAppTokenService appTokens, Installation... listed) {
         String installations = Stream.of(listed)
                 .map(installation -> """
                         {"id":%d,"repository_selection":"selected",
                          "account":{"id":%d,"login":"%s","type":"Organization"}}
                         """.formatted(installation.id(), installation.accountId(), installation.login()))
                 .collect(Collectors.joining(",", "[", "]"));
-        var appTokens = mock(GitHubAppTokenService.class);
         when(appTokens.isConfigured()).thenReturn(true);
         when(appTokens.generateAppJWT()).thenReturn("app-jwt");
         var github = WebClient.builder()

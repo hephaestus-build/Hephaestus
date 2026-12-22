@@ -199,8 +199,8 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         Workspace workspace = installationProvisioning.createOrUpdateFromInstallation(
                 installationId, account.id(), login, wsAccountKind, account.avatarUrl(), selection);
 
-        // Also without a workspace to bind: GitHub can have paused one before an admin ended its connection. A
-        // suspend event since the listing was read owns the pause.
+        // Also without a workspace to bind: GitHub can have paused one before an admin ended its connection. The mark
+        // shows a suspend event that arrived during the bind.
         if (!gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
             installationLifecycle.resumeForInstallation(installationId);
         }

@@ -31,6 +31,13 @@ class GitHubInstallationUsage {
                 .isPresent();
     }
 
+    boolean isDisconnected(long workspaceId, long installationId) {
+        return connections
+                .findReferenced(ref(workspaceId, installationId))
+                .filter(connection -> connection.state() == IntegrationState.UNINSTALLED)
+                .isPresent();
+    }
+
     boolean hasActiveConnection(long workspaceId) {
         return connections.hasConnectionInState(workspaceId, IntegrationKind.GITHUB, IntegrationState.ACTIVE);
     }

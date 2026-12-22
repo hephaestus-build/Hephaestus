@@ -189,9 +189,11 @@ public class GitHubInstallationLifecycle {
         }
         long workspaceId = workspace.getId();
         if (!usage.appliesTo(workspaceId, installationId)) {
-            // GitHub can have paused the workspace before an admin ended this connection. Only this installation can
-            // release that pause, unless another one is active and owns it now.
-            if (active && !usage.hasActiveConnection(workspaceId)) workspaces.resume(workspaceId);
+            // The workspace also remembers GitHub's pause while an admin's suspension holds, so that it stays paused
+            // when the admin resumes the connection. A disconnected installation only releases an earlier pause.
+            if (usage.hasActiveConnection(workspaceId)) return Optional.empty();
+            if (active) workspaces.resume(workspaceId);
+            else if (!usage.isDisconnected(workspaceId, installationId)) workspaces.suspend(workspaceId);
             return Optional.empty();
         }
         if (active) workspaces.resume(workspaceId);
