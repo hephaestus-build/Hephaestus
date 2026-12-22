@@ -118,7 +118,8 @@ public class SlackChannelHistorySyncService {
      * and safe to fire repeatedly: {@code lastHistorySyncedTs} is the floor and {@link SlackSyncBudget} the
      * pacing, exactly as on the nightly path, so a kick with nothing to fetch makes zero API calls.
      *
-     * <p>The row id belongs to this consent setup. Re-registering the same channel cannot inherit a queued read.
+     * <p>A disconnect deletes the channel's row, so a read that was queued before it finds no channel, also when the
+     * same channel is registered again.
      */
     public WorkspaceSyncSummary syncChannel(long workspaceId, long channelRowId, BooleanSupplier cancelled) {
         return sync(workspaceId, cancelled, channelRowId);

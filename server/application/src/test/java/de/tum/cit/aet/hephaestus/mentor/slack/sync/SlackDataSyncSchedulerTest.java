@@ -15,8 +15,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
@@ -29,10 +27,8 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Duration;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -41,7 +37,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
 class SlackDataSyncSchedulerTest extends BaseUnitTest {
@@ -205,7 +200,13 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
 
         scheduler.onChannelConsentActivated(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L));
 
-        verify(historySyncService).syncChannel(eq(WS), eq(51L), any(BooleanSupplier.class));
+        var stopped = ArgumentCaptor.forClass(BooleanSupplier.class);
+        verify(historySyncService).syncChannel(eq(WS), eq(51L), stopped.capture());
+        assertThat(stopped.getValue().getAsBoolean()).isFalse();
+        when(connections.findActiveRefs(WS)).thenReturn(List.of(binding(WS, OTHER_CONNECTION_ID)));
+        assertThat(stopped.getValue().getAsBoolean())
+                .as("another connection stops the read")
+                .isTrue();
         verify(historySyncService, never()).syncWorkspace(anyLong(), any());
         verify(metadataRefresher, never()).refreshWorkspace(anyLong(), any(), any(BooleanSupplier.class));
     }
@@ -236,18 +237,13 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRunASyncThatAnAdminStartsWithTheReferenceOfTheStoredConnection() {
-        var workspace = new Workspace();
-        workspace.setId(WS);
-        var connection = new Connection(
-                workspace, IntegrationKind.SLACK, "T1", new ConnectionConfig.SlackConfig("T1", null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", CONNECTION_ID);
+    void shouldRunASyncThatAnAdminStartsForItsConnection() {
         when(connections.findActiveRefs(WS)).thenReturn(List.of(binding(WS, CONNECTION_ID)));
         when(historySyncService.syncWorkspace(eq(WS), any(BooleanSupplier.class)))
                 .thenReturn(new SlackChannelHistorySyncService.WorkspaceSyncSummary(2, 2, 0, 5L, 3, false, 0));
         var handle = mock(SyncJobHandle.class);
 
-        assertThat(scheduler.syncWorkspaceNow(connection.toRef(), handle).synced())
+        assertThat(scheduler.syncWorkspaceNow(binding(WS, CONNECTION_ID), handle).synced())
                 .isEqualTo(2);
 
         verify(handle, never()).reportWarnings();

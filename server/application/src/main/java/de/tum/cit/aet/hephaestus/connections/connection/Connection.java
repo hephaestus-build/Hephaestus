@@ -196,7 +196,7 @@ public class Connection {
     }
 
     public IntegrationRef toRef() {
-        return new IntegrationRef(kind, workspace.getId(), instanceKey, id);
+        return new IntegrationRef(kind, workspace.getId(), instanceKey);
     }
 
     public Long getId() {
