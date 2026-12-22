@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService.CommitActor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;

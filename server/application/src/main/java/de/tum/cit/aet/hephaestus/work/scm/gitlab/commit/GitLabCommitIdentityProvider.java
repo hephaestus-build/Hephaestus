@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
+import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
@@ -40,7 +40,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     private final GitLabProperties properties;
     private final GitLabUserService users;
     private final PersonProcessingSuppression suppression;
-    private final ActiveScmConnections connections;
+    private final ActiveScmCredentials connections;
     private final ProviderCredentialPauseRepository pauses;
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -67,7 +67,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     public Batch answer(
             String nameWithOwner, long providerId, long scopeId, ActiveScm initialCredential, Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();
-        String serverUrl = Objects.requireNonNull(initialCredential.config().configuredUrl());
+        String serverUrl = Objects.requireNonNull(initialCredential.connection().serverUrl());
         for (var question : questions) {
             var current = current(scopeId, serverUrl);
             if (current.isEmpty()) {
@@ -170,7 +170,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
             return connections
                     .withToken(scopeId)
                     .filter(credential -> credential.kind() == IntegrationKind.GITLAB
-                            && serverUrl.equals(credential.config().configuredUrl()));
+                            && serverUrl.equals(credential.connection().serverUrl()));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. The answers so far stay.
             return Optional.empty();

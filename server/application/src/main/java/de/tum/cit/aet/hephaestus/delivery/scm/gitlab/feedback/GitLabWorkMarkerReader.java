@@ -8,8 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.request;
 import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.string;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
@@ -105,9 +104,10 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
     }
 
     private void readDrafts(ActiveScm credential, long projectId, int number, Consumer<NativePart> consume) {
-        if (!(credential.config() instanceof ConnectionConfig.GitLabConfig config) || credential.bearer() == null)
+        var serverUrl = credential.connection().serverUrl();
+        if (credential.kind() != kind() || serverUrl == null || credential.bearer() == null)
             throw new ReadFailure("no-binding");
-        var uri = UriComponentsBuilder.fromUriString(config.serverUrl())
+        var uri = UriComponentsBuilder.fromUriString(serverUrl)
                 .pathSegment(
                         "api",
                         "v4",
