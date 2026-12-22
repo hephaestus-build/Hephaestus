@@ -152,7 +152,7 @@ public class SqlStatementCounter implements BeanPostProcessor {
         if (measuring != null) return measuring.owner().equals(this) ? measuring.counter() : null;
         var family = FAMILY.get();
         var inherited = family == null ? null : family.get();
-        if (inherited != null && inherited.owner() == this) return inherited.counter();
+        if (inherited != null && inherited.owner().equals(this)) return inherited.counter();
         Worker measured = worker.get();
         return measured != null && measured.thread().equals(Thread.currentThread()) ? measured.counter() : null;
     }
