@@ -140,7 +140,7 @@ Every `@Scheduled` method therefore does one of these:
 - It acts only on the memory, gauges or streams of its own process, so it must run on every replica.
 
 `ScheduledJobLockTest` lists each unlocked job with its reason.
-A new `@Scheduled` method fails that architecture test, in pull request CI and before a push, until it holds a lock or has a reason.
+A new `@Scheduled` method fails that architecture test in pull request CI until it holds a lock or has a reason.
 The same test refuses a floor under one second and a floor that is not below its ceiling.
 It also refuses a duration from a property and a method that Spring cannot proxy.
 

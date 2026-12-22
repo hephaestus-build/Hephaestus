@@ -22,7 +22,7 @@ class PersonDataJobRunner {
     public void run() {
         service.expirePreviews();
         for (UUID id : jdbc.query(
-                // A request that waits for Slack rests until its next check, so ten waits never hold the others back.
+                // A waiting request rests until its next check, so ten waits never hold the others back.
                 "SELECT id FROM person_data_request WHERE state='ERASING'"
                         + " AND (next_check_at IS NULL OR next_check_at<=clock_timestamp()) ORDER BY created_at LIMIT 10",
                 (rs, row) -> rs.getObject(1, UUID.class))) service.run(id);

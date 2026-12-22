@@ -1258,6 +1258,20 @@ export const BasedOnAResultAndOneOfItsProblems = meta.story({
 	},
 });
 
+/** The server lists no observation of a personal review, so the section says what stays off it. */
+export const BasedOnPersonalObservations = meta.story({
+	args: { feedback: ready(restingOn([])) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const section = within(panel.getByRole("region", { name: "Based on" }));
+		await expect(
+			section.getByText("No observations listed. Observations from personal reviews stay private."),
+		).toBeVisible();
+		await expect(section.queryByRole("list")).toBeNull();
+		await expect(panel.queryByRole("button", { name: /^Copy basis/u })).toBeNull();
+	},
+});
+
 /**
  * Each result once, in the order the feedback first names it: several problems of one result each
  * open their own, another result with the same summary keeps its own entry, and a result whose text

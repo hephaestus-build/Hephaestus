@@ -150,7 +150,11 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
                         "Processed GitHub App installation: installationId={}, selection={}",
                         installation.id(),
                         installation.repositorySelection());
-                synchronizeInstallation(installation);
+                try {
+                    synchronizeInstallation(installation);
+                } catch (RuntimeException e) {
+                    log.warn("Failed to reconcile GitHub App installation: installationId={}", installation.id(), e);
+                }
             }
         } catch (Exception e) {
             log.warn("Failed to reconcile GitHub App installations: reason=apiError", e);
@@ -195,12 +199,16 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         Workspace workspace = installationProvisioning.createOrUpdateFromInstallation(
                 installationId, account.id(), login, wsAccountKind, account.avatarUrl(), selection);
 
+        // Also without a workspace to bind: GitHub can have paused one before an admin ended its connection. The mark
+        // shows a suspend event that arrived during the bind.
+        if (!gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
+            installationLifecycle.resumeForInstallation(installationId);
+        }
         if (workspace == null) {
             log.info("Skipped installation sync: reason=noWorkspace, installationId={}", installationId);
             return;
         }
 
-        installationLifecycle.resumeForInstallation(installationId);
         workspace = workspaceService.updateAccountLogin(workspace.getId(), login);
 
         log.info("Configured organization sync via webhooks: workspaceId={}", workspace.getId());

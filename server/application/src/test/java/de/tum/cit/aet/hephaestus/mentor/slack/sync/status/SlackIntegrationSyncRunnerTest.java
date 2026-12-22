@@ -25,7 +25,7 @@ import org.mockito.Mock;
 class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
 
     private static final long WS = 55L;
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.SLACK, WS, "T999");
+    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.SLACK, WS, "T999", 71L);
 
     @Mock
     private SlackDataSyncScheduler dataSyncScheduler;
@@ -43,11 +43,11 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
     @Test
     void reconcile_delegatesToSyncWorkspaceNowAndReportsProgressFromTheSummary() {
         WorkspaceSyncSummary summary = new WorkspaceSyncSummary(3, 2, 1, 7L, 4, false, 0);
-        when(dataSyncScheduler.syncWorkspaceNow(WS, handle)).thenReturn(summary);
+        when(dataSyncScheduler.syncWorkspaceNow(REF, handle)).thenReturn(summary);
 
         runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);
 
-        verify(dataSyncScheduler).syncWorkspaceNow(WS, handle);
+        verify(dataSyncScheduler).syncWorkspaceNow(REF, handle);
         verify(handle).progress(eq(3), eq(3), any(SyncProgress.class));
         verify(handle, never()).reportWarnings();
     }
@@ -55,7 +55,7 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
     @Test
     void reconcile_reportsWarningsWhenTheSummaryHasFailedChannels() {
         WorkspaceSyncSummary partial = new WorkspaceSyncSummary(4, 1, 2, 2L, 4, true, 1);
-        when(dataSyncScheduler.syncWorkspaceNow(WS, handle)).thenReturn(partial);
+        when(dataSyncScheduler.syncWorkspaceNow(REF, handle)).thenReturn(partial);
 
         runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);
 
@@ -66,7 +66,7 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
     @Test
     void reconcile_reportsWarningsWhenTheRequestBudgetIsExhausted() {
         WorkspaceSyncSummary partial = new WorkspaceSyncSummary(3, 1, 2, 2L, 4, true, 0);
-        when(dataSyncScheduler.syncWorkspaceNow(WS, handle)).thenReturn(partial);
+        when(dataSyncScheduler.syncWorkspaceNow(REF, handle)).thenReturn(partial);
 
         runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);
 
@@ -76,7 +76,7 @@ class SlackIntegrationSyncRunnerTest extends BaseUnitTest {
     @Test
     void reconcile_reportsCancellationObservedByTheSync() {
         WorkspaceSyncSummary summary = new WorkspaceSyncSummary(3, 1, 2, 1L, 1, false, 0);
-        when(dataSyncScheduler.syncWorkspaceNow(WS, handle)).thenReturn(summary);
+        when(dataSyncScheduler.syncWorkspaceNow(REF, handle)).thenReturn(summary);
         when(handle.isCancellationRequested()).thenReturn(true);
 
         runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);

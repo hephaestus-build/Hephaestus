@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>{@link #initiate} validates the token by calling {@code auth.info} through the SSRF-guarded
  * client and returns {@link ConnectInitiation.Install} immediately — the resolved team id
- * becomes the Connection's instance key, so a workspace can connect more than one Outline instance.
+ * becomes the Connection's instance key. The database lets a workspace hold one Outline connection at a time.
  * There is no vendor redirect, so {@link #finalizeConnect} is not applicable.
  *
  * <p>Disconnect is a GDPR erase, not just a state flip: {@link #eraseLocalData} removes the workspace's

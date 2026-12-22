@@ -149,6 +149,7 @@ class PersonDataServiceTest extends BaseUnitTest {
     private PersonDataRequest withoutAdministrator(PersonScope scope) throws SQLException {
         var request = new PersonDataRequest();
         request.startErasure(null);
+        request.setSelectedAgainAt(Instant.EPOCH);
         request.setScopeJson(mapper.writeValueAsString(scope));
         request.setSelectionsJson(mapper.writeValueAsString(Map.of("profile", new PersonDataSelection(List.of()))));
         var row = mock(ResultSet.class);

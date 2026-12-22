@@ -1688,6 +1688,117 @@ paths:
       summary: Reprice a model
       tags:
       - Admin LLM
+  /admin/llm/models/{id}/prices/incomplete:
+    get:
+      operationId: adminListIncompleteLlmModelPrices
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 25
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffsetPageDTOLlmModelPrice"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List prices with missing cache rates, newest first"
+      tags:
+      - Admin LLM
+  /admin/llm/models/{id}/prices/{priceId}/cache-rates:
+    put:
+      operationId: adminCompleteLlmModelPrice
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: priceId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteLlmModelPriceRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LlmModelPrice"
+          description: Updated price
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Supply at least one valid rate
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Price not found for this model
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The price cannot accept these rates
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Fill missing cache rates on a current or past price
+      tags:
+      - Admin LLM
   /admin/llm/models/{id}/sharing:
     put:
       operationId: adminUpdateLlmModelSharing
@@ -17818,7 +17929,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOReviewProblem"
-          description: OK
+          description: A page of problems
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18030,7 +18148,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOReviewResult"
-          description: OK
+          description: A page of results
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18632,7 +18757,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOScanSummary"
-          description: OK
+          description: A page of scans
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18679,6 +18811,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ScanSummary"
           description: Accepted
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18719,7 +18858,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ScanDetail"
-          description: OK
+          description: The scan
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18760,7 +18906,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ScanReport"
-          description: OK
+          description: The scan report
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18921,7 +19074,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CursorPageDTOScanReportProblem"
-          description: OK
+          description: A page of scan problems
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -18973,6 +19133,13 @@ paths:
             \ Hephaestus last recorded the repository as not public, or no sync confirmed\
             \ it public within the maximum age: the export covers public repositories\
             \ only (ADR 0125 decision 7)"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -19026,6 +19193,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ScanDetail"
           description: Accepted
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
         "4XX":
           content:
             application/problem+json:
@@ -23778,6 +23952,20 @@ components:
       - INCOMPLETE
       - MIXED
       - NOT_COMPARABLE
+    CompleteLlmModelPriceRequest:
+      type: object
+      description: Supply at least one missing cache rate in USD per million tokens.
+        A saved rate cannot change.
+      minProperties: 1
+      properties:
+        per1mCacheReadUsd:
+          type: number
+          format: decimal
+          minimum: 0
+        per1mCacheWriteUsd:
+          type: number
+          format: decimal
+          minimum: 0
     ConfigAuditAction:
       type: string
       enum:
@@ -29797,6 +29985,36 @@ components:
       - size
       - totalElements
       - totalPages
+    OffsetPageDTOLlmModelPrice:
+      type: object
+      description: One numbered page of a list
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/LlmModelPrice"
+        page:
+          type: integer
+          format: int32
+          description: "This page's number, from 0"
+        size:
+          type: integer
+          format: int32
+          description: The most rows a page holds
+        totalElements:
+          type: integer
+          format: int64
+          description: Rows in the whole list
+        totalPages:
+          type: integer
+          format: int32
+          description: Pages in the whole list
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
     OffsetPageDTOProfileReview:
       type: object
       description: One numbered page of a list
@@ -30725,6 +30943,7 @@ components:
       enum:
       - SLACK_REPLY_DELETION
       - MENTOR_RETRACT
+      - OPEN_WRITES
     PersonalAiModel:
       type: object
       description: "A model of the instance, as personal conversations can use it"
