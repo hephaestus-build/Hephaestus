@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.api;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import java.util.Map;
 import java.util.Optional;
@@ -31,5 +32,31 @@ public interface RedirectConnectionStrategy extends ConnectionStrategy {
      */
     default Optional<String> providerInitiatedLanding(Map<String, String> callbackParams) {
         return Optional.empty();
+    }
+
+    /**
+     * What the provider calls the thing that a connection holds there, such as {@code Slack workspace}. One Hephaestus
+     * workspace at a time holds it with an active connection. A new tool needs a unique index for that.
+     */
+    String instanceNoun();
+
+    /**
+     * The instance key that an unproven callback names, or empty when it names none. It only stops a callback for
+     * another instance before the exchange: {@link #finalizeConnect} proves the instance.
+     */
+    Optional<String> claimedInstance(Map<String, String> callbackParams);
+
+    /**
+     * What an active connection stores when a person authorizes it again. Keep each setting of {@code current} that
+     * the provider does not know, because {@code verified} has only defaults for it.
+     */
+    ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified);
+
+    /**
+     * Whether the outcome of a callback opens in the workspace that started it. The page of the integration must then
+     * show the outcome. Otherwise a page without a workspace shows it.
+     */
+    default boolean returnsToWorkspace() {
+        return false;
     }
 }

@@ -20,6 +20,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -179,6 +180,37 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
             exchangeRepairs.uncertain(attempt);
             throw failure;
         }
+    }
+
+    @Override
+    public String instanceNoun() {
+        return "Slack workspace";
+    }
+
+    @Override
+    public Optional<String> claimedInstance(Map<String, String> callbackParams) {
+        return Optional.ofNullable(callbackParams.getOrDefault("team_id", callbackParams.get("team")));
+    }
+
+    /** Slack knows nothing of the workspace's retention or streams. They stay while the connection keeps its team. */
+    @Override
+    public ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified) {
+        var held = (ConnectionConfig.SlackConfig) current;
+        var fresh = (ConnectionConfig.SlackConfig) verified;
+        if (fresh.teamId() == null || !fresh.teamId().equals(held.teamId())) return fresh;
+        return new ConnectionConfig.SlackConfig(
+                fresh.teamId(),
+                fresh.botUserId(),
+                fresh.botTokenFingerprint(),
+                fresh.teamName(),
+                held.retentionDays(),
+                held.enabledStreams());
+    }
+
+    /** The Slack page of the workspace shows the outcome. */
+    @Override
+    public boolean returnsToWorkspace() {
+        return true;
     }
 
     @Override

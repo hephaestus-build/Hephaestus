@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -136,6 +137,27 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         assertThat(cfg.teamId()).isEqualTo("T9");
         assertThat(cfg.teamName()).isEqualTo("Hephaestus Test");
         verify(messageService).evictBot(42L);
+    }
+
+    @Test
+    void shouldNameTheTeamThatACallbackClaims() {
+        assertThat(strategy.instanceNoun()).isEqualTo("Slack workspace");
+        assertThat(strategy.returnsToWorkspace()).isTrue();
+        assertThat(strategy.claimedInstance(Map.of("team_id", "T1", "team", "T2")))
+                .contains("T1");
+        assertThat(strategy.claimedInstance(Map.of("team", "T2"))).contains("T2");
+        assertThat(strategy.claimedInstance(Map.of("installation_id", "7"))).isEmpty();
+    }
+
+    @Test
+    void shouldKeepRetentionAndStreamsWhenTheSameTeamIsAuthorizedAgain() {
+        var current = new ConnectionConfig.SlackConfig("T1", "U-OLD", "old", "Acme", 30, Set.of("messages"));
+        var verified = new ConnectionConfig.SlackConfig("T1", "U-NEW", "new", "Renamed", null, Set.of());
+        assertThat(strategy.reauthorized(current, verified))
+                .isEqualTo(new ConnectionConfig.SlackConfig("T1", "U-NEW", "new", "Renamed", 30, Set.of("messages")));
+
+        var otherTeam = new ConnectionConfig.SlackConfig("T2", "U-NEW", "new", "Other", null, Set.of());
+        assertThat(strategy.reauthorized(current, otherTeam)).isEqualTo(otherTeam);
     }
 
     @Test

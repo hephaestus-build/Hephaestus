@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
+import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -25,14 +27,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.hibernate.exception.ConstraintViolationException;
@@ -43,6 +46,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.postgresql.util.PSQLException;
+import org.postgresql.util.ServerErrorMessage;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -78,7 +83,14 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     private SourceProviderNamespaces namespaces;
 
     @Mock
-    private ConnectionStrategy slack;
+    private RedirectConnectionStrategy slack;
+
+    /** No production adapter of this kind serves a callback, so its answers can only come from here. */
+    @Mock
+    private RedirectConnectionStrategy figma;
+
+    @Mock
+    private ProviderNames names;
 
     private OAuthCallbackService service;
 
@@ -91,10 +103,13 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
         lenient().when(membershipQuery.holdWorkspaceAdmin(anyLong(), anyLong())).thenReturn(true);
 
-        lenient().when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(connectionRepository.saveAndFlush(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slack.kind()).thenReturn(IntegrationKind.SLACK);
-        when(slack.complete(anyLong(), any(), any())).thenCallRealMethod();
+        lenient().when(slack.complete(anyLong(), any(), any())).thenCallRealMethod();
+        when(figma.kind()).thenReturn(IntegrationKind.FIGMA);
+        lenient().when(figma.complete(anyLong(), any(), any())).thenCallRealMethod();
+        lenient().when(figma.instanceNoun()).thenReturn("Figma team");
+        lenient().when(names.displayName(IntegrationKind.FIGMA)).thenReturn("Figma");
         service = new OAuthCallbackService(
                 connectionRepository,
                 connectionLifecycle,
@@ -106,7 +121,8 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 registrations,
                 mock(OAuthExchangeRepair.class),
                 namespaces,
-                List.of(slack));
+                names,
+                List.of(slack, figma));
     }
 
     @Test
@@ -251,37 +267,35 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldConnectAVerifiedGitHubInstallationWithItsConfigAndNoStoredCredential() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
-                        IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
+    void shouldConnectAVerifiedInstanceWithItsConfigAndNoStoredCredential() {
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
+        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of());
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.GITHUB, "4242"))
+        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.FIGMA, "4242"))
                 .thenReturn(Optional.empty());
         when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        Connection result = service.completeConnection(unconnected, verifiedInstallation(4242L), 5L);
+        Connection result = service.completeConnection(unconnected, verifiedInstance(), 5L);
 
         assertThat(result.getInstanceKey()).isEqualTo("4242");
         assertThat(result.getDisplayName()).isEqualTo("acme");
-        assertThat(result.getConfig()).isEqualTo(new ConnectionConfig.GitHubAppConfig(4242L, "acme", null, Set.of()));
+        assertThat(result.getConfig()).isEqualTo(new ConnectionConfig.FigmaConfig());
         assertThat(result.getCredentialsEncrypted()).isNull();
     }
 
     @Test
-    void shouldNameTheHoldingWorkspaceToItsAdministratorWhenAGitHubInstallationIsConnectedElsewhere() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
-                        IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
+    void shouldNameTheHoldingWorkspaceToItsAdministratorWhenTheInstanceIsConnectedElsewhere() {
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
+        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
         when(membershipQuery.isAdministrator(43L, 5L)).thenReturn(true);
         givenTheHoldingWorkspace();
 
-        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
+        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
-                .hasMessage("This GitHub App installation is already connected to the Hephaestus"
-                        + " workspace \"Acme Engineering\" (acme-eng). Disconnect GitHub there"
+                .hasMessage("This Figma team is already connected to the Hephaestus"
+                        + " workspace \"Acme Engineering\" (acme-eng). Disconnect Figma there"
                         + " before you connect it here.");
         verify(connectionRepository, never()).saveAndFlush(any());
         verifyNoInteractions(connectionLifecycle);
@@ -289,56 +303,105 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotNameTheHoldingWorkspaceToSomeoneWhoDoesNotAdministerIt() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
-                        IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
+        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
         givenTheHoldingWorkspace();
 
-        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
+        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
-                .hasMessage("This GitHub App installation is already connected to another Hephaestus"
-                        + " workspace. A workspace admin there must disconnect GitHub first.");
+                .hasMessage("This Figma team is already connected to another Hephaestus"
+                        + " workspace. A workspace admin there must disconnect Figma first.");
     }
 
     @Test
-    void shouldRefuseAGitHubInstallationThatAConcurrentConnectBoundFirst() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
-                        IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
+    void shouldRefuseAnInstanceThatAConcurrentConnectBoundFirst() {
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
+        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of())
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
         givenTheHoldingWorkspace();
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.GITHUB, "4242"))
+        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.FIGMA, "4242"))
                 .thenReturn(Optional.empty());
-        DataIntegrityViolationException violation = new DataIntegrityViolationException(
-                "duplicate key",
-                new ConstraintViolationException(
-                        "duplicate key", new SQLException("duplicate key"), "uq_connection_one_github_installation"));
+        DataIntegrityViolationException violation = duplicateIn("connection");
         when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
 
-        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
+        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
                 .hasCause(violation)
                 .hasMessageContaining("another Hephaestus workspace");
     }
 
     @Test
-    void shouldRethrowAViolationOfAnotherConstraintWhenConnectingGitHub() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
-                        IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
+    void shouldRethrowAViolationOfAnotherTable() {
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
+        when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(IntegrationKind.FIGMA, "4242", HOLDING_STATES))
                 .thenReturn(List.of());
-        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.GITHUB, "4242"))
+        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.FIGMA, "4242"))
                 .thenReturn(Optional.empty());
-        DataIntegrityViolationException violation = new DataIntegrityViolationException(
-                "duplicate key",
-                new ConstraintViolationException(
-                        "duplicate key", new SQLException("duplicate key"), "uq_connection_one_active_slack_per_team"));
+        DataIntegrityViolationException violation = duplicateIn("connection_audit");
         when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
 
-        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
+        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
                 .isSameAs(violation);
+    }
+
+    @Test
+    void shouldSayThatTheWorkspaceWasConnectedInTheMeantimeWhenNoOtherWorkspaceHoldsTheInstance() {
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.FIGMA, null, IntegrationState.UNINSTALLED);
+        DataIntegrityViolationException violation = duplicateIn("connection");
+        when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
+
+        assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasCause(violation)
+                .hasMessage("The workspace was connected in the meantime.");
+    }
+
+    @Test
+    void shouldStoreWhatTheAdapterKeepsWhenAnActiveConnectionIsAuthorizedAgain() {
+        var current = new ConnectionConfig.SlackConfig("T1", "Acme", 30, Set.of("messages"));
+        var merged = new ConnectionConfig.SlackConfig("T1", "Renamed", 30, Set.of("messages"));
+        Connection active = newConnection(8L, 42L, IntegrationKind.SLACK, "T1", IntegrationState.ACTIVE);
+        active.setConfig(current);
+        var completed = slackCompletion();
+        when(slack.reauthorized(current, Objects.requireNonNull(completed.config())))
+                .thenReturn(merged);
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
+                .thenAnswer(inv -> inv.getArgument(0));
+        when(credentialBundleConverter.encrypt(any(), any())).thenReturn(new byte[] {0x02, 4, 5, 6});
+
+        service.completeConnection(active, completed, 42L);
+
+        assertThat(active.getConfig()).isEqualTo(merged);
+    }
+
+    @Test
+    void shouldRefuseACallbackThatNamesAnotherInstanceThanTheActiveOne() {
+        Connection active = newConnection(8L, 42L, IntegrationKind.FIGMA, "4242", IntegrationState.ACTIVE);
+        var callback = Map.of("team", "4343");
+        when(figma.claimedInstance(callback)).thenReturn(Optional.of("4343"));
+
+        assertThatThrownBy(() -> service.validateKnownCallbackTarget(active, callback))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Disconnect the current connection");
+    }
+
+    @Test
+    void shouldAcceptACallbackThatNamesNoInstance() {
+        Connection active = newConnection(8L, 42L, IntegrationKind.FIGMA, "4242", IntegrationState.ACTIVE);
+        when(figma.claimedInstance(Map.of())).thenReturn(Optional.empty());
+
+        assertThatCode(() -> service.validateKnownCallbackTarget(active, Map.of()))
+                .doesNotThrowAnyException();
+    }
+
+    /** The answer of PostgreSQL to a second row in a unique index of {@code table}. */
+    private static DataIntegrityViolationException duplicateIn(String table) {
+        var refused = new PSQLException(
+                new ServerErrorMessage("SERROR\0C23505\0Mduplicate key\0t" + table + "\0nuq_any\0\0"));
+        return new DataIntegrityViolationException(
+                "duplicate key", new ConstraintViolationException("duplicate key", refused, "uq_any"));
     }
 
     private void givenTheHoldingWorkspace() {
@@ -353,18 +416,14 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(active));
     }
 
-    private static final Set<IntegrationState> HOLDING_AN_INSTALLATION = Set.of(IntegrationState.ACTIVE);
+    private static final Set<IntegrationState> HOLDING_STATES = Set.of(IntegrationState.ACTIVE);
 
-    private static ConnectFinalization.Completed verifiedInstallation(long installationId) {
-        return new ConnectFinalization.Completed(
-                Long.toString(installationId),
-                null,
-                "acme",
-                new ConnectionConfig.GitHubAppConfig(installationId, "acme", null, Set.of()));
+    private static ConnectFinalization.Completed verifiedInstance() {
+        return new ConnectFinalization.Completed("4242", null, "acme", new ConnectionConfig.FigmaConfig());
     }
 
     private static Connection heldBy(long workspaceId, IntegrationState state) {
-        return newConnection(90L, workspaceId, IntegrationKind.GITHUB, "4242", state);
+        return newConnection(90L, workspaceId, IntegrationKind.FIGMA, "4242", state);
     }
 
     private static Connection newConnection(

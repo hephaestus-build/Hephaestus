@@ -100,6 +100,22 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNameTheInstallationThatACallbackClaims() {
+        assertThat(strategy().instanceNoun()).isEqualTo("GitHub App installation");
+        assertThat(strategy().returnsToWorkspace()).isFalse();
+        assertThat(strategy().claimedInstance(Map.of("installation_id", "4242")))
+                .contains("4242");
+        assertThat(strategy().claimedInstance(Map.of("team_id", "T1"))).isEmpty();
+    }
+
+    @Test
+    void shouldStoreTheVerifiedInstallationWhenGitHubIsAuthorizedAgain() {
+        var current = new ConnectionConfig.GitHubAppConfig(4242L, null, "old-name", null, Set.of());
+        var verified = new ConnectionConfig.GitHubAppConfig(4242L, 123L, "acme", null, Set.of());
+        assertThat(strategy().reauthorized(current, verified)).isEqualTo(verified);
+    }
+
+    @Test
     void shouldWeaveTheInitiatingAdministratorIntoTheStateWhenInitiating() {
         when(userAuthorization.isConfigured()).thenReturn(true);
         var state = new SignedState("state-xyz", Instant.parse("2026-12-01T09:10:00Z"));

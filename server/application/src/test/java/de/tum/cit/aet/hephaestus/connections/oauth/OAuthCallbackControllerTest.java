@@ -34,6 +34,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -80,6 +81,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         MockitoAnnotations.openMocks(this);
         lenient().when(callbackService.workspaceSlug(42L)).thenReturn("team");
         slackStrategy = new FakeStrategy(IntegrationKind.SLACK);
+        slackStrategy.returnsToWorkspace = true;
         controller = new OAuthCallbackController(
                 oauthStateService,
                 callbackService,
@@ -224,6 +226,26 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
                         + "&reason=access_denied&description=You+cancelled+the+connection.+Start+it+again+to+connect."
                         + "&kind=GITHUB");
         verify(oauthStateService, never()).consume(any());
+    }
+
+    @Test
+    void shouldKeepTheOutcomeOutsideTheWorkspaceWhenTheAdapterDoesNotReturnThere() {
+        slackStrategy.returnsToWorkspace = false;
+        when(oauthStateService.consume("signed-state"))
+                .thenReturn(new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L));
+        slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("tok", null), "Acme");
+
+        var completed =
+                controller.handleCallback("slack", "signed-state", null, Map.of(), htmlRequest(), servletResponse);
+        assertThat(completed.getHeaders().getLocation()).hasToString(PROPS.successRedirect());
+
+        // A cancellation then needs no workspace, so it leaves the state usable.
+        var cancelled = controller.handleCallback(
+                "slack", "slack-state", "access_denied", Map.of(), htmlRequest(), servletResponse);
+        assertThat(Objects.requireNonNull(cancelled.getHeaders().getLocation()).toString())
+                .contains("reason=access_denied")
+                .doesNotContain("workspaceSlug");
+        verify(oauthStateService, never()).consume("slack-state");
     }
 
     @Test
@@ -591,9 +613,10 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
 
         assertThat(served.getHeaders().getLocation()).hasToString(PROPS.applicationUrl("/"));
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(refused.getBody()).isInstanceOfSatisfying(ProblemDetail.class, problem -> assertThat(
-                        problem.getProperties())
-                .containsEntry("callbackError", "unknown_kind"));
+        assertThat(refused.getBody())
+                .isInstanceOfSatisfying(
+                        ProblemDetail.class,
+                        problem -> assertThat(problem.getProperties()).containsEntry("callbackError", "unknown_kind"));
     }
 
     @Test
@@ -619,8 +642,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     void duplicateStrategy_throwsAtWiringTime() {
         FakeStrategy a = new FakeStrategy(IntegrationKind.SLACK);
         FakeStrategy b = new FakeStrategy(IntegrationKind.SLACK);
-        assertThatThrownBy(
-                        () -> new OAuthCallbackController(oauthStateService, callbackService, List.of(a, b), PROPS))
+        assertThatThrownBy(() -> new OAuthCallbackController(oauthStateService, callbackService, List.of(a, b), PROPS))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Duplicate RedirectConnectionStrategy");
     }
@@ -746,6 +768,8 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         @Nullable
         String providerInitiatedLanding;
 
+        boolean returnsToWorkspace;
+
         FakeStrategy(IntegrationKind kind) {
             this.kind = kind;
         }
@@ -775,6 +799,26 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
                 throw new IllegalStateException("test forgot to set nextFinalization");
             }
             return nextFinalization;
+        }
+
+        @Override
+        public String instanceNoun() {
+            throw new UnsupportedOperationException("instanceNoun() not exercised by OAuthCallbackController");
+        }
+
+        @Override
+        public Optional<String> claimedInstance(Map<String, String> callbackParams) {
+            throw new UnsupportedOperationException("claimedInstance() not exercised by OAuthCallbackController");
+        }
+
+        @Override
+        public ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified) {
+            throw new UnsupportedOperationException("reauthorized() not exercised by OAuthCallbackController");
+        }
+
+        @Override
+        public boolean returnsToWorkspace() {
+            return returnsToWorkspace;
         }
 
         @Override

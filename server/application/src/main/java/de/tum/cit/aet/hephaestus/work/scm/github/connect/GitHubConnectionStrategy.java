@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
@@ -151,6 +151,22 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
     @Override
     public <T> T complete(long workspaceId, ConnectFinalization.Completed verified, Supplier<T> connection) {
         return binding.connect(Objects.requireNonNull(verified.installation()), workspaceId, connection);
+    }
+
+    @Override
+    public String instanceNoun() {
+        return "GitHub App installation";
+    }
+
+    @Override
+    public Optional<String> claimedInstance(Map<String, String> callbackParams) {
+        return Optional.ofNullable(callbackParams.get(CALLBACK_PARAM_INSTALLATION_ID));
+    }
+
+    /** The verified installation replaces the whole configuration, because a workspace sets nothing in it. */
+    @Override
+    public ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified) {
+        return verified;
     }
 
     private ConnectFinalization verify(ConnectionTarget target, long installationId, String code) {

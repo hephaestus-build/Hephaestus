@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
@@ -113,6 +112,7 @@ public class OAuthCallbackController {
     private final OAuthCallbackService callbackService;
     /** By the last segment of the callback address. Anyone can write that segment, so it is only looked up here. */
     private final Map<String, RedirectConnectionStrategy> strategies;
+
     private final OAuthCallbackProperties properties;
 
     public OAuthCallbackController(
@@ -192,7 +192,7 @@ public class OAuthCallbackController {
                     HttpStatus.BAD_REQUEST,
                     wantsJson);
             // Cancellation needs no state; only a verified binding can supply workspace return context.
-            if (kind == IntegrationKind.SLACK
+            if (strategy.returnsToWorkspace()
                     && !wantsJson
                     && state != null
                     && !state.isBlank()
@@ -200,7 +200,7 @@ public class OAuthCallbackController {
                 try {
                     var binding = oauthStateService.consume(state);
                     if (binding.kind() == kind) {
-                        return workspaceRedirect(cancelled, binding);
+                        return workspaceRedirect(strategy, cancelled, binding);
                     }
                 } catch (IllegalArgumentException ignored) {
                     return cancelled;
@@ -292,6 +292,7 @@ public class OAuthCallbackController {
                 callbackService.validateKnownCallbackTarget(connection, allParams == null ? Map.of() : allParams);
         } catch (IllegalStateException | OAuthCallbackService.InstanceConnectedElsewhereException refused) {
             return workspaceRedirect(
+                    strategy,
                     failure(
                             kind.name(),
                             refused instanceof OAuthCallbackService.InstanceConnectedElsewhereException
@@ -317,6 +318,7 @@ public class OAuthCallbackController {
             // The exchange never ran, so nothing reached the provider: the person starts again after the update.
             log.info("OAuth callback for kind={} arrived during a database migration", kind);
             return workspaceRedirect(
+                    strategy,
                     failure(
                             kind.name(),
                             "maintenance",
@@ -332,6 +334,7 @@ public class OAuthCallbackController {
                     binding.workspaceId(),
                     e.getClass().getSimpleName());
             return workspaceRedirect(
+                    strategy,
                     failure(
                             kind.name(),
                             "strategy_error",
@@ -343,6 +346,7 @@ public class OAuthCallbackController {
 
         try {
             return workspaceRedirect(
+                    strategy,
                     switch (result) {
                         case ConnectFinalization.Completed c ->
                             handleCompleted(connection, c, binding, kind, wantsJson);
@@ -438,9 +442,10 @@ public class OAuthCallbackController {
         return sb.toString();
     }
 
-    private ResponseEntity<?> workspaceRedirect(ResponseEntity<?> response, StateBinding binding) {
+    private ResponseEntity<?> workspaceRedirect(
+            RedirectConnectionStrategy strategy, ResponseEntity<?> response, StateBinding binding) {
         var location = response.getHeaders().getLocation();
-        if (location == null || binding.kind() != IntegrationKind.SLACK) {
+        if (location == null || !strategy.returnsToWorkspace()) {
             return response;
         }
         String slug;
