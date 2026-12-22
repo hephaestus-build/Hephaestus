@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -20,7 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Decides whether a GitHub App installation without a workspace may get one now, and records it for an instance
- * admin when it may not. Under {@code ADMIN_ONLY} only an instance admin's adoption creates a workspace.
+ * admin when it may not. Under {@code ADMIN_ONLY} only an instance admin's adoption creates a workspace. It
+ * also decides whether an installation that has a workspace waits for a person to connect it again.
  */
 @Service
 @ConditionalOnServerRole
@@ -35,6 +39,8 @@ public class GitHubInstallationRequests {
     private final PersonDataWriteFence fence;
     private final PersonDataCopyFence copies;
     private final WorkspaceSummaryQuery workspaces;
+    private final ConnectionQueries connections;
+    private final GitHubInstallationReports reports;
 
     public GitHubInstallationRequests(
             GitHubInstallationRequestRepository requests,
@@ -42,18 +48,41 @@ public class GitHubInstallationRequests {
             GitProviderRegistry providers,
             PersonDataWriteFence fence,
             PersonDataCopyFence copies,
-            WorkspaceSummaryQuery workspaces) {
+            WorkspaceSummaryQuery workspaces,
+            ConnectionQueries connections,
+            GitHubInstallationReports reports) {
         this.requests = requests;
         this.workspaceProperties = workspaceProperties;
         this.providers = providers;
         this.fence = fence;
         this.copies = copies;
         this.workspaces = workspaces;
+        this.connections = connections;
+        this.reports = reports;
     }
 
     /** Whether a new installation waits for an instance admin instead of creating its workspace. */
     public boolean requiresApproval() {
         return workspaceProperties.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY;
+    }
+
+    /** Whether the workspace's connection to the installation waits for a person to connect it again. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean awaitsPerson(long workspaceId, long installationId) {
+        return waits(workspaceId, installationId);
+    }
+
+    private boolean waits(long workspaceId, long installationId) {
+        return connections
+                .findReferenced(new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId)))
+                .filter(connection -> !connection.state().admitsAutomaticBind())
+                .isPresent();
+    }
+
+    /** Whether the installation waits for a person and GitHub's reports on it do not change the workspace meanwhile. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean isOutOfUse(long workspaceId, long installationId) {
+        return waits(workspaceId, installationId) && !reports.appliesTo(workspaceId, installationId);
     }
 
     /** An adopted installation got its one workspace from the admin; an event never creates another. */

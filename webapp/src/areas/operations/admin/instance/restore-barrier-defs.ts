@@ -29,19 +29,22 @@ export const RESTORE_OUTCOME_DEFS = {
 		label: "Finishes after the hold",
 		icon: MapPinIcon,
 		badgeVariant: "outline",
-		description: "The check found where it belongs. The rest goes out when the hold ends.",
+		description:
+			"The check found where it belongs. The rest goes out when the hold ends, unless silent mode withholds it.",
 	},
 	ABSENT: {
 		label: "Sends after the hold",
 		icon: SendIcon,
 		badgeVariant: "outline",
-		description: "It did not go out, so it is sent when the hold ends.",
+		description:
+			"It did not go out. It is sent when the hold ends, unless silent mode withholds it.",
 	},
 	REPEATS: {
 		label: "Safe to send again",
 		icon: Repeat2Icon,
 		badgeVariant: "secondary",
-		description: "Sending it twice does no harm, so it goes out when the hold ends.",
+		description:
+			"Sending it twice does no harm. It goes out when the hold ends, unless silent mode withholds it.",
 	},
 	SUPPRESSED: {
 		label: "Not sent",

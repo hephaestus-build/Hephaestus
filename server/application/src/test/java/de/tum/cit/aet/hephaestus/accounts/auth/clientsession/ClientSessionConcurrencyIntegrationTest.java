@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -30,6 +32,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,6 +88,9 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private AccountPurger accountPurger;
+
+    @Autowired
+    private PersonDataService personData;
 
     @Autowired
     private HephaestusJwtIssuer jwtIssuer;
@@ -184,7 +190,8 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     /**
      * The purge is held after it has taken the account row (a row lock on one of the account's feature
-     * rows stalls its first delete), so the refresh is proven to wait on the purge's account lock.
+     * rows stalls its first delete), so the refresh is proven to wait on the purge's account lock. The erasure is
+     * already past its wait for open writes, because the transaction that holds the feature row would hold that wait.
      */
     @Test
     void shouldRefuseTheRefreshWhenItWaitsBehindAPurgeThatHoldsTheAccount() throws Exception {
@@ -192,6 +199,8 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         Long accountId = accountOf(tokens);
         UUID sid = sidOf(tokens.accessToken());
         accountFeatureRepository.save(new AccountFeature(accountId, "conversation_access"));
+        var request = Objects.requireNonNull(tx.execute(status -> personData.admitAccountErasure(accountId)));
+        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
 
         CountDownLatch featureHeld = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -224,6 +233,53 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         flow.assertRejected(tokens.accessToken());
         flow.assertRefreshRefused(tokens.refreshToken());
         assertErased(accountId, sid);
+    }
+
+    /**
+     * A purge ends its pass while a transaction that was writing at its start is open, and erases nothing yet (#6793).
+     * The rows of the account's sessions stay until a later pass, but no session works after this one.
+     */
+    @Test
+    void shouldRefuseTheRefreshWhileAPurgeWaitsForAnOpenWrite() throws Exception {
+        ClientSignInFlow.Tokens tokens = flow.signIn("race-purge-c");
+        Long accountId = accountOf(tokens);
+        UUID sid = sidOf(tokens.accessToken());
+        accountFeatureRepository.save(new AccountFeature(accountId, "conversation_access"));
+
+        CountDownLatch featureHeld = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> writer = pool.submit(() -> tx.execute(status -> {
+                jdbc.queryForList("SELECT flag FROM account_feature WHERE account_id = ? FOR UPDATE", accountId);
+                featureHeld.countDown();
+                await(release);
+                return true;
+            }));
+            assertThat(featureHeld.await(20, TimeUnit.SECONDS)).isTrue();
+
+            accountPurger.purge(accountId);
+
+            assertThat(jdbc.queryForObject(
+                            "SELECT waiting_for FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
+                            String.class,
+                            accountId.toString()))
+                    .isEqualTo("OPEN_WRITES");
+            assertThat(sessionRepository.findById(sid)).isPresent();
+            flow.assertRejected(tokens.accessToken());
+            flow.assertRefreshRefused(tokens.refreshToken());
+            release.countDown();
+            assertThat(writer.get(20, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+
+        // Another transaction of the shared database server can hold the wait for a moment longer.
+        Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            accountPurger.purge(accountId);
+            assertErased(accountId, sid);
+        });
     }
 
     private void assertErased(Long accountId, UUID sid) {

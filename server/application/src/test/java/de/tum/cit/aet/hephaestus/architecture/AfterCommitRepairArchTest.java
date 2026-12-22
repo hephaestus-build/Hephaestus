@@ -40,6 +40,13 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
 
     private static final Map<String, Repair> REPAIRS = Map.ofEntries(
             Map.entry(
+                    "aimodels.usage.LlmUsageRepricingSweeper.onPriceCompleted",
+                    new Repair(
+                            RepairKind.POLL,
+                            "The scheduled pass retries verified unpriced usage against the same saved price.",
+                            "aimodels.usage.LlmUsageRepricingSweeper.reprice",
+                            true)),
+            Map.entry(
                     "work.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
                     new Repair(
                             RepairKind.POLL,

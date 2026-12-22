@@ -136,7 +136,9 @@ These limits apply:
   Skip step 4, which restores the volume and replays the WAL.
   That procedure and the pages it links run SQL in the bundled PostgreSQL Pod.
   Run that SQL with your own database client, against the promoted primary.
-  The server cannot detect this case.
+  The server cannot detect the loss of commits.
+  Keep all other servers stopped while you run the `erasure-recovery` profile in step 7.
+  After the replay, it raises the restore barrier and turns on silent mode before normal service starts.
   Provider writes between the promotion and the stop can repeat.
 
 The bundled PostgreSQL of the chart runs one server without a standby.
