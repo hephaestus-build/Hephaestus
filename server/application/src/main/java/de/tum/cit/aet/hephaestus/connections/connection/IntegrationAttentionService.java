@@ -150,19 +150,19 @@ public class IntegrationAttentionService implements IntegrationAttention {
                 .filter(connection -> event.recovered()
                         ? connection.getAttentionProblem() == null
                         : connection.getAttentionProblem() == event.problem())
-                .filter(this::offersRepair)
+                .filter(connection -> offersRepair(connection, event.workspaceId()))
                 .isPresent();
     }
 
     /** Delivery asks again, because a report can also arrive after its connection stopped. */
-    private boolean offersRepair(Connection connection) {
+    private boolean offersRepair(Connection connection, long workspaceId) {
         return switch (connection.getState()) {
             case PENDING, ACTIVE -> true;
             case SUSPENDED -> false;
             // Slack reports a removed app after its connection ended. A connection to another team answers that alert.
             case UNINSTALLED ->
                 connection.getAttentionProblem() == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED
-                        && connections.findConnected(connection.getWorkspace().getId(), connection.getKind()).stream()
+                        && connections.findConnected(workspaceId, connection.getKind()).stream()
                                 .allMatch(other -> other.getState() == IntegrationState.PENDING);
         };
     }
