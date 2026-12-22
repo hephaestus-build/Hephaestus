@@ -17,9 +17,9 @@ import {
 	sendCardCommandMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { CardCommand, FeedbackCard } from "@/api/types.gen";
-import { toCopyOnTheWork } from "@/areas/reviews/practice-profile/own-copy-on-the-work";
-import type { CopyCommandOutcome } from "@/areas/reviews/vocabulary/copy-commands";
-import type { CopyOnTheWorkProps } from "@/areas/reviews/vocabulary/CopyOnTheWork";
+import type { CopyCommandOutcome } from "@/areas/mentor/feedback/copy-commands";
+import type { CopyOnTheWorkProps } from "@/areas/mentor/feedback/CopyOnTheWork";
+import { toCopyOnTheWork } from "@/areas/mentor/feedback/own-copy-on-the-work";
 import { panelState } from "@/components/common/panel-state";
 import { isRecord } from "@/lib/is-record";
 import { problemLabelCodeOf, problemStatusOf } from "@/lib/problem-detail";

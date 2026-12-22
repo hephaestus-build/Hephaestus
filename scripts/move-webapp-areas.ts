@@ -165,7 +165,7 @@ function replay(branch: string, target: string): void {
 	const unfinished = `${branch}-moved`;
 	// The rebase runs in another checkout, where a name such as HEAD is another commit.
 	const onto = git(CHECKOUT, "rev-parse", "--verify", `${target}^{commit}`);
-	if (git(CHECKOUT, "ls-tree", "--name-only", onto, "webapp/src/areas") === "") {
+	if (git(CHECKOUT, "ls-tree", "--name-only", onto, "webapp/src/areas/mentor/feedback") === "") {
 		throw new Error(`${target} is from before the move. Run git fetch origin main.`);
 	}
 	for (const name of [result, unfinished]) {
@@ -236,6 +236,9 @@ function replay(branch: string, target: string): void {
 	}
 	const kept = git(CHECKOUT, "rev-list", "--count", `${onto}..${result}`);
 	console.log(`${result}: ${kept} of ${commits.length} commits on ${target}.`);
+	console.log(
+		"Type-check it before you push: the replay moves files, not exports. The levels of the practice profile, such as practiceLevel, are now in components/practice-vocabulary/practice-profile-address.ts.",
+	);
 }
 
 if (import.meta.main) {

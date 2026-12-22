@@ -13,6 +13,10 @@ import { useNow } from "@/components/common/use-now";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { countsTogether } from "@/components/practice-vocabulary/feedback-text";
 import {
+	ALL_PRACTICE_GROUPS_LEVEL,
+	REVIEWS_LEVEL,
+} from "@/components/practice-vocabulary/practice-profile-address";
+import {
 	isActiveReview,
 	OWN_REVIEW_STATUS_DEFS,
 	reviewProgressWords,
@@ -22,8 +26,6 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { asDate, formatDayTime } from "@/lib/dates";
-
-import { ALL_PRACTICE_GROUPS_LEVEL, REVIEWS_LEVEL } from "./practice-profile-search";
 
 export interface PracticeProfilePageHeaderProps {
 	/**

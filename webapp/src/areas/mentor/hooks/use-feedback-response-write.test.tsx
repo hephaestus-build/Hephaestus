@@ -16,7 +16,7 @@ import {
 	listOwnReviewsInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse } from "@/api/types.gen";
-import { useFeedbackResponseWrite } from "@/areas/reviews/hooks/use-feedback-response-write";
+import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 

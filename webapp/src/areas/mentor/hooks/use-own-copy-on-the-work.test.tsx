@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import { getFeedbackCardQueryKey } from "@/api/@tanstack/react-query.gen";
-import { useOwnCopyOnTheWork } from "@/areas/reviews/hooks/use-own-copy-on-the-work";
+import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 
