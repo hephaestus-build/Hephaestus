@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -12,8 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderChangesQuery;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;

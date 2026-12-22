@@ -123,8 +123,8 @@ For the volume rules, change their name patterns.
 | `HephaestusEventPublicationsExhausted` | `event_publications_exhausted`, by `listener` | A failed publication that used all its ten attempts is retried no more. The gauge counts it at once, however young it is. It stays in the registry until an operator replays it after the fix |
 | `HephaestusCommitIdentityResolutionStalled` | `commit_identity_pending` | Commit link correction has emails to resolve, and the queue did not shrink in 6 hours, for one hour. Provider answers stopped. The gauge exists only while the job is on |
 | `HephaestusCommitIdentityResolutionUnanswered` | `commit_identity_resolutions_total` | More emails left the queue unanswered in 6 hours than were answered. An email leaves the queue after its last attempt, so replies without an answer shrink the queue and `HephaestusCommitIdentityResolutionStalled` stays quiet. A provider outage never spends the last attempt, so the email stays in the queue |
-| `HephaestusProviderRemovalNeedsConfirmation` | `integration_provider_removal_open`, by `kind` | An operator decision is open. One hour leaves time to act on a change in progress. [Provider removal confirmation](#provider-removal-confirmation) gives the details |
-| `HephaestusProviderRemovalFailing` | `integration_provider_removal_attempts_total` with `outcome="internal_error"`, by `kind` | A removal that fails in Hephaestus is tried again at least once an hour. One failure can be a short fault. A second one in three hours shows a fault that does not end by itself |
+| `HephaestusProviderResourceCleanupNeedsConfirmation` | `integration_provider_resource_cleanup_open`, by `kind` | An operator decision is open. One hour leaves time to act on a change in progress. [Provider resource cleanup confirmation](#provider-resource-cleanup-confirmation) gives the details |
+| `HephaestusProviderResourceCleanupFailing` | `integration_provider_resource_cleanup_attempts_total` with `outcome="internal_error"`, by `kind` | A removal that fails in Hephaestus is tried again at least once an hour. One failure can be a short fault. A second one in three hours shows a fault that does not end by itself |
 | `HephaestusConnectionCredentialRefused` | `integration_connection_problems{problem="credential_refused"}`, by `kind` | The provider refuses the token or API key of a connection. Its workspace gets nothing new from that tool. Hephaestus emails the owners and admins of the workspace who keep connection alerts on, if the instance sends email. The alert fires when a `kind` has at least one such connection for one hour without a break |
 | `HephaestusProviderChangesStopped` | `instance_provider_changes_stopped` | On at least one server, the database belongs to another public address or stores none, or changes are held. One hour leaves time for a planned move or a recovery. A failed read gives no value and does not fire this alert |
 | `HephaestusReviewModelsUntested` | `llm_review_models_unforced_tool_choice{state="unknown"}`, by `scope` | The server tests a review model when it is saved, after a key change and at start. A model still untested an hour later needs an admin. A model that rejects the tool (`unsupported`) is a known state and stays silent |
@@ -273,8 +273,8 @@ An archive command that hangs without a failure stops the next backup, because p
 [Service level objectives](./observability#service-level-objectives) gives the reason for each alert of the group `hephaestus-slos`.
 [PostgreSQL metrics](./monitoring#turn-on-database-metrics) gives the alerts of the group `hephaestus-postgresql`.
 
-### Provider removal confirmation
+### Provider resource cleanup confirmation
 
-`HephaestusProviderRemovalNeedsConfirmation` fires when a provider has an unresolved removal, registration or authorization need for one hour.
-It reads `integration_provider_removal_open`, takes the maximum across replicas, then groups by provider kind.
-[Provider removals](/admin/instance-admin#provider-removals) gives the procedure.
+`HephaestusProviderResourceCleanupNeedsConfirmation` fires when a provider has an unresolved removal, registration or authorization need for one hour.
+It reads `integration_provider_resource_cleanup_open`, takes the maximum across replicas, then groups by provider kind.
+[Provider resource cleanup](/admin/instance-admin#provider-resource-cleanup) gives the procedure.

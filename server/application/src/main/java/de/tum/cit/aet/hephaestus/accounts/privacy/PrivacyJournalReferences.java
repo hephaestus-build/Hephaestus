@@ -79,8 +79,12 @@ final class PrivacyJournalReferences {
             "consentId",
             "endsOnDay",
             "keepUntilDay");
-    private static final Set<String> BOOLEANS =
-            Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected", "cleared", "providerRemovalOwed");
+    private static final Set<String> BOOLEANS = Set.of(
+            "externalCopiesRemoved",
+            "externalCopiesUnconfirmed",
+            "collected",
+            "cleared",
+            "providerResourceCleanupOwed");
     private static final Set<String> TEXTS = Set.of(
             "scope",
             "target",
@@ -358,7 +362,8 @@ final class PrivacyJournalReferences {
                     "grantId",
                     "versionId",
                     "teamId" -> value instanceof UUID;
-            case "externalCopiesRemoved", "collected", "cleared", "providerRemovalOwed" -> value instanceof Boolean;
+            case "externalCopiesRemoved", "collected", "cleared", "providerResourceCleanupOwed" ->
+                value instanceof Boolean;
             // At least one listed copy is not confirmed gone; never written as a removal.
             case "externalCopiesUnconfirmed" -> Boolean.TRUE.equals(value);
             case "identities" ->

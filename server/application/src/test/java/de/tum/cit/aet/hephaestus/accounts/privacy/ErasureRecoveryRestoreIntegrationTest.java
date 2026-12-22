@@ -337,7 +337,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         Instant eraseAfter = Instant.now().plus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MICROS);
         String removed = """
                 {"kind":"CONNECTION_REMOVED","refs":{"workspaceId":%d,"connectionId":%d,"eraseAfter":"%s",
-                 "providerRemovalOwed":false}}""".formatted(workspace.getId(), slackId, eraseAfter);
+                 "providerResourceCleanupOwed":false}}""".formatted(workspace.getId(), slackId, eraseAfter);
         String erased = """
                 {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%d,"connectionId":%d}}""".formatted(workspace.getId(), slackId);
         String manifest = """
@@ -385,7 +385,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"CONNECTION_KEPT","recordedAt":"%s","refs":{"workspaceId":%d,"connectionId":%d}},
                  {"kind":"CONNECTION_REMOVED","recordedAt":"%s",
-                  "refs":{"workspaceId":%d,"connectionId":%d,"eraseAfter":"%s","providerRemovalOwed":false}}]}
+                  "refs":{"workspaceId":%d,"connectionId":%d,"eraseAfter":"%s","providerResourceCleanupOwed":false}}]}
                 """.formatted(
                         removedAt.plusSeconds(60),
                         workspace.getId(),
@@ -2291,7 +2291,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /**
      * Every row of one workspace as a backup holds it: the workspace row and each row that carries its workspace, as
-     * every workspace-owned table does. A provider removal that the erasure recorded is global, so the restore also
+     * every workspace-owned table does. A removal at a provider that the erasure recorded is global, so the restore also
      * deletes the repairs that the workspace's links name and the backup did not hold. The journal loses every row
      * written after the backup, as a real restore does, so a replay record from an earlier recovery is gone too.
      */

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 /**
  * Ends again a connection that a database restore brought back. Its removal gives it the date of its erasure back, and
  * records the removal at the provider if the original end owed one. Its erasure disconnects it as the workspace purge
- * does: its local data is erased and its credential released in the transaction, and its provider removal is recorded.
+ * does: its local data is erased and its credential released in the transaction, and its removal at a provider is recorded.
  * The removal is tried after commit and retried until provider egress is open again; the erasure never waits for it.
  */
 @Component

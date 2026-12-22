@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ConnectionResources;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -9,9 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.removal.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -150,7 +150,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      * the job, and refuses every later write of it.
      *
      * <p>This is the first of two steps, and no erasure of another module can fail it. It ends the access, prepares the
-     * provider removal from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then erases
+     * removal at a provider from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then erases
      * in a second transaction, and again after a failure. Both the erasure and the removal run only after this commits,
      * so a rolled-back disconnect erases nothing and never touches the provider.
      *
@@ -329,7 +329,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
 
     /** What the connection holds at the provider, and the credential that can remove it. */
     private enum Footprint {
-        /** {@link ConnectionProviderRemoval} removes it at the provider with the credential, and then here. */
+        /** {@link ConnectionProviderResourceCleanup} removes it at the provider with the credential, and then here. */
         KEPT_UNTIL_REMOVED,
         /** Its removal is recorded, and the credential goes now. */
         RELEASED_WITH_REMOVAL,
@@ -397,7 +397,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         connection.end();
         if (eraseAfter != null) connection.keepDataUntil(eraseAfter);
         if (ending.footprint == Footprint.KEPT_UNTIL_REMOVED) {
-            connection.requestProviderRemoval(clock.instant());
+            connection.requestProviderResourceCleanup(clock.instant());
             connection.markProviderOperationCaptured();
         } else {
             resourceRegistrations.forgetHooks(connection);
@@ -410,7 +410,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
                     new ConnectionLifecycleEvent.Removed(connectionId, workspaceId, saved.getKind()));
         }
         if (ending.footprint == Footprint.KEPT_UNTIL_REMOVED) {
-            eventPublisher.publishEvent(new ConnectionProviderRemovalRequested(connectionId, workspaceId));
+            eventPublisher.publishEvent(new ConnectionProviderResourceCleanupRequested(connectionId, workspaceId));
         }
         lifecycleEffects.deactivated(saved);
         return true;

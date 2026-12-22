@@ -27,6 +27,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
@@ -47,7 +48,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.HookParent;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;

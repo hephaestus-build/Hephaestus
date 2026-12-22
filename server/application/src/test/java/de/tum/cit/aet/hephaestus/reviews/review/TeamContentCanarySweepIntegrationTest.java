@@ -211,7 +211,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/activity/people/{userId}/work",
                     "Provider activity of a provider user; it holds no review content (ADR 0045)."),
             Map.entry(
-                    W + "/connections/{connectionId}/provider-removals",
+                    W + "/connections/{connectionId}/provider-resource-cleanup",
                     "An integration connection; no review content."),
             Map.entry(W + "/connections/{connectionId}/sync", "An integration connection; no review content."),
             Map.entry(W + "/connections/{connectionId}/sync/jobs", "An integration connection; no review content."),

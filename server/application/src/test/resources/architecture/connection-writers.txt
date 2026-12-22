@@ -13,7 +13,7 @@ de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenLife
 de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver uses the repository | it asks a service of connections.connection for the rows instead
 de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionResolver uses the repository | it asks a service of connections.connection for the rows instead
 de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackBotReader uses the repository | it asks a service of connections.connection for the rows instead
-de.tum.cit.aet.hephaestus.connections.removal.ConnectionResources uses the repository | it asks a service of connections.connection for the rows instead
-de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations uses the repository | it asks a service of connections.connection for the rows instead
-de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations uses the repository | it asks a service of connections.connection for the rows instead
-de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovals uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.cleanup.ConnectionResources uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations uses the repository | it asks a service of connections.connection for the rows instead
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanups uses the repository | it asks a service of connections.connection for the rows instead

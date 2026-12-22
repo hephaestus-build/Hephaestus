@@ -17,6 +17,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionControllerTest.FakeStrategy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
@@ -35,8 +37,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;

@@ -4950,8 +4950,8 @@ export type OffsetPageDtoProfileReview = {
 /**
  * One numbered page of a list
  */
-export type OffsetPageDtoProviderResourceRemoval = {
-	content: Array<ProviderResourceRemoval>;
+export type OffsetPageDtoProviderResourceCleanup = {
+	content: Array<ProviderResourceCleanup>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -6668,7 +6668,7 @@ export type ProviderResourceAdapterResourceType =
 /**
  * A repair's provider identity is pseudonymous security data, never an authorization credential.
  */
-export type ProviderResourceRemoval = {
+export type ProviderResourceCleanup = {
 	createdAt: string;
 	id: string;
 	identityHash: string;
@@ -6679,14 +6679,14 @@ export type ProviderResourceRemoval = {
 	/**
 	 * Whether the person who asks can release the removal here
 	 */
-	release: ProviderResourceRemovalRelease;
+	release: ProviderResourceCleanupRelease;
 	replacementInUse: boolean;
 	resourceId?: string;
 	resourceType: ProviderResourceAdapterResourceType;
 	state: ProviderResourceOperationState;
 };
 
-export type ProviderResourceRemovalRelease =
+export type ProviderResourceCleanupRelease =
 	| "AVAILABLE"
 	| "REGISTERING"
 	| "INSTANCE_ADMIN_ONLY"
@@ -7140,7 +7140,7 @@ export type ReleaseCheckFailure = string;
  */
 export type ReleaseCheckStatus = string;
 
-export type ReleaseProviderResourceRemovalRequest = {
+export type ReleaseProviderResourceCleanupRequest = {
 	confirmedGone: boolean;
 	identityHash: string;
 };
@@ -14877,17 +14877,17 @@ export type RetryProductFeedbackFilingResponses = {
 export type RetryProductFeedbackFilingResponse =
 	RetryProductFeedbackFilingResponses[keyof RetryProductFeedbackFilingResponses];
 
-export type ListInstanceProviderRemovalsData = {
+export type ListInstanceProviderResourceCleanupsData = {
 	body?: never;
 	path?: never;
 	query?: {
 		page?: number;
 		size?: number;
 	};
-	url: "/admin/provider-removals";
+	url: "/admin/provider-resource-cleanup";
 };
 
-export type ListInstanceProviderRemovalsErrors = {
+export type ListInstanceProviderResourceCleanupsErrors = {
 	/**
 	 * The account is not an instance admin
 	 */
@@ -14902,29 +14902,29 @@ export type ListInstanceProviderRemovalsErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListInstanceProviderRemovalsError =
-	ListInstanceProviderRemovalsErrors[keyof ListInstanceProviderRemovalsErrors];
+export type ListInstanceProviderResourceCleanupsError =
+	ListInstanceProviderResourceCleanupsErrors[keyof ListInstanceProviderResourceCleanupsErrors];
 
-export type ListInstanceProviderRemovalsResponses = {
+export type ListInstanceProviderResourceCleanupsResponses = {
 	/**
 	 * A page of the provider repairs of this instance
 	 */
-	200: OffsetPageDtoProviderResourceRemoval;
+	200: OffsetPageDtoProviderResourceCleanup;
 };
 
-export type ListInstanceProviderRemovalsResponse =
-	ListInstanceProviderRemovalsResponses[keyof ListInstanceProviderRemovalsResponses];
+export type ListInstanceProviderResourceCleanupsResponse =
+	ListInstanceProviderResourceCleanupsResponses[keyof ListInstanceProviderResourceCleanupsResponses];
 
-export type ReleaseOrphanProviderRemovalData = {
-	body: ReleaseProviderResourceRemovalRequest;
+export type ReleaseOrphanProviderResourceCleanupData = {
+	body: ReleaseProviderResourceCleanupRequest;
 	path: {
-		removalId: string;
+		cleanupId: string;
 	};
 	query?: never;
-	url: "/admin/provider-removals/{removalId}/release";
+	url: "/admin/provider-resource-cleanup/{cleanupId}/release";
 };
 
-export type ReleaseOrphanProviderRemovalErrors = {
+export type ReleaseOrphanProviderResourceCleanupErrors = {
 	/**
 	 * The account is not an instance admin, or must sign in again
 	 */
@@ -14943,18 +14943,18 @@ export type ReleaseOrphanProviderRemovalErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ReleaseOrphanProviderRemovalError =
-	ReleaseOrphanProviderRemovalErrors[keyof ReleaseOrphanProviderRemovalErrors];
+export type ReleaseOrphanProviderResourceCleanupError =
+	ReleaseOrphanProviderResourceCleanupErrors[keyof ReleaseOrphanProviderResourceCleanupErrors];
 
-export type ReleaseOrphanProviderRemovalResponses = {
+export type ReleaseOrphanProviderResourceCleanupResponses = {
 	/**
 	 * Hephaestus no longer tracks this resource at the provider
 	 */
 	204: void;
 };
 
-export type ReleaseOrphanProviderRemovalResponse =
-	ReleaseOrphanProviderRemovalResponses[keyof ReleaseOrphanProviderRemovalResponses];
+export type ReleaseOrphanProviderResourceCleanupResponse =
+	ReleaseOrphanProviderResourceCleanupResponses[keyof ReleaseOrphanProviderResourceCleanupResponses];
 
 export type AdminGetReleaseData = {
 	body?: never;
@@ -21199,7 +21199,7 @@ export type GetOutlineApiKeyStatusResponses = {
 export type GetOutlineApiKeyStatusResponse =
 	GetOutlineApiKeyStatusResponses[keyof GetOutlineApiKeyStatusResponses];
 
-export type ListConnectionProviderRemovalsData = {
+export type ListConnectionProviderResourceCleanupsData = {
 	body?: never;
 	path: {
 		/**
@@ -21212,10 +21212,10 @@ export type ListConnectionProviderRemovalsData = {
 		page?: number;
 		size?: number;
 	};
-	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals";
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup";
 };
 
-export type ListConnectionProviderRemovalsErrors = {
+export type ListConnectionProviderResourceCleanupsErrors = {
 	/**
 	 * The account is not an admin of this workspace
 	 */
@@ -21234,34 +21234,34 @@ export type ListConnectionProviderRemovalsErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListConnectionProviderRemovalsError =
-	ListConnectionProviderRemovalsErrors[keyof ListConnectionProviderRemovalsErrors];
+export type ListConnectionProviderResourceCleanupsError =
+	ListConnectionProviderResourceCleanupsErrors[keyof ListConnectionProviderResourceCleanupsErrors];
 
-export type ListConnectionProviderRemovalsResponses = {
+export type ListConnectionProviderResourceCleanupsResponses = {
 	/**
 	 * A page of provider repairs
 	 */
-	200: OffsetPageDtoProviderResourceRemoval;
+	200: OffsetPageDtoProviderResourceCleanup;
 };
 
-export type ListConnectionProviderRemovalsResponse =
-	ListConnectionProviderRemovalsResponses[keyof ListConnectionProviderRemovalsResponses];
+export type ListConnectionProviderResourceCleanupsResponse =
+	ListConnectionProviderResourceCleanupsResponses[keyof ListConnectionProviderResourceCleanupsResponses];
 
-export type ReleaseConnectionProviderRemovalData = {
-	body: ReleaseProviderResourceRemovalRequest;
+export type ReleaseConnectionProviderResourceCleanupData = {
+	body: ReleaseProviderResourceCleanupRequest;
 	path: {
 		/**
 		 * Workspace slug
 		 */
 		workspaceSlug: string;
 		connectionId: number;
-		removalId: string;
+		cleanupId: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals/{removalId}/release";
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release";
 };
 
-export type ReleaseConnectionProviderRemovalErrors = {
+export type ReleaseConnectionProviderResourceCleanupErrors = {
 	/**
 	 * The account is not an instance admin, or must sign in again
 	 */
@@ -21284,18 +21284,18 @@ export type ReleaseConnectionProviderRemovalErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ReleaseConnectionProviderRemovalError =
-	ReleaseConnectionProviderRemovalErrors[keyof ReleaseConnectionProviderRemovalErrors];
+export type ReleaseConnectionProviderResourceCleanupError =
+	ReleaseConnectionProviderResourceCleanupErrors[keyof ReleaseConnectionProviderResourceCleanupErrors];
 
-export type ReleaseConnectionProviderRemovalResponses = {
+export type ReleaseConnectionProviderResourceCleanupResponses = {
 	/**
 	 * Hephaestus no longer tracks this resource at the provider
 	 */
 	204: void;
 };
 
-export type ReleaseConnectionProviderRemovalResponse =
-	ReleaseConnectionProviderRemovalResponses[keyof ReleaseConnectionProviderRemovalResponses];
+export type ReleaseConnectionProviderResourceCleanupResponse =
+	ReleaseConnectionProviderResourceCleanupResponses[keyof ReleaseConnectionProviderResourceCleanupResponses];
 
 export type GetConnectionSyncStatusData = {
 	body?: never;

@@ -379,7 +379,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /admin/provider-removals",
+		"operation": "GET /admin/provider-resource-cleanup",
 		"access": "internal"
 	},
 	{
@@ -741,7 +741,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals",
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup",
 		"access": "internal"
 	},
 	{
@@ -1500,7 +1500,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /admin/provider-removals/{removalId}/release",
+		"operation": "POST /admin/provider-resource-cleanup/{cleanupId}/release",
 		"access": "internal"
 	},
 	{
@@ -1747,7 +1747,7 @@
 		]
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals/{removalId}/release",
+		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release",
 		"access": "internal"
 	},
 	{

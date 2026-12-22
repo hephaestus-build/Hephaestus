@@ -706,15 +706,15 @@ For GitLab, Slack and Outline, it also goes down when the provider accepts the o
 `HephaestusConnectionCredentialRefused` reads `credential_refused`.
 The [alert response](./production-operations-runbook#alert-response) states the action.
 
-## Provider removal metrics
+## Provider resource cleanup metrics
 
 Removal records and credential expiry are independent.
-[Provider removals](/admin/instance-admin#provider-removals) gives the repair procedure.
+[Provider resource cleanup](/admin/instance-admin#provider-resource-cleanup) gives the procedure.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `integration_provider_removal_attempts_total` | Counter | `kind`, `outcome` | Ownership checks and removal attempts by their recorded outcome |
-| `integration_provider_removal_open` | Gauge | `kind`, `state` | Unresolved provider identities. Aggregate reads are cached for at most ten seconds |
+| `integration_provider_resource_cleanup_attempts_total` | Counter | `kind`, `outcome` | Ownership checks and removal attempts by their recorded outcome |
+| `integration_provider_resource_cleanup_open` | Gauge | `kind`, `state` | Unresolved provider identities. Aggregate reads are cached for at most ten seconds |
 
 `kind` is `github`, `gitlab`, `slack`, or `outline`.
 `state` is `registering`, `pending`, `checking`, `dispatching`, `awaiting_confirmation`, `needs_authorization`, or `confirmation_required`.
@@ -731,8 +731,8 @@ Metrics contain no workspace, person, token, callback URL or provider resource l
 | `instance_provider_changes_stopped` | Gauge | none | 1 while this server changes no webhook and no stored access token at a provider, otherwise 0. The value is `NaN` when the server cannot read the setting. [Move to a new public address](./new-public-address) gives the reasons |
 
 `HephaestusProviderChangesStopped` identifies a stop of more than one hour on at least one server.
-`HephaestusProviderRemovalNeedsConfirmation` identifies sustained authorization or confirmation needs.
-`HephaestusProviderRemovalFailing` identifies repeated faults of Hephaestus.
+`HephaestusProviderResourceCleanupNeedsConfirmation` identifies sustained authorization or confirmation needs.
+`HephaestusProviderResourceCleanupFailing` identifies repeated faults of Hephaestus.
 The [alert response](./production-operations-runbook.mdx#alert-response) states the action.
 
 ## Backup metrics

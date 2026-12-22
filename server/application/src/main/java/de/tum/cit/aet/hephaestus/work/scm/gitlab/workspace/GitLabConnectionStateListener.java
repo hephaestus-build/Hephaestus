@@ -26,7 +26,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * repositories before it registers the webhook, and runs the full sync after both.
  *
  * <p>A disconnect needs no listener: the disconnect captures the webhooks, and
- * {@code ConnectionProviderRemoval} removes them.
+ * {@code ConnectionProviderResourceCleanup} removes them.
  */
 @Component
 @ConditionalOnServerRole

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalDispatcher;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -70,7 +70,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
     private GitLabConnectionStrategy gitLab;
 
     @Autowired
-    private ProviderResourceRemovalDispatcher dispatcher;
+    private ProviderResourceCleanupDispatcher dispatcher;
 
     @Autowired
     private ConnectionRepository connections;

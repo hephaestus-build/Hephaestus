@@ -6,10 +6,10 @@ WITH classes(old_name, new_name) AS (
     VALUES
         ('de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent', 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent'),
         ('de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent$Activated', 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent$Activated'),
-        ('de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardown', 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderRemoval'),
-        ('de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardownRequested', 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderRemovalRequested'),
-        ('de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher', 'de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalDispatcher'),
-        ('de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairRequested', 'de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalRequested'),
+        ('de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardown', 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup'),
+        ('de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardownRequested', 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanupRequested'),
+        ('de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher', 'de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher'),
+        ('de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairRequested', 'de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupRequested'),
         ('de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationRecheck', 'de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRecheck')
 ), listeners AS (
     SELECT ids.listener_id,
@@ -38,11 +38,11 @@ WITH classes(old_name, new_name) AS (
     VALUES
         ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent', 'de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent'),
         ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent$Activated', 'de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent$Activated'),
-        ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderRemoval', 'de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardown'),
-        ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderRemovalRequested', 'de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardownRequested'),
+        ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup', 'de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardown'),
+        ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanupRequested', 'de.tum.cit.aet.hephaestus.connections.connection.ProviderTeardownRequested'),
         ('de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRecheck', 'de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationRecheck'),
-        ('de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalDispatcher', 'de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher'),
-        ('de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalRequested', 'de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairRequested')
+        ('de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher', 'de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher'),
+        ('de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupRequested', 'de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairRequested')
 ), listeners AS (
     SELECT ids.listener_id,
            string_agg(coalesce(c.new_name, part[1]), '' ORDER BY pos) AS new_id

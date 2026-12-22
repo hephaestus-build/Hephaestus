@@ -148,7 +148,7 @@ tags:
      workspace-scoped API.
   name: instance-dead-letter
 - name: instance-feedback
-- name: instance-provider-resource-removal
+- name: instance-provider-resource-cleanup
 - name: item
 - description: The MCP clients that members connected to this workspace; admins list
     and revoke them (ADR 0110).
@@ -188,7 +188,7 @@ tags:
 - description: "Where the instance files product feedback, its health, and the reports\
     \ that failed to file."
   name: product-feedback-destinations
-- name: provider-resource-removal
+- name: provider-resource-cleanup
 - name: public-activity
 - name: public-activity-onboarding
 - name: public-activity-settings
@@ -3365,9 +3365,9 @@ paths:
       summary: File a stopped report again
       tags:
       - product-feedback-destinations
-  /admin/provider-removals:
+  /admin/provider-resource-cleanup:
     get:
-      operationId: listInstanceProviderRemovals
+      operationId: listInstanceProviderResourceCleanups
       parameters:
       - in: query
         name: page
@@ -3391,7 +3391,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OffsetPageDTOProviderResourceRemoval"
+                $ref: "#/components/schemas/OffsetPageDTOProviderResourceCleanup"
           description: A page of the provider repairs of this instance
         "403":
           content:
@@ -3412,13 +3412,13 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       tags:
-      - instance-provider-resource-removal
-  /admin/provider-removals/{removalId}/release:
+      - instance-provider-resource-cleanup
+  /admin/provider-resource-cleanup/{cleanupId}/release:
     post:
-      operationId: releaseOrphanProviderRemoval
+      operationId: releaseOrphanProviderResourceCleanup
       parameters:
       - in: path
-        name: removalId
+        name: cleanupId
         required: true
         schema:
           type: string
@@ -3427,7 +3427,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ReleaseProviderResourceRemovalRequest"
+              $ref: "#/components/schemas/ReleaseProviderResourceCleanupRequest"
         required: true
       responses:
         "204":
@@ -3458,7 +3458,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       tags:
-      - instance-provider-resource-removal
+      - instance-provider-resource-cleanup
   /admin/release:
     get:
       operationId: adminGetRelease
@@ -10725,9 +10725,9 @@ paths:
       summary: Live state of the API token behind this workspace's Outline connection
       tags:
       - Connections
-  /workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals:
+  /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup:
     get:
-      operationId: listConnectionProviderRemovals
+      operationId: listConnectionProviderResourceCleanups
       parameters:
       - description: Workspace slug
         in: path
@@ -10766,7 +10766,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OffsetPageDTOProviderResourceRemoval"
+                $ref: "#/components/schemas/OffsetPageDTOProviderResourceCleanup"
           description: A page of provider repairs
         "403":
           content:
@@ -10793,10 +10793,10 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       tags:
-      - provider-resource-removal
-  /workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals/{removalId}/release:
+      - provider-resource-cleanup
+  /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release:
     post:
-      operationId: releaseConnectionProviderRemoval
+      operationId: releaseConnectionProviderResourceCleanup
       parameters:
       - description: Workspace slug
         in: path
@@ -10814,7 +10814,7 @@ paths:
           type: integer
           format: int64
       - in: path
-        name: removalId
+        name: cleanupId
         required: true
         schema:
           type: string
@@ -10823,7 +10823,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ReleaseProviderResourceRemovalRequest"
+              $ref: "#/components/schemas/ReleaseProviderResourceCleanupRequest"
         required: true
       responses:
         "204":
@@ -10860,7 +10860,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       tags:
-      - provider-resource-removal
+      - provider-resource-cleanup
   /workspaces/{workspaceSlug}/connections/{connectionId}/sync:
     get:
       operationId: getConnectionSyncStatus
@@ -31124,14 +31124,14 @@ components:
       - size
       - totalElements
       - totalPages
-    OffsetPageDTOProviderResourceRemoval:
+    OffsetPageDTOProviderResourceCleanup:
       type: object
       description: One numbered page of a list
       properties:
         content:
           type: array
           items:
-            $ref: "#/components/schemas/ProviderResourceRemoval"
+            $ref: "#/components/schemas/ProviderResourceCleanup"
         page:
           type: integer
           format: int32
@@ -34380,7 +34380,7 @@ components:
       - BOT_USER
       - SUBSCRIPTION
       - REGISTRATION
-    ProviderResourceRemoval:
+    ProviderResourceCleanup:
       type: object
       description: "A repair's provider identity is pseudonymous security data, never\
         \ an authorization credential."
@@ -34404,7 +34404,7 @@ components:
         parentId:
           type: string
         release:
-          $ref: "#/components/schemas/ProviderResourceRemovalRelease"
+          $ref: "#/components/schemas/ProviderResourceCleanupRelease"
           description: Whether the person who asks can release the removal here
         replacementInUse:
           type: boolean
@@ -34426,7 +34426,7 @@ components:
       - replacementInUse
       - resourceType
       - state
-    ProviderResourceRemovalRelease:
+    ProviderResourceCleanupRelease:
       type: string
       enum:
       - AVAILABLE
@@ -35255,7 +35255,7 @@ components:
       - CURRENT
       - UPDATE_AVAILABLE
       - FAILED
-    ReleaseProviderResourceRemovalRequest:
+    ReleaseProviderResourceCleanupRequest:
       type: object
       properties:
         confirmedGone:

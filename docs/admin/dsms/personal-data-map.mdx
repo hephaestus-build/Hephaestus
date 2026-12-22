@@ -158,7 +158,7 @@ A GitHub installation on a personal account can identify that person.
 
 | Table | Purpose | Legal basis | Deletion trigger | Deletion proof |
 | --- | --- | --- | --- | --- |
-| `provider_resource_operation` | Protect the integrity of adopted resources against unresolved provider removals | Legitimate interest in integrity and security, GDPR Art. 6(1)(f) | Delete when the fence resolves or an instance admin releases it | `server/application/src/test/java/de/tum/cit/aet/hephaestus/connections/removal/ProviderResourceOperationDeletionIntegrationTest.java` |
+| `provider_resource_operation` | Protect the integrity of adopted resources against unresolved removals at a provider | Legitimate interest in integrity and security, GDPR Art. 6(1)(f) | Delete when the fence resolves or an instance admin releases it | `server/application/src/test/java/de/tum/cit/aet/hephaestus/connections/cleanup/ProviderResourceOperationDeletionIntegrationTest.java` |
 
 These identifiers have no workspace or person pointer.
 They cannot select a person's records for export or erasure.
@@ -175,7 +175,7 @@ A workspace-only role cannot release a fence.
 
 Workspace purge keeps the `workspace` row to record the removal.
 It keeps each `connection` in the disconnected state without its credential.
-This keeps the link to any provider removal that still needs a decision.
+This keeps the link to any removal at a provider that still needs a decision.
 The `provider_resource_operation` row prevents reuse of the resource until that decision.
 
 The inactive Slack guard stays with the connection to reject the old binding.
@@ -191,7 +191,7 @@ Credential erasure keeps its existing deadlines.
 `connection_webhook_registration` and `connection_webhook` hold the webhooks and the Outline subscription of a connection.
 They have provider IDs, a fingerprint of the URL and the Outline route. They name no person.
 Workspace purge deletes these rows after it records the removal of each webhook.
-[Provider removals](/admin/instance-admin#provider-removals) describes the admin action.
+[Provider resource cleanup](/admin/instance-admin#provider-resource-cleanup) describes the admin action.
 
 ## Operator verification
 

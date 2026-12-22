@@ -311,20 +311,20 @@ de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findWorkspaceId
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveRows()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndProviderAccountIdAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderRemovalRequestedAtBeforeOrderByProviderRemovalRequestedAtAsc(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState, java.time.Instant)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderRemovalRequestedAtNotNull(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderResourceCleanupRequestedAtBeforeOrderByProviderResourceCleanupRequestedAtAsc(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState, java.time.Instant)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderResourceCleanupRequestedAtNotNull(de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.lockCredentialRotationBatch(int, int)
 de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJob.rotateBatch()
 de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderRemoval
-de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalAdminService.listInstance(int, int)
-de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalAdminService.releaseOrphan(java.util.UUID, de.tum.cit.aet.hephaestus.connections.removal.ReleaseProviderResourceRemovalRequestDTO)
-de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationOwnerRepository.findByOperation_Id(java.util.UUID)
-de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationOwnerRepository.readOwners(java.util.Collection)
-de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationOwnerRepository.readReplacementCandidates(java.util.Collection)
-de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalDispatcher
-de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationRepository
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService.listInstance(int, int)
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService.releaseOrphan(java.util.UUID, de.tum.cit.aet.hephaestus.connections.cleanup.ReleaseProviderResourceCleanupRequestDTO)
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.findByOperation_Id(java.util.UUID)
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.readOwners(java.util.Collection)
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.readReplacementCandidates(java.util.Collection)
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository
 de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterReplayService.replayInstallation(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterService.listInstallation(java.lang.String, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventBacklogSampler

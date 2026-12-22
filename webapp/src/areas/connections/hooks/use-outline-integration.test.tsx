@@ -30,7 +30,7 @@ const active = {
 	createdAt: "2026-11-01T00:00:00Z",
 } satisfies Wire<ConnectionSummary>;
 
-it("lists the provider removals of the disconnected connection that the catalog names", async () => {
+it("lists the removals at a provider of the disconnected connection that the catalog names", async () => {
 	server.use(
 		http.get("*/workspaces/acme/connections", () =>
 			HttpResponse.json([
@@ -61,7 +61,7 @@ it("lists the provider removals of the disconnected connection that the catalog 
 	try {
 		await waitFor(() => expect(result.current.isLoading).toBe(false));
 		expect(result.current.hasConnection).toBe(false);
-		expect(result.current.removalConnectionId).toBe(1);
+		expect(result.current.cleanupConnectionId).toBe(1);
 	} finally {
 		unmount();
 		client.clear();

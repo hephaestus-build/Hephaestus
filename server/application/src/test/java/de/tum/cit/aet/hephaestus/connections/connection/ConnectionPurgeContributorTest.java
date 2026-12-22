@@ -13,6 +13,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ConnectionResources;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -20,9 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.removal.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
@@ -191,12 +191,12 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     private void pendingRemoval(@Nullable RuntimeException fault) throws Exception {
         Connection connection = activeConnectionWithCredentials();
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
-        connection.requestProviderRemoval(Instant.EPOCH);
+        connection.requestProviderResourceCleanup(Instant.EPOCH);
         when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
         if (fault == null) return;
-        var removal = mock(ConnectionProviderRemoval.class);
+        var removal = mock(ConnectionProviderResourceCleanup.class);
         doThrow(fault).when(removal).removeForErasure(connection);
-        teardowns.addBean("providerRemoval", removal);
+        teardowns.addBean("providerResourceCleanup", removal);
     }
 
     @Test
@@ -233,7 +233,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 auditRepository,
                 connectionLifecycle,
                 erasures,
-                teardowns.getBeanProvider(ConnectionProviderRemoval.class),
+                teardowns.getBeanProvider(ConnectionProviderResourceCleanup.class),
                 new ConnectionStrategies(strategies),
                 tools);
     }

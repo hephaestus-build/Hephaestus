@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { WebhookIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { WorkspaceProviderRemovals } from "@/routes/_authenticated/-provider-removals";
+import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
@@ -85,7 +85,7 @@ function followSyncJob(
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
 	validateSearch: z.object({
-		removalConnection: z.number().int().positive().optional().catch(undefined),
+		cleanupConnection: z.number().int().positive().optional().catch(undefined),
 		repository: z.string().min(1).optional().catch(undefined),
 	}),
 	// The tab names the provider, as the sidebar link and the heading do. The workspace gate usually
@@ -107,7 +107,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function ScmIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
-	const { repository, removalConnection } = Route.useSearch();
+	const { repository, cleanupConnection } = Route.useSearch();
 	const setSearch = useSearchState();
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
 	const scm = useScmIntegration(slug, (job, path) => {
@@ -140,7 +140,7 @@ function ScmIntegrationPage() {
 			runDetails = "This run is outside this page.";
 		}
 	}
-	const removalId = removalConnection ?? scm.removalConnectionId;
+	const cleanupId = cleanupConnection ?? scm.cleanupConnectionId;
 	const { kind, label, hasConnection, isConnectionActive, isAppInstallationWorkspace } = scm;
 	const ProviderIcon = kind === undefined ? WebhookIcon : SCM_ICONS[kind];
 
@@ -201,7 +201,7 @@ function ScmIntegrationPage() {
 
 			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isAppInstallationWorkspace && (
 				<WorkspaceScmTokenSettings
-					key={`${slug}/${kind}/${scm.removalConnectionId ?? "new"}/${scm.canReconnectGitLab}`}
+					key={`${slug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.canReconnectGitLab}`}
 					{...scm.tokenSettingsProps}
 				/>
 			)}
@@ -245,11 +245,11 @@ function ScmIntegrationPage() {
 				</section>
 			)}
 			{scm.gitLabDisconnectProps && <WorkspaceGitLabDisconnect {...scm.gitLabDisconnectProps} />}
-			{typeof removalId === "number" && (
-				<WorkspaceProviderRemovals
-					key={`${slug}/${removalId}`}
+			{typeof cleanupId === "number" && (
+				<WorkspaceProviderResourceCleanups
+					key={`${slug}/${cleanupId}`}
 					workspaceSlug={slug}
-					connectionId={removalId}
+					connectionId={cleanupId}
 				/>
 			)}
 		</PageLayout>

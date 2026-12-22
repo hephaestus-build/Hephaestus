@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
+import de.tum.cit.aet.hephaestus.connections.cleanup.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackHeldResources;
-import de.tum.cit.aet.hephaestus.connections.removal.ConnectionResources;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.util.List;
 

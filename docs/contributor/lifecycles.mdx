@@ -183,7 +183,7 @@ Only an owner sets it (`scheduleErasure`), 30 days ahead, and cancels it (`cance
 `reopen` and `markPurged` clear it, and a CHECK constraint permits it only while `closing_at` is set.
 The workspace list carries the date to every member who can see the workspace.
 `GitHubClosedWorkspaceErasure` erases a closed workspace at that date through `WorkspaceLifecycleService.eraseClosedWorkspace`.
-It checks again that the workspace is due before each provider removal, and again under the workspace lock before the purge.
+It checks again that the workspace is due before each removal at a provider, and again under the workspace lock before the purge.
 Thus, a reinstall or a cancellation while GitHub answers stops the erasure before the next removal.
 `resume` refuses while the provider or the closing still holds the workspace.
 Only `WorkspaceLifecycleService.purgeWorkspace` calls `markPurged`, after every purge contributor erased the workspace's data.
@@ -242,7 +242,7 @@ It advances the lifecycle generation so that work from an earlier connection lif
 
 A disconnect has two steps.
 The first ends access, records what remains at the provider and sets `connection.erase_after`.
-A Slack removal notice also deletes the credential. A disconnect can keep it for about 24 hours, for the removal at the provider (`ConnectionProviderRemoval`).
+A Slack removal notice also deletes the credential. A disconnect can keep it for about 24 hours, for the removal at the provider (`ConnectionProviderResourceCleanup`).
 The first step erases no data, so the data of another module cannot stop it.
 A running sync does not stop it either. Work closes the sync job in the same transaction (`SyncJobService#onConnectionEnded`), and the runner stops when it sees that.
 A write of the sync that began before the end commits first, and a later one finds that the connection ended.
@@ -272,7 +272,7 @@ No transition reads `connection_audit`: it is the history for people.
 It refuses a connection that changed after it was read.
 If the new credential replaces one that an active connection used, it adds an entry to that history.
 Then it publishes `ConnectionCredentialsReplacedEvent`, which ends a warning about the old credential and starts the waiting removals again.
-[Provider resource removal and adoption](./provider-resource-removal.mdx) owns the resource, credential and generation fences.
+[Provider resource cleanup and adoption](./provider-resource-cleanup.mdx) owns the resource, credential and generation fences.
 
 The OAuth flow of a first connection writes no connection row before the provider confirms.
 The completion then creates the row and activates it in one transaction, so a flow that nobody finishes leaves no connection.

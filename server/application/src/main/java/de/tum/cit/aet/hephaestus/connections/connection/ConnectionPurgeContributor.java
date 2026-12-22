@@ -25,7 +25,7 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
     private final ConnectionAuditRepository audits;
     private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionErasures erasures;
-    private final ObjectProvider<ConnectionProviderRemoval> connectionProviderRemoval;
+    private final ObjectProvider<ConnectionProviderResourceCleanup> connectionProviderResourceCleanup;
     private final ConnectionStrategies strategies;
     private final IntegrationCatalog integrationCatalog;
 
@@ -34,14 +34,14 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
             ConnectionAuditRepository audits,
             ConnectionLifecycle connectionLifecycle,
             ConnectionErasures erasures,
-            ObjectProvider<ConnectionProviderRemoval> connectionProviderRemoval,
+            ObjectProvider<ConnectionProviderResourceCleanup> connectionProviderResourceCleanup,
             ConnectionStrategies strategies,
             IntegrationCatalog integrationCatalog) {
         this.connectionRepository = connectionRepository;
         this.audits = audits;
         this.connectionLifecycle = connectionLifecycle;
         this.erasures = erasures;
-        this.connectionProviderRemoval = connectionProviderRemoval;
+        this.connectionProviderResourceCleanup = connectionProviderResourceCleanup;
         this.integrationCatalog = integrationCatalog;
         this.strategies = strategies;
     }
@@ -51,7 +51,8 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
         List<Connection> connections = connectionRepository.findByWorkspaceId(workspaceId);
         // A pending removal is removed first: a failure then blocks the purge before anything else changes.
         connections.stream()
-                .filter(c -> c.getState() == ConnectionState.DISCONNECTED && c.getProviderRemovalRequestedAt() != null)
+                .filter(c -> c.getState() == ConnectionState.DISCONNECTED
+                        && c.getProviderResourceCleanupRequestedAt() != null)
                 .forEach(this::removePending);
         for (Connection c : connections) {
             if (c.getState() == ConnectionState.DISCONNECTED && c.getEraseAfter() == null) {
@@ -80,12 +81,12 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
      * runtime role without the removal must not purge, and any fault that is not the database's stays as it is.
      */
     private void removePending(Connection connection) {
-        ConnectionProviderRemoval removal = connectionProviderRemoval.getObject();
+        ConnectionProviderResourceCleanup removal = connectionProviderResourceCleanup.getObject();
         try {
             removal.removeForErasure(connection);
         } catch (DataAccessException | TransactionException e) {
             log.warn(
-                    "Pending provider removal failed during workspace purge: kind={}, connectionId={}, error={}",
+                    "Pending removal at a provider failed during workspace purge: kind={}, connectionId={}, error={}",
                     connection.getKind(),
                     connection.getId(),
                     e.getClass().getSimpleName());

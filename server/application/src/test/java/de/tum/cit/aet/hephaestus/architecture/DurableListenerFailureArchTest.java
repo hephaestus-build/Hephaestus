@@ -102,7 +102,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " failure is an outage or a busy mirror that the next attempt survives, and no"
                                     + " occasion is involved")),
             Map.entry(
-                    "connections.removal.ProviderResourceRemovalDispatcher.on(connections.connection.ConnectionCredentialsReplacedEvent)",
+                    "connections.cleanup.ProviderResourceCleanupDispatcher.on(connections.connection.ConnectionCredentialsReplacedEvent)",
                     new Escape(
                             Set.of(
                                     "connections.connection.CredentialUnreadableException",
@@ -115,7 +115,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " constructor, when withoutWebhooks copies a configuration that"
                                     + " already passed it.")),
             Map.entry(
-                    "connections.removal.ProviderResourceRemovalDispatcher.on(connections.removal.ProviderResourceRemovalRequested)",
+                    "connections.cleanup.ProviderResourceCleanupDispatcher.on(connections.cleanup.ProviderResourceCleanupRequested)",
                     new Escape(
                             Set.of(
                                     "connections.connection.CredentialUnreadableException",
@@ -128,7 +128,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " constructor, when withoutWebhooks copies a configuration that"
                                     + " already passed it.")),
             Map.entry(
-                    "connections.connection.ConnectionProviderRemoval.on(connections.connection.ConnectionProviderRemovalRequested)",
+                    "connections.connection.ConnectionProviderResourceCleanup.on(connections.connection.ConnectionProviderResourceCleanupRequested)",
                     new Escape(
                             Set.of(
                                     "connections.connection.CredentialUnreadableException",

@@ -129,7 +129,7 @@ export function useScmIntegration(
 	const hasConnection = connectionId !== undefined;
 	const isConnectionActive = entry?.connectionState === "ACTIVE";
 	const canReconnectGitLab = entry?.kind === "GITLAB" && entry.nextAction === "RECONNECT";
-	const removalConnectionId = entry?.connectionId;
+	const cleanupConnectionId = entry?.connectionId;
 
 	const metadata = useScmCredentialMetadata(workspaceSlug, entry);
 
@@ -319,7 +319,7 @@ export function useScmIntegration(
 	};
 
 	return {
-		removalConnectionId,
+		cleanupConnectionId,
 		connectionId,
 		kind,
 		label,

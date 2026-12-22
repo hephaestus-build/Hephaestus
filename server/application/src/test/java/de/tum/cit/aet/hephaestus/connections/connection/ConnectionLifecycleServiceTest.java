@@ -17,6 +17,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ConnectionResources;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
@@ -31,9 +34,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConf
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.removal.ConnectionResources;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -107,7 +107,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         // Real converter so the credential-purge case operates on a genuine AES-GCM blob,
         // not a mock stand-in.
         credentialConverter = new CredentialBundleConverter("a".repeat(32));
-        // Provider removal runs through a TransactionTemplate over this manager; a stub status is
+        // Provider resource cleanup runs through a TransactionTemplate over this manager; a stub status is
         // enough to let the template execute, and it lets us assert the propagation it asked for.
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         connectionLifecycle = new ConnectionLifecycle(
@@ -266,7 +266,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         verify(erasures, never()).erase(any());
     }
 
-    /** The webhooks of an admin's disconnect stay until {@link ConnectionProviderRemoval} removed them at the provider. */
+    /** The webhooks of an admin's disconnect stay until {@link ConnectionProviderResourceCleanup} removed them at the provider. */
     @ParameterizedTest
     @EnumSource(Ending.class)
     void shouldForgetTheHooksOnlyWhenTheEndingDoesNotWaitForTheProvider(Ending ending) {
@@ -307,11 +307,11 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void disconnectsAStoredFigmaConnectionWithoutProviderRemoval() {
+    void disconnectsAStoredFigmaConnectionWithoutProviderResourceCleanup() {
         var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig(null));
         connectionLifecycle.disconnect(stored, adminCause(), null);
         assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(stored.getProviderRemovalRequestedAt()).isNull();
+        assertThat(stored.getProviderResourceCleanupRequestedAt()).isNull();
         verify(erasures, never()).erase(any());
     }
 
@@ -352,9 +352,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(connection.getEraseAfter()).isEqualTo(NOW);
         assertThat(connection.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
-        assertThat(connection.getProviderRemovalRequestedAt()).isEqualTo(NOW);
+        assertThat(connection.getProviderResourceCleanupRequestedAt()).isEqualTo(NOW);
         verify(eventPublisher)
-                .publishEvent(new ConnectionProviderRemovalRequested(connection.getId(), workspace.getId()));
+                .publishEvent(new ConnectionProviderResourceCleanupRequested(connection.getId(), workspace.getId()));
         // Conversations drop what the connection made readable when they hear this, and a running sync stops.
         verify(eventPublisher)
                 .publishEvent(new ConnectionLifecycleEvent.Deactivated(connection.getId(), 7L, IntegrationKind.GITHUB));
@@ -439,7 +439,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(connection.getEraseAfter()).isEqualTo(NOW);
         verify(erasures).recordEnd(7L, 55L, NOW, false);
         verify(erasures, never()).erase(any());
-        verify(eventPublisher, never()).publishEvent(any(ConnectionProviderRemovalRequested.class));
+        verify(eventPublisher, never()).publishEvent(any(ConnectionProviderResourceCleanupRequested.class));
     }
 
     @Test
@@ -516,7 +516,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         verify(resourceRegistrations, times(owed ? 1 : 0)).requestRemoval(connection);
         assertThat(connection.hasCredentials()).isEqualTo(owed);
-        assertThat(connection.getProviderRemovalRequestedAt()).isEqualTo(owed ? NOW : null);
+        assertThat(connection.getProviderResourceCleanupRequestedAt()).isEqualTo(owed ? NOW : null);
         assertThat(connection.getEraseAfter()).isEqualTo(ERASE_AFTER);
         verify(erasures).recordEnd(7L, 55L, ERASE_AFTER, owed);
     }
@@ -557,7 +557,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     private enum Ending {
         REPLACEMENT,
         REFUSED_CREDENTIAL,
-        PROVIDER_REMOVAL,
+        PROVIDER_RESOURCE_CLEANUP,
         DISCONNECT,
         ERASURE
     }
@@ -567,7 +567,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
             case REPLACEMENT -> connectionLifecycle.replace(connection, cause);
             case REFUSED_CREDENTIAL ->
                 connectionLifecycle.uninstallFromProvider(connection, cause, refused, ERASE_AFTER);
-            case PROVIDER_REMOVAL -> {
+            case PROVIDER_RESOURCE_CLEANUP -> {
                 lenient()
                         .when(connectionRepository.findByProviderAccount(7L, connection.getKind(), "100"))
                         .thenReturn(Optional.of(connection));

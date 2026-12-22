@@ -258,12 +258,12 @@ If the workspace belongs to a GitHub organization, install the app again on that
 A workspace of a personal GitHub account does not reopen: a new installation there makes a new workspace.
 To remove its data, an owner deletes the workspace in **Administration → Settings**, or has it erased in 30 days ([A closed workspace](./workspace#a-closed-workspace)).
 
-## Provider removals [#confirm-a-provider-removal]
+## Provider resource cleanup [#confirm-a-provider-removal]
 
-When a connection ends, Hephaestus removes what it created at the provider.
+Hephaestus removes the webhooks and access that it created at a provider and no longer needs, for example when a connection ends.
 If Hephaestus cannot be sure that a removal finished, it blocks the old resource, so that a new connection cannot use it.
-Each integration page lists these blocks under **Provider removals**.
-Only an instance admin can release a block, as [Provider removals](/admin/instance-admin#provider-removals) describes.
+Each integration page lists these blocks under **Provider resource cleanup**.
+Only an instance admin can release a block, as [Provider resource cleanup](/admin/instance-admin#provider-resource-cleanup) describes.
 Releasing a block does not restore erased work.
 
 ## Troubleshooting

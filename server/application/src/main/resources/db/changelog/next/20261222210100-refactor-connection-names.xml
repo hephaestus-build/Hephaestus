@@ -66,8 +66,8 @@ ALTER TABLE public.connection_hook_registration RENAME TO connection_webhook_reg
 ALTER TABLE public.connection RENAME COLUMN instance_key TO credentials_associated_data;
 ALTER TABLE public.connection RENAME COLUMN credentials_rotation_failed_at TO credentials_reencryption_failed_at;
 ALTER TABLE public.connection RENAME COLUMN attention_revision TO problems_revision;
-ALTER TABLE public.connection RENAME COLUMN provider_teardown_requested_at TO provider_removal_requested_at;
-ALTER TABLE public.connection RENAME COLUMN provider_repair_capture_generation TO provider_removals_recorded_for_generation;
+ALTER TABLE public.connection RENAME COLUMN provider_teardown_requested_at TO provider_resource_cleanup_requested_at;
+ALTER TABLE public.connection RENAME COLUMN provider_repair_capture_generation TO provider_resource_cleanup_recorded_for_generation;
 ALTER TABLE public.connection RENAME COLUMN binding_generation TO authorization_generation;
 ALTER TABLE public.provider_resource_operation_owner RENAME COLUMN repair_id TO operation_id;
 ALTER TABLE public.github_installation RENAME COLUMN account_kind TO account_type;
@@ -128,7 +128,7 @@ BEGIN
         JOIN pg_catalog.pg_class AS t ON t.oid = c.conrelid
         JOIN pg_catalog.pg_attribute AS a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
         WHERE c.contype = 'n' AND t.relnamespace = 'public'::regnamespace 
-            AND (t.relname IN ('provider_resource_operation', 'provider_resource_operation_owner', 'github_installation', 'connection_webhook', 'connection_webhook_registration') OR (t.relname, a.attname) IN (('connection', 'credentials_associated_data'), ('connection', 'credentials_reencryption_failed_at'), ('connection', 'problems_revision'), ('connection', 'provider_removal_requested_at'), ('connection', 'provider_removals_recorded_for_generation'), ('connection', 'authorization_generation'), ('identity', 'provider_team_id'), ('identity_restriction', 'provider_team_id'), ('workspace', 'suspended_by_provider_at'), ('workspace', 'suspended_by_admin_at'), ('connection', 'provider_team_id')))
+            AND (t.relname IN ('provider_resource_operation', 'provider_resource_operation_owner', 'github_installation', 'connection_webhook', 'connection_webhook_registration') OR (t.relname, a.attname) IN (('connection', 'credentials_associated_data'), ('connection', 'credentials_reencryption_failed_at'), ('connection', 'problems_revision'), ('connection', 'provider_resource_cleanup_requested_at'), ('connection', 'provider_resource_cleanup_recorded_for_generation'), ('connection', 'authorization_generation'), ('identity', 'provider_team_id'), ('identity_restriction', 'provider_team_id'), ('workspace', 'suspended_by_provider_at'), ('workspace', 'suspended_by_admin_at'), ('connection', 'provider_team_id')))
     LOOP
         IF item.old_name <> item.new_name THEN
             EXECUTE format('ALTER TABLE %s RENAME CONSTRAINT %I TO %I', item.held_by, item.old_name, item.new_name);
@@ -273,7 +273,7 @@ ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_re
 UPDATE public.event_publication
 SET serialized_event = (serialized_event::jsonb - 'repairId'
         || jsonb_build_object('operationId', serialized_event::jsonb -> 'repairId'))::text
-WHERE event_type ~ '\.ProviderResource(Repair|Removal)Requested$' AND jsonb_exists(serialized_event::jsonb, 'repairId');
+WHERE event_type ~ '\.ProviderResource(Repair|Cleanup)Requested$' AND jsonb_exists(serialized_event::jsonb, 'repairId');
 UPDATE public.connection_audit SET actor_ref = 'connection-provisioner' WHERE actor_ref = 'scm-connection-provisioner';
 DO $check$
 BEGIN
@@ -324,7 +324,7 @@ ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_re
 UPDATE public.event_publication
 SET serialized_event = (serialized_event::jsonb - 'operationId'
         || jsonb_build_object('repairId', serialized_event::jsonb -> 'operationId'))::text
-WHERE event_type ~ '\.ProviderResource(Repair|Removal)Requested$' AND jsonb_exists(serialized_event::jsonb, 'operationId');
+WHERE event_type ~ '\.ProviderResource(Repair|Cleanup)Requested$' AND jsonb_exists(serialized_event::jsonb, 'operationId');
 UPDATE public.connection_audit SET actor_ref = 'scm-connection-provisioner' WHERE actor_ref = 'connection-provisioner';
 DROP INDEX public.uq_connection_workspace_github_installation;
 DROP INDEX public.uq_connection_one_github_token_per_workspace;
@@ -375,8 +375,8 @@ ALTER TABLE public.connection_webhook_registration RENAME TO connection_hook_reg
 ALTER TABLE public.connection RENAME COLUMN credentials_associated_data TO instance_key;
 ALTER TABLE public.connection RENAME COLUMN credentials_reencryption_failed_at TO credentials_rotation_failed_at;
 ALTER TABLE public.connection RENAME COLUMN problems_revision TO attention_revision;
-ALTER TABLE public.connection RENAME COLUMN provider_removal_requested_at TO provider_teardown_requested_at;
-ALTER TABLE public.connection RENAME COLUMN provider_removals_recorded_for_generation TO provider_repair_capture_generation;
+ALTER TABLE public.connection RENAME COLUMN provider_resource_cleanup_requested_at TO provider_teardown_requested_at;
+ALTER TABLE public.connection RENAME COLUMN provider_resource_cleanup_recorded_for_generation TO provider_repair_capture_generation;
 ALTER TABLE public.connection RENAME COLUMN authorization_generation TO binding_generation;
 ALTER TABLE public.connection_provider_repair RENAME COLUMN operation_id TO repair_id;
 ALTER TABLE public.github_installation_request RENAME COLUMN account_type TO account_kind;

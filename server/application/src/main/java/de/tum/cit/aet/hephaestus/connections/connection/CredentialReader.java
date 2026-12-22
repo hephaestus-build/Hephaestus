@@ -64,8 +64,8 @@ public class CredentialReader {
     }
 
     /**
-     * The credential for every use but provider removal. A disconnected connection keeps its credential only
-     * until {@link ConnectionProviderRemoval} revokes it at the provider, so for that connection this is empty.
+     * The credential for every use but removal at a provider. A disconnected connection keeps its credential only
+     * until {@link ConnectionProviderResourceCleanup} revokes it at the provider, so for that connection this is empty.
      */
     public Optional<CredentialBundle> credentialsOf(Connection connection) {
         if (connection.getState() == ConnectionState.DISCONNECTED) {

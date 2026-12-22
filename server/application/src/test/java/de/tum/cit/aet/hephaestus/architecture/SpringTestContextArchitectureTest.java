@@ -113,7 +113,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("work.scm.domain.item.ScmItemSourceIntegrationTest", "scm-source-currentness"),
             assignment("work.scm.github.BaseGitHubLiveIntegrationTest", "github-live"),
             assignment(
-                    "connections.provider.github.installation.GitHubUninstallProviderRemovalIntegrationTest",
+                    "connections.provider.github.installation.GitHubUninstallProviderResourceCleanupIntegrationTest",
                     "outline-enabled"),
             assignment(
                     "connections.provider.github.installation.GitHubInstallationAdoptionIntegrationTest",
@@ -513,7 +513,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "mentor.conversation.host.TurnContextOutlineSourceIntegrationTest",
             "work.outline.sync.OutlineDocumentSyncIntegrationTest",
             "work.outline.sync.OutlineAuthorshipErasureIntegrationTest",
-            "connections.provider.github.installation.GitHubUninstallProviderRemovalIntegrationTest",
+            "connections.provider.github.installation.GitHubUninstallProviderResourceCleanupIntegrationTest",
             "mentor.slack.SlackConsentLifecycleE2EIntegrationTest",
             "mentor.slack.channel.SlackChannelAdminControllerIntegrationTest",
             "connections.provider.slack.connection.SlackScopesControllerIntegrationTest",

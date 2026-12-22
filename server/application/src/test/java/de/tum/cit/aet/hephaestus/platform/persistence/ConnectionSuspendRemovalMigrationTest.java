@@ -34,13 +34,13 @@ class ConnectionSuspendRemovalMigrationTest {
                     + "de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent$Deactivated)";
 
     private static final String KEPT_LISTENER =
-            "de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalDispatcher.on("
+            "de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher.on("
                     + "de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent)";
 
     /** The listener under the name that it had when this changelog ran. A later one gives today's name. */
     private static String beforeFinalNames(String listener) {
         return listener.replace("connections.connection.Connection", "connections.api.Connection")
-                .replace("connections.removal.ProviderResourceRemoval", "connections.repair.ProviderResourceRepair");
+                .replace("connections.cleanup.ProviderResourceCleanup", "connections.repair.ProviderResourceRepair");
     }
 
     /** The listener under the name that the previous release stored. */

@@ -141,7 +141,7 @@ import type {
 	JudgedScanReportItem,
 	KeepMyProductFeedbackPrivateResponse,
 	ListCheckInsResponse,
-	ListConnectionProviderRemovalsResponse,
+	ListConnectionProviderResourceCleanupsResponse,
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
 	ListConversationEntriesResponse,
@@ -150,7 +150,7 @@ import type {
 	ListFeedbackDecisionsResponse,
 	ListGitHubInstallationsResponse,
 	ListInstanceDeadLettersResponse,
-	ListInstanceProviderRemovalsResponse,
+	ListInstanceProviderResourceCleanupsResponse,
 	ListLinkedIdentitiesResponse,
 	ListMcpClientGrantsResponse,
 	ListMembershipsResponse,
@@ -683,22 +683,22 @@ export const adminTriageProductFeedbackResponseTransformer = async (
 	return data;
 };
 
-const providerResourceRemovalSchemaResponseTransformer = (data: any) => {
+const providerResourceCleanupSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	return data;
 };
 
-const offsetPageDtoProviderResourceRemovalSchemaResponseTransformer = (data: any) => {
+const offsetPageDtoProviderResourceCleanupSchemaResponseTransformer = (data: any) => {
 	data.content = data.content.map((item: any) =>
-		providerResourceRemovalSchemaResponseTransformer(item),
+		providerResourceCleanupSchemaResponseTransformer(item),
 	);
 	return data;
 };
 
-export const listInstanceProviderRemovalsResponseTransformer = async (
+export const listInstanceProviderResourceCleanupsResponseTransformer = async (
 	data: any,
-): Promise<ListInstanceProviderRemovalsResponse> => {
-	data = offsetPageDtoProviderResourceRemovalSchemaResponseTransformer(data);
+): Promise<ListInstanceProviderResourceCleanupsResponse> => {
+	data = offsetPageDtoProviderResourceCleanupSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1848,10 +1848,10 @@ export const getOutlineApiKeyStatusResponseTransformer = async (
 	return data;
 };
 
-export const listConnectionProviderRemovalsResponseTransformer = async (
+export const listConnectionProviderResourceCleanupsResponseTransformer = async (
 	data: any,
-): Promise<ListConnectionProviderRemovalsResponse> => {
-	data = offsetPageDtoProviderResourceRemovalSchemaResponseTransformer(data);
+): Promise<ListConnectionProviderResourceCleanupsResponse> => {
+	data = offsetPageDtoProviderResourceCleanupSchemaResponseTransformer(data);
 	return data;
 };
 

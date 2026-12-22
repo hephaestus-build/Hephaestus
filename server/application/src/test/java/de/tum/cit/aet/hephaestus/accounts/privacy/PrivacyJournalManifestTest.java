@@ -96,8 +96,8 @@ class PrivacyJournalManifestTest {
     @Test
     void shouldReadBackTheErasureDateOfARemovedConnectionAndAcceptItInTheFuture() {
         var eraseAfter = Instant.parse("2026-12-29T13:00:00Z");
-        Map<String, Object> refs =
-                Map.of("workspaceId", 37L, "connectionId", 9L, "eraseAfter", eraseAfter, "providerRemovalOwed", true);
+        Map<String, Object> refs = Map.of(
+                "workspaceId", 37L, "connectionId", 9L, "eraseAfter", eraseAfter, "providerResourceCleanupOwed", true);
 
         assertThat(readBack(PrivacyJournalKind.CONNECTION_REMOVED, refs)).isEqualTo(refs);
         assertThat(PrivacyJournalReferences.hasFutureEvent(

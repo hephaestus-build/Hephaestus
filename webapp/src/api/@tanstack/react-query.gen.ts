@@ -748,11 +748,11 @@ export {
 } from "./react-query/listAdoptablePractices.gen.js";
 export { listCheckInsOptions, listCheckInsQueryKey } from "./react-query/listCheckIns.gen.js";
 export {
-	listConnectionProviderRemovalsInfiniteOptions,
-	listConnectionProviderRemovalsInfiniteQueryKey,
-	listConnectionProviderRemovalsOptions,
-	listConnectionProviderRemovalsQueryKey,
-} from "./react-query/listConnectionProviderRemovals.gen.js";
+	listConnectionProviderResourceCleanupsInfiniteOptions,
+	listConnectionProviderResourceCleanupsInfiniteQueryKey,
+	listConnectionProviderResourceCleanupsOptions,
+	listConnectionProviderResourceCleanupsQueryKey,
+} from "./react-query/listConnectionProviderResourceCleanups.gen.js";
 export {
 	listConnectionSyncJobsInfiniteOptions,
 	listConnectionSyncJobsInfiniteQueryKey,
@@ -805,11 +805,11 @@ export {
 	listInstanceDeadLettersQueryKey,
 } from "./react-query/listInstanceDeadLetters.gen.js";
 export {
-	listInstanceProviderRemovalsInfiniteOptions,
-	listInstanceProviderRemovalsInfiniteQueryKey,
-	listInstanceProviderRemovalsOptions,
-	listInstanceProviderRemovalsQueryKey,
-} from "./react-query/listInstanceProviderRemovals.gen.js";
+	listInstanceProviderResourceCleanupsInfiniteOptions,
+	listInstanceProviderResourceCleanupsInfiniteQueryKey,
+	listInstanceProviderResourceCleanupsOptions,
+	listInstanceProviderResourceCleanupsQueryKey,
+} from "./react-query/listInstanceProviderResourceCleanups.gen.js";
 export {
 	listLinkedIdentitiesOptions,
 	listLinkedIdentitiesQueryKey,
@@ -1062,8 +1062,8 @@ export { refuseMcpConsentRequestMutation } from "./react-query/refuseMcpConsentR
 export { registerOutlineCollectionMutation } from "./react-query/registerOutlineCollection.gen.js";
 export { registerPasskeyMutation } from "./react-query/registerPasskey.gen.js";
 export { registerSlackChannelMutation } from "./react-query/registerSlackChannel.gen.js";
-export { releaseConnectionProviderRemovalMutation } from "./react-query/releaseConnectionProviderRemoval.gen.js";
-export { releaseOrphanProviderRemovalMutation } from "./react-query/releaseOrphanProviderRemoval.gen.js";
+export { releaseConnectionProviderResourceCleanupMutation } from "./react-query/releaseConnectionProviderResourceCleanup.gen.js";
+export { releaseOrphanProviderResourceCleanupMutation } from "./react-query/releaseOrphanProviderResourceCleanup.gen.js";
 export { releaseResearchDatasetMutation } from "./react-query/releaseResearchDataset.gen.js";
 export { removeLabelFromTeamMutation } from "./react-query/removeLabelFromTeam.gen.js";
 export { removeMemberMutation } from "./react-query/removeMember.gen.js";

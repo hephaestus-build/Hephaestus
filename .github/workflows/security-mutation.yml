@@ -28,7 +28,7 @@ on:
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/accounts/access/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/platform/security/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/connection/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/removal/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/cleanup/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/provider/gitlab/**"
 
 permissions:

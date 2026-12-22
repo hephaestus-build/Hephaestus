@@ -66,7 +66,7 @@ Spring: "self-invocation (in effect, a method within the target object calling a
   A webhook handler that also takes the connection alone takes it alone first (`GitLabRouteWrites#holdActive`).
   If a new token ended the read, the handler fails, and the inbox delivers the event again. After a disconnect, the handler skips the event.
 - A GitHub organization member event also changes the members of the workspace, so `GitHubMemberHold` takes the workspace and the connection alone.
-- Provider removal uses the separate capture, dispatch and settle transactions in [ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md).
+- Provider resource cleanup uses the separate capture, dispatch and settle transactions in [ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md).
 - `LlmCallPermits` refuses a model call that starts in a transaction.
 - `JobEvidenceFiles#ensureAttemptFolder` refuses a call that starts in a transaction, because an evidence folder rebuild can fetch from the provider.
   Result admission rebuilds the folder before it takes its locks, or after a seal rolls back.

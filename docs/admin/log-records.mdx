@@ -132,7 +132,7 @@ GitLab webhook registration failures expose the workspace and HTTP status in
 diagnostics use `integration.request.failed` with the API operation, host, exception type, and HTTP
 status when available. They stay at debug level and do not include raw transport/decoding messages.
 
-A fault of Hephaestus during a provider removal is the warning `integration.provider_repair.failed`, with `provider_repair.id`, `provider_repair.attempt`, `integration.kind` and `error.type`. It never contains the exception message.
+A fault of Hephaestus during a removal at a provider is the warning `integration.provider_resource_cleanup.failed`, with `provider_resource_cleanup.id`, `provider_resource_cleanup.attempt`, `integration.kind` and `error.type`. It never contains the exception message.
 
 When a provider first refuses the token or API key of a connection, the server logs `integration.credential.refused` as a warning, with `integration.kind` and `workspace.id`.
 It logs the same record when Slack ended the token and Hephaestus disconnects Slack.
@@ -267,7 +267,7 @@ Each record names what was erased by its ids alone.
 | --- | --- | --- |
 | `account.deleted` | A person's deletion of their own account commits. The record is written at least once. | `account.id` |
 | `workspace.purged` | A workspace purge commits. | `workspace.id` |
-| `connection.removed` | The end of a connection commits, by a disconnect or by a removal of the Slack app. A removal of the Slack app deletes the credential at once. After a disconnect, the credential can stay for about 24 hours, until Hephaestus has removed what it created at the provider. The connection's local data stays until the erasure date. A second record with an earlier date follows when an admin erases that data sooner. | `connection.id`, `workspace.id`, `connection.erase_after`, `connection.provider_removal_owed` |
+| `connection.removed` | The end of a connection commits, by a disconnect or by a removal of the Slack app. A removal of the Slack app deletes the credential at once. After a disconnect, the credential can stay for about 24 hours, until Hephaestus has removed what it created at the provider. The connection's local data stays until the erasure date. A second record with an earlier date follows when an admin erases that data sooner. | `connection.id`, `workspace.id`, `connection.erase_after`, `connection.provider_resource_cleanup_owed` |
 | `connection.erased` | The erasure of a connection's local data commits: right after a disconnect, or on the erasure date after a removal of the Slack app. | `connection.id`, `workspace.id` |
 | `outline.collection_erased` | An admin's erase of an Outline collection from the mirror commits. | `workspace.id`, `connection.id`, `outline.collection.id` |
 | `conversation.message_deleted` | A developer's delete of their own conversation message commits, in the app or in Slack. A team member's withdrawal of their own question about a team review writes it too. The record never carries the words. | `workspace.id`, `conversation.entry.id` |

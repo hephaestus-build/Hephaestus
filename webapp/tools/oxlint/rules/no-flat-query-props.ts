@@ -12,7 +12,7 @@ const existing = new Map<string, readonly string[]>([
 	["areas/operations/admin/instance/SilentModeStatusCard.tsx", ["isError"]],
 	["areas/ai-models/admin/instance-llm/AdminLlmConnectionFormDialog.tsx", ["isProbing"]],
 	["areas/ai-models/admin/instance-llm/AdminLlmConnectionsTable.tsx", ["isError"]],
-	["areas/connections/admin/integrations/ProviderResourceRemovals.tsx", ["isReleasing"]],
+	["areas/connections/admin/integrations/ProviderResourceCleanups.tsx", ["isReleasing"]],
 	["areas/connections/admin/integrations/WorkspaceConnectionHealthBadge.tsx", ["isSyncing"]],
 	["areas/connections/admin/integrations/WorkspaceGitLabDisconnect.tsx", ["isDisconnecting"]],
 	["areas/connections/admin/integrations/WorkspaceRepositoriesSettings.tsx", ["isRemoving"]],

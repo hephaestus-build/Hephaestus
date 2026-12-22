@@ -355,7 +355,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .toList();
         assertThat(remaining)
                 .containsExactlyInAnyOrder(
-                        "connection", // The connection links a pending provider removal to its workspace.
+                        "connection", // The connection links a pending removal at a provider to its workspace.
                         "provider_resource_operation_owner", // A provider resource still needs confirmation.
                         "provider_credential_pause", // A deadline for an inactive credential generation has no effect.
                         "auth_event", // Security history has its own retention period.

@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderRemoval;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
@@ -75,7 +75,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     private JdbcTemplate jdbc;
 
     @Autowired
-    private WorkspaceProviderRemoval providerRemoval;
+    private WorkspaceProviderResourceCleanup providerResourceCleanup;
 
     @Autowired
     private PublicApiUrls urls;
@@ -153,7 +153,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         Workspace workspace = workspace();
         Connection connection = gitLabConnection(workspace, Map.of(projectId(), 31L));
         // A removal disconnected the connection, then its purge did not run, and an admin reconnected it.
-        providerRemoval.removeBeforePurge(workspace.getId());
+        providerResourceCleanup.removeBeforePurge(workspace.getId());
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             Connection reconnected = connections
                     .findByIdAndWorkspaceId(Objects.requireNonNull(connection.getId()), workspace.getId())
@@ -188,7 +188,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         var asked = new AtomicInteger();
 
         // The reason holds for the first connection the removal reaches, and then ends, as a reopening ends it.
-        providerRemoval.removeBeforePurge(workspace.getId(), () -> asked.getAndIncrement() == 0);
+        providerResourceCleanup.removeBeforePurge(workspace.getId(), () -> asked.getAndIncrement() == 0);
 
         assertThat(asked).hasValue(2);
         boolean firstKept = !"DISCONNECTED".equals(stateOf(first));
@@ -248,7 +248,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
 
             connection.setCredentials(new BearerToken("removal-token", null), converter);
             ConnectionFixtures.reachState(connection, state);
-            if (state == ConnectionState.DISCONNECTED) connection.requestProviderRemoval(Instant.now());
+            if (state == ConnectionState.DISCONNECTED) connection.requestProviderResourceCleanup(Instant.now());
             connection = connections.saveAndFlush(connection);
             webhooks.replace(connection, WebhookSet.NONE, WebhookSet.projects(UUID.randomUUID(), stored));
             return connection;

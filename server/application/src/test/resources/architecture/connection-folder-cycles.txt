@@ -3,8 +3,8 @@
 # Remove a line when it no longer holds.
 connection -> connection.audit | part of the one cycle that was there when the folders got their names
 connection -> connection.oauth | part of the one cycle that was there when the folders got their names
-connection -> removal | part of the one cycle that was there when the folders got their names
+connection -> cleanup | part of the one cycle that was there when the folders got their names
 connection.audit -> connection | part of the one cycle that was there when the folders got their names
 connection.oauth -> connection | part of the one cycle that was there when the folders got their names
-connection.oauth -> removal | part of the one cycle that was there when the folders got their names
-removal -> connection | part of the one cycle that was there when the folders got their names
+connection.oauth -> cleanup | part of the one cycle that was there when the folders got their names
+cleanup -> connection | part of the one cycle that was there when the folders got their names

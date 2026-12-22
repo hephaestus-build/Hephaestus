@@ -48,7 +48,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             "connection.oauth",
             "inbox",
             "provider",
-            "removal",
+            "cleanup",
             "webhook");
 
     /** The published types outside {@code provider} that carry a credential. */

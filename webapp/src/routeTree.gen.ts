@@ -39,7 +39,7 @@ import { Route as AuthenticatedAdminGithubInstallationsRouteImport } from './rou
 import { Route as AuthenticatedAdminLoginProvidersRouteImport } from './routes/_authenticated/admin.login-providers'
 import { Route as AuthenticatedAdminModelsRouteImport } from './routes/_authenticated/admin.models'
 import { Route as AuthenticatedAdminPersonDataRouteImport } from './routes/_authenticated/admin.person-data'
-import { Route as AuthenticatedAdminProviderRemovalsRouteImport } from './routes/_authenticated/admin.provider-removals'
+import { Route as AuthenticatedAdminProviderResourceCleanupRouteImport } from './routes/_authenticated/admin.provider-resource-cleanup'
 import { Route as AuthenticatedAdminResearchRouteImport } from './routes/_authenticated/admin.research'
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin.settings'
 import { Route as AuthenticatedAdminSupportSharesRouteImport } from './routes/_authenticated/admin.support-shares'
@@ -259,10 +259,10 @@ const AuthenticatedAdminPersonDataRoute =
     path: '/person-data',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
-const AuthenticatedAdminProviderRemovalsRoute =
-  AuthenticatedAdminProviderRemovalsRouteImport.update({
-    id: '/provider-removals',
-    path: '/provider-removals',
+const AuthenticatedAdminProviderResourceCleanupRoute =
+  AuthenticatedAdminProviderResourceCleanupRouteImport.update({
+    id: '/provider-resource-cleanup',
+    path: '/provider-resource-cleanup',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedAdminResearchRoute =
@@ -654,7 +654,7 @@ export interface FileRoutesByFullPath {
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/admin/models': typeof AuthenticatedAdminModelsRoute
   '/admin/person-data': typeof AuthenticatedAdminPersonDataRoute
-  '/admin/provider-removals': typeof AuthenticatedAdminProviderRemovalsRoute
+  '/admin/provider-resource-cleanup': typeof AuthenticatedAdminProviderResourceCleanupRoute
   '/admin/research': typeof AuthenticatedAdminResearchRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/support-shares': typeof AuthenticatedAdminSupportSharesRoute
@@ -743,7 +743,7 @@ export interface FileRoutesByTo {
   '/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/admin/models': typeof AuthenticatedAdminModelsRoute
   '/admin/person-data': typeof AuthenticatedAdminPersonDataRoute
-  '/admin/provider-removals': typeof AuthenticatedAdminProviderRemovalsRoute
+  '/admin/provider-resource-cleanup': typeof AuthenticatedAdminProviderResourceCleanupRoute
   '/admin/research': typeof AuthenticatedAdminResearchRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/support-shares': typeof AuthenticatedAdminSupportSharesRoute
@@ -830,7 +830,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/login-providers': typeof AuthenticatedAdminLoginProvidersRoute
   '/_authenticated/admin/models': typeof AuthenticatedAdminModelsRoute
   '/_authenticated/admin/person-data': typeof AuthenticatedAdminPersonDataRoute
-  '/_authenticated/admin/provider-removals': typeof AuthenticatedAdminProviderRemovalsRoute
+  '/_authenticated/admin/provider-resource-cleanup': typeof AuthenticatedAdminProviderResourceCleanupRoute
   '/_authenticated/admin/research': typeof AuthenticatedAdminResearchRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/_authenticated/admin/support-shares': typeof AuthenticatedAdminSupportSharesRoute
@@ -923,7 +923,7 @@ export interface FileRouteTypes {
     | '/admin/login-providers'
     | '/admin/models'
     | '/admin/person-data'
-    | '/admin/provider-removals'
+    | '/admin/provider-resource-cleanup'
     | '/admin/research'
     | '/admin/settings'
     | '/admin/support-shares'
@@ -1012,7 +1012,7 @@ export interface FileRouteTypes {
     | '/admin/login-providers'
     | '/admin/models'
     | '/admin/person-data'
-    | '/admin/provider-removals'
+    | '/admin/provider-resource-cleanup'
     | '/admin/research'
     | '/admin/settings'
     | '/admin/support-shares'
@@ -1098,7 +1098,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/login-providers'
     | '/_authenticated/admin/models'
     | '/_authenticated/admin/person-data'
-    | '/_authenticated/admin/provider-removals'
+    | '/_authenticated/admin/provider-resource-cleanup'
     | '/_authenticated/admin/research'
     | '/_authenticated/admin/settings'
     | '/_authenticated/admin/support-shares'
@@ -1392,11 +1392,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminPersonDataRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
-    '/_authenticated/admin/provider-removals': {
-      id: '/_authenticated/admin/provider-removals'
-      path: '/provider-removals'
-      fullPath: '/admin/provider-removals'
-      preLoaderRoute: typeof AuthenticatedAdminProviderRemovalsRouteImport
+    '/_authenticated/admin/provider-resource-cleanup': {
+      id: '/_authenticated/admin/provider-resource-cleanup'
+      path: '/provider-resource-cleanup'
+      fullPath: '/admin/provider-resource-cleanup'
+      preLoaderRoute: typeof AuthenticatedAdminProviderResourceCleanupRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/research': {
@@ -1838,7 +1838,7 @@ interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminLoginProvidersRoute: typeof AuthenticatedAdminLoginProvidersRoute
   AuthenticatedAdminModelsRoute: typeof AuthenticatedAdminModelsRoute
   AuthenticatedAdminPersonDataRoute: typeof AuthenticatedAdminPersonDataRoute
-  AuthenticatedAdminProviderRemovalsRoute: typeof AuthenticatedAdminProviderRemovalsRoute
+  AuthenticatedAdminProviderResourceCleanupRoute: typeof AuthenticatedAdminProviderResourceCleanupRoute
   AuthenticatedAdminResearchRoute: typeof AuthenticatedAdminResearchRoute
   AuthenticatedAdminSettingsRoute: typeof AuthenticatedAdminSettingsRoute
   AuthenticatedAdminSupportSharesRoute: typeof AuthenticatedAdminSupportSharesRoute
@@ -1858,8 +1858,8 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminLoginProvidersRoute: AuthenticatedAdminLoginProvidersRoute,
   AuthenticatedAdminModelsRoute: AuthenticatedAdminModelsRoute,
   AuthenticatedAdminPersonDataRoute: AuthenticatedAdminPersonDataRoute,
-  AuthenticatedAdminProviderRemovalsRoute:
-    AuthenticatedAdminProviderRemovalsRoute,
+  AuthenticatedAdminProviderResourceCleanupRoute:
+    AuthenticatedAdminProviderResourceCleanupRoute,
   AuthenticatedAdminResearchRoute: AuthenticatedAdminResearchRoute,
   AuthenticatedAdminSettingsRoute: AuthenticatedAdminSettingsRoute,
   AuthenticatedAdminSupportSharesRoute: AuthenticatedAdminSupportSharesRoute,

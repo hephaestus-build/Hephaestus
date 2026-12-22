@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -8,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

@@ -7,23 +7,25 @@ The migration Job changes the tables, the columns and the saved events by itself
 
 If you have your own dashboards, alert rules or scripts, change these names in them:
 
-| Before                                                                    | Now                                                                        |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `integration_consumer_poison_total`                                       | `integration_inbox_dead_letters_total`                                     |
-| `integration_consumer_inbox_*`                                            | `integration_inbox_*`                                                      |
-| `integration_consumer_*`                                                  | `integration_inbox_*`                                                      |
-| `integration_message_*`                                                   | `integration_event_*`                                                      |
-| `integration_provider_repair_*`                                           | `integration_provider_removal_*`                                           |
-| Alert `HephaestusConsumerPoison`                                          | `HephaestusInboxDeadLetter`                                                |
-| Alert `HephaestusConsumerHandlerTimedOut`                                 | `HephaestusInboxHandlerTimedOut`                                           |
-| Alert `HephaestusConsumerRetryStalled`                                    | `HephaestusInboxRetryStalled`                                              |
-| Health component `integrationConsumer`                                    | `inbox`                                                                    |
-| `/admin/integration/dead-letters`                                         | `/admin/dead-letters`                                                      |
-| `/workspaces/{workspaceSlug}/integrations/dead-letters`                   | `/workspaces/{workspaceSlug}/dead-letters`                                 |
-| `/admin/provider-resource-repairs`                                        | `/admin/provider-removals`                                                 |
-| `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs` | `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals` |
-| `/workspaces/gitlab/preflight`                                            | `/workspaces/gitlab/token-validation`                                      |
-| `/workspaces/{workspaceSlug}/connections/outline/token`                   | `/workspaces/{workspaceSlug}/connections/outline/api-key`                  |
+| Before                                                                    | Now                                                                                |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `integration_consumer_poison_total`                                       | `integration_inbox_dead_letters_total`                                             |
+| `integration_consumer_inbox_*`                                            | `integration_inbox_*`                                                              |
+| `integration_consumer_*`                                                  | `integration_inbox_*`                                                              |
+| `integration_message_*`                                                   | `integration_event_*`                                                              |
+| `integration_provider_repair_*`                                           | `integration_provider_resource_cleanup_*`                                          |
+| Alert `HephaestusConsumerPoison`                                          | `HephaestusInboxDeadLetter`                                                        |
+| Alert `HephaestusConsumerHandlerTimedOut`                                 | `HephaestusInboxHandlerTimedOut`                                                   |
+| Alert `HephaestusConsumerRetryStalled`                                    | `HephaestusInboxRetryStalled`                                                      |
+| Alert `HephaestusProviderRemovalNeedsConfirmation`                        | `HephaestusProviderResourceCleanupNeedsConfirmation`                               |
+| Page **Provider removals** under **Instance administration**              | **Provider resource cleanup**                                                      |
+| Health component `integrationConsumer`                                    | `inbox`                                                                            |
+| `/admin/integration/dead-letters`                                         | `/admin/dead-letters`                                                              |
+| `/workspaces/{workspaceSlug}/integrations/dead-letters`                   | `/workspaces/{workspaceSlug}/dead-letters`                                         |
+| `/admin/provider-resource-repairs`                                        | `/admin/provider-resource-cleanup`                                                 |
+| `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs` | `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup` |
+| `/workspaces/gitlab/preflight`                                            | `/workspaces/gitlab/token-validation`                                              |
+| `/workspaces/{workspaceSlug}/connections/outline/token`                   | `/workspaces/{workspaceSlug}/connections/outline/api-key`                          |
 
 Fields of the API changed too. The API description of this release has the names.
 Logger names and the value of `error.type` in metrics change with the classes. A log search or a log level setting with an old name no longer matches.

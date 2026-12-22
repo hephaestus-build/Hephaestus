@@ -94,7 +94,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 
 | Kind | References | Cross-check event |
 | --- | --- | --- |
-| `CONNECTION_REMOVED` | `workspaceId`, `connectionId`, `eraseAfter`, `providerRemovalOwed` | `connection.removed` |
+| `CONNECTION_REMOVED` | `workspaceId`, `connectionId`, `eraseAfter`, `providerResourceCleanupOwed` | `connection.removed` |
 | `CONNECTION_KEPT` | `workspaceId`, `connectionId` | the journal event |
 | `CONNECTION_ERASED` | `workspaceId`, `connectionId` | `connection.erased` |
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
@@ -132,9 +132,9 @@ Rules for these kinds:
 - `CONNECTION_REMOVED`: a connection ended, by a disconnect or by a removal of the Slack app. `eraseAfter` is the erasure date as an instant in UTC.
   For a disconnect, it is the time of the disconnect. For a removal, it is 7 days after the notice.
   The event carries it as `connection.erase_after`.
-  `providerRemovalOwed` says whether recovery must also remove what the connection installed at the provider.
+  `providerResourceCleanupOwed` says whether recovery must also remove what the connection installed at the provider.
   It is `true` for a disconnect, and `false` for a removal of the Slack app.
-  The event carries it as `connection.provider_removal_owed`.
+  The event carries it as `connection.provider_resource_cleanup_owed`.
 - `CONNECTION_KEPT`: an admin connected the same Slack workspace again before the erasure date, so the data stays.
   Give `recordedAt` for this fact and for each `CONNECTION_REMOVED` of its connection.
   Recovery does not repeat a removal that a later `CONNECTION_KEPT` of the connection undid.

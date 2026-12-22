@@ -56,7 +56,7 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	WORKSPACE_ELEVATION: "Workspace reached as instance admin",
 	WORKSPACE_OWNER_CHANGE: "Workspace owner change",
 	WORKSPACE_DELETION: "Workspace deletion",
-	PROVIDER_RESOURCE_RELEASE: "Provider removal release",
+	PROVIDER_RESOURCE_RELEASE: "Provider resource cleanup release",
 	PRACTICE_REPOSITORY_CHANGE: "Practice repository change",
 	WORKSPACE_LLM_CONNECTION_CHANGE: "Workspace AI provider change",
 	INSTANCE_EVENT_REPLAYED: "Instance event replayed",

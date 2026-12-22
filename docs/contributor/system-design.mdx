@@ -168,7 +168,7 @@ The provider adapters own provider identity, source sync, and provider-side oper
 GitLab, Slack, and Outline each have their own adapter. A deployment syncs one configured GitLab
 instance.
 Additional login providers do not create additional GitLab sync instances.
-[Provider resource removal](./provider-resource-removal.mdx) owns removal dispatch and adoption fencing across these adapters.
+[Provider resource cleanup](./provider-resource-cleanup.mdx) owns removal dispatch and adoption fencing across these adapters.
 
 Agent Runs owns the run queue, the sandboxes and the gateway. AI Models owns the LLM proxy.
 Practices owns the definitions. Reviews owns durable reviews, assignments, results and problems. The Mentor owns the feedback.

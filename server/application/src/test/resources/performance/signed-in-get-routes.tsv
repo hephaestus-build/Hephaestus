@@ -116,7 +116,7 @@ getWorkspaceSupportResources	/workspaces/{workspaceSlug}/support-resources
 getWorkspaceSyncProgress	/workspaces/{workspaceSlug}/sync/progress
 list	/workspaces/{workspaceSlug}/connections
 listAdoptablePractices	/workspaces/{workspaceSlug}/practice-catalog/adoption
-listConnectionProviderRemovals	/workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals
+listConnectionProviderResourceCleanups	/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup
 listConnectionSyncJobs	/workspaces/{workspaceSlug}/connections/{connectionId}/sync/jobs
 listConnectionSyncResources	/workspaces/{workspaceSlug}/connections/{connectionId}/sync/resources
 listDeadLetters	/workspaces/{workspaceSlug}/dead-letters
@@ -125,7 +125,7 @@ listFeedbackDecisions	/workspaces/{workspaceSlug}/practices/reviews/feedback/{fe
 listGitHubInstallations	/admin/github-installations
 listHiddenContributors	/workspaces/{workspaceSlug}/activity/hidden-contributors
 listInstanceDeadLetters	/admin/dead-letters
-listInstanceProviderRemovals	/admin/provider-removals
+listInstanceProviderResourceCleanups	/admin/provider-resource-cleanup
 listLinkedIdentities	/user/identities
 listMcpClientGrants	/workspaces/{workspaceSlug}/mcp-grants
 listMemberships	/workspaces/{workspaceSlug}/members

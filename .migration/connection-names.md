@@ -9,21 +9,21 @@ A server of the previous release does not know the new names, so it cannot work 
 
 If you have your own reports or scripts on the database, change these names in them:
 
-| Before | After |
-| --- | --- |
-| Table `provider_resource_repair` | `provider_resource_operation` |
-| Table `connection_provider_repair` | `provider_resource_operation_owner` |
-| Table `github_installation_request`, column `account_kind` | `github_installation`, column `account_type` |
-| `connection_provider_repair.repair_id` | `operation_id`. The column `id` is gone: `workspace_id`, `connection_id` and `operation_id` are the key. |
-| `connection.instance_key` | `github_installation_id`, `gitlab_group_id` or `provider_team_id` of the same row |
-| `connection.state = 'UNINSTALLED'` | `connection.state = 'DISCONNECTED'`, also in `connection_audit` |
-| `connection.credentials_rotation_failed_at` | `credentials_reencryption_failed_at` |
-| `connection.attention_revision` | `problems_revision` |
-| `connection.provider_teardown_requested_at` | `provider_removal_requested_at` |
-| `connection.provider_repair_capture_generation` | `provider_removals_recorded_for_generation` |
-| `orgLogin` in `connection.config` | Gone. `display_name` holds the name of the GitHub account. |
-| `identity.team_key`, `identity_restriction.team_key` | `provider_team_id` |
-| `workspace.paused_by_admin_at`, `workspace.paused_by_provider_at` | `suspended_by_admin_at`, `suspended_by_provider_at` |
+| Before                                                            | After                                                                                                    |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Table `provider_resource_repair`                                  | `provider_resource_operation`                                                                            |
+| Table `connection_provider_repair`                                | `provider_resource_operation_owner`                                                                      |
+| Table `github_installation_request`, column `account_kind`        | `github_installation`, column `account_type`                                                             |
+| `connection_provider_repair.repair_id`                            | `operation_id`. The column `id` is gone: `workspace_id`, `connection_id` and `operation_id` are the key. |
+| `connection.instance_key`                                         | `github_installation_id`, `gitlab_group_id` or `provider_team_id` of the same row                        |
+| `connection.state = 'UNINSTALLED'`                                | `connection.state = 'DISCONNECTED'`, also in `connection_audit`                                          |
+| `connection.credentials_rotation_failed_at`                       | `credentials_reencryption_failed_at`                                                                     |
+| `connection.attention_revision`                                   | `problems_revision`                                                                                      |
+| `connection.provider_teardown_requested_at`                       | `provider_resource_cleanup_requested_at`                                                                 |
+| `connection.provider_repair_capture_generation`                   | `provider_resource_cleanup_recorded_for_generation`                                                      |
+| `orgLogin` in `connection.config`                                 | Gone. `display_name` holds the name of the GitHub account.                                               |
+| `identity.team_key`, `identity_restriction.team_key`              | `provider_team_id`                                                                                       |
+| `workspace.paused_by_admin_at`, `workspace.paused_by_provider_at` | `suspended_by_admin_at`, `suspended_by_provider_at`                                                      |
 
 The new column `connection.credentials_associated_data` holds the text that a stored credential is encrypted with.
 Never change it. The credential then becomes unreadable.

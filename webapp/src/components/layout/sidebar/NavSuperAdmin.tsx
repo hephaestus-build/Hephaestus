@@ -35,10 +35,10 @@ const ADMIN_NAV_GROUPS = [
 		label: "Access",
 		items: [
 			{
-				to: "/admin/provider-removals",
-				label: "Provider removals",
+				to: "/admin/provider-resource-cleanup",
+				label: "Provider resource cleanup",
 				icon: ShieldCheck,
-				tooltip: "Review unresolved provider removals",
+				tooltip: "Review unfinished provider resource cleanup",
 			},
 			{ to: "/admin/users", label: "Users", icon: Users, tooltip: "Manage accounts" },
 			{

@@ -45,7 +45,7 @@ class RecoverySteps {
                     RecoveryOrder.id(fact, "workspaceId"),
                     RecoveryOrder.id(fact, "connectionId"),
                     RecoveryOrder.instant(fact, "eraseAfter"),
-                    Boolean.TRUE.equals(fact.refs().get("providerRemovalOwed")));
+                    Boolean.TRUE.equals(fact.refs().get("providerResourceCleanupOwed")));
         for (var fact : RecoveryOrder.connectionsKept(replays))
             disconnects.keepAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONNECTION_ERASED))

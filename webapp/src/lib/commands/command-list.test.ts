@@ -130,7 +130,7 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Administration")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([
 			"instance-administration",
-			"provider-removals",
+			"provider-resource-cleanup",
 			"users",
 			"person-data",
 			"support-shares",

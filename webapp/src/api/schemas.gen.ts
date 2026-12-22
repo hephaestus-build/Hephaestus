@@ -9378,14 +9378,14 @@ export const OffsetPageDTOProfileReviewSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
-export const OffsetPageDTOProviderResourceRemovalSchema = {
+export const OffsetPageDTOProviderResourceCleanupSchema = {
 	type: "object",
 	description: "One numbered page of a list",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/ProviderResourceRemoval",
+				$ref: "#/components/schemas/ProviderResourceCleanup",
 			},
 		},
 		page: {
@@ -13366,7 +13366,7 @@ export const ProviderResourceAdapterResourceTypeSchema = {
 	],
 } as const;
 
-export const ProviderResourceRemovalSchema = {
+export const ProviderResourceCleanupSchema = {
 	type: "object",
 	description:
 		"A repair's provider identity is pseudonymous security data, never an authorization credential.",
@@ -13398,7 +13398,7 @@ export const ProviderResourceRemovalSchema = {
 			type: "string",
 		},
 		release: {
-			$ref: "#/components/schemas/ProviderResourceRemovalRelease",
+			$ref: "#/components/schemas/ProviderResourceCleanupRelease",
 			description: "Whether the person who asks can release the removal here",
 		},
 		replacementInUse: {
@@ -13429,7 +13429,7 @@ export const ProviderResourceRemovalSchema = {
 	],
 } as const;
 
-export const ProviderResourceRemovalReleaseSchema = {
+export const ProviderResourceCleanupReleaseSchema = {
 	type: "string",
 	enum: ["AVAILABLE", "REGISTERING", "INSTANCE_ADMIN_ONLY", "AT_CONNECTION"],
 } as const;
@@ -14408,7 +14408,7 @@ export const ReleaseCheckStatusSchema = {
 	],
 } as const;
 
-export const ReleaseProviderResourceRemovalRequestSchema = {
+export const ReleaseProviderResourceCleanupRequestSchema = {
 	type: "object",
 	properties: {
 		confirmedGone: {

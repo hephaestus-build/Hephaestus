@@ -134,7 +134,7 @@ void test("Connections publishes contracts and keeps its beans inside", () => {
 	assert.equal(home("connections/connection/api/ConnectionController"), "connections/connection");
 	assert.equal(
 		home("connections/connection/api/ProviderResourceRepairController"),
-		"connections/removal",
+		"connections/cleanup",
 	);
 	assert.equal(
 		home("connections/scm/gitlab/webhook/GitLabRouteCredential"),

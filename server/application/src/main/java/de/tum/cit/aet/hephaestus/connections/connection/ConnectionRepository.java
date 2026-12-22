@@ -162,7 +162,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             """)
     Optional<Connection> findByProviderAccount(long workspaceId, IntegrationKind kind, String providerAccountId);
 
-    @WorkspaceAgnostic("Identity ownership is coordinated across workspaces before provider removal")
+    @WorkspaceAgnostic("Identity ownership is coordinated across workspaces before removal at a provider")
     List<Connection> findAllByKindAndState(IntegrationKind kind, ConnectionState state);
 
     @WorkspaceAgnostic("Connect checks shared ownership; webhook admission locks the shared source before fan-out")
@@ -285,13 +285,13 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     record WorkspaceConfigRow(Long workspaceId, IntegrationKind kind, ConnectionConfig config) {}
 
-    /** Connections in {@code state} whose provider removal is still pending, across workspaces. */
+    /** Connections in {@code state} whose removal at a provider is still pending, across workspaces. */
     @WorkspaceAgnostic("Uncaptured removals prohibit adoption until their durable identity is captured")
-    List<Connection> findByStateAndProviderRemovalRequestedAtNotNull(ConnectionState state);
+    List<Connection> findByStateAndProviderResourceCleanupRequestedAtNotNull(ConnectionState state);
 
     /** Oldest request first, so the most overdue credential is erased first. */
     @WorkspaceAgnostic("The expiry of retained credentials runs across workspaces")
-    List<Connection> findByStateAndProviderRemovalRequestedAtBeforeOrderByProviderRemovalRequestedAtAsc(
+    List<Connection> findByStateAndProviderResourceCleanupRequestedAtBeforeOrderByProviderResourceCleanupRequestedAtAsc(
             ConnectionState state, Instant cutoff);
 
     /**

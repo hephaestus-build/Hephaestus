@@ -3926,7 +3926,7 @@ export const zProviderResourceAdapterResourceType = z.enum([
 	"REGISTRATION",
 ]);
 
-export const zProviderResourceRemovalRelease = z.enum([
+export const zProviderResourceCleanupRelease = z.enum([
 	"AVAILABLE",
 	"REGISTERING",
 	"INSTANCE_ADMIN_ONLY",
@@ -3946,7 +3946,7 @@ export const zProviderResourceOperationState = z.enum([
 /**
  * A repair's provider identity is pseudonymous security data, never an authorization credential.
  */
-export const zProviderResourceRemoval = z.object({
+export const zProviderResourceCleanup = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.uuid(),
 	identityHash: z.string(),
@@ -3954,7 +3954,7 @@ export const zProviderResourceRemoval = z.object({
 	origin: z.string(),
 	owners: z.array(zOwner),
 	parentId: z.string(),
-	release: zProviderResourceRemovalRelease,
+	release: zProviderResourceCleanupRelease,
 	replacementInUse: z.boolean(),
 	resourceId: z.string().optional(),
 	resourceType: zProviderResourceAdapterResourceType,
@@ -3964,8 +3964,8 @@ export const zProviderResourceRemoval = z.object({
 /**
  * One numbered page of a list
  */
-export const zOffsetPageDtoProviderResourceRemoval = z.object({
-	content: z.array(zProviderResourceRemoval),
+export const zOffsetPageDtoProviderResourceCleanup = z.object({
+	content: z.array(zProviderResourceCleanup),
 	page: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -4460,7 +4460,7 @@ export const zReleaseCheckFailure = z.string();
  */
 export const zReleaseCheckStatus = z.string();
 
-export const zReleaseProviderResourceRemovalRequest = z.object({
+export const zReleaseProviderResourceCleanupRequest = z.object({
 	confirmedGone: z.boolean(),
 	identityHash: z.string().regex(/[a-f0-9]{64}/),
 });

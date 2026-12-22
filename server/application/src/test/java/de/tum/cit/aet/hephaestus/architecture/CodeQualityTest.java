@@ -477,7 +477,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticeService", // Only deletion needs TeamReviewSetupService, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
-                    "ConnectionPurgeContributor", // Exists wherever workspaces are purged; ConnectionProviderRemoval is
+                    "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
+                                                  // ConnectionProviderResourceCleanup is
                     // server-only.
                     "ExactPersonIdentityResolver",
                     "OutlinePersonSourceIdentityContributor", // Permission reads suppression, whose registry includes

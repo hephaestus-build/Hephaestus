@@ -1,6 +1,6 @@
 ---
 title: Operate the instance admin console
-description: Manage accounts, workspaces, support shares, audits, AI usage, person data, silent mode, who runs the server, and provider removals across the instance.
+description: Manage accounts, workspaces, support shares, audits, AI usage, person data, silent mode, who runs the server, and provider resource cleanup across the instance.
 page_type: reference
 ---
 
@@ -317,10 +317,11 @@ It also sends this reply if an edit adds those words.
 Slack guests and non-members can receive the reply.
 Include only information you can share with them.
 
-## Provider removals
+## Provider resource cleanup
 
-When a connection ends, Hephaestus removes what it created at the provider.
-That is a GitHub App installation, a GitLab group webhook or project webhook, a Slack bot token, or an Outline webhook subscription.
+Hephaestus removes the webhooks and access that it created at a provider and no longer needs.
+This is a GitHub App installation, a GitLab group webhook or project webhook, a Slack bot token, or an Outline webhook subscription.
+Most removals start when a connection ends.
 If Hephaestus cannot be sure that a removal finished, it blocks the old resource, so that a new connection cannot use it.
 Workspace admins see the blocks of their connections on the integration page, and only instance admins can release them.
 
@@ -333,7 +334,7 @@ While [changes at the providers are stopped](#public-address), no removal is sen
 
 1. Check at the provider that the old resource is gone and its removal is complete.
    A timeout, a `202` answer, or a missing resource alone does not prove it. GitHub answers `202` when it accepts an uninstall.
-2. Open **Instance administration → Provider removals**, or the integration page of the workspace.
+2. Open **Instance administration → Provider resource cleanup**, or the integration page of the workspace.
 3. Select **Confirm removal** for the exact resource.
 4. Select **I confirmed that the old resource is gone and its removal is complete.**
 5. Select **Release block**.
@@ -341,7 +342,7 @@ While [changes at the providers are stopped](#public-address), no removal is sen
 If the block belongs to a connection, the audit log of each workspace that used the resource records the release.
 Releasing does not restore erased work. Start the connection again afterwards.
 For Slack, release a waiting token removal before the block of its bot user.
-A block stays under **Instance administration → Provider removals** after its connection or workspace is deleted.
+A block stays under **Instance administration → Provider resource cleanup** after its connection or workspace is deleted.
 
 ## Call the API
 

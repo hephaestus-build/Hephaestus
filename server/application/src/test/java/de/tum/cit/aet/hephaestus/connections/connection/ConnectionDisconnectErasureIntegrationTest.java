@@ -8,6 +8,13 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ReleaseProviderResourceCleanupRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -16,13 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstal
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationOwnerRepository;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationRepository;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalAdminService;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalDispatcher;
-import de.tum.cit.aet.hephaestus.connections.removal.ReleaseProviderResourceRemovalRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -79,7 +79,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private IntegrationCatalog.Registered providerNames;
 
     @Autowired
-    private ProviderResourceRemovalAdminService removalAdmin;
+    private ProviderResourceCleanupAdminService removalAdmin;
 
     private static final String BLOCK = "test_block_disconnect";
 
@@ -120,7 +120,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private ObjectProvider<ConnectionProviderRemoval> removals;
+    private ObjectProvider<ConnectionProviderResourceCleanup> removals;
 
     @Autowired
     private ConnectionStrategies strategies;
@@ -132,7 +132,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private ProviderResourceRegistrations resourceRegistrations;
 
     @Autowired
-    private ProviderResourceRemovalDispatcher removalDispatcher;
+    private ProviderResourceCleanupDispatcher removalDispatcher;
 
     @Autowired
     private ProviderResourceOperationRepository operationRows;
@@ -365,11 +365,11 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldEraseAnExpiredCredentialWithoutReleasingItsUnresolvedIdentity() {
         disconnect();
         jdbcTemplate.update(
-                "UPDATE connection SET provider_removal_requested_at = ? WHERE workspace_id = ? AND id = ?",
+                "UPDATE connection SET provider_resource_cleanup_requested_at = ? WHERE workspace_id = ? AND id = ?",
                 Timestamp.from(Instant.now().minus(Duration.ofHours(25))),
                 workspace.getId(),
                 connection.getId());
-        ConnectionProviderRemoval expiry = new ConnectionProviderRemoval(
+        ConnectionProviderResourceCleanup expiry = new ConnectionProviderResourceCleanup(
                 connectionRepository,
                 credentialConverter,
                 resourceOperations,
@@ -402,7 +402,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         schemaOwner.execute("CREATE TRIGGER " + BLOCK + " BEFORE UPDATE ON connection FOR EACH ROW WHEN (OLD.id = "
                 + poisoned.getId() + ") EXECUTE FUNCTION " + BLOCK + "()");
 
-        new ConnectionProviderRemoval(
+        new ConnectionProviderResourceCleanup(
                         connectionRepository,
                         credentialConverter,
                         resourceOperations,
@@ -456,18 +456,18 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 workspace.getId(),
                 current.getId(),
                 operation.getId(),
-                new ReleaseProviderResourceRemovalRequestDTO(true, operation.getIdentityHash()));
-        ConnectionProviderRemoval expiry = Objects.requireNonNull(removals.getIfAvailable());
-        expiry.on(new ConnectionProviderRemovalRequested(current.getId(), workspace.getId()));
+                new ReleaseProviderResourceCleanupRequestDTO(true, operation.getIdentityHash()));
+        ConnectionProviderResourceCleanup expiry = Objects.requireNonNull(removals.getIfAvailable());
+        expiry.on(new ConnectionProviderResourceCleanupRequested(current.getId(), workspace.getId()));
         assertThat(ownedOperationCount()).isZero();
         jdbcTemplate.update(
-                "UPDATE connection SET provider_removal_requested_at = ? WHERE workspace_id = ? AND id = ?",
+                "UPDATE connection SET provider_resource_cleanup_requested_at = ? WHERE workspace_id = ? AND id = ?",
                 Timestamp.from(Instant.now().minus(Duration.ofHours(25))),
                 workspace.getId(),
                 current.getId());
-        ScheduledLocks.free(jdbcTemplate, ConnectionProviderRemoval.class, "expire");
+        ScheduledLocks.free(jdbcTemplate, ConnectionProviderResourceCleanup.class, "expire");
         expiry.expire();
-        expiry.on(new ConnectionProviderRemovalRequested(current.getId(), workspace.getId()));
+        expiry.on(new ConnectionProviderResourceCleanupRequested(current.getId(), workspace.getId()));
         assertThat(ownedOperationCount()).isZero();
         assertThat(connectionRepository.findById(current.getId()).orElseThrow().getCredentialsEncrypted())
                 .isNull();
@@ -641,7 +641,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private void expireTeardownRequest(Connection target, Duration age) {
         jdbcTemplate.update(
-                "UPDATE connection SET provider_removal_requested_at = ? WHERE workspace_id = ? AND id = ?",
+                "UPDATE connection SET provider_resource_cleanup_requested_at = ? WHERE workspace_id = ? AND id = ?",
                 Timestamp.from(Instant.now().minus(age)),
                 target.getWorkspaceId(),
                 target.getId());
@@ -652,7 +652,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private List<ILoggingEvent> captureProviderWarnings(Runnable disconnect) {
-        var logger = (Logger) LoggerFactory.getLogger(ConnectionProviderRemoval.class);
+        var logger = (Logger) LoggerFactory.getLogger(ConnectionProviderResourceCleanup.class);
         var events = new ListAppender<ILoggingEvent>();
         events.start();
         logger.addAppender(events);
@@ -664,7 +664,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         }
         return events.list.stream()
                 .filter(event -> event.getLevel() == Level.WARN
-                        && event.getFormattedMessage().startsWith("Provider removal failed"))
+                        && event.getFormattedMessage().startsWith("Provider resource cleanup failed"))
                 .toList();
     }
 }

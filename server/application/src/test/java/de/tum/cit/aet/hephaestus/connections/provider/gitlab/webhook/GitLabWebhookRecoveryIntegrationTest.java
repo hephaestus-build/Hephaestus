@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.Delivery;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalDispatcher;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -103,7 +103,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     private GitLabWebhookService webhooks;
 
     @Autowired
-    private ProviderResourceRemovalDispatcher dispatcher;
+    private ProviderResourceCleanupDispatcher dispatcher;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -409,7 +409,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
     private void sweep() {
         jdbc.update("UPDATE provider_resource_operation SET next_attempt_at = TIMESTAMP '1970-01-01'");
-        ScheduledLocks.free(jdbc, ProviderResourceRemovalDispatcher.class, "reconcile");
+        ScheduledLocks.free(jdbc, ProviderResourceCleanupDispatcher.class, "reconcile");
         dispatcher.reconcile();
     }
 

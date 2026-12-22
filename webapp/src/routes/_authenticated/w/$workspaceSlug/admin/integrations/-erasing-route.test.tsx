@@ -52,7 +52,7 @@ function serve(readEntry: () => IntegrationCatalogEntry) {
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 			HttpResponse.json([readEntry()]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/7/provider-removals", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/7/provider-resource-cleanup", () =>
 			HttpResponse.json([]),
 		),
 	);

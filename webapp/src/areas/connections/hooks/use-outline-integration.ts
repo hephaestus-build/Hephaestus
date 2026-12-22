@@ -240,7 +240,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		// Exposed also while the connection is not active: reading job history is safe, and an admin then
 		// needs to see what the last run did. Sync controls stay gated (isConnectionActive).
 		connectionId,
-		removalConnectionId: catalogEntry?.connectionId,
+		cleanupConnectionId: catalogEntry?.connectionId,
 		hasConnection,
 		isConnectionActive,
 		problem: outlineConnection?.problem,

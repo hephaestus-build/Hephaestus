@@ -207,7 +207,7 @@ Otherwise:
 The next check registers a new webhook.
 
 If you disconnect GitLab before the replacement, the old webhook can stay in GitLab.
-It shows as a block under **Instance administration → Provider removals**. Delete it in GitLab, then release its block.
+It shows as a block under **Instance administration → Provider resource cleanup**. Delete it in GitLab, then release its block.
 
 ## GitLab without group webhooks
 
@@ -233,12 +233,12 @@ Hephaestus manages project webhooks as it manages the group webhook:
 
 A workspace removal sends the webhook removals for up to 30 seconds before it erases the access token.
 GitLab can fail to confirm a removal in that time, for example when it is unreachable or the group has many projects.
-The webhook then shows as a block under **Instance administration → Provider removals**.
+The webhook then shows as a block under **Instance administration → Provider resource cleanup**.
 To remove such a webhook:
 
 1. In GitLab, open the group, or each project that the workspace monitored, then **Settings → Webhooks**.
 2. Delete the webhook whose URL contains `/webhooks/gitlab/connections/`.
-3. Release its block, as [Provider removals](./instance-admin#provider-removals) describes.
+3. Release its block, as [Provider resource cleanup](./instance-admin#provider-resource-cleanup) describes.
 
 A workspace admin can [disconnect GitLab](/user/integrations#disconnect-an-integration) and keep the workspace.
 The disconnect erases all work that Hephaestus synced from GitLab for this workspace, and the practice results and feedback from that work.

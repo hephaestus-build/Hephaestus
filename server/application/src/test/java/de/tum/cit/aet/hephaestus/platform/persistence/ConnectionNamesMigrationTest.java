@@ -118,9 +118,9 @@ class ConnectionNamesMigrationTest {
             INSERT INTO connection_hook (id, registration_id, workspace_id, target, native_id)
             VALUES ('00000000-0000-4000-8000-000000971904', '00000000-0000-4000-8000-000000971903', 971903, 'GROUP', '55');
             INSERT INTO event_publication (id, listener_id, event_type, serialized_event, publication_date, status)
-            VALUES ('00000000-0000-4000-8000-000000971905', 'l1', 'connections.repair.ProviderResourceRemovalRequested',
+            VALUES ('00000000-0000-4000-8000-000000971905', 'l1', 'connections.repair.ProviderResourceCleanupRequested',
                     '{"repairId":"00000000-0000-4000-8000-000000971901"}', '2026-12-01Z', 'PUBLISHED'),
-                   ('00000000-0000-4000-8000-000000971906', 'l1', 'connections.resource.ProviderResourceRemovalRequested',
+                   ('00000000-0000-4000-8000-000000971906', 'l1', 'connections.resource.ProviderResourceCleanupRequested',
                     '{"repairId":"00000000-0000-4000-8000-000000971901"}', '2026-12-01Z', 'PUBLISHED'),
                    ('00000000-0000-4000-8000-000000971907', 'l2', 'work.Other', '{"repairId":"1"}', '2026-12-01Z', 'PUBLISHED');
             INSERT INTO provider_event (workspace_id, provider, subject, scope_key, delivery_key, headers, payload, state, attempt,
@@ -169,8 +169,8 @@ class ConnectionNamesMigrationTest {
             "credentials_associated_data",
             "problems_revision",
             "authorization_generation",
-            "provider_removal_requested_at",
-            "provider_removals_recorded_for_generation",
+            "provider_resource_cleanup_requested_at",
+            "provider_resource_cleanup_recorded_for_generation",
             "credentials_reencryption_failed_at",
             "provider_resource_operation",
             "operation_id",

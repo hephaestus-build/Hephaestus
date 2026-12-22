@@ -78,9 +78,9 @@ export const INSTANCE_ROUTES = {
 	},
 	"/_authenticated/admin/models": { url: "/admin/models", heading: "AI models" },
 	"/_authenticated/admin/person-data": { url: "/admin/person-data", heading: "Person data" },
-	"/_authenticated/admin/provider-removals": {
-		url: "/admin/provider-removals",
-		heading: "Provider removals",
+	"/_authenticated/admin/provider-resource-cleanup": {
+		url: "/admin/provider-resource-cleanup",
+		heading: "Provider resource cleanup",
 	},
 	"/_authenticated/admin/research": { url: "/admin/research", heading: "Research datasets" },
 	"/_authenticated/admin/settings": { url: "/admin/settings", heading: "Instance settings" },

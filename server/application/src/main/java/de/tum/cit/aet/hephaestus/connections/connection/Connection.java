@@ -142,12 +142,12 @@ public class Connection {
     private long authorizationGeneration;
 
     // The lifecycle generation whose provider resources were captured for removal.
-    @Column(name = "provider_removals_recorded_for_generation")
-    private @Nullable Long providerRemovalsRecordedForGeneration;
+    @Column(name = "provider_resource_cleanup_recorded_for_generation")
+    private @Nullable Long providerResourceCleanupsRecordedForGeneration;
 
     // Set by a disconnect that left a credential, an installation or a webhook at the provider; cleared once removed.
-    @Column(name = "provider_removal_requested_at")
-    private @Nullable Instant providerRemovalRequestedAt;
+    @Column(name = "provider_resource_cleanup_requested_at")
+    private @Nullable Instant providerResourceCleanupRequestedAt;
 
     // Set when the connection ends: the local data stays until this date, and the erasure or a reconnect clears it.
     // An older server can leave it on a connection that it reconnected, so it counts only while DISCONNECTED.
@@ -400,30 +400,30 @@ public class Connection {
         this.credentialsReencryptionFailedAt = null;
     }
 
-    /** Keeps the credential and the provider ids until {@link ConnectionProviderRemoval} has removed them at the provider. */
-    void requestProviderRemoval(Instant requestedAt) {
-        this.providerRemovalRequestedAt = requestedAt;
+    /** Keeps the credential and the provider ids until {@link ConnectionProviderResourceCleanup} has removed them at the provider. */
+    void requestProviderResourceCleanup(Instant requestedAt) {
+        this.providerResourceCleanupRequestedAt = requestedAt;
     }
 
     void finishProviderCredentialRetention() {
-        this.providerRemovalRequestedAt = null;
+        this.providerResourceCleanupRequestedAt = null;
     }
 
     public void markProviderOperationCaptured() {
-        this.providerRemovalsRecordedForGeneration = lifecycleGeneration;
+        this.providerResourceCleanupsRecordedForGeneration = lifecycleGeneration;
     }
 
     public boolean providerOperationWasCaptured() {
-        return Objects.equals(providerRemovalsRecordedForGeneration, lifecycleGeneration);
+        return Objects.equals(providerResourceCleanupsRecordedForGeneration, lifecycleGeneration);
     }
 
-    public @Nullable Instant getProviderRemovalRequestedAt() {
-        return providerRemovalRequestedAt;
+    public @Nullable Instant getProviderResourceCleanupRequestedAt() {
+        return providerResourceCleanupRequestedAt;
     }
 
     /** Clears the credential that a disconnect retained. Its webhooks go with {@code ProviderResourceRegistrations}. */
     void releaseProviderFootprint(CredentialBundleConverter converter) {
-        this.providerRemovalRequestedAt = null;
+        this.providerResourceCleanupRequestedAt = null;
         setCredentials(null, converter);
     }
 

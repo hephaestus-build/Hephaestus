@@ -19,7 +19,7 @@ const RENAMED_ENTITY_TYPE_LABELS = {
 } satisfies Partial<Record<EntityType, string>>;
 
 export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
-	PROVIDER_RESOURCE_RELEASE: "Provider removal release",
+	PROVIDER_RESOURCE_RELEASE: "Provider resource cleanup release",
 	PRACTICE_REVIEW_SETTINGS: "Review settings",
 	MODEL_ASSIGNMENT: "Model assignment",
 	WORKSPACE_ROLE: "Workspace role",

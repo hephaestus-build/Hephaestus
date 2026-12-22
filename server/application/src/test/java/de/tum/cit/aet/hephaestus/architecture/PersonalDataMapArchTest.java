@@ -211,10 +211,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "provider_resource_operation",
             new SecurityRetention(
                     "docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md",
-                    "Protect the integrity of adopted resources against unresolved provider removals",
+                    "Protect the integrity of adopted resources against unresolved removals at a provider",
                     "Legitimate interest in integrity and security, GDPR Art. 6(1)(f)",
                     "Delete when the fence resolves or an instance admin releases it",
-                    "de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperationDeletionIntegrationTest"));
+                    "de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationDeletionIntegrationTest"));
 
     private record SecurityRetention(
             String adr, String purpose, String legalBasis, String deletionTrigger, String deletionProof) {}

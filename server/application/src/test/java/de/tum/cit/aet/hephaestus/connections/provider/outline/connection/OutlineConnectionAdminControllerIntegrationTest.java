@@ -11,6 +11,9 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -32,9 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClie
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.removal.ProviderResourceRemovalDispatcher;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -132,7 +132,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private ProviderResourceOperations operations;
 
     @Autowired
-    private ProviderResourceRemovalDispatcher removalDispatcher;
+    private ProviderResourceCleanupDispatcher removalDispatcher;
 
     @Autowired
     private PublicApiUrls publicApiUrls;
@@ -793,7 +793,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody(Void.class);
     }
 
-    /** The provider removal and the erasure both run before the answer. */
+    /** The removal at a provider and the erasure both run before the answer. */
     private void disconnectRequest() {
         var read = webTestClient
                 .get()

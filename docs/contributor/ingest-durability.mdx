@@ -237,7 +237,7 @@ Do not carry an inbox step into a later job by thread-local context.
 
 | Listener | Boundary and retry decision |
 | --- | --- |
-| `ScmItemEventRecorder`, `ScmRepositoryItemLifecycle`, `ConnectionProblemService` and `ConnectionProviderRemoval.onActivated` | Synchronous or `BEFORE_COMMIT` writes join the publisher's transaction and inbox step. Item event identities also prevent duplicate occasions. |
+| `ScmItemEventRecorder`, `ScmRepositoryItemLifecycle`, `ConnectionProblemService` and `ConnectionProviderResourceCleanup.onActivated` | Synchronous or `BEFORE_COMMIT` writes join the publisher's transaction and inbox step. Item event identities also prevent duplicate occasions. |
 | `ActivityEventListener` | Its `AFTER_COMMIT` methods open separate transactions and catch recording failures. The activity write is best-effort. Redelivery skips a committed handler step, so it cannot repair a missing activity row. |
 | `CommitEnrichmentEventListener` | Async work has no inbox scope. It enriches commits without contributor rows; the next repository sync repairs a missed enrichment. |
 | GitHub, GitLab, Slack and Outline connection-state listeners, `SlackDataSyncScheduler` and `OutlineCollectionAdminService.onCollectionResumed` | Start independent initialization, sync or removal work after commit. Their sync, connection generation and provider-registration rules own repeated execution. |
@@ -264,7 +264,7 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 | `ConversationTurnCompletion.settle` | Settles the remaining conversation-copy claims by their persisted receipt identity. |
 | `SlackThreadEventScheduler.onReviewCompleted` | A version check advances the reviewed watermark to the same thread timestamp. |
 | `GitHubInstallationRecheck.onActivated` | Reads the current state of the installation from GitHub. A repeat applies the same state again, and an ended connection is skipped. |
-| `ConnectionProviderRemoval.on` | The connection lock, the ended state and the pending removal on the row fence the work. Provider removal calls retain their external-effect limitation. |
+| `ConnectionProviderResourceCleanup.on` | The connection lock, the ended state and the pending removal on the row fence the work. Provider resource cleanup calls retain their external-effect limitation. |
 | `ExportGenerationWorker.on` | Locks the export row and assembles only a pending export; bundle and ready state commit together. |
 | `AccountHardDeleteSweeper.on` | The erasure locks the account and its request and skips each store that it already erased. A purge that does not finish stays `DELETING` for the hourly sweep. |
 | `AccountSecurityEmailListener.on` | Resolves the security-event recipient and sends SMTP outside a transaction; delivery can repeat after a crash. |

@@ -22,7 +22,7 @@ const DESTINATIONS: [path: string, entry: string][] = [
 	["/admin/research", "Research datasets"],
 	["/admin/workspaces", "Workspaces"],
 	["/admin/github-installations", "GitHub installations"],
-	["/admin/provider-removals", "Provider removals"],
+	["/admin/provider-resource-cleanup", "Provider resource cleanup"],
 	["/admin/login-providers", "Login providers"],
 	["/admin/catalog", "Practice catalog"],
 	["/admin/feedback", "Reports"],

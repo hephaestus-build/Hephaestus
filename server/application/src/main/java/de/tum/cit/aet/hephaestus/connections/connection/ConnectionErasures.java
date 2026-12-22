@@ -167,13 +167,13 @@ public class ConnectionErasures implements SmartInitializingSingleton {
                         connectionId,
                         "eraseAfter",
                         eraseAfter,
-                        "providerRemovalOwed",
+                        "providerResourceCleanupOwed",
                         removalOwed));
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "connection.removed")
                 .addKeyValue("connection.id", connectionId)
                 .addKeyValue("connection.erase_after", eraseAfter)
-                .addKeyValue("connection.provider_removal_owed", removalOwed)
+                .addKeyValue("connection.provider_resource_cleanup_owed", removalOwed)
                 .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspaceId)
                 .log("Connection ended; its local data waits for its erasure"));
     }

@@ -821,9 +821,9 @@ import type {
 	ListCheckInsData,
 	ListCheckInsErrors,
 	ListCheckInsResponses,
-	ListConnectionProviderRemovalsData,
-	ListConnectionProviderRemovalsErrors,
-	ListConnectionProviderRemovalsResponses,
+	ListConnectionProviderResourceCleanupsData,
+	ListConnectionProviderResourceCleanupsErrors,
+	ListConnectionProviderResourceCleanupsResponses,
 	ListConnectionSyncJobsData,
 	ListConnectionSyncJobsErrors,
 	ListConnectionSyncJobsResponses,
@@ -865,9 +865,9 @@ import type {
 	ListInstanceDeadLettersData,
 	ListInstanceDeadLettersErrors,
 	ListInstanceDeadLettersResponses,
-	ListInstanceProviderRemovalsData,
-	ListInstanceProviderRemovalsErrors,
-	ListInstanceProviderRemovalsResponses,
+	ListInstanceProviderResourceCleanupsData,
+	ListInstanceProviderResourceCleanupsErrors,
+	ListInstanceProviderResourceCleanupsResponses,
 	ListLinkedIdentitiesData,
 	ListLinkedIdentitiesErrors,
 	ListLinkedIdentitiesResponses,
@@ -1097,12 +1097,12 @@ import type {
 	RegisterSlackChannelData,
 	RegisterSlackChannelErrors,
 	RegisterSlackChannelResponses,
-	ReleaseConnectionProviderRemovalData,
-	ReleaseConnectionProviderRemovalErrors,
-	ReleaseConnectionProviderRemovalResponses,
-	ReleaseOrphanProviderRemovalData,
-	ReleaseOrphanProviderRemovalErrors,
-	ReleaseOrphanProviderRemovalResponses,
+	ReleaseConnectionProviderResourceCleanupData,
+	ReleaseConnectionProviderResourceCleanupErrors,
+	ReleaseConnectionProviderResourceCleanupResponses,
+	ReleaseOrphanProviderResourceCleanupData,
+	ReleaseOrphanProviderResourceCleanupErrors,
+	ReleaseOrphanProviderResourceCleanupResponses,
 	ReleaseResearchDatasetData,
 	ReleaseResearchDatasetErrors,
 	ReleaseResearchDatasetResponses,
@@ -3424,16 +3424,16 @@ export const retryProductFeedbackFiling = <ThrowOnError extends boolean = false>
 		...options,
 	});
 
-export const listInstanceProviderRemovals = <ThrowOnError extends boolean = false>(
-	options?: Options<ListInstanceProviderRemovalsData, ThrowOnError>,
+export const listInstanceProviderResourceCleanups = <ThrowOnError extends boolean = false>(
+	options?: Options<ListInstanceProviderResourceCleanupsData, ThrowOnError>,
 ): RequestResult<
-	ListInstanceProviderRemovalsResponses,
-	ListInstanceProviderRemovalsErrors,
+	ListInstanceProviderResourceCleanupsResponses,
+	ListInstanceProviderResourceCleanupsErrors,
 	ThrowOnError
 > =>
 	(options?.client ?? client).get<
-		ListInstanceProviderRemovalsResponses,
-		ListInstanceProviderRemovalsErrors,
+		ListInstanceProviderResourceCleanupsResponses,
+		ListInstanceProviderResourceCleanupsErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -3443,20 +3443,20 @@ export const listInstanceProviderRemovals = <ThrowOnError extends boolean = fals
 				type: "http",
 			},
 		],
-		url: "/admin/provider-removals",
+		url: "/admin/provider-resource-cleanup",
 		...options,
 	});
 
-export const releaseOrphanProviderRemoval = <ThrowOnError extends boolean = false>(
-	options: Options<ReleaseOrphanProviderRemovalData, ThrowOnError>,
+export const releaseOrphanProviderResourceCleanup = <ThrowOnError extends boolean = false>(
+	options: Options<ReleaseOrphanProviderResourceCleanupData, ThrowOnError>,
 ): RequestResult<
-	ReleaseOrphanProviderRemovalResponses,
-	ReleaseOrphanProviderRemovalErrors,
+	ReleaseOrphanProviderResourceCleanupResponses,
+	ReleaseOrphanProviderResourceCleanupErrors,
 	ThrowOnError
 > =>
 	(options.client ?? client).post<
-		ReleaseOrphanProviderRemovalResponses,
-		ReleaseOrphanProviderRemovalErrors,
+		ReleaseOrphanProviderResourceCleanupResponses,
+		ReleaseOrphanProviderResourceCleanupErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -3466,7 +3466,7 @@ export const releaseOrphanProviderRemoval = <ThrowOnError extends boolean = fals
 				type: "http",
 			},
 		],
-		url: "/admin/provider-removals/{removalId}/release",
+		url: "/admin/provider-resource-cleanup/{cleanupId}/release",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -7266,16 +7266,16 @@ export const getOutlineApiKeyStatus = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-export const listConnectionProviderRemovals = <ThrowOnError extends boolean = false>(
-	options: Options<ListConnectionProviderRemovalsData, ThrowOnError>,
+export const listConnectionProviderResourceCleanups = <ThrowOnError extends boolean = false>(
+	options: Options<ListConnectionProviderResourceCleanupsData, ThrowOnError>,
 ): RequestResult<
-	ListConnectionProviderRemovalsResponses,
-	ListConnectionProviderRemovalsErrors,
+	ListConnectionProviderResourceCleanupsResponses,
+	ListConnectionProviderResourceCleanupsErrors,
 	ThrowOnError
 > =>
 	(options.client ?? client).get<
-		ListConnectionProviderRemovalsResponses,
-		ListConnectionProviderRemovalsErrors,
+		ListConnectionProviderResourceCleanupsResponses,
+		ListConnectionProviderResourceCleanupsErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -7285,20 +7285,20 @@ export const listConnectionProviderRemovals = <ThrowOnError extends boolean = fa
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals",
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup",
 		...options,
 	});
 
-export const releaseConnectionProviderRemoval = <ThrowOnError extends boolean = false>(
-	options: Options<ReleaseConnectionProviderRemovalData, ThrowOnError>,
+export const releaseConnectionProviderResourceCleanup = <ThrowOnError extends boolean = false>(
+	options: Options<ReleaseConnectionProviderResourceCleanupData, ThrowOnError>,
 ): RequestResult<
-	ReleaseConnectionProviderRemovalResponses,
-	ReleaseConnectionProviderRemovalErrors,
+	ReleaseConnectionProviderResourceCleanupResponses,
+	ReleaseConnectionProviderResourceCleanupErrors,
 	ThrowOnError
 > =>
 	(options.client ?? client).post<
-		ReleaseConnectionProviderRemovalResponses,
-		ReleaseConnectionProviderRemovalErrors,
+		ReleaseConnectionProviderResourceCleanupResponses,
+		ReleaseConnectionProviderResourceCleanupErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -7308,7 +7308,7 @@ export const releaseConnectionProviderRemoval = <ThrowOnError extends boolean = 
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-removals/{removalId}/release",
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

@@ -27,7 +27,7 @@ public class ApiWebTestClient {
             // Connections
             "/workspaces/{workspaceSlug}/connections/**",
             "/oauth/callback/{kind}",
-            "/admin/provider-removals/**",
+            "/admin/provider-resource-cleanup/**",
             "/workspaces/{workspaceSlug}/dead-letters/**",
             "/admin/dead-letters/**",
             "/workspaces/{workspaceSlug}/sync/progress",
