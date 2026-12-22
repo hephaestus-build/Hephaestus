@@ -132,6 +132,7 @@ export const WithoutOwner = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("2 workspaces have no active owner")).toBeVisible();
+		await expect(canvas.getByText(/Nobody can delete them or change who owns them/u)).toBeVisible();
 		await expect(canvas.getAllByText("No active owner")).toHaveLength(3);
 		await expect(
 			canvas.queryByRole("button", { name: "Appoint owner of Intro Course" }),

@@ -180,6 +180,7 @@ export const DeleteAsTheOnlyOwner = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expectSettledVisible(dialog.getByText("You are the only owner of 2 workspaces"));
+		await expect(dialog.getByText(/nobody can delete them or change who owns them/u)).toBeVisible();
 		await expect(dialog.getByRole("link", { name: "Members of AET" })).toHaveAttribute(
 			"href",
 			"/w/aet/admin/members",

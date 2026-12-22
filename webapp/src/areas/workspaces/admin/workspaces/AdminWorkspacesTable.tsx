@@ -170,8 +170,9 @@ export function AdminWorkspacesTable({
 							: `${ownerless} workspaces have no active owner`}
 					</AlertTitle>
 					<AlertDescription>
-						Nobody can delete it or change who owns it. Appoint one of its current members as the
-						owner.
+						{ownerless === 1
+							? "Nobody can delete it or change who owns it. Appoint one of its current members as the owner."
+							: "Nobody can delete them or change who owns them. Appoint a current member of each as its owner."}
 					</AlertDescription>
 				</Alert>
 			)}
