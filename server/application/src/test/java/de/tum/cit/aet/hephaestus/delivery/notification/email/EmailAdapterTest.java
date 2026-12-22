@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.metrics.NotificationMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -73,7 +73,7 @@ class EmailAdapterTest extends BaseUnitTest {
         return new EmailAdapter(
                 transport,
                 properties,
-                new OutboundEgressGuard(() -> silentMode, () -> false),
+                EgressGuards.of(() -> silentMode, () -> false),
                 new EmailDeliveryMetrics(registry),
                 rateLimiter,
                 MAPPER,

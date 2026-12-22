@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
@@ -86,7 +86,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 mock(ModelLinkHosts.class),
                 mapper,
                 mock(WorkspaceSummaryQuery.class),
-                new OutboundEgressGuard(() -> true, () -> false));
+                EgressGuards.of(() -> true, () -> false));
         notices = new SlackNoticeAdapter(
                 posts, beans.getBeanProvider(SlackOnboardingService.class), mock(SlackBindings.class), mapper);
         consent = new SlackConsentAdapter(posts, mock(SlackChannelActivation.class), slack, mapper);

@@ -12,12 +12,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierQuery;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -57,7 +57,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     private AgentActions actions;
 
     @Autowired
-    private RestoreBarrierQuery barrier;
+    private RestoreBarrier barrier;
 
     @Autowired
     private WorkspaceRepository workspaces;

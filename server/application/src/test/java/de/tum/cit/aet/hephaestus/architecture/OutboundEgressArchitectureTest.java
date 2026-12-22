@@ -43,6 +43,10 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     private static final String GITLAB_NOTES_API =
             "de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabNotesApi";
 
+    /** Package-private, like the notes API. */
+    private static final String PRODUCT_FEEDBACK_API =
+            "de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi";
+
     @Test
     void shouldDeclareEveryScmWriterAsGateway() {
         ArchRule rule = classes()
@@ -96,6 +100,9 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 // The REST exchange that GitLab's line note and thread resolution writers share; it holds every write.
                 .orShould()
                 .haveFullyQualifiedName(GITLAB_NOTES_API)
+                // The App transport that files product feedback; it defers a write that the guard refuses.
+                .orShould()
+                .haveFullyQualifiedName(PRODUCT_FEEDBACK_API)
                 .orShould()
                 .haveFullyQualifiedName(SlackMessageService.class.getName())
                 .orShould()
@@ -103,7 +110,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .orShould()
                 .haveFullyQualifiedName(EmailAdapter.class.getName())
                 .because(
-                        "gateway status is limited to the reviewed SPI, GitLab notes, Slack and email client surfaces");
+                        "gateway status is limited to the reviewed SPI, GitLab notes, product feedback, Slack and email client surfaces");
 
         rule.check(classes);
     }
@@ -147,7 +154,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
-                .resideInAnyPackage("[..work.scm.github.app..|de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback..]", "..mentor.slack.connect..")
+                .resideInAnyPackage("..work.scm.github.app..", "..mentor.slack.connect..")
                 .orShould()
                 .haveFullyQualifiedName(GitLabWebhookClient.class.getName())
                 .orShould()

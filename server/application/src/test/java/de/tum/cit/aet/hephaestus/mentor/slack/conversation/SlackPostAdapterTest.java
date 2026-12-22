@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
@@ -44,7 +44,7 @@ class SlackPostAdapterTest extends BaseUnitTest {
                 mock(ModelLinkHosts.class),
                 mapper,
                 mock(WorkspaceSummaryQuery.class),
-                new OutboundEgressGuard(() -> false, () -> false));
+                EgressGuards.open());
     }
 
     private ActionAttempt attempt(boolean started) {

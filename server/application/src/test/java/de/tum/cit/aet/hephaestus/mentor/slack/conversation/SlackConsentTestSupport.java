@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
@@ -30,7 +30,7 @@ public final class SlackConsentTestSupport {
                 mock(ModelLinkHosts.class),
                 mapper,
                 mock(WorkspaceSummaryQuery.class),
-                new OutboundEgressGuard(() -> false, () -> false));
+                EgressGuards.open());
         return new SlackConsentAdapter(posts, activation, beans.getBeanProvider(SlackMessageService.class), mapper);
     }
 }

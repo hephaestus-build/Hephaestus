@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
@@ -69,7 +69,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 mock(ModelLinkHosts.class),
                 mapper,
                 mock(WorkspaceSummaryQuery.class),
-                new OutboundEgressGuard(() -> false, () -> false));
+                EgressGuards.open());
         adapter =
                 new SlackNoticeAdapter(posts, beans.getBeanProvider(SlackOnboardingService.class), connections, mapper);
         when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T1"));

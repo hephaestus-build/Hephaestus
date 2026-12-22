@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
@@ -201,7 +202,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private ActionExecutor executorFor(SlackMessageService transport) {
-        return executorFor(transport, new OutboundEgressGuard(() -> false, () -> false));
+        return executorFor(transport, EgressGuards.open());
     }
 
     private ActionExecutor executorFor(SlackMessageService transport, OutboundEgressGuard guard) {
@@ -466,7 +467,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             return Optional.empty();
         });
 
-        var expiredExecutor = executorFor(slack, new OutboundEgressGuard(() -> false, () -> false), pausedSummaries);
+        var expiredExecutor = executorFor(slack, EgressGuards.open(), pausedSummaries);
         ActionTestSupport.due(jdbc, key(asked));
         assertThat(ActionTestSupport.runLane(expiredExecutor, jdbc, key(asked)))
                 .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
@@ -765,7 +766,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             }
         };
         var cancelFirst = new AtomicBoolean(true);
-        var guard = new OutboundEgressGuard(
+        var guard = EgressGuards.of(
                 () -> {
                     // The deadline may cancel the transport while the admission transaction still owns the question
                     // lock.
@@ -988,7 +989,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var credentials = mock(SlackCredentialProvider.class);
         when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
         var silentModeEngaged = new AtomicBoolean();
-        var guard = new OutboundEgressGuard(silentModeEngaged::get, () -> false);
+        var guard = EgressGuards.of(silentModeEngaged::get, () -> false);
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
@@ -1037,7 +1038,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             try (var gateway = new SlackMessageService(
                     credentials,
                     throttles,
-                    new OutboundEgressGuard(() -> false, () -> false),
+                    EgressGuards.open(),
                     new SlackMetrics(metrics),
                     new SlackProperties(slackApi.url("/").toString()))) {
                 var outbox = executorFor(gateway);
@@ -1331,7 +1332,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private static SlackMessageService gateway(MockWebServer slackApi, SlackCredentialProvider credentials) {
-        return gateway(slackApi, credentials, new OutboundEgressGuard(() -> false, () -> false));
+        return gateway(slackApi, credentials, EgressGuards.open());
     }
 
     private static SlackMessageService gateway(

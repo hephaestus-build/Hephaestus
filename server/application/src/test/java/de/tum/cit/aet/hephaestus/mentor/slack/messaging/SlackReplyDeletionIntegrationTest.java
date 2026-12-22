@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -70,7 +70,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
                 var messages = new SlackMessageService(
                         new SlackCredentialProvider(connectionService, credentialReader),
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        new OutboundEgressGuard(() -> false, () -> false),
+                        EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),
                         new SlackProperties(slackApi.url("/").toString()))) {
             var deletion = new SlackReplyDeletionAdapter(messages);

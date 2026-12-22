@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntakeTestSupport;
@@ -226,7 +226,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 var slack = new SlackMessageService(
                         new SlackCredentialProvider(connectionService, credentialReader),
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        new OutboundEgressGuard(() -> false, () -> false),
+                        EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),
                         new SlackProperties(slackApi.url("/").toString()))) {
             assertThat(executor(slack, runtime).runNow(action)).isPresent();
@@ -320,7 +320,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 var slack = new SlackMessageService(
                         new SlackCredentialProvider(connectionService, credentialReader),
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        new OutboundEgressGuard(() -> false, () -> false),
+                        EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),
                         new SlackProperties(slackApi.url("/").toString()))) {
             assertThat(executor(slack, runtime).runNow(action)).isPresent();
@@ -405,7 +405,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 var slack = new SlackMessageService(
                         new SlackCredentialProvider(connectionService, credentialReader),
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        new OutboundEgressGuard(() -> false, () -> false),
+                        EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),
                         new SlackProperties(slackApi.url("/").toString()))) {
             var _ = executor(slack, context.getBean(MentorEffectProofs.class)).runNow(action);

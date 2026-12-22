@@ -9,8 +9,6 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitH
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.text;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
 
-import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
@@ -37,7 +35,6 @@ import tools.jackson.databind.JsonNode;
 
 @Component
 @ConditionalOnServerRole
-@EgressExempt(EgressExemption.PRODUCT_FEEDBACK)
 public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, ProductFeedbackIssueUpdates {
 
     private static final String ISSUE_TYPES = """

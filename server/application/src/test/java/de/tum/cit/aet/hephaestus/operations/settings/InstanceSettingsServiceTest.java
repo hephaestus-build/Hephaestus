@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
@@ -54,17 +53,6 @@ class InstanceSettingsServiceTest extends BaseUnitTest {
         assertThat(service.isSilentModeEngaged()).isTrue();
         when(repository.readSilentModeEngaged()).thenReturn(false);
         assertThat(service.isSilentModeEngaged()).isFalse();
-    }
-
-    @Test
-    void shouldReadSilentModeAgainForMaintenanceWhileRestoreHoldsDelivery() {
-        when(repository.readSilentModeEngaged()).thenReturn(false, false, true, false);
-        var guard = new OutboundEgressGuard(service, () -> true);
-
-        assertThat(guard.deliveryAllowed("send")).isFalse();
-        assertThat(guard.maintenanceAllowed("rotate")).isTrue();
-        assertThat(guard.maintenanceAllowed("rotate")).isFalse();
-        assertThat(guard.maintenanceAllowed("rotate")).isTrue();
     }
 
     @Test

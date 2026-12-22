@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.BoundBo
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
@@ -75,7 +75,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
         service = new SlackMessageService(
                 credentialProvider,
                 rateLimits,
-                new OutboundEgressGuard(() -> silentModeEngaged, () -> false),
+                EgressGuards.of(() -> silentModeEngaged, () -> false),
                 new SlackMetrics(new SimpleMeterRegistry()),
                 new SlackProperties(SlackProperties.SLACK));
     }
@@ -130,7 +130,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                     SlackSendFence.client(localConfig(slackApi, 1000)),
                     credentialProvider,
                     new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                    new OutboundEgressGuard(() -> false, () -> false),
+                    EgressGuards.open(),
                     new SlackMetrics(new SimpleMeterRegistry()),
                     time);
             try {
@@ -175,7 +175,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                     SlackSendFence.client(config),
                     credentialProvider,
                     new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                    new OutboundEgressGuard(() -> false, () -> false),
+                    EgressGuards.open(),
                     new SlackMetrics(new SimpleMeterRegistry()),
                     time);
             try {
@@ -540,7 +540,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 SlackSendFence.client(config),
                 credentialProvider,
                 rateLimits,
-                new OutboundEgressGuard(() -> silentModeEngaged, () -> false),
+                EgressGuards.of(() -> silentModeEngaged, () -> false),
                 new SlackMetrics(new SimpleMeterRegistry()),
                 time);
     }

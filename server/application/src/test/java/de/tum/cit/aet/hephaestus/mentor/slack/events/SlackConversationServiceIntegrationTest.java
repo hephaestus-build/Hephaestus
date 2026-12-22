@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
@@ -224,7 +224,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         slack = new SlackMessageService(
                 credentials,
                 new SlackRateLimitTracker(slackMeters),
-                new OutboundEgressGuard(() -> false, () -> false),
+                EgressGuards.open(),
                 new SlackMetrics(slackMeters),
                 new SlackProperties(slackApi.url("/").toString()));
 

@@ -1,18 +1,1 @@
-{
-	"ArchUnit de.tum.cit.aet.hephaestus.work.scm.github in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureRuleNamesTest.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"ArchUnit package ..work.scm.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/CrossCuttingModuleBoundaryTest.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"ArchUnit package .connections.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureTestConstants.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"ArchUnit package .connections.api.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureTestConstants.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"ArchUnit package .connections.egress in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/MentorIntegrationDirectionArchitectureTest.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"ArchUnit package .connections.egress in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/MentoringLogFieldArchitectureTest.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"ArchUnit package .work in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/AgentOutlineReadPathBoundaryTest.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"ArchUnit package .work.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/IdentityProviderReferenceBoundaryTest.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"ArchUnit package .work.scm in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ScmMemberBoundaryArchTest.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"ArchUnit package .work.scm.github in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureRuleNamesTest.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"ArchUnit package .work.scm.github.app in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureRuleNamesTest.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"Modulith split package delivery::api in server/application/src/main/java/de/tum/cit/aet/hephaestus/delivery/spi/package-info.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"Modulith split package delivery::scm-spi in server/application/src/main/java/de/tum/cit/aet/hephaestus/delivery/spi/package-info.java": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"logger or configuration de.tum.cit.aet.hephaestus.work.scm in server/application/src/main/resources/application.yml": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"unresolved source path **/api/** in scripts/lib/ui-text.ts": "Only single classes leave this package, so the name stays. The commit after the move checks it.",
-	"unresolved source path src/main/java/de/tum/cit/aet/hephaestus/work/scm in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ScmSyncProviderReplyArchTest.java": "Only single classes leave this package, so the name stays. The commit after the move checks it."
-}
+{}

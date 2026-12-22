@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import java.io.Serial;
 import org.springframework.modulith.NamedInterface;
 
-@NamedInterface(name = "api", propagate = false)
+@NamedInterface(name = "spi", propagate = false)
 public class OutboundEgressSuppressedException extends FeedbackDeliveryException {
 
     @Serial

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
-import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Arrays;
@@ -23,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @WorkspaceAgnostic("The barrier holds the sends of the whole instance")
-public class RestoreBarrier implements RestoreBarrierQuery {
+public class RestoreBarrier {
 
     /**
      * True while the barrier is down. An uncorrelated subquery of one row, so PostgreSQL tests it once per statement.
@@ -37,7 +36,7 @@ public class RestoreBarrier implements RestoreBarrierQuery {
 
     private final RestoreBarrierRepository barrier;
 
-    @Override
+    /** Whether a restore holds every send now. Read uncached, so that a raise stops the next write. */
     @Transactional(readOnly = true)
     public boolean isUp() {
         return barrier.isUp();

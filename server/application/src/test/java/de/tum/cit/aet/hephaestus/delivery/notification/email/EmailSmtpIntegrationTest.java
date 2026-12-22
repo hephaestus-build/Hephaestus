@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import io.github.bucket4j.Bucket;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
@@ -52,7 +52,7 @@ class EmailSmtpIntegrationTest {
                         var gateway = new EmailAdapter(
                                 Optional.of(context.getBean(JavaMailSender.class)),
                                 new EmailProperties("noreply@hephaestus.test", "Hephaestus", null),
-                                new OutboundEgressGuard(() -> false, () -> false),
+                                EgressGuards.open(),
                                 new EmailDeliveryMetrics(registry),
                                 new EmailRateLimiter(
                                         (key, config) -> Bucket.builder()

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
-import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Held;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Refused;
@@ -36,7 +35,7 @@ import tools.jackson.databind.JsonNode;
  * The GitHub App's REST and GraphQL transport for {@link GitHubProductFeedbackIssues}, and the readers that refuse an
  * incomplete answer.
  */
-@EgressExempt(EgressExemption.PRODUCT_FEEDBACK)
+@OutboundEgressGateway
 final class GitHubProductFeedbackApi {
 
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");

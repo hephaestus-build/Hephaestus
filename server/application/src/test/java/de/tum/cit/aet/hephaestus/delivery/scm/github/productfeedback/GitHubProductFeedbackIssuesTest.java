@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
@@ -17,13 +18,18 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import mockwebserver3.SocketEffect;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.RestClient;
@@ -51,7 +57,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         github.start();
         adapter = new GitHubProductFeedbackIssues(
                 tokens,
-                new OutboundEgressGuard(() -> false, () -> false),
+                EgressGuards.open(),
                 RestClient.builder(),
                 github.url("/").toString());
     }
@@ -71,17 +77,30 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         assertThat(github.getRequestCount()).isEqualTo(1);
     }
 
-    @Test
-    void shouldHoldAWriteBeforeItReachesGitHubWhileSilentModeIsOn() {
-        var silent = new GitHubProductFeedbackIssues(
-                tokens,
-                new OutboundEgressGuard(() -> true, () -> false),
-                RestClient.builder(),
-                github.url("/").toString());
+    @ParameterizedTest
+    @MethodSource("refusingGuards")
+    void shouldHoldEveryWriteBeforeItReachesGitHubWhenTheGuardRefuses(OutboundEgressGuard guard) {
+        var held = new GitHubProductFeedbackIssues(
+                tokens, guard, RestClient.builder(), github.url("/").toString());
+        List<ThrowingCallable> writes = List.of(
+                () -> held.create(REPOSITORY, "title", "body", null),
+                () -> held.transfer(new ProductFeedbackIssues.Issue(7, "I_7", "https://example.test/7"), REPOSITORY),
+                () -> held.edit(REPOSITORY, 7, "title", "body"),
+                () -> held.close(REPOSITORY, 7, "completed"),
+                () -> held.comment(REPOSITORY, 7, "body"));
 
-        assertThatThrownBy(() -> silent.create(REPOSITORY, "title", "body", null))
-                .isInstanceOf(ProductFeedbackIssues.Held.class);
+        assertThat(writes)
+                .allSatisfy(write -> assertThatThrownBy(write).isInstanceOf(ProductFeedbackIssues.Held.class));
         assertThat(github.getRequestCount()).isZero();
+    }
+
+    static Stream<Named<OutboundEgressGuard>> refusingGuards() {
+        return Stream.of(
+                Named.of("silent mode", EgressGuards.of(() -> true, () -> false)),
+                Named.of("restore barrier", EgressGuards.of(() -> false, () -> true)),
+                Named.of("unreadable barrier", EgressGuards.of(() -> false, () -> {
+                    throw new IllegalStateException("database unavailable");
+                })));
     }
 
     @Test
