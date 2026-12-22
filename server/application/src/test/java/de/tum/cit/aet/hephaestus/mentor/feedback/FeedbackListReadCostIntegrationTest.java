@@ -237,7 +237,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID recordedFeedback(ReviewIntegrationData.Scenario owner, int index) {
-        var result = data.result(data.onOtherWork(owner), ResultOutcome.NOT_MET, AT.plusSeconds(index));
+        var result = data.operationalResult(data.onOtherWork(owner), ResultOutcome.NOT_MET, AT.plusSeconds(index));
         var id = feedbackOn(result);
         jdbc.sql("""
             INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)

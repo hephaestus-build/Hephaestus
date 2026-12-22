@@ -1,5 +1,6 @@
 import type { ReviewFeedback } from "@/api/types.gen";
 import type { FacetSource } from "@/components/common/FacetMultiSelect";
+import { hasText } from "@/lib/text";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
 import {
@@ -25,6 +26,16 @@ export interface FeedbackListPageProps {
 	practices: FacetSource;
 	/** The one record the scope is filtered to, by name, for its pill. */
 	record?: ScopeRecordFilter;
+}
+
+/** The practice of personal feedback comes from a personal observation, so the server never matches on it. */
+const PERSONAL_FEEDBACK_NOTE =
+	"Feedback from personal reviews stays off this list while you filter by practice or group.";
+
+function narrowsByPractice({ practiceSlug, groupSlug, selectedPractice }: FeedbackSearch): boolean {
+	return (
+		(practiceSlug?.length ?? 0) > 0 || (groupSlug?.length ?? 0) > 0 || hasText(selectedPractice)
+	);
 }
 
 function resultsState(
@@ -64,6 +75,9 @@ export function FeedbackListPage({
 				total={feedback.status === "ready" ? feedback.total : undefined}
 				record={record}
 			/>
+			{narrowsByPractice(search) && (
+				<p className="text-sm text-muted-foreground">{PERSONAL_FEEDBACK_NOTE}</p>
+			)}
 			{feedback.status !== "ready" && <FeedbackResults state={feedback} />}
 			{feedback.status === "ready" && (
 				<>
