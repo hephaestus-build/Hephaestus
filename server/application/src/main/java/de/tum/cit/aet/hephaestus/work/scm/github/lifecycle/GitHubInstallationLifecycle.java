@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -53,7 +53,7 @@ public class GitHubInstallationLifecycle {
     private final IdentityProviderLookup identityProviders;
 
     private final ConnectionService connectionService;
-    private final IntegrationAttentionService attention;
+    private final IntegrationAttention attention;
     private final GitHubInstallationUsage usage;
 
     public GitHubInstallationLifecycle(
@@ -65,7 +65,7 @@ public class GitHubInstallationLifecycle {
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
             ConnectionService connectionService,
-            IntegrationAttentionService attention,
+            IntegrationAttention attention,
             GitHubInstallationUsage usage,
             WorkspaceClosing closing) {
         this.workspaces = workspaces;

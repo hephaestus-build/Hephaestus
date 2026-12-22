@@ -38,6 +38,8 @@ FeedbackCopyRepository#hasNewerSummaryReceipt ALL_ROWS NEVER_SERVED repair and t
 FeedbackCopyRepository#hasWriteFence ALL_ROWS NEVER_SERVED the gate, decisions and supersession ask whether a copy is being written; a boolean
 FeedbackCopyRepository#incorrectCopyIdsOf CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under TeamFeedbackAudience.feedbackShown, readback the pieces it writes; ids only
 FeedbackCopyRepository#lockByFeedbackId ALL_ROWS NEVER_SERVED writers lock a piece's copies before they change them
+FeedbackCopyRepository#lockCopiesAndFindHeld ALL_ROWS NEVER_SERVED retention locks the copies it deletes and finds the feedback whose copy another transaction holds; ids only
+FeedbackCopyRepository#lockThreadsAndFindHeld ALL_ROWS NEVER_SERVED retention locks the threads it deletes and finds the feedback whose thread another transaction holds; ids only
 FeedbackCopyRepository#otherWriteMarkers ALL_ROWS NEVER_SERVED a restore check reads other feedback's stored write-marker keys on the same work to skip their copies; keys only, no row reaches a reader
 FeedbackCopyRepository#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate asks which pieces have a copy being written; ids only
 FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded reads (findReadablePracticePage, the history and list reads under feedbackShown, and the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)) and only drop withdrawn ones or name who withdrew; decisions, never text
@@ -51,6 +53,7 @@ FeedbackQueryRepository#issueReceipts ALL_ROWS NEVER_SERVED sync marks provider 
 FeedbackQueryRepository#pullRequestReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#repositoryReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#threadIds CHECKED_IN_JAVA FeedbackHistoryQueryService passes the viewer's own conversation pieces from rows it read under TeamFeedbackAudience.feedbackShown
+FeedbackPersonDataStore#lineagesOf ALL_ROWS NEVER_SERVED erasure selects every version of edited feedback by id
 FeedbackRepository#awaitingMarkRestoration ALL_ROWS NEVER_SERVED mark recovery selects only the feedback ids waiting in its workspace; no content is served
 FeedbackRepository#countAwaitingMarkRestoration ALL_ROWS AGGREGATE_NO_TEXT the mark restoration gauge counts waiting feedback across the instance
 FeedbackRepository#developerOf ALL_ROWS NEVER_SERVED the send transaction reads the addressee of the piece it delivers; it serves no row
@@ -58,6 +61,7 @@ FeedbackRepository#expiredConversationWorkspaces ALL_ROWS NEVER_SERVED the conve
 FeedbackRepository#expiredIds ALL_ROWS NEVER_SERVED retention finds expired pieces to delete; ids only
 FeedbackRepository#findAll CHECKED_IN_JAVA FeedbackHistoryQueryService always passes a Specification joined with TeamFeedbackAudience.feedbackShown()
 FeedbackRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer or the delivery pipeline reading the piece it writes (claims, preparation, repair, readback, thread steps, own-copy edit)
+FeedbackRepository#findByWorkspaceIdAndDeveloperIdAndDestinationAndStateOrderByCreatedAtDescIdDesc ALL_ROWS NEVER_SERVED the writer checks which queued pieces it can replace and excludes team reviews
 FeedbackRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA FeedbackCardService reads the on-work feedback of the reviews whose practice-page feedback findShownByIds returned under TeamAudience.FEEDBACK, by their composed ids, and the rows that findSuperseded returned under it
 FeedbackRepository#findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc ONE_REVIEW the pieces of one review that its route or writer already holds: preparation, repair, and the feedback checks route, which answers 404 for a TEAM review the reader may not read
 FeedbackRepository#findExpiredConversation ALL_ROWS NEVER_SERVED the conversation feedback TTL sweeper expires pieces; it serves no row
@@ -67,16 +71,20 @@ FeedbackRepository#findNewestOnWork ONE_REVIEW FeedbackCardService reads the on-
 FeedbackRepository#hasOtherPostedFeedback ALL_ROWS NEVER_SERVED feedback outcomes ask whether another piece was posted; a boolean
 FeedbackRepository#idsBasedOn ALL_ROWS NEVER_SERVED erasure finds the feedback that rests on the results it erases; ids only
 FeedbackRepository#idsOfWorkspace ALL_ROWS NEVER_SERVED the workspace purge finds every feedback row it deletes; ids only
+FeedbackRepository#lineageIds ALL_ROWS NEVER_SERVED retention and erasure select every version by id
 FeedbackRepository#lineageStartedBy ALL_ROWS NEVER_SERVED repair and send admission ask whether the edit target's oldest revision is past the retention cutoff; a boolean
 FeedbackRepository#lockAllByIdInAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock pieces before they change them
 FeedbackRepository#lockByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer that locks a piece before it changes it
 FeedbackRepository#lockCorrectionFamily ALL_ROWS NEVER_SERVED the send transaction locks a correction's family of pieces
 FeedbackRepository#lockIfFree ALL_ROWS NEVER_SERVED restore adoption locks the piece it replaces without waiting; it serves no row
-FeedbackRepository#lockNamedOrCitingResults ALL_ROWS NEVER_SERVED erasure locks the pieces that cite erased results or copied the person
+FeedbackRepository#lockIds ALL_ROWS NEVER_SERVED retention and erasure lock the feedback that deletion changes
+FeedbackRepository#namedOrCitingResults ALL_ROWS NEVER_SERVED erasure selects the pieces that cite erased results or copied the person
 FeedbackRepository#oldestWaitingOnWorkSeconds ALL_ROWS AGGREGATE_NO_TEXT a delivery freshness metric; a number, no text and no outcome
 FeedbackRepository#restoreCandidateAccounts ALL_ROWS AGGREGATE_NO_TEXT restore derives copy lanes from account ids only
 FeedbackRepository#shareByIds ALL_ROWS NEVER_SERVED the Slack send admission shares the rows of the feedback its reply quotes, so a withdrawal waits; ids only
+FeedbackRepository#stillExpired ALL_ROWS NEVER_SERVED retention selects expired ids under the lock
 FeedbackRepository#workspacesWithExpiredFeedback ALL_ROWS NEVER_SERVED retention finds workspaces with expired pieces; ids only
+FeedbackRepository#writtenByDeleteOf ALL_ROWS NEVER_SERVED retention and erasure select the ids that deletion changes
 FeedbackThreadResolutionRepository#findOwnedThreads ALL_ROWS NEVER_SERVED the thread resolver job decides which of the developer's threads on the work to resolve; copy ids and thread refs
 FeedbackThreadResolutionRepository#humanControlled ALL_ROWS NEVER_SERVED the thread resolver job asks whether a person controls a thread; a boolean
 ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops TEAM reviews with TeamAudience.REVIEW's text, which the guard cannot match once literals are blanked
@@ -94,10 +102,10 @@ PracticesPrivacyRepository#lockWorkspaceResults ALL_ROWS NEVER_SERVED the worksp
 PracticesPrivacyRepository#scmResultIds ALL_ROWS NEVER_SERVED erasure of SCM-derived results when a mirror is erased, every audience
 ProblemLineageRepository#findByWorkspaceIdAndResultId ALL_ROWS NEVER_SERVED no production caller; ResultAdmissionIntegrationTest reads the lineage that the admission wrote
 ProblemLineageRepository#namesAny ALL_ROWS NEVER_SERVED the thread resolver job asks whether a result proved a cited problem gone; a boolean within one practice, item and person
-ProblemRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA callers show a problem only through its result: history through its readable results, review lineage through findReadable, the result route after ResultQueryFilter.readableBy; the preparation store reads one of the review being written
+ProblemRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA callers show a problem only through its result: history through its readable results, review lineage through findForStaff, the result route after ResultQueryFilter.forStaff; the preparation store reads one of the review being written
 ProblemRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA ids that the caller's own read chose: member problems after the guard, a scan report after requireShown, the advice writer's own sources
 ProblemRepository#findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc CHECKED_IN_JAVA problems of results that the caller already admitted or writes: history after its shown check, presentation, proofs, source authorization, preparation
-ProblemRepository#findByWorkspaceIdAndResultIdOrderByPositionAsc CHECKED_IN_JAVA problems of one result that the caller already admitted or writes: presentation, proofs, review lineage after findReadable, source authorization, scan comparison
+ProblemRepository#findByWorkspaceIdAndResultIdOrderByPositionAsc CHECKED_IN_JAVA problems of one result that the caller already admitted or writes: presentation, proofs, review lineage after findForStaff, source authorization, scan comparison
 ProblemRepository#findCitations CHECKED_IN_JAVA citations of results that ResultEvidenceQueryService's caller already holds; no problem text
 ProblemRepository#findIdentities ALL_ROWS NEVER_SERVED the lineage writer and problem identities read the identity keys of problems; never shown
 ProblemRepository#shareKeysInIdOrder ALL_ROWS NEVER_SERVED the advice writer key-locks the problems it names
@@ -111,8 +119,8 @@ ResultFeedbackRepository#ownFeedback CHECKED_IN_JAVA ResultFeedbackQuery reads t
 ResultHistoryRepository#forAssignment CHECKED_IN_JAVA its own SQL keeps results of reviews with the assignment review's own team, or with none
 ResultHistoryRepository#forDeveloper CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked
 ResultHistoryRepository#forItem CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked
-ResultRepository#countMatching CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.RESULT_READABLE with the reader's readable teams
-ResultRepository#countProblems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.RESULT_READABLE with the reader's readable teams
+ResultRepository#countMatching CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
+ResultRepository#countProblems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#deliveredGuidance CHECKED_IN_JAVA PracticeStandingService passes ids from forDevelopersSince, whose SQL applies TeamAudience.RESULT
 ResultRepository#expiredUnreferencedIds ALL_ROWS NEVER_SERVED the retention job finds expired results to delete; it serves no row to a reader
 ResultRepository#findBasisOfFeedback CHECKED_IN_JAVA the feedback thread reads the basis of feedback that its caller already let the reader read; the feedback_basis trigger keeps a basis on its feedback's side of a team boundary
@@ -130,14 +138,14 @@ ResultRepository#findPreviousComparable ONE_REVIEW the problem-lineage writer an
 ResultRepository#findReuseCandidate ONE_REVIEW reuse for the review being written, inside its lineage and its team (the review_item_team trigger)
 ResultRepository#findStoredIds ALL_ROWS NEVER_SERVED source authorization checks which result ids are still stored; it returns ids only
 ResultRepository#forDevelopersSince CHECKED_IN_JAVA ResultQueriesImpl's SQL applies TeamAudience.RESULT
-ResultRepository#list CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.RESULT_READABLE with the reader's readable teams
+ResultRepository#list CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#lockByIdAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock a result before they change it; the lock serves no row
 ResultRepository#lockInIdOrder ALL_ROWS NEVER_SERVED erasure, retention, the withdrawal job and advice redaction lock results in id order
 ResultRepository#ordered ALL_ROWS NEVER_SERVED ResultQueriesImpl.ordered has no production caller
 ResultRepository#placesOnWork CHECKED_IN_JAVA ResultQueriesImpl's SQL applies TeamAudience.REVIEW to the reviews it reads
-ResultRepository#problemSelection CHECKED_IN_JAVA the private WHERE builder of problems and countProblems extends selection, which applies TeamAudience.RESULT_READABLE with the reader's readable teams
-ResultRepository#problems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.RESULT_READABLE with the reader's readable teams
-ResultRepository#selection CHECKED_IN_JAVA the private WHERE builder of list and problems applies TeamAudience.RESULT_READABLE with the reader's readable teams; it passes the FROM part only to the currentness filter
+ResultRepository#problemSelection CHECKED_IN_JAVA the private WHERE builder of problems and countProblems extends selection, which applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
+ResultRepository#problems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
+ResultRepository#selection CHECKED_IN_JAVA the private WHERE builder of list and problems applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads; it passes the FROM part only to the currentness filter
 ResultRepository#shareKeysInIdOrder ALL_ROWS NEVER_SERVED advice rows key-share-lock results in id order; the lock serves no row
 ResultRepository#shareOfTeamInIdOrder ONE_REVIEW the team's own hold query share-locks that team's results
 ResultRepository#withoutFeedbackBasis ALL_ROWS NEVER_SERVED the retention job finds results that no feedback rests on; it returns ids only
@@ -173,8 +181,7 @@ ReviewItemRepository#practiceCounts ONE_REVIEW per-practice counts of reviews wh
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
 ReviewItemRepository#stateCounts ALL_ROWS NEVER_SERVED the command listener and the scan store count pairs by state; a count, no text
 ReviewJobRepository#lockResumableComposition ALL_ROWS NEVER_SERVED the job runtime locks a completed job whose composition can resume
-ReviewLineageRepository#findBindings CHECKED_IN_JAVA ReviewLineageService passes pieces that findFeedback admitted for the reader's teams, and loads each bound result through findReadable
-ReviewLineageRepository#findResultsOfReview ONE_REVIEW the results of a review that ReviewLineageService admitted through TeamContent or findReadable
+ReviewLineageRepository#findResultsOfReview ONE_REVIEW ReviewLineageService admits operational and current team reviews through staffLineage and TeamReaders or findForStaff
 ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness reads how each review captured its sources (kind, origin, decision); no text and no outcome
 ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close into the review being closed, against a baseline of the same setup and team (findScansOfSetupAndTeam)
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
@@ -186,9 +193,9 @@ ReviewRepository#problems ONE_REVIEW ScanReportItemsService.problemRows reads on
 ReviewRepository#proofIds CHECKED_IN_JAVA ScanReportService counts open proofs of scans whose summaries show counts only for a SHOWN content state, and reads one scan's proofs after requireShown or while it writes its report
 ReviewRepository#scanResultCounts CHECKED_IN_JAVA ReviewSummaryQueryService shows outcome counts only for a review whose content state is SHOWN for the reader
 ReviewRepository#workspacesWithExpiredProof ALL_ROWS NEVER_SERVED retention finds the workspaces that hold expired proof
-ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewResultQueryService passes, through ReviewFeedbackCounts.byResult, results it read with ResultQueryFilter.readableBy or that the guard admitted; the feedback_basis trigger keeps their feedback on their side
-ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.readableBy or that the guard admitted
-ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.readableBy or that the guard admitted, and whose sources are permitted
+ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewResultQueryService passes, through ReviewFeedbackCounts.byResult, results it read with ResultQueryFilter.forStaff or that the guard admitted; the feedback_basis trigger keeps their feedback on their side
+ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted
+ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted, and whose sources are permitted
 ReviewStagedPayloadRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS NEVER_SERVED the staging job reads the payload it staged for the review being run
 ScanReportRepository#affectedReviewCounts ALL_ROWS NEVER_SERVED retention and erasure count the reviews that hold results being erased
 ScanReportRepository#childCount CHECKED_IN_JAVA counts of one scan, shown only when the scan's content state is SHOWN for the reader (ScanQueryService, requireShown)

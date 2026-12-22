@@ -280,7 +280,7 @@ const reviewCases: LineageStateCase[] = [
 		}),
 		review: reviewDetailScanManyJobs,
 	},
-	withCase("record-gone", "The record of the review is gone", chain({ review: null })),
+	withCase("no-review-listed", "The trace lists no review", chain({ review: null })),
 ];
 
 const originCases: LineageStateCase[] = [
