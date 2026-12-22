@@ -552,6 +552,7 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get(ws, () => HttpResponse.json(workspaceDetail)),
 	http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),
 	http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),
+	http.get(`${ws}/integrations/dead-letters`, () => HttpResponse.json({ content: [] })),
 	http.get(`${ws}/model-assignments`, () => HttpResponse.json(agents)),
 	http.get(`${ws}/practices`, () => HttpResponse.json(feedbackModes.practices)),
 	http.get(`${ws}/practice-groups`, () => HttpResponse.json(feedbackModes.groups)),

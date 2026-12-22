@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -80,13 +81,12 @@ class AccountProviderRegistryTest {
     }
 
     @Test
-    void selfHostedGitlabOriginStripsPath() {
-        stubRegistration(IdentityProviderType.GITLAB, "https://gitlab.example.test", 8L);
-
-        assertThat(resolver.resolveProviderId("GITLAB", "https://gitlab.example.test/sub/path"))
-                .isEqualTo(8L);
-        assertThat(resolver.resolveProviderId("GITLAB", "https://gitlab.example.test/sub/path"))
-                .isEqualTo(8L);
+    void shouldRefuseAGitLabPathBeforeLookingUpOrRegisteringItsOrigin() {
+        String url = "https://gitlab.example.test/sub/path";
+        assertThatThrownBy(() -> resolver.resolveProviderId("GITLAB", url)).isInstanceOf(IllegalStateException.class);
+        assertThat(resolver.findProviderId("GITLAB", url)).isEmpty();
+        verify(providers, never()).findByOrigin(any(), any());
+        verify(namespaces, never()).registerIdentityProvider(any(), any());
     }
 
     @Test

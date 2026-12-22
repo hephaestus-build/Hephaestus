@@ -313,6 +313,77 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRedeliverNothingAndKeepThePositionWhenGitHubFailsOnALaterPage() {
+        configured();
+        Instant before = NOW.minus(Duration.ofHours(30));
+        stored = before;
+        respond(deliveries(delivery(81, "missed", 5, 503)), next("page2"));
+        github.enqueue(new MockResponse.Builder().code(502).build());
+
+        redelivery.redeliverFailed();
+
+        assertThat(github.getRequestCount())
+                .as("the two pages: a part of the list does not show every attempt of an event")
+                .isEqualTo(2);
+        assertThat(outcome("unavailable")).isOne();
+        assertThat(stored).isEqualTo(before);
+    }
+
+    /** A long outage of a busy App: the failures lie behind more than 10,000 newer deliveries. */
+    @Test
+    void shouldRedeliverAnEventBehindManyThousandNewerDeliveries() throws Exception {
+        configured();
+        stored = NOW.minus(Duration.ofHours(60));
+        for (int page = 1; page <= 101; page++) {
+            String[] newer = new String[100];
+            for (int i = 0; i < newer.length; i++)
+                newer[i] = delivery(100L * page + i, "newer-" + page + "-" + i, page, 202);
+            respond(deliveries(newer), next("page" + (page + 1)));
+        }
+        respond(deliveries(delivery(12, "missed", 59 * 60, 503)), null);
+        github.enqueue(new MockResponse.Builder().code(202).build());
+
+        redelivery.redeliverFailed();
+
+        assertThat(github.getRequestCount()).isEqualTo(103);
+        for (int i = 0; i < 102; i++) github.takeRequest();
+        assertThat(github.takeRequest().getTarget()).isEqualTo("/app/hook/deliveries/12/attempts");
+        assertThat(outcome("truncated")).isZero();
+        assertThat(stored)
+                .as("the event stays in view until it is delivered")
+                .isEqualTo(NOW.minus(Duration.ofHours(59)));
+    }
+
+    @Test
+    void shouldStillRedeliverWhenReadingTheDeliveriesUsesItsWholeTime() {
+        configured();
+        // Every page has a failure and names another page, and each reading of the time takes 10 seconds.
+        github.setDispatcher(new Dispatcher() {
+            private int page;
+
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                if ("POST".equals(request.getMethod()))
+                    return new MockResponse.Builder().code(202).build();
+                page++;
+                return new MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "application/json")
+                        .addHeader("Link", next("page" + page))
+                        .body(deliveries(delivery(page, "missed-" + page, page, 503)))
+                        .build();
+            }
+        });
+
+        jobAt(new TickingClock(NOW, Duration.ofSeconds(10))).redeliverFailed();
+
+        assertThat(outcome("truncated")).isOne();
+        assertThat(outcome("requested"))
+                .as("every failure on the 29 pages, although the reading took five minutes")
+                .isEqualTo(29);
+    }
+
+    @Test
     void shouldLeaveAloneAnEventThatNoHandlerReads() {
         configured();
         respond(
@@ -396,12 +467,12 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStopRequestingAtTheRunBudgetAndRedeliverTheOldestEventsFirst() throws Exception {
+    void shouldStopRequestingAtTheRedeliveryBudgetAndRedeliverTheOldestEventsFirst() throws Exception {
         configured();
-        // Each reading of the time moves it on by a minute, so the budget ends after the second redelivery.
+        // Each reading of the time moves it on by 100 seconds, so the redelivery budget ends after the second request.
         GitHubWebhookRedelivery budgeted = new GitHubWebhookRedelivery(
                 tokens,
-                new MinutePerReading(NOW),
+                new TickingClock(NOW, Duration.ofSeconds(100)),
                 meters,
                 RestClient.builder(),
                 github.url("/").toString().replaceAll("/$", ""),
@@ -418,12 +489,12 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
         budgeted.redeliverFailed();
 
-        github.takeRequest();
-        assertThat(github.takeRequest().getTarget()).isEqualTo("/app/hook/deliveries/62/attempts");
-        assertThat(github.takeRequest().getTarget()).isEqualTo("/app/hook/deliveries/63/attempts");
         assertThat(github.getRequestCount())
                 .as("the newest event waits for the next run")
                 .isEqualTo(3);
+        github.takeRequest();
+        assertThat(github.takeRequest().getTarget()).isEqualTo("/app/hook/deliveries/62/attempts");
+        assertThat(github.takeRequest().getTarget()).isEqualTo("/app/hook/deliveries/63/attempts");
         assertThat(outcome("requested")).isEqualTo(2);
     }
 
@@ -516,26 +587,31 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldEndEveryRunInsideItsLock() {
-        Duration longestRun = GitHubWebhookRedelivery.RUN_BUDGET
-                .plus(GitHubWebhookRedelivery.CONNECT_TIMEOUT)
-                .plus(GitHubWebhookRedelivery.READ_TIMEOUT);
+        Duration lastRequest = GitHubWebhookRedelivery.CONNECT_TIMEOUT.plus(GitHubWebhookRedelivery.READ_TIMEOUT);
+        Duration longestRun = GitHubWebhookRedelivery.READ_BUDGET
+                .plus(lastRequest)
+                .plus(GitHubWebhookRedelivery.REDELIVERY_BUDGET)
+                .plus(GitHubWebhookRedelivery.PACE)
+                .plus(lastRequest);
 
         assertThat(longestRun).isLessThan(Duration.parse(GitHubWebhookRedelivery.LOCK_AT_MOST));
     }
 
-    /** A clock that moves on by a minute each time the job reads it. */
-    private static final class MinutePerReading extends Clock {
+    /** A clock that moves on by one step each time the job reads it. */
+    private static final class TickingClock extends Clock {
 
+        private final Duration step;
         private Instant next;
 
-        MinutePerReading(Instant start) {
+        TickingClock(Instant start, Duration step) {
             this.next = start;
+            this.step = step;
         }
 
         @Override
         public Instant instant() {
             Instant now = next;
-            next = next.plus(Duration.ofMinutes(1));
+            next = next.plus(step);
             return now;
         }
 
@@ -679,6 +755,10 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 github.url("/").toString().replaceAll("/$", ""),
                 positions,
                 waits::add);
+    }
+
+    private String next(String cursor) {
+        return "<" + github.url("/app/hook/deliveries?per_page=100&cursor=" + cursor) + ">; rel=\"next\"";
     }
 
     private void configured() {

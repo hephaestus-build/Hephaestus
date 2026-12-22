@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierQuery;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -66,7 +66,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private SlackBindings bindings;
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
@@ -228,7 +228,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 beans.getBeanProvider(SlackMessageService.class),
                 channels,
                 events,
-                connectionService,
+                bindings,
                 context.getBean(ObjectMapper.class));
     }
 }

@@ -188,6 +188,13 @@ It is not a claim about the developer's work.
 
 ## Fixed limits
 
+- **Current results and open problems.**
+  The server compares up to 4,096 distinct practice versions with the current versions in one selection.
+  This limit also applies to open problems in scan reports and to counts across a page of scans.
+  If a selection exceeds the limit, the server returns HTTP 422 before it counts or pages the results.
+  Check `http_server_requests_seconds_count{status="422"}` by route and confirm the reason in the response.
+  Filter results by practice or date, or request fewer scans per page.
+  A smaller result page does not reduce the number of versions in the selection.
 - **Repository capture.**
   A capture holds every file at the reviewed commit and the Git history that it can reach.
   A checkout and the history that it can reach over `server.gitCache.snapshotLimit` (default 2Gi) refuses the whole repository.

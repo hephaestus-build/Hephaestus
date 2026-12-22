@@ -68,7 +68,6 @@ de/tum/cit/aet/hephaestus/core/database/CommitContributorAuthorRelinkChange.java
 de/tum/cit/aet/hephaestus/core/database/CommitIdentityResolutionSeedChange.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/database/GitLabCommitIdentityResolutionSeedChange.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java SLACK x1
-de/tum/cit/aet/hephaestus/accounts/privacy/IdentityRestrictionService.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java OUTLINE x1
@@ -115,7 +114,6 @@ de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java OUTLI
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITHUB x6
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITLAB x5
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java OUTLINE x1
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java SLACK x1
 de/tum/cit/aet/hephaestus/connections/connection/CredentialReader.java SLACK x2
 de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x2 | Map the persisted identity type to its submission kind.

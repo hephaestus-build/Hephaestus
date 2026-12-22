@@ -35,7 +35,7 @@ public final class CoreMetrics {
     public static final String PERSON_DATA_ERASURE_DEFERRALS = "person.data.erasure.deferrals";
     /** Deletes of Hephaestus's own Slack replies for an erasure, by {@code outcome} and {@code code}. */
     public static final String PERSON_DATA_SLACK_REPLY_DELETES = "person.data.slack.reply.deletes";
-    /** Erasing requests that wait for Slack to answer their deletes. */
+    /** Erasing requests that wait for open writes to end, or for Slack to answer their deletes. */
     public static final String PERSON_DATA_ERASURE_WAITING = "person.data.erasure.waiting";
     /** The age of the oldest wait, in seconds; 0 when no request waits. */
     public static final String PERSON_DATA_ERASURE_WAITING_OLDEST = "person.data.erasure.waiting.oldest.seconds";

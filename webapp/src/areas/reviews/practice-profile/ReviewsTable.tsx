@@ -19,6 +19,7 @@ import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/Pract
 import { ActionButton } from "@/components/common/ActionButton";
 import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import { useNow } from "@/components/common/use-now";
+import { REVIEWS_OF_YOUR_WORK } from "@/components/practice-vocabulary/practice-profile-address";
 import { OWN_REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
 import {
@@ -33,8 +34,6 @@ import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDayTime, formatTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
-
-import { REVIEWS_OF_YOUR_WORK } from "./practice-profile-search";
 
 export interface ReviewsTableProps {
 	reviews: ProfileReview[];

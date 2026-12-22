@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,19 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
     private final PracticeDrafts drafts;
+    private final ReviewPracticeFilterRepository filters;
+
+    @Override
+    public Set<Long> matchingPracticeIds(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug) {
+        if (practiceSlug == null && groupSlug == null) return Set.of();
+        return Set.copyOf(filters.matchingPracticeIds(workspaceId, practiceSlug, groupSlug));
+    }
+
+    @Override
+    public Set<Long> versionsWithCurrentDigest(long workspaceId, Set<Long> versionIds) {
+        if (versionIds.isEmpty()) return Set.of();
+        return Set.copyOf(filters.versionsWithCurrentDigest(workspaceId, versionIds.toArray(Long[]::new)));
+    }
 
     @Override
     public Map<Long, AssignedPractice> assignedPractices(long workspaceId, Set<Long> practiceIds) {

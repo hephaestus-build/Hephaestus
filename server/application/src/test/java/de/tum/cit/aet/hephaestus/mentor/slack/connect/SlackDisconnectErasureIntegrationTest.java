@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverte
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.consumer.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -148,6 +150,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private SharedEventRecorder events;
+
     private long workspaceId;
     private long memberId;
     private Practice practice;
@@ -241,7 +246,14 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertErased(conversation);
         assertThat(stored().getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(stored().getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
-        assertThat(stored().getAttentionRevision()).isEqualTo(1);
+        // Each report sends an alert. Its revision is the stored one, so the disconnect does not withdraw it.
+        assertThat(events.of(
+                        IntegrationAttentionChangedEvent.class,
+                        IntegrationAttentionChangedEvent::connectionId,
+                        Objects.requireNonNull(connection.getId())))
+                .singleElement()
+                .extracting(IntegrationAttentionChangedEvent::revision)
+                .isEqualTo(stored().getAttentionRevision());
     }
 
     @ParameterizedTest
