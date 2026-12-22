@@ -211,7 +211,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     @BeforeEach
     void fetchFromTheLocalUpstream() {
         runtime.reportPromptTokens(AgentRuntimeTestSupport.PROMPT_TOKENS);
-        doReturn(Optional.of("scan-end-to-end-token")).when(tokens).accessToken(anyLong());
+        doReturn(Optional.of("scan-end-to-end-token")).when(tokens).accessToken(anyLong(), anyString());
         doAnswer(call -> {
                     String upstream = upstream(call.getArgument(0), call.getArgument(1));
                     if (upstream == null) return call.callRealMethod();

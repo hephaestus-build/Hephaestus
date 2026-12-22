@@ -6,13 +6,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationSuspendedException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
@@ -34,9 +33,10 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
-import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -64,7 +64,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
     private static final String ZERO_SHA = "0000000000000000000000000000000000000000";
 
     private final GitRepositoryManager gitRepositoryManager;
-    private final InstallationTokenProvider tokenProvider;
+    private final GitHubWorkspaceAccess workspaceAccess;
     private final RepositoryRepository repositoryRepository;
     private final IdentityProviderLookup identityProviders;
     private final CommitRepository commitRepository;
@@ -77,7 +77,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
 
     public GitHubPushMessageHandler(
             GitRepositoryManager gitRepositoryManager,
-            InstallationTokenProvider tokenProvider,
+            GitHubWorkspaceAccess workspaceAccess,
             RepositoryRepository repositoryRepository,
             IdentityProviderLookup identityProviders,
             CommitRepository commitRepository,
@@ -95,7 +95,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
                 deserializer,
                 transactionTemplate);
         this.gitRepositoryManager = gitRepositoryManager;
-        this.tokenProvider = tokenProvider;
+        this.workspaceAccess = workspaceAccess;
         this.repositoryRepository = repositoryRepository;
         this.identityProviders = identityProviders;
         this.commitRepository = commitRepository;
@@ -181,6 +181,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
         processCommitsViaLocalGit(event, repository, grant);
     }
 
+    /** Fetches the clone with the access of the workspace that handles the push. */
     private void processCommitsViaLocalGit(GitHubPushEventDTO event, Repository repository, SourceGrant grant) {
         long scopeId = grant.workspaceId();
         RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
@@ -188,20 +189,32 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
         String beforeSha = event.before();
         String afterSha = event.after();
 
+        Optional<GitHubWorkspaceAccess.Access> access;
         try {
-            String cloneUrl = GitCloneUrl.require("https://github.com", repository.getNameWithOwner());
-            String token = null;
-            if (event.installation() != null && tokenProvider.isAppConfigured()) {
-                token = tokenProvider.installationToken(event.installation().id());
+            // The repository row is of github.com, so access to another server cannot fetch it.
+            access = workspaceAccess
+                    .of(scopeId)
+                    .filter(found -> found.reaches(PersonSourceNamespace.GITHUB_DEFAULT_URL));
+            if (access.isPresent()) {
+                gitRepositoryManager.ensureRepository(
+                        key,
+                        GitCloneUrl.require(access.get().serverUrl(), repository.getNameWithOwner()),
+                        access.get().token());
             }
-            gitRepositoryManager.ensureRepository(key, cloneUrl, token);
         } catch (GitOperationException
-                | InstallationNotFoundException
-                | InstallationSuspendedException
-                | UncheckedIOException
+                | CredentialUnreadableException
+                | EncryptionException
                 | IllegalArgumentException
                 | IllegalStateException e) {
             logGitFailure(repoName, e);
+            processCommitsViaWebhook(event, repository, true);
+            return;
+        }
+        if (access.isEmpty()) {
+            log.info(
+                    "Skipped local git processing: reason=noWorkspaceAccess, scopeId={}, repoName={}",
+                    scopeId,
+                    repoName);
             processCommitsViaWebhook(event, repository, true);
             return;
         }

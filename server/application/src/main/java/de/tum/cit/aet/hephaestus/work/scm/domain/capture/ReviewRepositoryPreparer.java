@@ -179,7 +179,7 @@ public class ReviewRepositoryPreparer {
         var range = range(remote.work());
         var key = remote.key();
         String token = remote.source()
-                .accessToken(key.workspaceId())
+                .accessToken(key.workspaceId(), remote.cloneUrl())
                 .orElseThrow(() ->
                         new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable"));
         git.ensureRepository(key, remote.cloneUrl(), token);

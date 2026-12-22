@@ -280,6 +280,30 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
                         any());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"main", "feature"})
+    void shouldFetchWithTheServerAndTokenOfOneReadWhenABranchIsPushed(String branch) throws IOException {
+        var projectInfo = createProjectInfo(42L, "org/proj");
+        activeLocalGitRepository(projectInfo);
+        when(tokenService.access(7L)).thenReturn(new ServerAccess(DEFAULT_SERVER_URL, "glpat-token"));
+
+        onRoute(mockMessage(
+                "gitlab.?connection.1.push",
+                new GitLabPushEventDTO(
+                        "push",
+                        "refs/heads/" + branch,
+                        "before",
+                        "after",
+                        "after",
+                        42L,
+                        projectInfo,
+                        1,
+                        List.of(webhookCommit("after")))));
+
+        verify(gitRepositoryManager)
+                .ensureRepository(new RepositoryKey(7L, 42L), DEFAULT_SERVER_URL + "/org/proj.git", "glpat-token");
+    }
+
     @Test
     void shouldHandOnTheNeighboursWhenOneCommitRollsBackTheTransactionItJoined() throws IOException {
         var projectInfo = createProjectInfo(42L, "org/proj");

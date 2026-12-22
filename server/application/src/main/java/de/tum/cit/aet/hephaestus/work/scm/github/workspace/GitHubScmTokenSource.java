@@ -1,41 +1,30 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
  * {@link ScmTokenSource} for GitHub — exposes either a minted GitHub App installation
  * token or a stored PAT for the workspace's active GitHub connection.
  *
- * <p>Resolution precedence is GitHub-App-first (installation tokens are short-lived but
- * fully-scoped); a PAT is only consulted when no active App config exists. The returned
- * server URL is whatever the active connection's config carries, defaulting to
- * {@code https://github.com} when blank.
+ * <p>{@link GitHubWorkspaceAccess} reads the token. The returned server URL is whatever the
+ * active connection's config carries, defaulting to {@code https://github.com} when blank.
  */
 @Component
 public class GitHubScmTokenSource implements ScmTokenSource {
 
-    private static final Logger log = LoggerFactory.getLogger(GitHubScmTokenSource.class);
     private static final String DEFAULT_GITHUB_URL = "https://github.com";
 
     private final SourceConnections sources;
-    private final SourceCredentials credentials;
-    private final InstallationTokenProvider tokenProvider;
+    private final GitHubWorkspaceAccess workspaceAccess;
 
-    public GitHubScmTokenSource(
-            SourceConnections sources, SourceCredentials credentials, InstallationTokenProvider tokenProvider) {
+    public GitHubScmTokenSource(SourceConnections sources, GitHubWorkspaceAccess workspaceAccess) {
         this.sources = sources;
-        this.credentials = credentials;
-        this.tokenProvider = tokenProvider;
+        this.workspaceAccess = workspaceAccess;
     }
 
     @Override
@@ -44,31 +33,11 @@ public class GitHubScmTokenSource implements ScmTokenSource {
     }
 
     @Override
-    public Optional<String> accessToken(long scopeId) {
-        // GitHub App first: mint a short-lived installation token.
-        var app = sources.findActive(scopeId, kind()).filter(source -> source.authMode() == AuthMode.INSTALLATION_APP);
-        if (app.isPresent()) {
-            Long installationId = app.get().installationId();
-            if (installationId == null) {
-                return Optional.empty();
-            }
-            try {
-                String token = tokenProvider.installationToken(installationId);
-                return (token == null || token.isBlank()) ? Optional.empty() : Optional.of(token);
-            } catch (Exception e) {
-                log.warn(
-                        "Failed to mint GitHub App installation token: scopeId={}, installationId={}, error={}",
-                        scopeId,
-                        installationId,
-                        e.getClass().getSimpleName());
-                return Optional.empty();
-            }
-        }
-        // PAT fallback.
-        return credentials
-                .findActiveBearerToken(scopeId, IntegrationKind.GITHUB)
-                .map(b -> b.token())
-                .filter(t -> t != null && !t.isBlank());
+    public Optional<String> accessToken(long scopeId, String cloneUrl) {
+        return workspaceAccess
+                .of(scopeId)
+                .filter(access -> access.reaches(cloneUrl))
+                .flatMap(access -> Optional.ofNullable(access.token()));
     }
 
     @Override

@@ -93,7 +93,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 mock(SyncTargetProvider.class),
                 projectAdmission);
         when(git.isEnabled()).thenReturn(true);
-        when(tokens.access(100L)).thenReturn(new ServerAccess("https://gitlab.example.com", "local-test-token"));
+        when(tokens.access(100L)).thenReturn(new ServerAccess("https://gitlab.example.com", "backfill-token"));
         when(commits.findGitDetailsCapturedShas(1L, List.of("unchanged-head", "feature-commit")))
                 .thenReturn(Set.of("unchanged-head"));
         doAnswer(invocation -> {
@@ -106,6 +106,9 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 .forEachMissingCommit(eq(new RepositoryKey(100L, 1L)), any(), any());
 
         assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.completed(0));
+        verify(git)
+                .ensureRepository(
+                        new RepositoryKey(100L, 1L), "https://gitlab.example.com/owner/repo.git", "backfill-token");
         verify(git).forEachMissingCommit(eq(new RepositoryKey(100L, 1L)), any(), any());
     }
 
@@ -126,7 +129,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 mock(SyncTargetProvider.class),
                 projectAdmission);
         when(git.isEnabled()).thenReturn(true);
-        when(tokens.access(100L)).thenReturn(new ServerAccess("https://gitlab.example.com", "local-test-token"));
+        when(tokens.access(100L)).thenReturn(new ServerAccess("https://gitlab.example.com", "backfill-token"));
         doAnswer(invocation -> {
                     throw new IllegalStateException("Persistence unavailable");
                 })

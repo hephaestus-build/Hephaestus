@@ -2,8 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -16,13 +15,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryAvailabilityProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import java.util.EnumMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /** Backfills missing commits across fetched branches without holding a transaction during Git I/O. */
@@ -33,7 +32,7 @@ public class GitHubCommitBackfillService {
 
     private final RepositoryAvailabilityProvider repositoryAvailabilityProvider;
     private final GitRepositoryManager gitRepositoryManager;
-    private final InstallationTokenProvider tokenProvider;
+    private final GitHubWorkspaceAccess workspaceAccess;
     private final CommitRepository commitRepository;
     private final CommitDetailsPersister persister;
     private final CommitAuthorResolver authorResolver;
@@ -54,9 +53,14 @@ public class GitHubCommitBackfillService {
         Long repoId = repository.getId();
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-        String cloneUrl = GitCloneUrl.require("https://github.com", repository.getNameWithOwner());
-        String token = resolveToken(syncTarget);
-        gitRepositoryManager.ensureRepository(key, cloneUrl, token);
+        // The repository row is of github.com, so access to another server cannot fetch it.
+        var access = workspaceAccess
+                .of(scopeId)
+                .filter(found -> found.reaches(PersonSourceNamespace.GITHUB_DEFAULT_URL))
+                .orElseThrow(
+                        () -> new IllegalStateException("The workspace has no GitHub access for a commit backfill"));
+        gitRepositoryManager.ensureRepository(
+                key, GitCloneUrl.require(access.serverUrl(), repository.getNameWithOwner()), access.token());
 
         Long providerId = repository.getProviderId();
         var origin = new CommitDetailsPersister.Origin(
@@ -79,22 +83,5 @@ public class GitHubCommitBackfillService {
                 repoId,
                 outcomes.getOrDefault(Outcome.CAPTURED, 0));
         return outcomes.getOrDefault(Outcome.CAPTURED, 0);
-    }
-
-    /**
-     * Resolves the authentication token for git operations.
-     *
-     * @param syncTarget the sync target with auth info
-     * @return the token, or null for public repos
-     */
-    @Nullable
-    private String resolveToken(SyncTarget syncTarget) {
-        if (syncTarget.authMode() == AuthMode.PERSONAL_ACCESS_TOKEN) {
-            return syncTarget.personalAccessToken();
-        }
-        if (syncTarget.installationId() != null && tokenProvider.isAppConfigured()) {
-            return tokenProvider.installationToken(syncTarget.installationId());
-        }
-        return null;
     }
 }
