@@ -38,6 +38,7 @@ With one slot, the server takes turns across providers and workspaces. With zero
 | `202` with `status: dropped` | No handler reads the event, or the Slack channel has no consent to ingest messages. The inbox adds no event. | For an unhandled event, `webhook.unhandled` increases. |
 | `401` with the detail `invalid` | No configured signing secret made the signature. | `Webhook rejected for kind=<kind>`. `webhook.rejected` counts `reason=unverified`, but not for the press of a button in Slack. |
 | `500` | The server failed while it checked the signature. This is a fault of the server, not a wrong secret. The inbox adds no event. | An `ERROR` record names the failure, for GitHub and Slack events as `Signature check failed for kind=<kind>`. `http.server.requests` counts the answer with `status=500`. |
+| `400` with the detail `invalid-json` | The receiver verified the delivery, but the body is not JSON text that the inbox can store. | `Refused webhook body`. `webhook.rejected` counts `reason=invalid-json`. |
 | `503` with the detail `store-failed` | PostgreSQL did not store the delivery in time. | `event.name=webhook.publish.failed`. The message names the exception class. |
 | `503` with the detail `gate-unavailable` | The publish gate of the provider could not read the database. | `Publish gate for kind=<kind> unavailable` |
 | `503` with the detail `busy` and `Retry-After: 30` | Large deliveries fill the memory that the receiver holds for them. See [Payload size](#payload-size). | None. `webhook.rejected` counts `reason=busy`. |

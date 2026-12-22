@@ -310,14 +310,22 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("payloadsThatCannotBeStoredAsUtf8Text")
     void shouldRejectPayloadsThatCannotBeReadAsPostgresUtf8Text(byte[] body) {
+        MeterRegistry meters = new SimpleMeterRegistry();
         WebhookIngestPipeline pipeline = pipeline(
                 List.of(stubVerifier(IntegrationKind.GITHUB, new VerificationResult.Verified())),
                 List.of(stubDeriver(IntegrationKind.GITHUB, "github.foo.bar.push", "github-uuid")),
-                List.of());
+                List.of(),
+                WebhookInFlightBudget.forHeap(Runtime.getRuntime().maxMemory()),
+                meters);
 
         var response = pipeline.handle(IntegrationKind.GITHUB, body, headers());
 
         assertProblem(response, HttpStatus.BAD_REQUEST, "invalid-json");
+        assertThat(meters.get(ConnectionMetrics.WEBHOOK_REJECTED)
+                        .tags("provider", "github", "reason", "invalid-json")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
         verify(publisher, never()).receive(any(), any(), any(), any(), any());
     }
 

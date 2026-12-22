@@ -231,11 +231,11 @@ public class WebhookIngestPipeline {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(body))
                     .toString();
-            if (json.indexOf('\0') >= 0) return problem(HttpStatus.BAD_REQUEST, "invalid-json");
+            if (json.indexOf('\0') >= 0) return invalidJson(kind);
             payload = objectMapper.readTree(json);
-            if (!postgresJsonText(payload)) return problem(HttpStatus.BAD_REQUEST, "invalid-json");
+            if (!postgresJsonText(payload)) return invalidJson(kind);
         } catch (Exception e) {
-            return problem(HttpStatus.BAD_REQUEST, "invalid-json");
+            return invalidJson(kind);
         }
 
         String subject;
@@ -322,6 +322,19 @@ public class WebhookIngestPipeline {
                 sanitizeForLog(dedupId),
                 stored);
         return ResponseEntity.accepted().body(Map.of("status", "ok"));
+    }
+
+    private ResponseEntity<?> invalidJson(IntegrationKind kind) {
+        meterRegistry
+                .counter(
+                        ConnectionMetrics.WEBHOOK_REJECTED,
+                        "provider",
+                        kind.name().toLowerCase(Locale.ROOT),
+                        "reason",
+                        "invalid-json")
+                .increment();
+        log.info("Refused webhook body: kind={}, reason=invalid-json", kind);
+        return problem(HttpStatus.BAD_REQUEST, "invalid-json");
     }
 
     private static boolean postgresJsonText(JsonNode node) {
