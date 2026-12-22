@@ -33,8 +33,7 @@ record MilestoneChange(JdbcTemplate jdbc, long repositoryId, Sender sender) impl
         repository.setHtmlUrl(provider.getServerUrl() + "/" + path);
         repository.setPushedAt(Instant.parse("2026-01-01T00:00:00Z"));
         repository.setVisibility(Repository.Visibility.PRIVATE);
-        long id = Objects.requireNonNull(
-                repositories.saveAndFlush(repository).getId());
+        long id = Objects.requireNonNull(repositories.saveAndFlush(repository).getId());
         return new MilestoneChange(jdbc, id, sender);
     }
 
