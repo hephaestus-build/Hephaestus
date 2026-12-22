@@ -289,7 +289,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     }
 
     @Test
-    void ensureSubscription_keepsTheOldSubscriptionWhenRegisteringItsReplacementFails() {
+    void ensureSubscription_leavesTheRemovalToTheRepairWhenRegisteringTheReplacementFails() {
         stubActiveConnection(config("sub-1", null));
         when(outlineApiClient.createWebhookSubscription(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new OutlineApiException("boom"));
@@ -391,16 +391,22 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     @Test
     void shouldRegisterNothingWithOutlineWhenTheConnectionChangedAfterTheRegistrationWasRecorded() {
         stubActiveConnection(config(null, null));
+        UUID registration = UUID.randomUUID();
         when(registrations.beginRegistration(eq(WORKSPACE_ID), eq(CONNECTION_ID), any()))
                 .thenAnswer(call -> {
                     when(access.current(GRANT)).thenReturn(Optional.empty());
-                    return UUID.randomUUID();
+                    return registration;
                 });
 
         registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID);
 
         verifyNoInteractions(outlineApiClient);
-        verify(registrations, never()).completeRegistration(anyLong(), anyLong(), any(), any());
+        // The record of the registration is closed and changes no setting of the connection.
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<UnaryOperator<ConnectionConfig>> mutator = ArgumentCaptor.forClass(UnaryOperator.class);
+        verify(registrations)
+                .completeRegistration(eq(WORKSPACE_ID), eq(CONNECTION_ID), eq(registration), mutator.capture());
+        assertThat(mutator.getValue().apply(config(null, null))).isEqualTo(config(null, null));
     }
 
     @Test

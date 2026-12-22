@@ -24,6 +24,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -95,7 +96,8 @@ public class OutlineWebhookRegistrar {
     /**
      * Registers the subscription of every ACTIVE connection that has none on a current route: after an upgrade, a
      * routing key rotation, or a registration that failed. Runs at start and every 5 minutes until none is left, so no
-     * operator step and no full sync is needed; {@code outline.webhook.subscription.unrouted} counts what is left.
+     * full sync is needed. It cannot register while the workspace is not active or has a second connection that is not
+     * disconnected. {@code outline.webhook.subscription.unrouted} counts what is left.
      */
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT30S")
     @SchedulerLock(name = "outline-webhook-heal", lockAtMostFor = "PT15M", lockAtLeastFor = "PT1M")
@@ -129,8 +131,8 @@ public class OutlineWebhookRegistrar {
      * registers one (a quiet no-op when the integration has no routing key, no single usable Outline
      * connection, or no token). With a stored id it verifies the subscription upstream: gone,
      * {@code enabled=false} (Outline disables a subscription whose deliveries fail too often), posting to
-     * another URL, or on a route of a retired routing key is replaced: a new subscription is registered and
-     * stored, then the old one is deleted upstream; an unverifiable upstream (listing failed) changes nothing.
+     * another URL, or on a route of a retired routing key is replaced: the old one is marked for
+     * removal, then a new one is registered and stored. An unverifiable upstream (listing failed) changes nothing.
      *
      * <p>Serialized per workspace on every server ({@link ClusterLock}): the heal, the activation listener and the
      * sync can reach the same route-less workspace at once, on one server or on two, and two registrations would leave
@@ -179,15 +181,15 @@ public class OutlineWebhookRegistrar {
                 }
             }
             if (access.current(grant).isEmpty()) {
-                // Outline answered for an earlier connection or key. The next full sync checks the current one: the
-                // heal skips a connection whose stored route is current.
+                // The connection or key changed. The heal checks the current one, but it skips a stored route that is
+                // current: the next full sync checks that one.
                 return;
             }
             log.info(
                     "outline.webhook: stored subscription {} is missing, disabled or off its current route for workspaceId={} — re-registering",
                     storedId,
                     workspaceId);
-            // The new subscription first: a failed registration keeps the old one, and the next reconcile retries.
+            // The removal can run before the registration ends. If that fails, a later check registers again.
             registrations.retireCurrentHook(workspaceId, grant.connectionId());
         }
         register(grant, token);
@@ -237,6 +239,12 @@ public class OutlineWebhookRegistrar {
                         ProviderResourceAdapter.fingerprint(deliveryUrl)));
         String subscriptionId = null;
         try {
+            if (access.current(grant).isEmpty()) {
+                // Nothing was sent, so an instance admin must not be asked to look for a subscription at Outline.
+                registrations.completeRegistration(
+                        workspaceId, grant.connectionId(), registration, UnaryOperator.identity());
+                return false;
+            }
             subscriptionId = grant.call(
                     access,
                     () -> outlineApiClient.createWebhookSubscription(
@@ -258,9 +266,9 @@ public class OutlineWebhookRegistrar {
                 return outlineCfg.withWebhookSubscription(created, route.route());
             });
             if (!stored) {
-                // The connection left ACTIVE meanwhile: nothing holds this subscription, so it must not stay upstream.
+                // The connection or key changed meanwhile: nothing holds this subscription, so it must not stay upstream.
                 log.warn(
-                        "outline.webhook: connection of workspaceId={} is no longer active; deleting the new subscription",
+                        "outline.webhook: connection of workspaceId={} changed; deleting the new subscription",
                         workspaceId);
                 return false;
             }
