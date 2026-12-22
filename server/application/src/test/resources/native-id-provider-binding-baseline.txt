@@ -59,6 +59,10 @@ src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository
 # src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:178 r.native_id = rtm.native_id
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 5b2d65191531a8131e0e204f6707e8270facb43d7971c41e7b0206611191386f
 
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:191 r.native_id = rtm.native_id
+# MonitoredRepositoryScope.NATIVE_RTM_R binds the provider in the same condition.
+src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 4ce0ef9a8ec97d63dfec171507c2c90d2d63252ca7f8b4b698ca736f40d457ad
+
 # src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:195 WorkspaceIdAndNativeId
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeId | 299e5913537cce401d8bef386c145a3dea64989f63c7c3a322f038a1afdea9a4
 
