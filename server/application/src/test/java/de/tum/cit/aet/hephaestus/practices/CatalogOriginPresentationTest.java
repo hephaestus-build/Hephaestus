@@ -56,6 +56,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
                         catalog,
                         mock(PracticeReviewDigest.class),
                         mock(PracticeVersionService.class),
+                        mock(SourceContractPins.class),
                         defaults,
                         mock(PracticeVersionRepository.class),
                         mock(AccountReferenceService.class))
@@ -94,6 +95,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
                         mock(CatalogService.class),
                         mock(PracticeReviewDigest.class),
                         versions,
+                        mock(SourceContractPins.class),
                         defaults,
                         mock(PracticeVersionRepository.class),
                         mock(AccountReferenceService.class))

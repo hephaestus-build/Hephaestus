@@ -7,9 +7,12 @@ import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionRequiredException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogCustomizationService;
-import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryType;
+import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryState;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.dto.CatalogPracticeUpdateDTO;
+import de.tum.cit.aet.hephaestus.practices.dto.PracticeReleaseFieldDTO;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -24,6 +27,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
+import tools.jackson.databind.json.JsonMapper;
 
 class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -50,6 +54,15 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     PracticeCatalogInstallationManager installer;
 
+    @Autowired
+    PracticeRepository practices;
+
+    @Autowired
+    PracticeVersionRepository history;
+
+    @Autowired
+    JsonMapper mapper;
+
     @Test
     @WithAdminUser
     void shouldAppendAnAcceptedCatalogVersionAndPreserveThePinnedDefinitionAndMode() {
@@ -74,9 +87,8 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                         DefinitionTestFixtures.authoring(offeredDefinition),
                         source.position()),
                 EntityTagPrecondition.parse(EntityTagPrecondition.format(source.etag())));
-        // A customization is an edit: the catalog holds the offered definition as it saves, at the current contract.
         var offered = catalog.practice(source.slug()).effective().definition();
-        assertThat(offered).isEqualTo(DefinitionTestFixtures.onCurrentContract(offeredDefinition));
+        assertThat(offered).isEqualTo(offeredDefinition);
         var proposal = releases.get(ctx, source.slug());
         assertThat(proposal.offeredDigest())
                 .isEqualTo(digest.of(offered))
@@ -90,8 +102,6 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                         PracticeDefinitionField.NAME,
                         PracticeReleaseChoice.OFFERED,
                         PracticeDefinitionField.CRITERIA,
-                        PracticeReleaseChoice.OFFERED,
-                        PracticeDefinitionField.READS,
                         PracticeReleaseChoice.OFFERED));
         var current = service.getPractice(ctx, source.slug());
         assertThat(accepted.getCurrentVersion().getId()).isNotEqualTo(pinned.getId());
@@ -161,11 +171,9 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var reset = releases.reset(
                 ctx, source.slug(), EntityTagPrecondition.parse(EntityTagPrecondition.format(declinedProposal.etag())));
         assertThat(reset.getCurrentVersion().getId()).isNotEqualTo(first.getId());
-        // The catalog holds the customization as it saved, at the current contract. A reset makes the practice equal to
-        // it.
         assertThat(versions.definitionOf(reset.getCurrentVersion()))
                 .isEqualTo(catalog.practice(source.slug()).effective().definition())
-                .isEqualTo(DefinitionTestFixtures.onCurrentContract(changed));
+                .isEqualTo(changed);
         // A reset to the catalog keeps the practice's catalog key.
         assertThat(reset.getCurrentVersion().getIdentityKey())
                 .isEqualTo(first.getIdentityKey())
@@ -178,111 +186,76 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /**
-     * A catalog entry that the instance never customized is the bundled one, which still pins the predecessor contract
-     * (3.0.0). A reset makes the edited practice equal to it again, with its pin: the edit moved the pin to 3.1.0.
+     * Before this release an edit moved the pin of a catalog copy to 3.1.0, and the bundled catalog still pins 3.0.0.
+     * The pin alone is no edit and no offer, and a reset or an accepted release keeps it, so the results stay current.
      */
     @Test
     @WithAdminUser
-    void shouldResetAnEditedCatalogPracticeToTheBundledDefinitionAtItsPredecessorPin() {
+    void shouldKeepTheMovedPinOfAnEditedCopyWhenItIsResetOrTakesARelease() {
         var owner = persistUser("admin");
-        var workspace =
-                createWorkspace("release-reset-bundled", "Release", "reset-bundled-org", AccountType.ORG, owner);
+        var workspace = createWorkspace("release-moved-pin", "Release", "moved-pin-org", AccountType.ORG, owner);
         signIn(owner);
         installer.install(workspace.getId());
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var source = catalog.effectiveCatalog().installablePractices().getFirst();
         var bundled = source.effective().definition();
-        var installed = service.getPractice(ctx, source.slug());
-        assertThat(versions.definitionOf(installed.getCurrentVersion())).isEqualTo(bundled);
         assertThat(bundled.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
-        var edited = versions.append(installed, DefinitionTestFixtures.withCriteria(bundled, "Edited here."), null);
-        assertThat(versions.definitionOf(edited).reads().contract())
-                .isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
-        var proposal = releases.get(ctx, source.slug());
+        var onCurrent = DefinitionTestFixtures.onCurrentContract(bundled);
+        var practice = service.getPractice(ctx, source.slug());
+        movePin(practice, onCurrent);
+
+        var origin = presenter.present(workspace.getId(), practice).catalogOrigin();
+        assertThat(origin.state()).isEqualTo(CatalogEntryState.FROM_HEPHAESTUS);
+        assertThat(origin.localEdits()).isEmpty();
+        var unchanged = releases.get(ctx, source.slug());
+        assertThat(unchanged.fields()).isEmpty();
+        assertThat(unchanged.offered()).isEqualTo(onCurrent);
 
         var reset = releases.reset(
-                ctx, source.slug(), EntityTagPrecondition.parse(EntityTagPrecondition.format(proposal.etag())));
+                ctx, source.slug(), EntityTagPrecondition.parse(EntityTagPrecondition.format(unchanged.etag())));
+        assertThat(versions.definitionOf(reset.getCurrentVersion())).isEqualTo(onCurrent);
 
-        assertThat(versions.definitionOf(reset.getCurrentVersion())).isEqualTo(bundled);
-        assertThat(versions.definitionOf(reset.getCurrentVersion()).reads().contract())
-                .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
-        assertThat(reset.getCurrentVersion().getNumber()).isEqualTo(3);
-        assertThat(reset.getCurrentVersion().getIdentityKey())
-                .isEqualTo(installed.getCurrentVersion().getIdentityKey());
-        assertThat(reset.getCatalogBase())
-                .isEqualTo(catalog.practice(source.slug()).effective());
-        // The edit stays in the history at 3.1.0.
-        assertThat(versions.definitionOf(edited))
-                .isEqualTo(DefinitionTestFixtures.withCriteria(
-                        DefinitionTestFixtures.onCurrentContract(bundled), "Edited here."));
-    }
-
-    /**
-     * An instance customization is an edit, so the catalog holds it at 3.1.0. Removing the customization offers the
-     * bundled definition again at 3.0.0, and accepting that release gives the practice the bundled pin back.
-     */
-    @Test
-    @WithAdminUser
-    void shouldAcceptTheBundledDefinitionAtItsPredecessorPinAfterTheCustomizationIsRemoved() {
-        var owner = persistUser("admin");
-        var workspace =
-                createWorkspace("release-accept-bundled", "Release", "accept-bundled-org", AccountType.ORG, owner);
-        signIn(owner);
-        installer.install(workspace.getId());
-        var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
-        var source = catalog.effectiveCatalog().installablePractices().getFirst();
-        var bundled = source.effective().definition();
+        var renamed = DefinitionTestFixtures.withLineNotes(bundled, !bundled.lineNotes());
         customization.updatePractice(
                 source.slug(),
                 new CatalogPracticeUpdateDTO(
                         source.effective().kind().value(),
                         source.effective().groupSlug(),
-                        DefinitionTestFixtures.authoring(
-                                DefinitionTestFixtures.withCriteria(bundled, "Customized for this instance.")),
+                        DefinitionTestFixtures.authoring(renamed),
                         source.position()),
                 EntityTagPrecondition.parse(EntityTagPrecondition.format(source.etag())));
-        var customizedRelease = releases.get(ctx, source.slug());
-        assertThat(customizedRelease.offered().reads().contract())
-                .isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
-        var customized = releases.accept(
-                ctx,
-                source.slug(),
-                EntityTagPrecondition.parse(EntityTagPrecondition.format(customizedRelease.etag())),
-                Map.of(
-                        PracticeDefinitionField.CRITERIA,
-                        PracticeReleaseChoice.OFFERED,
-                        PracticeDefinitionField.READS,
-                        PracticeReleaseChoice.OFFERED));
-        assertThat(versions.definitionOf(customized.getCurrentVersion()).reads().contract())
-                .isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
-        customization.reset(
-                CatalogEntryType.PRACTICE,
-                source.slug(),
-                EntityTagPrecondition.parse(EntityTagPrecondition.format(
-                        catalog.practice(source.slug()).etag())));
-        var bundledRelease = releases.get(ctx, source.slug());
-        assertThat(bundledRelease.offered()).isEqualTo(bundled);
-        assertThat(releases.list(ctx))
-                .anyMatch(release -> release.practiceSlug().equals(source.slug()));
-
+        var offer = releases.get(ctx, source.slug());
+        assertThat(offer.fields())
+                .extracting(PracticeReleaseFieldDTO::field)
+                .containsExactly(PracticeDefinitionField.LINE_NOTES);
         var accepted = releases.accept(
                 ctx,
                 source.slug(),
-                EntityTagPrecondition.parse(EntityTagPrecondition.format(bundledRelease.etag())),
-                Map.of(
-                        PracticeDefinitionField.CRITERIA,
-                        PracticeReleaseChoice.OFFERED,
-                        PracticeDefinitionField.READS,
-                        PracticeReleaseChoice.OFFERED));
+                EntityTagPrecondition.parse(EntityTagPrecondition.format(offer.etag())),
+                Map.of(PracticeDefinitionField.LINE_NOTES, PracticeReleaseChoice.OFFERED));
 
-        assertThat(versions.definitionOf(accepted.getCurrentVersion())).isEqualTo(bundled);
-        assertThat(versions.definitionOf(accepted.getCurrentVersion()).reads().contract())
-                .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
-        assertThat(accepted.getCurrentVersion().getNumber()).isEqualTo(3);
-        assertThat(accepted.getCatalogBase())
-                .isEqualTo(catalog.practice(source.slug()).effective());
+        assertThat(versions.definitionOf(accepted.getCurrentVersion()))
+                .isEqualTo(DefinitionTestFixtures.onCurrentContract(renamed));
+        assertThat(digest.of(accepted.getCurrentVersion().getDefinition())).isEqualTo(digest.of(onCurrent));
         assertThat(releases.list(ctx))
                 .noneMatch(release -> release.practiceSlug().equals(source.slug()));
+    }
+
+    /** Stores the current version as an earlier release saved it. */
+    private void movePin(Practice practice, PracticeDefinition definition) {
+        var number = practice.getCurrentVersion().getNumber() + 1;
+        var before = practice.getCurrentVersion();
+        var moved = history.saveAndFlush(new PracticeVersion(
+                practice,
+                number,
+                mapper.valueToTree(definition),
+                null,
+                false,
+                null,
+                Objects.requireNonNull(before.getIdentityKey()),
+                digest.of(definition)));
+        practice.setCurrentVersion(moved);
+        practices.saveAndFlush(practice);
     }
 
     private void signIn(User owner) {

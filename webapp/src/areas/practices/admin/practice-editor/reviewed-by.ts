@@ -42,8 +42,9 @@ export const PEOPLE_REASON_HINT = "Name what a person can see that the captured 
 export type BulkReviewer = { by: "HEPHAESTUS" | "NOBODY" } | { by: "PEOPLE"; reason: string };
 
 /**
- * The definition with only its reviewer changed, read under the current source contract, as the editor saves it. It
- * keeps the review limits, reads, script and scan, so choosing Hephaestus again restores how it was reviewed.
+ * The definition with only its reviewer changed, sent with the current source contract, as the editor sends it. The
+ * server keeps the pin of the current version while the sources stay the same. The definition keeps the review limits,
+ * reads, script and scan, so choosing Hephaestus again restores how it was reviewed.
  */
 export function withReviewer(
 	definition: PracticeDefinition,
@@ -79,13 +80,12 @@ export function reviewedByDraftOf(reviewedBy: ReviewedBy): ReviewedByDraft {
 export function reviewedByOf(draft: ReviewedByDraft): ReviewedByInput {
 	return {
 		by: draft.by,
-		humanReason: draft.by === "PEOPLE" ? trimmed(draft.humanReason) : null,
-		limits: draft.limits.map(trimmed),
+		humanReason:
+			draft.by === "PEOPLE"
+				? { ...draft.humanReason, description: draft.humanReason.description.trim() }
+				: null,
+		limits: draft.limits,
 	};
-}
-
-function trimmed(limit: ReviewLimitInput): ReviewLimitInput {
-	return { ...limit, description: limit.description.trim() };
 }
 
 export const HUMAN_REASON_FIELD_ID = "practice-human-reason";

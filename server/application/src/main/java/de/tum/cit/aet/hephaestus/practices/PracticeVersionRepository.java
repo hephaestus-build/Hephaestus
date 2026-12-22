@@ -122,6 +122,8 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
         String getDefinition();
 
+        String getCurrentDefinition();
+
         long getVersionId();
 
         int getNumber();
@@ -134,10 +136,15 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         UUID getOwnTrialId();
     }
 
-    /** Only the requester can open a trial. Other admins can see that the version ran. */
+    /**
+     * Drafts, and tried versions of practices in use whose stored definition differs from the current one. The caller
+     * drops the ones that differ only in a pin that publishing keeps ({@link SourceContractPins#forEdit}). Only the
+     * requester can open a trial. Other admins can see that the version ran.
+     */
     @Query(value = """
             SELECT p.slug, p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
-                p.current_version_id AS "currentId", trial.id IS NOT NULL AS tried,
+                CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId",
+                trial.id IS NOT NULL AS tried,
                 CASE WHEN trial.requested_by_id = :accountId THEN trial.id END AS "ownTrialId"
             FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
             JOIN practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
@@ -156,9 +163,9 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<Proposal> proposals(long workspaceId, long accountId);
 
     /**
-     * Whether a trial of the practice ran a version with this review digest to the end (ADR 0118 decision 5). A trial
-     * whose run produced a candidate is done and counts, also when admission refused that candidate. A trial that is
-     * still running, failed, or was withheld before it produced a candidate tried nothing.
+     * Whether a trial of the practice ran a version with one of these review digests to the end (ADR 0118 decision 5).
+     * A trial whose run produced a candidate is done and counts, also when admission refused that candidate. A trial
+     * that is still running, failed, or was withheld before it produced a candidate tried nothing.
      */
     @Query(value = """
                     SELECT EXISTS (
@@ -166,7 +173,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
                         JOIN review_practice rp ON rp.workspace_id = r.workspace_id AND rp.review_id = r.id
                         JOIN practice_version v ON v.workspace_id = rp.workspace_id AND v.id = rp.practice_version_id
                         WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND rp.practice_id = :practiceId
-                          AND rp.status = 'DONE' AND v.review_digest = :reviewDigest)
+                          AND rp.status = 'DONE' AND v.review_digest IN (:reviewDigests))
                     """, nativeQuery = true)
-    boolean existsTrialWithDigest(long workspaceId, long practiceId, String reviewDigest);
+    boolean existsTrialWithDigest(long workspaceId, long practiceId, Collection<String> reviewDigests);
 }

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -42,6 +43,7 @@ public class PracticeDraftService {
     private final JsonMapper mapper;
     private final PracticeService practices;
     private final PracticeVersionService versions;
+    private final SourceContractPins pins;
     private final PracticeDrafts drafts;
     private final PracticeRepository rows;
     private final PracticeGroupRepository groups;
@@ -107,16 +109,31 @@ public class PracticeDraftService {
         return versionRows
                 .proposals(ctx.id(), SecurityUtils.getCurrentAccountId().orElseThrow())
                 .stream()
-                .map(row -> new PracticeProposalDTO(
-                        row.getSlug(),
-                        PracticeState.valueOf(row.getState()),
-                        mapper.readValue(row.getDefinition(), PracticeDefinition.class),
-                        Long.toString(row.getVersionId()),
-                        row.getNumber(),
-                        Long.toString(row.getCurrentId()),
-                        row.getTried(),
-                        row.getOwnTrialId()))
+                .flatMap(row -> proposal(row).stream())
                 .toList();
+    }
+
+    /**
+     * A proposal of a practice in use has the pins that publishing it saves. Empty when publishing it would save the
+     * current version again: nothing is left to decide.
+     */
+    private Optional<PracticeProposalDTO> proposal(PracticeVersionRepository.Proposal row) {
+        var state = PracticeState.valueOf(row.getState());
+        var definition = mapper.readValue(row.getDefinition(), PracticeDefinition.class);
+        if (state == PracticeState.ACTIVE) {
+            var current = mapper.readTree(row.getCurrentDefinition());
+            definition = pins.forEdit(mapper.treeToValue(current, PracticeDefinition.class), definition);
+            if (current.equals(mapper.valueToTree(definition))) return Optional.empty();
+        }
+        return Optional.of(new PracticeProposalDTO(
+                row.getSlug(),
+                state,
+                definition,
+                Long.toString(row.getVersionId()),
+                row.getNumber(),
+                Long.toString(row.getCurrentId()),
+                row.getTried(),
+                row.getOwnTrialId()));
     }
 
     /**

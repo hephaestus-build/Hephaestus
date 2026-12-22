@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * The source contract 3.1.0 accepts the bundled catalog's 3.0.0 pins while their sources are unchanged: nothing an
- * instance already runs is withheld, an unchanged adoption keeps its pin, an edit moves it, and a newly authored
+ * instance already runs is withheld, a practice keeps its pin until its sources change, and a newly authored
  * definition must pin 3.1.0.
  */
 class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -37,6 +37,9 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private PracticeService practiceService;
+
+    @Autowired
+    private PracticeReviewDigest digest;
 
     private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
@@ -102,19 +105,63 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** The practice also scans files, so the digest covers the pins of both reads. */
     @Test
-    void shouldMoveThePinToTheCurrentContractWhenAPredecessorPracticeIsEdited() {
-        var document = first();
+    void shouldKeepTheReviewDigestWhenACosmeticChangeIsSavedOnEachWritePath() {
+        var document = scanning();
+        var bundledDigest = digest.of(document.definition());
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace, "edited", document.kind(), document.definition(), null, 0, null));
+                workspace,
+                "cosmetic",
+                document.kind(),
+                document.definition(),
+                null,
+                0,
+                null,
+                PracticeState.ACTIVE,
+                null,
+                "cosmetic"));
+        // The editor sends the current contract with each save.
+        var fromEditor = DefinitionTestFixtures.withLineNotes(
+                DefinitionTestFixtures.onCurrentContract(document.definition()),
+                !document.definition().lineNotes());
 
-        var edited = versions.append(practice, withCriteria(document.definition(), "Edited here"), null);
+        var edited = versions.append(practice, fromEditor, null);
+        assertThat(edited.getNumber()).isEqualTo(2);
+        assertThat(digest.of(edited.getDefinition())).isEqualTo(bundledDigest);
 
-        var saved = versions.definitionOf(edited);
-        assertThat(saved.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
-        assertThat(saved.criteria()).isEqualTo("Edited here");
-        assertThat(saved.reads().sources())
-                .isEqualTo(document.definition().reads().sources());
+        var reset = versions.appendFromCatalog(practice, document.definition(), null);
+        assertThat(digest.of(reset.getDefinition())).isEqualTo(bundledDigest);
+
+        var folder = new CatalogPracticeDocument(document.kind(), null, fromEditor);
+        var synced = practiceService
+                .moveToRepository(context, "cosmetic", folder, COMMIT)
+                .getCurrentVersion();
+        assertThat(synced.getNumber()).isEqualTo(4);
+        assertThat(digest.of(synced.getDefinition())).isEqualTo(bundledDigest);
+
+        var criteria = versions.append(practice, withCriteria(fromEditor, "Edited here"), null);
+        assertThat(digest.of(criteria.getDefinition())).isNotEqualTo(bundledDigest);
+        assertThat(versions.definitionOf(criteria).reads())
+                .isEqualTo(document.definition().reads());
+    }
+
+    @Test
+    void shouldPinTheCurrentContractWhenAnEditChangesTheSources() {
+        var document = scanning();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "sources", document.kind(), document.definition(), null, 0, null));
+        var original = document.definition();
+        var fewer = new PracticeReads(
+                original.reads().contract(),
+                original.reads().sources().stream().limit(1).toList());
+        assertThat(fewer).isNotEqualTo(original.reads());
+
+        var edited = versions.definitionOf(versions.append(practice, withReads(original, fewer), null));
+
+        assertThat(edited.reads())
+                .isEqualTo(new PracticeReads(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, fewer.sources()));
+        assertThat(edited.scan()).isEqualTo(original.scan());
     }
 
     @Test
@@ -139,7 +186,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldSaveAnEditOfACustomizedCatalogPracticeAtTheCurrentContract() {
+    void shouldKeepThePredecessorPinWhenACustomizedCatalogPracticeIsEdited() {
         var document = first();
         var customized = withCriteria(document.definition(), "Customized before the current contract");
         var practice = versions.create(new PracticeVersionService.NewPractice(
@@ -157,7 +204,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
         var edited = versions.append(practice, withCriteria(customized, "Edited after the current contract"), null);
 
         assertThat(versions.definitionOf(edited).reads().contract())
-                .isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
+                .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
     }
 
     @Test
@@ -277,7 +324,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldSaveAChangedFolderAtTheCurrentContractWhenAPracticeMovesToTheRepository() {
+    void shouldKeepThePredecessorPinWhenAPracticeMovesToTheRepositoryWithAChangedFolder() {
         var document = first();
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace, "move-changed", document.kind(), document.definition(), null, 0, null));
@@ -292,7 +339,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(moved.getCurrentVersion().getNumber()).isEqualTo(2);
         assertThat(moved.getCurrentVersion().getSourceCommit()).isEqualTo(COMMIT);
         var saved = versions.definitionOf(moved.getCurrentVersion());
-        assertThat(saved.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
+        assertThat(saved.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
         assertThat(saved.criteria()).isEqualTo("Written in the practice repository");
         assertThat(versions.definitionOf(before)).isEqualTo(document.definition());
     }
@@ -303,6 +350,30 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .filter(document -> document.definition().scan() == null)
                 .findFirst()
                 .orElseThrow();
+    }
+
+    private CatalogPracticeDocument scanning() {
+        return bundled.catalog().practices().stream()
+                .map(BundledPracticeCatalog.BundledEntry::definition)
+                .filter(document -> document.definition().scan() != null)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static PracticeDefinition withReads(PracticeDefinition definition, PracticeReads reads) {
+        return new PracticeDefinition(
+                definition.name(),
+                definition.reviewOn(),
+                definition.appliesWhen(),
+                definition.about(),
+                reads,
+                definition.reviewedBy(),
+                definition.criteria(),
+                definition.script(),
+                definition.scan(),
+                definition.lineNotes(),
+                definition.guidance(),
+                definition.questions());
     }
 
     private static PracticeDefinition withCriteria(PracticeDefinition definition, String criteria) {
