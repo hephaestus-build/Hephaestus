@@ -9,11 +9,10 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
+import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
@@ -36,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,7 +54,6 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                 publication(),
                 "group/project",
                 "https://gitlab.example",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example", 42L, null, Set.of(), null),
                 () -> provider.threads()
                         .on(ScriptedGitLabNotes.mergeRequest(42))
                         .size());

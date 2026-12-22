@@ -87,7 +87,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         repository = new Repository();
         repository.setNativeId(nextNativeId());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("repo");
         repository.setNameWithOwner("acme/repo");
         repository.setHtmlUrl("https://github.com/acme/repo");
@@ -133,14 +133,14 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
         User assignee = persistUser("contributor");
         Label label = new Label();
         label.setNativeId(nextNativeId());
-        label.setProvider(provider);
+        label.setProviderId(Objects.requireNonNull(provider.getId()));
         label.setName("backend");
         label.setColor("0000ff");
         label.setRepository(repository);
         label = labelRepository.save(label);
         Milestone milestone = new Milestone();
         milestone.setNativeId(nextNativeId());
-        milestone.setProvider(provider);
+        milestone.setProviderId(Objects.requireNonNull(provider.getId()));
         milestone.setNumber(1);
         milestone.setState(Milestone.State.OPEN);
         milestone.setTitle("v1.2");
@@ -188,7 +188,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
             open.setPath("src/Open.java");
             threadRepository.saveAndFlush(open);
             var review = new PullRequestReview();
-            review.setProvider(provider);
+            review.setProviderId(Objects.requireNonNull(provider.getId()));
             review.setNativeId(nextNativeId());
             review.setPullRequest(pull);
             review.setAuthor(reviewer);
@@ -230,7 +230,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
     private PullRequest persistPullRequest(int number) {
         PullRequest pr = new PullRequest();
         pr.setNativeId(nextNativeId());
-        pr.setProvider(provider);
+        pr.setProviderId(Objects.requireNonNull(provider.getId()));
         pr.setNumber(number);
         pr.setTitle("PR #" + number);
         pr.setState(PullRequest.State.OPEN);
@@ -244,7 +244,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
     private User persistUser(String login) {
         User user = new User();
         user.setNativeId(nextNativeId());
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         user.setLogin(login);
         user.setAvatarUrl("https://github.com/" + login + ".png");
         user.setHtmlUrl("https://github.com/" + login);
@@ -257,7 +257,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
     private PullRequestReviewThread persistThread(PullRequest pullRequest) {
         PullRequestReviewThread thread = new PullRequestReviewThread();
         thread.setNativeId(nextNativeId());
-        thread.setProvider(provider);
+        thread.setProviderId(Objects.requireNonNull(provider.getId()));
         thread.setNodeId("PRRT_" + thread.getNativeId());
         thread.setPullRequest(pullRequest);
         thread.setPath("src/Main.java");
@@ -275,7 +275,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
             Instant createdAt) {
         PullRequestReviewComment comment = new PullRequestReviewComment();
         comment.setNativeId(nextNativeId());
-        comment.setProvider(provider);
+        comment.setProviderId(Objects.requireNonNull(provider.getId()));
         comment.setBody(body);
         comment.setPath("src/Main.java");
         comment.setLine(10);

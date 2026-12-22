@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;

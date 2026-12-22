@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
@@ -70,7 +69,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
         Organization group = new Organization();
         group.setId(5L);
         group.setLogin(ROOT);
-        group.setProvider(TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB));
+        group.setProviderId(PROVIDER_ID);
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
         workspace.setOrganizationId(group.getId());

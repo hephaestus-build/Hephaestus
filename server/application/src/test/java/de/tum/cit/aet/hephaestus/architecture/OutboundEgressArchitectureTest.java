@@ -8,11 +8,13 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.connections.egress.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
+import de.tum.cit.aet.hephaestus.connections.api.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
@@ -143,7 +145,11 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
-                .resideInAnyPackage("..work.scm.github.app..", "..scm.gitlab.common..", "..mentor.slack.connect..")
+                .resideInAnyPackage("..work.scm.github.app..", "..mentor.slack.connect..")
+                .orShould()
+                .haveFullyQualifiedName(GitLabWebhookClient.class.getName())
+                .orShould()
+                .haveFullyQualifiedName(GitLabTokenRotationClient.class.getName())
                 .because("delivery writers must not self-exempt outside the declared control-plane allowlist");
 
         rule.check(classes);

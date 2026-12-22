@@ -4,9 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -42,7 +43,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     @Autowired
-    private ConnectionService connectionService;
+    private SourceCredentials connectionService;
 
     @Autowired
     private CredentialBundleConverter credentialBundleConverter;
@@ -150,12 +151,9 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         activeGitLabConnection(healthy, healthyToken, credentialBundleConverter);
         Class<? extends RuntimeException> expected =
                 missingKey ? MissingCredentialKeyException.class : CredentialUnreadableException.class;
-        Optional<ConnectionService.BearerConnection> snapshot = transactionTemplate.execute(status -> {
+        Optional<SourceCredentials.BearerConnection> snapshot = transactionTemplate.execute(status -> {
             assertThatThrownBy(() -> connectionService.findActiveBearerConnection(
-                            unreadable.getId(),
-                            IntegrationKind.GITLAB,
-                            config ->
-                                    config instanceof ConnectionConfig.GitLabConfig gitLab ? gitLab.serverUrl() : null))
+                            unreadable.getId(), IntegrationKind.GITLAB, server -> server))
                     .isInstanceOf(expected);
             var current = connectionRepository
                     .findActive(healthy.getId(), IntegrationKind.GITLAB)
@@ -163,12 +161,10 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
             current.setDisplayName("Committed after credential failure");
             connectionRepository.saveAndFlush(current);
             return connectionService.findActiveBearerConnection(
-                    healthy.getId(),
-                    IntegrationKind.GITLAB,
-                    config -> config instanceof ConnectionConfig.GitLabConfig gitLab ? gitLab.serverUrl() : null);
+                    healthy.getId(), IntegrationKind.GITLAB, server -> server);
         });
         assertThat(snapshot)
-                .contains(new ConnectionService.BearerConnection("https://gitlab.example.com", healthyToken));
+                .contains(new SourceCredentials.BearerConnection("https://gitlab.example.com", healthyToken));
         assertThat(jdbc.queryForObject(
                         "SELECT display_name FROM connection WHERE workspace_id = ? AND kind = 'GITLAB' AND state = 'ACTIVE'",
                         String.class,

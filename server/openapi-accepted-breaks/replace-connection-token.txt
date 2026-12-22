@@ -1,0 +1,2 @@
+# One request on the connection replaces the token of GitHub, GitLab and Outline. The web app calls it, and changes with the server.
+in API PATCH /workspaces/{workspaceSlug}/token api path removed without deprecation

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.figma.adapter;
 import static de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter.filter;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.spi.FigmaNodes;
+import de.tum.cit.aet.hephaestus.connections.api.FigmaNodes;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter.Kept;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter.Limitation;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter.Reason;

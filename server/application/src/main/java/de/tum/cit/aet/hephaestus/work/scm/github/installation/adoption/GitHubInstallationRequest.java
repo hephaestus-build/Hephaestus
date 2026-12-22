@@ -14,8 +14,9 @@ import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A GitHub App installation on this instance and an instance admin's decision on it. The row is instance-level:
- * {@code workspaceId} only names the workspace that an adoption created, and the workspace purge clears it.
+ * A GitHub App installation on this instance. It waits for a person, or an instance admin decided on it, or a workspace
+ * uses it. The row is instance-level: {@code workspaceId} only names the workspace that uses the installation or used it
+ * before a disconnect, and the workspace purge clears it.
  */
 @Entity
 @Table(

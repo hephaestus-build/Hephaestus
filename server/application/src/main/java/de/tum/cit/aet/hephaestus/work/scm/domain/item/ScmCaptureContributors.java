@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -35,6 +36,10 @@ public class ScmCaptureContributors {
     private final UserRepository users;
     private final ScmCaptureConsent consent;
     private final ScmContributorQueryRepository queries;
+
+    Function<User, ScmCaptureConsent.Contributor> contributorsFor(Collection<User> people) {
+        return consent.contributorsFor(people);
+    }
 
     boolean permitsCommitRecords(
             Issue work, @Nullable PullRequestReview review, Collection<ScmCaptureConsent.Contributor> retained) {
@@ -77,7 +82,7 @@ public class ScmCaptureContributors {
             ids.addAll(queries.diffContributors(work.getId()));
         users.findAllById(ids.stream().distinct().toList()).forEach(contributors::add);
         var everyone = new ArrayList<ScmCaptureConsent.Contributor>();
-        contributors.forEach(user -> everyone.add(ScmCaptureConsent.Contributor.of(user)));
+        contributors.stream().map(consent.contributorsFor(contributors)).forEach(everyone::add);
         everyone.addAll(retained);
         consent.requireContributors(everyone);
     }

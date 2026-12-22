@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -18,7 +18,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 abstract class ItemReadContractTest extends ConnectedManifestContractTest {
     enum Denial {
         ITEM_WITHDRAWN,
-        SUSPENDED,
+        DISCONNECTED,
         FOREIGN_INSTANCE,
         OTHER_WORKSPACE
     }
@@ -42,8 +42,8 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
                     .isTrue();
         }
 
-        if (denial == Denial.SUSPENDED) {
-            ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED, "test");
+        if (denial == Denial.DISCONNECTED) {
+            ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED, "test");
         }
         read.restrict().accept(denial);
         long workspace = denial == Denial.OTHER_WORKSPACE ? WORKSPACE + 1 : WORKSPACE;

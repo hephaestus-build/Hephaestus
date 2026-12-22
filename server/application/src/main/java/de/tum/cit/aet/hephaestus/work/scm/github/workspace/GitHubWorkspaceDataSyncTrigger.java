@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -33,7 +34,7 @@ import org.springframework.stereotype.Component;
  * consumed via {@link ObjectProvider} because there is a known circular reference between the sync
  * service and the workspace activation layer (the sync service injects {@link SyncTargetProvider}
  * which in turn lives in the workspace module). Lazy lookup breaks the cycle without forcing the
- * workspace caller to know about the cycle. {@link ConnectionQueries} and {@link SyncJobService}
+ * workspace caller to know about the cycle. {@link ConnectionQueries.ActiveSources} and {@link SyncJobService}
  * have no such documented cycle, but are looked up the same defensive way for consistency with the
  * rest of this class. Active-connection writes never bypass {@link SyncJobService}; if the control
  * plane is unavailable, the sync is skipped rather than run unfenced.
@@ -48,7 +49,8 @@ public class GitHubWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
 
     private final ObjectProvider<GitHubDataSyncService> dataSyncServiceProvider;
     private final ObjectProvider<SyncTargetProvider> syncTargetProvider;
-    private final ObjectProvider<ConnectionQueries> connectionQueriesProvider;
+    private final ObjectProvider<ConnectionQueries.ActiveSources> activeSourcesProvider;
+    private final ConnectionSources sources;
     private final ObjectProvider<SyncJobService> syncJobServiceProvider;
     private final ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider;
     private final AsyncTaskExecutor monitoringExecutor;
@@ -56,13 +58,15 @@ public class GitHubWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
     public GitHubWorkspaceDataSyncTrigger(
             ObjectProvider<GitHubDataSyncService> dataSyncServiceProvider,
             ObjectProvider<SyncTargetProvider> syncTargetProvider,
-            ObjectProvider<ConnectionQueries> connectionQueriesProvider,
+            ObjectProvider<ConnectionQueries.ActiveSources> activeSourcesProvider,
+            ConnectionSources sources,
             ObjectProvider<SyncJobService> syncJobServiceProvider,
             ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
         this.dataSyncServiceProvider = dataSyncServiceProvider;
         this.syncTargetProvider = syncTargetProvider;
-        this.connectionQueriesProvider = connectionQueriesProvider;
+        this.activeSourcesProvider = activeSourcesProvider;
+        this.sources = sources;
         this.syncJobServiceProvider = syncJobServiceProvider;
         this.repositoryMonitorServiceProvider = repositoryMonitorServiceProvider;
         this.monitoringExecutor = monitoringExecutor;
@@ -74,21 +78,23 @@ public class GitHubWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
     }
 
     /**
-     * Resolves the workspace's ACTIVE GitHub {@link ConnectionQueries.ConnectionSnapshot} and, when both it and {@link
+     * Resolves the active GitHub connection ID and, when both it and {@link
      * SyncJobService} are available, records the lifecycle sync as an {@code INITIAL}/{@code
      * LIFECYCLE} job. A workspace without an active Connection still uses the bootstrap fallback;
      * an active Connection never runs untracked. An already-active job skips this run.
      */
     @Override
     public void syncAllRepositories(long workspaceId) {
-        Optional<ConnectionQueries.ConnectionSnapshot> connection = findActiveConnection(workspaceId);
-        if (connection.isEmpty()) {
+        // A live row still needs a tracked job even if its settings cannot identify an installation.
+        var active = activeSourcesProvider.getIfAvailable();
+        Optional<Long> connectionId = active == null ? Optional.empty() : active.findActiveId(workspaceId, kind());
+        if (connectionId.isEmpty()) {
             dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId);
             return;
         }
         runLifecycleJob(
                 workspaceId,
-                connection.get(),
+                connectionId.get(),
                 SyncJobType.INITIAL,
                 handle -> dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId, handle));
     }
@@ -103,18 +109,14 @@ public class GitHubWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
      */
     @Override
     public void syncOnStartup(long workspaceId, boolean fullSync) {
-        Optional<ConnectionQueries.ConnectionSnapshot> connection = findActiveConnection(workspaceId);
-        Optional<Long> appInstallation = connection
-                .map(ConnectionQueries.ConnectionSnapshot::config)
-                .filter(ConnectionConfig.GitHubAppConfig.class::isInstance)
-                .map(ConnectionConfig.GitHubAppConfig.class::cast)
-                .map(ConnectionConfig.GitHubAppConfig::installationId);
+        var connection = sources.findActiveGitHub(workspaceId);
+        Optional<Long> appInstallation = connection.map(GitHubSource::installationId);
         if (appInstallation.isEmpty()) {
             WorkspaceDataSyncTrigger.super.syncOnStartup(workspaceId, fullSync);
             return;
         }
         long installationId = appInstallation.get();
-        runLifecycleJob(workspaceId, connection.get(), SyncJobType.RECONCILIATION, handle -> {
+        runLifecycleJob(workspaceId, connection.get().connectionId(), SyncJobType.RECONCILIATION, handle -> {
             if (!repositoryMonitorServiceProvider
                     .getObject()
                     .ensureAllInstallationRepositoriesCovered(installationId, null, true)) {
@@ -127,18 +129,7 @@ public class GitHubWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
         });
     }
 
-    private Optional<ConnectionQueries.ConnectionSnapshot> findActiveConnection(long workspaceId) {
-        ConnectionQueries connectionQueries = connectionQueriesProvider.getIfAvailable();
-        return connectionQueries == null
-                ? Optional.empty()
-                : connectionQueries.findActive(workspaceId, IntegrationKind.GITHUB);
-    }
-
-    private void runLifecycleJob(
-            long workspaceId,
-            ConnectionQueries.ConnectionSnapshot connection,
-            SyncJobType type,
-            Consumer<SyncJobHandle> body) {
+    private void runLifecycleJob(long workspaceId, long connectionId, SyncJobType type, Consumer<SyncJobHandle> body) {
         SyncJobService syncJobService = syncJobServiceProvider.getIfAvailable();
         if (syncJobService == null) {
             log.warn("Skipped lifecycle sync: reason=syncJobServiceUnavailable, workspaceId={}", workspaceId);
@@ -147,7 +138,7 @@ public class GitHubWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
         try {
             syncJobService.run(
                     new SyncJobRequest(
-                            workspaceId, connection.id(), IntegrationKind.GITHUB, type, SyncJobTrigger.LIFECYCLE, null),
+                            workspaceId, connectionId, IntegrationKind.GITHUB, type, SyncJobTrigger.LIFECYCLE, null),
                     body);
         } catch (SyncJobConflictException e) {
             log.info(
@@ -168,17 +159,16 @@ public class GitHubWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
     }
 
     private void syncTarget(SyncTargetProvider.SyncTarget target) {
-        ConnectionQueries connectionQueries = connectionQueriesProvider.getIfAvailable();
+        var active = activeSourcesProvider.getIfAvailable();
         SyncJobService syncJobService = syncJobServiceProvider.getIfAvailable();
-        if (connectionQueries == null || syncJobService == null) {
+        if (active == null || syncJobService == null) {
             log.warn(
                     "Skipped single-target sync: reason=controlPlaneUnavailable, workspaceId={}, syncTargetId={}",
                     target.scopeId(),
                     target.id());
             return;
         }
-        Optional<ConnectionQueries.ConnectionSnapshot> connection =
-                connectionQueries.findActive(target.scopeId(), IntegrationKind.GITHUB);
+        var connection = active.findActiveId(target.scopeId(), kind());
         if (connection.isEmpty()) {
             log.debug(
                     "Skipped single-target sync: reason=noActiveConnection, workspaceId={}, syncTargetId={}",
@@ -190,7 +180,7 @@ public class GitHubWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
             syncJobService.run(
                     new SyncJobRequest(
                             target.scopeId(),
-                            connection.get().id(),
+                            connection.get(),
                             IntegrationKind.GITHUB,
                             SyncJobType.INITIAL,
                             SyncJobTrigger.LIFECYCLE,

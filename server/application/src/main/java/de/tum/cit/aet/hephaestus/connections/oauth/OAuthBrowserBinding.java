@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;

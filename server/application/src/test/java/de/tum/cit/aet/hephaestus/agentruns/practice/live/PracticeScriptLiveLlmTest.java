@@ -541,7 +541,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         String head = change.path("head_sha").asString();
         Repository repository = new Repository();
         repository.setNativeId(System.nanoTime());
-        repository.setProvider(ensureGitHubProvider());
+        repository.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         repository.setName("fixture");
         repository.setNameWithOwner("test/fixture");
         repository.setHtmlUrl("https://github.com/test/fixture");

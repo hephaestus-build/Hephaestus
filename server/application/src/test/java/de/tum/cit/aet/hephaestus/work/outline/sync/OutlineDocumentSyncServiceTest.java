@@ -19,22 +19,25 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineClientModels;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitedException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.connections.outline.connect.OutlineConnectionResolver;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
@@ -102,8 +105,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private static final long WORKSPACE = 42L;
     private static final long CONNECTION = 7L;
     private static final String SERVER_URL = "https://outline.example.test";
-    private static final Grant REF =
-            new Grant(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", CONNECTION), SERVER_URL, 3L, 7L);
+    private static final Grant REF = new Grant(
+            WORKSPACE, "team-1", SERVER_URL, new ConnectionGrant(CONNECTION, IntegrationKind.OUTLINE, 3L, 7L));
     private static final String COLLECTION_ID = "col-1";
     private static final String COLLECTION_ID_B = "col-2";
     private static final Instant T1 = Instant.parse("2026-01-01T00:00:00Z");
@@ -114,6 +117,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @Mock
     private CredentialReader credentials;
+
+    @Mock
+    private ConnectionGrants grants;
 
     @Mock
     private WorkspaceLocks workspaces;
@@ -151,7 +157,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
-        var access = new OutlineConnectionResolver(connections, credentials, workspaces);
+        var access = new OutlineConnectionResolver(connections, grants, credentials, workspaces);
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
@@ -171,13 +177,12 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connection.getInstanceKey()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION);
-        lenient().when(connection.getLifecycleGeneration()).thenReturn(3L);
+        lenient().when(connection.grant()).thenReturn(REF.connection());
         lenient().when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(connection.getCredentialsGeneration()).thenReturn(7L);
         lenient().when(workspaces.holdActive(WORKSPACE)).thenReturn(true);
         lenient()
-                .when(connections.findAndLockLifecycleConnection(CONNECTION, WORKSPACE))
-                .thenReturn(Optional.of(CONNECTION));
+                .when(grants.hold(WORKSPACE, REF.connection()))
+                .thenReturn(Optional.of(new HeldConnection(REF.connection(), 1L)));
         lenient()
                 .when(connection.getConfig())
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, "sub-1", "secret", Set.of()));
@@ -323,11 +328,15 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .build());
     }
 
+    private static ConnectionGrant generations(long lifecycle, long credential) {
+        return new ConnectionGrant(CONNECTION, IntegrationKind.OUTLINE, lifecycle, credential);
+    }
+
     @Test
     void shouldRejectAnotherRowForTheSameTeamThroughTheManualRunner() {
         var scheduler = new OutlineDocumentSyncScheduler(
                 mock(ConnectionQueries.class),
-                new OutlineConnectionResolver(connections, credentials, workspaces),
+                new OutlineConnectionResolver(connections, grants, credentials, workspaces),
                 service(10),
                 collectionRepository,
                 mock(SyncJobService.class));
@@ -356,7 +365,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void shouldStopBeforeTheNextProviderReadWhenTheKeyChangesDuringEnumeration() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenAnswer(call -> {
-            when(connection.getCredentialsGeneration()).thenReturn(8L);
+            when(connection.grant()).thenReturn(generations(3L, 8L));
             return List.of(meta("doc-1", T2));
         });
         var sync = service(10);
@@ -369,14 +378,13 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void shouldRejectAnEarlierGrantBeforeReadingTheReplacementCredential() {
         var sync = service(10);
-        when(connection.getCredentialsGeneration()).thenReturn(8L);
+        when(connection.grant()).thenReturn(generations(3L, 8L));
         sync.refreshDocument(REF, "documents.delete", "doc-1");
 
-        when(connection.getCredentialsGeneration()).thenReturn(7L);
-        when(connection.getLifecycleGeneration()).thenReturn(5L);
+        when(connection.grant()).thenReturn(generations(5L, 7L));
         sync.refreshCollectionCatalog(REF, "collections.delete", COLLECTION_ID);
 
-        when(connection.getLifecycleGeneration()).thenReturn(3L);
+        when(connection.grant()).thenReturn(REF.connection());
         when(connection.getConfig())
                 .thenReturn(
                         new ConnectionConfig.OutlineConfig("https://other.example.test", "sub-1", "secret", Set.of()));
@@ -1135,7 +1143,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenReturn(List.of());
         when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(1_000L);
         when(documentRepository.findEvictionCandidates(WORKSPACE, 1000)).thenAnswer(invocation -> {
-            when(connection.getCredentialsGeneration()).thenReturn(8L);
+            when(connection.grant()).thenReturn(generations(3L, 8L));
             return List.of(new Object[][] {{11L, 1_000L}});
         });
 

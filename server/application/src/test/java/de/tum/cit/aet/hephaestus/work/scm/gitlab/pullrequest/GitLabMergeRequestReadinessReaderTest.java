@@ -200,8 +200,7 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
                         "https://gitlab.fixture.invalid",
                         Duration.ofSeconds(30),
                         Duration.ofSeconds(60),
-                        Duration.ZERO,
-                        Duration.ofMinutes(5)),
+                        Duration.ZERO),
                 mock(GitLabApprovalClient.class));
 
         assertThat(reader.read(1L, "hephaestustest/demo-repository", 4)).isNull();

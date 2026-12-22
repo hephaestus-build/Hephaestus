@@ -135,6 +135,13 @@ Under `ADMIN_ONLY`, **GitHub installations** lists each new installation:
 - **Decline** keeps the installation in the list.
   An instance admin can adopt it later.
 
+Under both values, a new installation waits if an admin disconnected GitHub from the workspace of the same GitHub account.
+An admin of that workspace can connect GitHub again there.
+If GitHub does not return to Hephaestus, uninstall the App on GitHub and then connect again.
+If an instance admin adopts the installation instead, it gets another workspace.
+A disconnect from before the upgrade to this release has no record of the GitHub account.
+Under `SELF_SERVICE`, a new installation of that account can then create its own workspace.
+
 Adopt and decline need a recent sign-in.
 The audit log records each decision with the installation ID.
 To undo an adoption, delete the workspace.

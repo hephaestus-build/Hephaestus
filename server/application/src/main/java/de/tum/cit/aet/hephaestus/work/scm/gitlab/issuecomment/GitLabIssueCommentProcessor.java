@@ -95,7 +95,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         if (repository == null
                 || providerId == null
                 || context.scopeId() == null
-                || !Objects.equals(context.provider(), repository.getProvider())
+                || !Objects.equals(context.providerId(), repository.getProviderId())
                 || EventContext.from(context).providerType() != IdentityProviderType.GITLAB
                 || !event.namesParentIn(repository.getNativeId())) {
             log.warn("Skipped GitLab note: reason=unverifiedParent");
@@ -121,7 +121,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         if (parent != null) {
             var path =
                     mr != null ? GitLabItemIdentity.Path.MERGE_REQUEST_WEBHOOK : GitLabItemIdentity.Path.ISSUE_WEBHOOK;
-            if (!Objects.equals(context.provider(), parent.getProvider())
+            if (!Objects.equals(context.providerId(), parent.getProviderId())
                     || identity.refuses(path, repositoryId, number, parent.getNativeId(), nativeId)
                     || parent.getDeletedAt() != null) return null;
         }
@@ -213,7 +213,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
         if (isNew) {
             comment.setNativeId(data.id());
-            comment.setProvider(parent.getProvider());
+            comment.setProviderId(parent.getProviderId());
         }
 
         // A new note always has words, as diff notes do: a stored note with no author and no body reads as erased.
@@ -374,7 +374,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
         if (isNew) {
             comment.setNativeId(attrs.id());
-            comment.setProvider(Objects.requireNonNull(context.provider()));
+            comment.setProviderId(Objects.requireNonNull(context.providerId()));
         }
 
         // A new note always has words, as diff notes do: a stored note with no author and no body reads as erased.
@@ -430,7 +430,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         Repository repository = Objects.requireNonNull(context.repository());
         Issue issue = new Issue();
         issue.setNativeId(dto.id());
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setNumber(dto.iid());
         issue.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         issue.setBody(sanitize(dto.description()));
@@ -456,7 +456,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         Repository repository = Objects.requireNonNull(context.repository());
         PullRequest pr = new PullRequest();
         pr.setNativeId(dto.id());
-        pr.setProvider(repository.getProvider());
+        pr.setProviderId(repository.getProviderId());
         pr.setNumber(dto.iid());
         pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         pr.setBody(sanitize(dto.description()));

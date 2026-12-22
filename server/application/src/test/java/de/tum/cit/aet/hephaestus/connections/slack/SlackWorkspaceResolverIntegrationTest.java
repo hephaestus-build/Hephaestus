@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -84,16 +84,9 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldNameNoWorkspaceForASuspendedConnection() {
-        connect(workspace(), "T-PAUSED", IntegrationState.SUSPENDED);
-
-        assertThat(resolver.resolveWorkspaceId("T-PAUSED")).isEmpty();
-    }
-
-    @Test
-    void shouldNameTheActiveWorkspaceBesideSeveralSuspendedOnes() {
-        connect(workspace(), "T-MANY", IntegrationState.SUSPENDED);
-        connect(workspace(), "T-MANY", IntegrationState.SUSPENDED);
+    void shouldNameTheActiveWorkspaceBesideSeveralDisconnectedOnes() {
+        connect(workspace(), "T-MANY", IntegrationState.UNINSTALLED);
+        connect(workspace(), "T-MANY", IntegrationState.UNINSTALLED);
         Workspace active = workspace();
         connect(active, "T-MANY", IntegrationState.ACTIVE);
 

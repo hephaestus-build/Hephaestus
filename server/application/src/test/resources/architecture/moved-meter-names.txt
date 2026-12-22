@@ -32,9 +32,6 @@ de.tum.cit.aet.hephaestus.reviews.job.ReviewPoolAdmission -> de.tum.cit.aet.heph
 de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
 
-# Connections still holds these meter names in connections.outline.metrics.OutlineMetrics. Move each name to the module that records it.
-de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.outline.metrics.OutlineMetrics
-
 # de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics still holds these meter names in platform.metrics.CoreMetrics. Move each name to the module that records it.
 de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
 de.tum.cit.aet.hephaestus.accounts.mcp.McpToolMetrics -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
@@ -54,12 +51,12 @@ de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock -> de.tum.cit.a
 
 # de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics still holds these meter names in platform.metrics.IntegrationCoreMetrics. Move each name to the module that records it.
 de.tum.cit.aet.hephaestus.connections.connection.CredentialRotationService -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairDispatcher -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairMetrics -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.consumer.IntegrationMessageMeters -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.consumer.IntegrationPoisonHandler -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventBacklogSampler -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
-de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateNonceCleanupJob -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairMetrics -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageMeters -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.inbox.IntegrationPoisonHandler -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventBacklogSampler -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
+de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceCleanupJob -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
 de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
 de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics
 de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter -> de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics

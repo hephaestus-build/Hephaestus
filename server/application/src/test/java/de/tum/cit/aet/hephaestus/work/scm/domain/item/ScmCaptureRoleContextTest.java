@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExactPersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
@@ -50,6 +51,7 @@ class ScmCaptureRoleContextTest extends BaseUnitTest {
                 .withBean(ScmCaptureContributors.class, () -> mock(ScmCaptureContributors.class))
                 .withBean(RepositoryRepository.class, () -> mock(RepositoryRepository.class))
                 .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
+                .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
                 .withBean(AccountDirectory.class, () -> mock(AccountDirectory.class))
                 .withBean(ItemEventService.class, () -> mock(ItemEventService.class))
                 .withBean(PersonDataWriteFence.class, () -> mock(PersonDataWriteFence.class))

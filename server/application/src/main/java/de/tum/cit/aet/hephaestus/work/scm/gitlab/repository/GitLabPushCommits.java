@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
@@ -135,13 +135,13 @@ class GitLabPushCommits {
             RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
             gitRepositoryManager.ensureRepository(key, cloneUrl, token);
 
-            Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+            Long providerId = repository.getProviderId();
             var origin = new CommitDetailsPersister.Origin(
                     scopeId,
                     DataSource.WEBHOOK,
                     IdentityProviderType.GITLAB,
                     sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, repository.getNameWithOwner(), sha),
-                    email -> authorResolver.resolveByEmail(email, providerId));
+                    email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB));
             gitRepositoryManager.forEachCommitInRange(
                     key,
                     isInitialPush(beforeSha) ? null : beforeSha,

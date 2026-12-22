@@ -6,8 +6,8 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -250,7 +250,7 @@ public class CommitAuthorEnrichmentService {
         int enriched = 0;
 
         for (String email : unresolvedAuthorEmails) {
-            Long userId = authorResolver.resolveByEmail(email, providerId);
+            Long userId = authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB);
             if (userId != null) {
                 int updated = commitRepository.bulkUpdateAuthorIdFromStoredEmail(email, repositoryId, userId);
                 enriched += updated;
@@ -259,7 +259,7 @@ public class CommitAuthorEnrichmentService {
         }
 
         for (String email : unresolvedCommitterEmails) {
-            Long userId = authorResolver.resolveByEmail(email, providerId);
+            Long userId = authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB);
             if (userId != null) {
                 int updated = commitRepository.bulkUpdateCommitterIdFromStoredEmail(email, repositoryId, userId);
                 enriched += updated;

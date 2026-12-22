@@ -270,7 +270,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         var organization = new Organization();
         organization.setNativeId(own + 940_000L);
         organization.setLogin("org-" + own);
-        organization.setProvider(provider);
+        organization.setProviderId(Objects.requireNonNull(provider.getId()));
         long organizationId = organizations.save(organization).getId();
         var transaction = new TransactionTemplate(transactions);
 

@@ -1,22 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
+import de.tum.cit.aet.hephaestus.connections.api.SignedState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubUserAuthorizationException;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationReconnection;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,17 +45,20 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
     private static final String SETUP_ACTION_INSTALL = "install";
 
     private final GitHubProperties.App app;
-    private final OAuthStateService oauthStateService;
+    private final OAuthStates oauthStates;
     private final GitHubAppUserAuthorizationClient userAuthorization;
     private final ScmWorkspaceContentEraser contentEraser;
+    private final GitHubInstallationReconnection reconnection;
 
     public GitHubConnectionStrategy(
             GitHubProperties gitHubProperties,
-            OAuthStateService oauthStateService,
+            OAuthStates oauthStates,
             GitHubAppUserAuthorizationClient userAuthorization,
-            ScmWorkspaceContentEraser contentEraser) {
+            ScmWorkspaceContentEraser contentEraser,
+            GitHubInstallationReconnection reconnection) {
+        this.reconnection = reconnection;
         this.app = gitHubProperties.app();
-        this.oauthStateService = oauthStateService;
+        this.oauthStates = oauthStates;
         this.userAuthorization = userAuthorization;
         this.contentEraser = contentEraser;
     }
@@ -75,13 +79,13 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
             throw new IllegalStateException(
                     "We could not verify the GitHub App installation because its sign-in is not set up on this instance. Ask your instance operator to set it up.");
         }
-        String state = oauthStateService.issue(request.workspaceId(), IntegrationKind.GITHUB, request.actorAccountId());
+        SignedState state = oauthStates.issue(request.workspaceId(), IntegrationKind.GITHUB, request.actorAccountId());
         String separator = installationUrl.contains("?") ? "&" : "?";
         URI vendorUrl = URI.create(installationUrl
                 + separator
                 + CALLBACK_PARAM_STATE
                 + "="
-                + URLEncoder.encode(state, StandardCharsets.UTF_8));
+                + URLEncoder.encode(state.value(), StandardCharsets.UTF_8));
         return new ConnectInitiation.RedirectToVendor(vendorUrl, state);
     }
 
@@ -135,6 +139,20 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
         }
     }
 
+    @Override
+    public void holdForCompletion(IntegrationRef target) {
+        reconnection.hold(installationId(target));
+    }
+
+    @Override
+    public void afterCompletion(IntegrationRef target) {
+        reconnection.connected(installationId(target), target.workspaceId());
+    }
+
+    private static long installationId(IntegrationRef target) {
+        return Long.parseLong(Objects.requireNonNull(target.instanceKey()));
+    }
+
     private ConnectFinalization verify(IntegrationRef ref, long installationId, String code) {
         String userToken = userAuthorization.exchangeCode(code);
         Optional<UserInstallation> installation =
@@ -159,9 +177,7 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
                     + (login == null ? "" : login + " ")
                     + "can connect its installation.");
         }
-        ConnectionConfig.GitHubAppConfig config =
-                new ConnectionConfig.GitHubAppConfig(installationId, app.id(), login, null, Set.of());
-        return new ConnectFinalization.Completed(Long.toString(installationId), null, login, config);
+        return ConnectFinalization.Completed.ofGitHubInstallation(installationId, app.id(), login);
     }
 
     /**

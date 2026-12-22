@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryAvailabilityProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import java.util.EnumMap;
 import java.util.Map;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -54,13 +53,13 @@ public class GitHubCommitBackfillService {
         String token = resolveToken(syncTarget);
         gitRepositoryManager.ensureRepository(key, cloneUrl, token);
 
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
         var origin = new CommitDetailsPersister.Origin(
                 scopeId,
                 DataSource.GRAPHQL_SYNC,
                 IdentityProviderType.GITHUB,
                 sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
-                email -> authorResolver.resolveByEmail(email, providerId));
+                email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB));
         Map<Outcome, Integer> outcomes = new EnumMap<>(Outcome.class);
         gitRepositoryManager.forEachMissingCommit(
                 key,

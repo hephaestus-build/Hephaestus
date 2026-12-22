@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 import com.slack.api.Slack;
 import com.slack.api.util.http.SlackHttpClient;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

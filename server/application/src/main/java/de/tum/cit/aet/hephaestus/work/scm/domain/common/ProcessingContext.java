@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.common;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import java.time.Instant;
 import java.util.UUID;
@@ -34,7 +34,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param scopeId The scope this data belongs to
  * @param repository The repository being processed (JPA entity - transaction required)
- * @param provider The git provider instance (e.g., github.com, gitlab.lrz.de)
+ * @param providerId The provider instance that scopes native IDs
+ * @param providerType The kind known to the sync or webhook adapter
  * @param observedAt When Hephaestus received what is processed: when the inbox stored the webhook,
  *     or when a sync asked for the page. Issue, pull request, merge request and milestone processing compare this
  *     time.
@@ -49,86 +50,90 @@ import org.jspecify.annotations.Nullable;
 public record ProcessingContext(
         @Nullable Long scopeId,
         @Nullable Repository repository,
-        @Nullable IdentityProvider provider,
+        @Nullable Long providerId,
+        @Nullable IdentityProviderType providerType,
         Instant observedAt,
         String correlationId,
         @Nullable String webhookAction,
         DataSource source,
         @Nullable Long actorUserId) {
-    public ProcessingContext(
-            @Nullable Long scopeId,
-            @Nullable Repository repository,
-            @Nullable IdentityProvider provider,
-            Instant observedAt,
-            String correlationId,
-            @Nullable String webhookAction,
-            DataSource source) {
-        this(scopeId, repository, provider, observedAt, correlationId, webhookAction, source, null);
-    }
-
     /** The same processing, of what Hephaestus received at {@code observedAt}. */
     public ProcessingContext withObservedAt(Instant observedAt) {
         return new ProcessingContext(
-                scopeId, repository, provider, observedAt, correlationId, webhookAction, source, actorUserId);
+                scopeId,
+                repository,
+                providerId,
+                providerType,
+                observedAt,
+                correlationId,
+                webhookAction,
+                source,
+                actorUserId);
     }
 
     /** The webhook sender is not necessarily the developer whose work is reviewed. */
     public ProcessingContext withActorUserId(@Nullable Long actorUserId) {
         return new ProcessingContext(
-                scopeId, repository, provider, observedAt, correlationId, webhookAction, source, actorUserId);
-    }
-
-    /**
-     * Returns the provider's database ID for use in upsert queries.
-     */
-    public @Nullable Long providerId() {
-        return provider != null ? provider.getId() : null;
+                scopeId,
+                repository,
+                providerId,
+                providerType,
+                observedAt,
+                correlationId,
+                webhookAction,
+                source,
+                actorUserId);
     }
 
     /**
      * Creates a context for scheduled sync operations.
      */
-    public static ProcessingContext forSync(@Nullable Long scopeId, @Nullable Repository repository) {
+    public static ProcessingContext forSync(
+            @Nullable Long scopeId, @Nullable Repository repository, IdentityProviderType type) {
         return new ProcessingContext(
                 scopeId,
                 repository,
-                repository != null ? repository.getProvider() : null,
+                repository != null ? repository.getProviderId() : null,
+                repository != null && repository.getProviderId() != null ? type : null,
                 Instant.now(),
                 UUID.randomUUID().toString(),
                 null,
-                DataSource.GRAPHQL_SYNC);
+                DataSource.GRAPHQL_SYNC,
+                null);
     }
 
     /**
      * Creates a context for sync operations that are not repository-scoped
      * (e.g., organization-level project sync, team sync).
      */
-    public static ProcessingContext forSync(@Nullable Long scopeId, IdentityProvider provider) {
+    public static ProcessingContext forSync(@Nullable Long scopeId, Long providerId, IdentityProviderType type) {
         return new ProcessingContext(
-                scopeId, null, provider, Instant.now(), UUID.randomUUID().toString(), null, DataSource.GRAPHQL_SYNC);
+                scopeId,
+                null,
+                providerId,
+                type,
+                Instant.now(),
+                UUID.randomUUID().toString(),
+                null,
+                DataSource.GRAPHQL_SYNC,
+                null);
     }
 
     /**
      * Creates a context for webhook event processing.
      */
-    public static ProcessingContext forWebhook(@Nullable Long scopeId, Repository repository, String action) {
+    public static ProcessingContext forWebhook(
+            @Nullable Long scopeId, Repository repository, String action, IdentityProviderType type) {
         return new ProcessingContext(
                 scopeId,
                 repository,
-                repository != null ? repository.getProvider() : null,
+                repository != null ? repository.getProviderId() : null,
+                repository != null && repository.getProviderId() != null ? type : null,
                 Instant.now(),
                 UUID.randomUUID().toString(),
                 action,
-                DataSource.WEBHOOK);
-    }
-
-    /**
-     * Creates a context for webhook events that are not repository-scoped
-     * (e.g., organization-level project events).
-     */
-    public static ProcessingContext forWebhook(@Nullable Long scopeId, IdentityProvider provider, String action) {
-        return new ProcessingContext(
-                scopeId, null, provider, Instant.now(), UUID.randomUUID().toString(), action, DataSource.WEBHOOK);
+                DataSource.WEBHOOK,
+                null);
     }
 
     /**

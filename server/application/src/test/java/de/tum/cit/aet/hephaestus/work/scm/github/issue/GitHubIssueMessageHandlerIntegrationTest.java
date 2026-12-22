@@ -284,10 +284,7 @@ class GitHubIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(context.actorUserId())
                     .isNotNull()
                     .isNotEqualTo(Objects.requireNonNull(issue.getAuthor()).getId());
-            assertThat(userRepository.findByNativeIdAndProviderId(
-                            987654321L,
-                            Objects.requireNonNull(Objects.requireNonNull(testRepository.getProvider())
-                                    .getId())))
+            assertThat(userRepository.findByNativeIdAndProviderId(987654321L, testRepository.getProviderId()))
                     .map(user -> user.getId())
                     .contains(context.actorUserId());
         }
@@ -308,10 +305,7 @@ class GitHubIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
                     assigned.issueType(),
                     assigned.changes()));
             Long actorId = userRepository
-                    .findByNativeIdAndProviderId(
-                            987654321L,
-                            Objects.requireNonNull(Objects.requireNonNull(testRepository.getProvider())
-                                    .getId()))
+                    .findByNativeIdAndProviderId(987654321L, testRepository.getProviderId())
                     .orElseThrow()
                     .getId();
             assertThat(Objects.requireNonNull(eventListener
@@ -374,7 +368,7 @@ class GitHubIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
             parent.setTitle("Epic");
             parent.setState(Issue.State.OPEN);
             parent.setRepository(testRepository);
-            parent.setProvider(child.getProvider());
+            parent.setProviderId(child.getProviderId());
             parent.setSubIssuesTotal(3);
             parent.setSubIssuesCompleted(2);
             parent.setSubIssuesPercentCompleted(66);
@@ -427,7 +421,7 @@ class GitHubIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
             issueToDelete.setState(Issue.State.OPEN);
             issueToDelete.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/issues/23");
             issueToDelete.setRepository(testRepository);
-            issueToDelete.setProvider(gitProvider);
+            issueToDelete.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             issueRepository.save(issueToDelete);
 
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 23))
@@ -839,7 +833,7 @@ class GitHubIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID);
         org.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching fixture data
@@ -854,7 +848,7 @@ class GitHubIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setUpdatedAt(Instant.now());
         repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
-        repo.setProvider(gitProvider);
+        repo.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(repo);
 
         // Create workspace

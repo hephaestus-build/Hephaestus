@@ -10,6 +10,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -157,7 +158,7 @@ public class GitHubIssueCommentSyncService {
             return SyncResult.completed(0);
         }
 
-        // A caller can carry the issue across page transactions. Its provider proxy belongs to the old session, so
+        // A caller can carry the issue across page transactions. Its repository can be a proxy of the old session, so
         // the name comes from the stored repository, and the write builds its context from it again.
         Long repositoryId = Objects.requireNonNull(issue.getRepository().getId());
         String nameWithOwner = repositoryRepository
@@ -360,7 +361,7 @@ public class GitHubIssueCommentSyncService {
         Repository repository = repositoryRepository
                 .findByIdWithOrganization(repositoryId)
                 .orElseThrow(() -> new IllegalStateException("Repository no longer exists during comment sync"));
-        ProcessingContext context = ProcessingContext.forSync(scopeId, repository);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
         int stored = 0;
         for (var graphQlComment : comments) {
             GitHubCommentDTO dto = GitHubCommentDTO.fromIssueComment(graphQlComment);

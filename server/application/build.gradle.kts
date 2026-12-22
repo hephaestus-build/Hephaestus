@@ -783,8 +783,7 @@ tasks.jacocoTestCoverageVerification {
             includes =
                 listOf(
                     "de.tum.cit.aet.hephaestus.connections.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.scm.github.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab",
                     "de.tum.cit.aet.hephaestus.work.outline.webhook",
                     "de.tum.cit.aet.hephaestus.agentruns.context",
                     "de.tum.cit.aet.hephaestus.mentor.context",
@@ -792,6 +791,24 @@ tasks.jacocoTestCoverageVerification {
                     "de.tum.cit.aet.hephaestus.work.context",
                     "de.tum.cit.aet.hephaestus.mentor.context.providers",
                     "de.tum.cit.aet.hephaestus.reviews.context.providers",
+                )
+            limit {
+                counter = "BRANCH"
+                value = "COVEREDRATIO"
+                minimum = "0.70".toBigDecimal()
+            }
+        }
+        // The floor of a whole package also counts the classes beside these.
+        // This one names the classes that receive, parse or verify a delivery.
+        rule {
+            element = "CLASS"
+            includes =
+                listOf(
+                    "de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubject*",
+                    "de.tum.cit.aet.hephaestus.connections.scm.github.GitHubWebhook*",
+                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController",
+                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential*",
+                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubject*",
                 )
             limit {
                 counter = "BRANCH"
@@ -861,13 +878,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidator",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuard",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy",
-            "de.tum.cit.aet.hephaestus.connections.oauth.state.HmacOAuthStateService",
+            "de.tum.cit.aet.hephaestus.connections.oauth.HmacOAuthStateService",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicy",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidator",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
             "de.tum.cit.aet.hephaestus.connections.connection.EncryptionContext",
-            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential",
+            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential",
         )
     )
     targetTests.set(
@@ -875,13 +892,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidatorTest",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuardTest",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicyTest",
-            "de.tum.cit.aet.hephaestus.connections.oauth.state.HmacOAuthStateServiceTest",
+            "de.tum.cit.aet.hephaestus.connections.oauth.HmacOAuthStateServiceTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicyTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidatorTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookieTest",
             "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
             "de.tum.cit.aet.hephaestus.connections.connection.EncryptionContextTest",
-            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredentialTest",
+            "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredentialTest",
         )
     )
 }

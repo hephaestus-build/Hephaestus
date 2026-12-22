@@ -21,10 +21,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -107,7 +107,10 @@ class WorkspaceProvisioningServiceTest {
     private MembershipService workspaceMembershipService;
 
     @Mock
-    private ConnectionService connectionService;
+    private ConnectWorkspace connect;
+
+    @Mock
+    private ConnectionSources sources;
 
     private WorkspaceProvisioningService provisioningService;
     private WorkspaceSlugService workspaceSlugs;
@@ -142,7 +145,8 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                connectionService,
+                connect,
+                sources,
                 List.of(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
@@ -197,14 +201,7 @@ class WorkspaceProvisioningServiceTest {
         verify(workspaceMembershipService).createMembership(workspace, 199L, Membership.WorkspaceRole.ADMIN);
         verify(workspaceService).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
 
-        verify(connectionService)
-                .provisionPatConnection(
-                        eq(workspace),
-                        eq(IntegrationKind.GITHUB),
-                        eq("pat"),
-                        any(ConnectionConfig.GitHubPatConfig.class),
-                        eq("pat-token"),
-                        anyString());
+        verify(connect).withGitHubToken(eq(1L), eq("aet-org"), isNull(), eq("pat-token"), anyString());
         assertThat(workspace.getId()).isEqualTo(1L);
     }
 
@@ -231,7 +228,8 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                connectionService,
+                connect,
+                sources,
                 List.of(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
@@ -379,7 +377,8 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                connectionService,
+                connect,
+                sources,
                 List.of(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
@@ -390,7 +389,8 @@ class WorkspaceProvisioningServiceTest {
                 List.of());
         when(workspaceRepository.findAllByAccountLoginIgnoreCase("hephaestustest"))
                 .thenReturn(List.of(gitlabWorkspace, githubDuplicate));
-        when(connectionService.findActive(10L, IntegrationKind.GITLAB)).thenReturn(Optional.of(mock(Connection.class)));
+        when(sources.findActiveGitLab(10L))
+                .thenReturn(Optional.of(new GitLabSource(5L, 42L, "https://gitlab.lrz.de", false, false, false)));
 
         provisioningService.bootstrapDefaultGitLabPatWorkspace();
 
@@ -566,7 +566,8 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                connectionService,
+                connect,
+                sources,
                 List.of(),
                 endpoints,
                 WebClient.builder(),

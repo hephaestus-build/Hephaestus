@@ -108,6 +108,7 @@ it("has Get started read the workspace setup and its provider again after GitLab
 					connected: true,
 					connectionId: 7,
 					connectionState: "ACTIVE",
+					connectionEtag: '"5"',
 				},
 			]),
 		),
@@ -124,7 +125,10 @@ it("has Get started read the workspace setup and its provider again after GitLab
 		http.get("*/workspaces/:slug/repositories/selection", () =>
 			HttpResponse.json({ repositorySelection: "ALL" }),
 		),
-		http.patch("*/workspaces/:slug/connections/:id/status", () => HttpResponse.json({})),
+		http.delete(
+			"*/workspaces/:slug/connections/:id",
+			() => new HttpResponse(null, { status: 204 }),
+		),
 	);
 
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -144,7 +148,8 @@ it("has Get started read the workspace setup and its provider again after GitLab
 	await waitFor(() => expect(result.current.gitLabDisconnectProps).toBeDefined());
 
 	await act(async () => {
-		await result.current.gitLabDisconnectProps?.onDisconnect();
+		const props = result.current.gitLabDisconnectProps;
+		await props?.onDisconnect(props.target);
 	});
 
 	await screen.findByText("GitLab disconnected");

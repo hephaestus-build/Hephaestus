@@ -10,9 +10,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -118,7 +120,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
 
         lenient()
                 .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))
-                .thenReturn(ProcessingContext.forWebhook(1L, setupRepository(), "create"));
+                .thenReturn(ProcessingContext.forWebhook(1L, setupRepository(), "create", IdentityProviderType.GITLAB));
     }
 
     @Test
@@ -156,8 +158,8 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
         @Test
         void shouldNotWriteWhenTheParentCannotBeResolved() throws IOException {
             GitLabNoteEventDTO event = createMergeRequestNoteEvent("create", false, false, null);
-            ProcessingContext context =
-                    new ProcessingContext(1L, null, null, Instant.now(), "test", "create", DataSource.WEBHOOK);
+            ProcessingContext context = new ProcessingContext(
+                    1L, null, null, null, Instant.now(), "test", "create", DataSource.WEBHOOK, null);
             when(contextResolver.resolve(eq(PROJECT_PATH), any(), any())).thenReturn(context);
 
             handler.onMessage(mockMessage(event));
@@ -212,7 +214,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
             author.setLogin("ab12cde");
             PullRequest mergeRequest = new PullRequest();
             mergeRequest.setNativeId(334047L);
-            mergeRequest.setProvider(repository.getProvider());
+            mergeRequest.setProviderId(repository.getProviderId());
             when(userService.findOrCreateUser(any(GitLabWebhookUser.class), eq(1L)))
                     .thenReturn(author);
             when(issueCommentProcessor.resolveParent(eq(event), any())).thenReturn(mergeRequest);
@@ -225,7 +227,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
                             eq(author),
                             eq(new GitLabReviewReconciler.SystemNote(
                                     body, Instant.parse("2026-01-31T18:03:37Z"), "gid://gitlab/Note/4406174", true)),
-                            eq(repository.getProvider()));
+                            eq(repository.getProviderId()));
             verify(issueCommentProcessor, never()).processNote(any(), any(), any());
         }
 
@@ -385,7 +387,7 @@ class GitLabNoteMessageHandlerTest extends BaseUnitTest {
         repo.setNameWithOwner(PROJECT_PATH);
         IdentityProvider provider = new IdentityProvider();
         provider.setId(1L);
-        repo.setProvider(provider);
+        repo.setProviderId(Objects.requireNonNull(provider.getId()));
         return repo;
     }
 

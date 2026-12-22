@@ -27,7 +27,7 @@ import org.springframework.modulith.NamedInterface;
  * native {@code @JdbcTypeCode(SqlTypes.JSON)} on {@code Connection.config}; Jackson 3
  * deserialises the discriminator below back into the right record subtype.
  */
-@NamedInterface("spi")
+@NamedInterface(name = "api", propagate = false)
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
     @JsonSubTypes.Type(value = ConnectionConfig.GitHubAppConfig.class, name = "GITHUB_APP"),
@@ -55,6 +55,23 @@ public sealed interface ConnectionConfig
         };
     }
 
+    /** The provider's own ID of the one group that the connection follows, or null for a kind without one. */
+    default @Nullable Long followedGroupId() {
+        return this instanceof ConnectionConfig.GitLabConfig c ? c.gitlabGroupId() : null;
+    }
+
+    /** Whether an admin enters the token of this connection. The others get their access from the provider. */
+    default boolean takesPastedToken() {
+        return switch (this) {
+            case GitHubPatConfig ignored -> true;
+            case GitLabConfig ignored -> true;
+            case OutlineConfig ignored -> true;
+            case GitHubAppConfig ignored -> false;
+            case SlackConfig ignored -> false;
+            case FigmaConfig ignored -> false;
+        };
+    }
+
     default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
         return PersonSourceNamespace.from(kind.name(), configuredUrl());
     }
@@ -70,6 +87,11 @@ public sealed interface ConnectionConfig
         public Set<String> enabledStreams() {
             return Set.of();
         }
+    }
+
+    /** The same source and scope with a new credential. */
+    default ConnectionConfig reconnected() {
+        return this;
     }
 
     default ConnectionConfig updatedBy(UnaryOperator<ConnectionConfig> mutator) {
@@ -293,6 +315,12 @@ public sealed interface ConnectionConfig
                     failure);
         }
 
+        /** The new token has no health history and must not take over a group hook pending removal. */
+        @Override
+        public GitLabConfig reconnected() {
+            return withTokenMetadata(null).withGitlabWebhookId(null);
+        }
+
         public GitLabConfig withTokenMetadata(@Nullable GitLabTokenMetadata metadata) {
             return new GitLabConfig(
                     serverUrl,
@@ -411,11 +439,13 @@ public sealed interface ConnectionConfig
             return new GitLabProjectExclusions(ids, receipts);
         }
 
-        /** Keeps the project excluded and spends its receipt once the retained work is removed. */
-        public GitLabProjectExclusions withoutStopReceipt(long nativeId) {
+        /** Keeps the project excluded with its receipt spent, as it is once the retained work is removed. */
+        public GitLabProjectExclusions stopWithoutReceipt(long nativeId) {
+            Set<Long> ids = new HashSet<>(nativeIds);
+            ids.add(nativeId);
             Map<Long, UUID> receipts = new HashMap<>(stopReceipts);
             receipts.remove(nativeId);
-            return new GitLabProjectExclusions(nativeIds, receipts);
+            return new GitLabProjectExclusions(ids, receipts);
         }
 
         public GitLabProjectExclusions include(long nativeId) {

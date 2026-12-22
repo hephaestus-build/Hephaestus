@@ -42,6 +42,7 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,8 +92,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
             "https://gitlab.com",
             Duration.ofSeconds(30),
             Duration.ofSeconds(60),
-            Duration.ofMillis(1), // fast throttle for tests
-            Duration.ofMinutes(5));
+            Duration.ofMillis(1)); // fast throttle for tests
 
     private GitLabCommitMergeRequestLinker linker;
     private Repository repository;
@@ -124,7 +124,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         IdentityProvider provider = new IdentityProvider();
         provider.setId(2L);
         provider.setType(IdentityProviderType.GITLAB);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
     }
 

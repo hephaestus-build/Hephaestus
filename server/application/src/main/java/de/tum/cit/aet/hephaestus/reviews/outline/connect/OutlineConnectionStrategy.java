@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.outline.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient.OutlineIdentity;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineTokenClient;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineTokenClient;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,8 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Outline uses an API-token paste flow (no OAuth round-trip). The admin enters:
  * <ul>
- *   <li>{@code server_url} — Outline Cloud {@code https://app.getoutline.com} or a self-hosted host
- *   <li>{@code token} — an Outline API token (a dedicated bot-user token is recommended)
+ *   <li>the server address — Outline Cloud {@code https://app.getoutline.com} or a self-hosted host
+ *   <li>the token — an Outline API token (a dedicated bot-user token is recommended)
  * </ul>
  *
  * <p>{@link #initiate} validates the token by calling {@code auth.info} through the SSRF-guarded
@@ -48,9 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class OutlineConnectionStrategy implements ConnectionStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionStrategy.class);
-
-    static final String INPUT_SERVER_URL = "server_url";
-    static final String INPUT_TOKEN = "token";
 
     private final OutlineTokenClient outlineApiClient;
     private final OutlineDocumentErasure documentErasure;
@@ -78,21 +76,11 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
 
     @Override
     public ConnectInitiation.Install initiate(InitiateRequest request) {
-        Map<String, String> userInput = request.userInput();
-        if (userInput == null) {
-            throw new InvalidInputException("Outline needs 'server_url' and 'token' to connect.");
-        }
-        String serverUrl = userInput.get(INPUT_SERVER_URL);
-        if (serverUrl == null || serverUrl.isBlank()) {
-            throw new InvalidInputException("The required field “" + INPUT_SERVER_URL + "” is missing.");
-        }
+        String serverUrl = Objects.requireNonNull(request.serverUrl());
+        String token = Objects.requireNonNull(request.token());
         if (!originPolicy.allows(serverUrl)) {
             throw new InvalidInputException(
                     "This Outline address is not approved on this instance. Ask your instance operator to approve it.");
-        }
-        String token = userInput.get(INPUT_TOKEN);
-        if (token == null || token.isBlank()) {
-            throw new InvalidInputException("The required field “" + INPUT_TOKEN + "” is missing.");
         }
         // Validates the token AND the (admin-supplied) server URL through the SSRF guard before anything
         // is persisted. A bad token or unreachable/blocked host throws, surfacing a structured error.

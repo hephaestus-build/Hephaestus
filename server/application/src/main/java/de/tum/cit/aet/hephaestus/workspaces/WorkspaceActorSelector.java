@@ -29,13 +29,11 @@ public class WorkspaceActorSelector {
         }
         Set<Long> onConnectedInstance = sourceConnection
                 .activeInstance(workspaceId)
-                .map(instance -> memberIdsInLinkOrder.stream()
-                        .filter(id -> providers
-                                .actor(id)
-                                .map(actor -> actor.providerType()
-                                                .equals(instance.kind().name())
+                .map(instance -> providers.actors(memberIdsInLinkOrder).values().stream()
+                        .filter(actor ->
+                                actor.providerType().equals(instance.kind().name())
                                         && actor.serverUrl().equals(instance.serverUrl()))
-                                .orElse(false))
+                        .map(GitProviderRegistry.ActorProfile::actorId)
                         .collect(Collectors.toSet()))
                 .orElseGet(Set::of);
         return memberIdsInLinkOrder.stream()

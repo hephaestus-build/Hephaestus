@@ -14,16 +14,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationRepositoryEnumerator;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -137,7 +137,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private RepositorySyncTargets workspaceSyncTargetProvider;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private ScmWorkspaceContentEraser scmWorkspaceContentEraser;
@@ -512,7 +512,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLetAnotherReplicaPauseAndResumeDuringEnumerationAndDiscardTheOldGeneration() throws Exception {
+    void shouldLetAnotherReplicaDisconnectAndReconnectDuringEnumerationAndDiscardTheOldGeneration() throws Exception {
         Workspace workspace = persistWorkspace(RepositorySelection.ALL);
         Repository retained = persistGitHubRepository(93L, "HephaestusTest/retained");
         RepositoryToMonitor monitor = monitorWithScope(workspace, retained.getNameWithOwner(), retained.getNativeId());
@@ -548,31 +548,31 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                     connection.getId()))
                             .isEqualTo(connection.getId());
                 });
-                connectionService.transition(
+                connectionLifecycle.transition(
                         connection,
-                        new ConnectionService.TransitionRequest(
-                                IntegrationState.SUSPENDED,
-                                "SUSPEND",
+                        new ConnectionLifecycle.TransitionRequest(
+                                IntegrationState.UNINSTALLED,
+                                "DISCONNECT",
                                 "SYSTEM",
                                 "test",
                                 UUID.randomUUID().toString(),
-                                "Paused"));
-                Connection suspended =
+                                "Disconnected"));
+                Connection disconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
-                connectionService.transition(
-                        suspended,
-                        new ConnectionService.TransitionRequest(
+                connectionLifecycle.transition(
+                        disconnected,
+                        new ConnectionLifecycle.TransitionRequest(
                                 IntegrationState.ACTIVE,
-                                "RESUME",
+                                "INITIATE",
                                 "SYSTEM",
                                 "test",
                                 UUID.randomUUID().toString(),
-                                "Resumed"));
+                                "Connected again"));
                 gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
-                Connection resumed =
+                Connection reconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
-                assertThat(resumed.getState()).isEqualTo(IntegrationState.ACTIVE);
-                assertThat(resumed.getLifecycleGeneration()).isGreaterThan(generation);
+                assertThat(reconnected.getState()).isEqualTo(IntegrationState.ACTIVE);
+                assertThat(reconnected.getLifecycleGeneration()).isGreaterThan(generation);
             } finally {
                 release.countDown();
             }
@@ -659,9 +659,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Repository mirror = persistGitHubRepository(78L, "HephaestusTest/current");
         RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
         var captured = workspaceSyncTargetProvider
-                .beginRepositoryReads(
-                        workspace.getId(),
-                        Objects.requireNonNull(mirror.getProvider().getId()))
+                .beginRepositoryReads(workspace.getId(), mirror.getProviderId())
                 .forRepository(mirror.getNativeId());
         var queued = new ProvisioningListener.RepositorySnapshot(
                 mirror.getNativeId(), "HephaestusTest/old-path", "old-path", true, captured.requestedAt());
@@ -1014,9 +1012,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(strategy)
                 .eraseLocalData(any());
-        connectionService.disconnect(
+        connectionLifecycle.disconnect(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.UNINSTALLED,
                         "DISCONNECT",
                         "SYSTEM",
@@ -1115,7 +1113,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repositoryRepository.save(repository);
     }
 
@@ -1164,7 +1162,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         return repositoryRepository.saveAndFlush(repository);
     }
 

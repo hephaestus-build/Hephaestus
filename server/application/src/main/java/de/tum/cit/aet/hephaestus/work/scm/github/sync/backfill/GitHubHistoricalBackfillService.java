@@ -8,6 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
@@ -49,7 +50,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
@@ -1125,8 +1126,8 @@ public class GitHubHistoricalBackfillService {
                     .orElseThrow(() -> new IllegalStateException(
                             "Repository not found during backfill processing: id=" + repositoryId));
 
-            ProcessingContext context =
-                    ProcessingContext.forSync(scopeId, repository).withObservedAt(fetchedAt);
+            ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB)
+                    .withObservedAt(fetchedAt);
             int issueCount = 0;
             int commentCount = 0;
             int minNumber = Integer.MAX_VALUE;
@@ -1224,8 +1225,8 @@ public class GitHubHistoricalBackfillService {
                     .orElseThrow(() -> new IllegalStateException(
                             "Repository not found during backfill processing: id=" + repositoryId));
 
-            ProcessingContext context =
-                    ProcessingContext.forSync(scopeId, repository).withObservedAt(fetchedAt);
+            ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB)
+                    .withObservedAt(fetchedAt);
             int prCount = 0;
             int reviewCount = 0;
             int reviewCommentCount = 0;

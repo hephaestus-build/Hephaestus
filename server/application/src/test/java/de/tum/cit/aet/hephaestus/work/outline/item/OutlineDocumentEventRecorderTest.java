@@ -7,9 +7,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -24,8 +24,8 @@ import org.junit.jupiter.api.Test;
 class OutlineDocumentEventRecorderTest extends BaseUnitTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final OutlineAccess access = mock(OutlineAccess.class);
-    private final Grant grant =
-            new Grant(new IntegrationRef(IntegrationKind.OUTLINE, 5L, "team", 71L), "https://wiki.example.com", 2L, 3L);
+    private final Grant grant = new Grant(
+            5L, "team", "https://wiki.example.com", new ConnectionGrant(71L, IntegrationKind.OUTLINE, 2L, 3L));
     private final OutlineDocumentEventRecorder recorder = new OutlineDocumentEventRecorder(items, access);
     private static final Instant AT = Instant.parse("2026-08-07T09:00:00Z");
 

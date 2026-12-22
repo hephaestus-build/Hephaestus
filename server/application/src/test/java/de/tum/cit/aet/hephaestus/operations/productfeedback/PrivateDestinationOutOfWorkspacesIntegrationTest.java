@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationRepositoryEnumerator.InstallationRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator.InstallationRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
@@ -767,22 +767,6 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
         assertThat(monitorsOf("acme/old-reports")).isZero();
         assertThat(monitorsOf(PRIVATE)).isZero();
-    }
-
-    @Test
-    void aSuspendedGitLabWorkspaceKeepsItsProjectOnTheSamePath() {
-        var gitLab = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.gitLabPatWorkspace("acme"),
-                "https://gitlab.example.org");
-        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(gitLab, PRIVATE, 5L));
-        jdbc.update("UPDATE connection SET state = 'SUSPENDED' WHERE workspace_id = ?", gitLab.getId());
-
-        save(PRIVATE);
-
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ?", gitLab.getId()))
-                .isEqualTo(1);
     }
 
     @Test

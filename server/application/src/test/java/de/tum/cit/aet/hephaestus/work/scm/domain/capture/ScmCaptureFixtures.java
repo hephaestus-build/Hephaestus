@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
@@ -34,6 +34,11 @@ public final class ScmCaptureFixtures {
     }
 
     public static ScmCaptureContext context(JsonNode fixture, long workspaceId, boolean issue) {
+        return context(fixture, workspaceId, issue, IntegrationKind.GITHUB);
+    }
+
+    public static ScmCaptureContext context(
+            JsonNode fixture, long workspaceId, boolean issue, IntegrationKind providerKind) {
         long source = fixture.path(issue ? "issue_id" : "pull_request_id").asLong(1);
         long repository = fixture.path("repository_id").asLong(1);
         Long review = fixture.path("review_id").isIntegralNumber()
@@ -70,7 +75,7 @@ public final class ScmCaptureFixtures {
                 review == null ? null : source,
                 null);
         var version = new ItemVersion(fixture.path("itemVersion").asString("fixture"), null);
-        var integration = new IntegrationRef(IntegrationKind.GITHUB, workspaceId, null);
+        var integration = new IntegrationRef(providerKind, workspaceId, null);
         var snapshot = ItemFixtures.snapshot(item, Map.of())
                 .version(version)
                 .integration(integration)
@@ -80,7 +85,7 @@ public final class ScmCaptureFixtures {
                         .noun("Pull request")
                         .number(1)
                         .container("owner/repo")
-                        .integration(IntegrationKind.GITHUB)
+                        .integration(providerKind)
                         .build())
                 .build();
         var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(), "3.1.0", 3);

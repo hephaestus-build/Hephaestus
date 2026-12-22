@@ -20,7 +20,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -109,7 +108,6 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     private GitLabProperties gitLabProperties;
 
     private GitLabDiscussionSyncService service;
-    private IdentityProvider provider;
     private PullRequest pr;
     private User reviewer;
 
@@ -128,12 +126,10 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 gitLabProperties,
                 projectAdmission,
                 pullRequests);
-        provider = new IdentityProvider();
-        provider.setId(PROVIDER_ID);
         pr = new PullRequest();
         pr.setId(343218L);
         pr.setNativeId(343218L);
-        pr.setProvider(provider);
+        pr.setProviderId(PROVIDER_ID);
         reviewer = new User();
         reviewer.setNativeId(90002L);
         reviewer.setLogin("erika.maria.sample");
@@ -176,7 +172,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                                 Instant.parse("2026-04-15T08:23:58.766Z"),
                                 "gid://gitlab/Note/4538627",
                                 false)),
-                        eq(provider));
+                        eq(PROVIDER_ID));
     }
 
     @Test
@@ -251,7 +247,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         Instant requestedAt = Instant.parse("2026-01-31T18:10:00Z");
         Repository repository = new Repository();
         repository.setId(7L);
-        repository.setProvider(provider);
+        repository.setProviderId(PROVIDER_ID);
 
         service.applyThreadResolutions(
                 repository,
@@ -615,11 +611,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 issueCommentProcessor,
                 reviewReconciler,
                 new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ZERO,
-                        Duration.ofMinutes(5)),
+                        "https://gitlab.lrz.de", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 projectAdmission,
                 pullRequests);
     }
@@ -628,7 +620,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         Repository repository = new Repository();
         repository.setId(7L);
         repository.setNameWithOwner(FULL_PATH);
-        repository.setProvider(provider);
+        repository.setProviderId(PROVIDER_ID);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;
     }

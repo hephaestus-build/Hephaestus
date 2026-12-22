@@ -16,12 +16,8 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
     // Connection setup, credential lifecycle, and feedback delivery have separate endpoint contracts.
     private static final Set<String> OTHER_OPERATIONS =
             Set.of("app", "connect", "credentials", "feedback", "workspace");
-    private static final Set<String> TRANSPORT = Set.of(
-            "GitHubGraphQlConfig.java",
-            "GitLabGraphQlConfig.java",
-            "GitLabRateLimitTracker.java",
-            "GitLabTokenService.java",
-            "GitLabWebhookClient.java");
+    private static final Set<String> TRANSPORT =
+            Set.of("GitHubGraphQlConfig.java", "GitLabGraphQlConfig.java", "GitLabRateLimitTracker.java");
     private static final Pattern RAW_REPLY = Pattern.compile("\\b(?:getStatusCode|statusCode|rawStatusCode)\\s*\\("
             + "|\\bWebClientResponseException\\.(?:NotFound|Forbidden|Unauthorized|TooManyRequests)\\b"
             + "|(?i)\\b(?:getFirst|get|header)\\s*\\(\\s*(?:HEADER_(?:RETRY_AFTER|RATE_(?:LIMIT|RESET|REMAINING))"

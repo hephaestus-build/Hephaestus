@@ -12,11 +12,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -237,7 +237,9 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                     var event = new ScmDomainEvent.PullRequestCreated(
                             ScmEventPayload.PullRequestData.from(pr),
                             EventContext.from(ProcessingContext.forSync(
-                                    workspaceId, Objects.requireNonNull(pr.getRepository()))));
+                                    workspaceId,
+                                    Objects.requireNonNull(pr.getRepository()),
+                                    providers.findById(providerId).orElseThrow().getType())));
                     // Dispatch locally so the parent test context does not record the event a second time.
                     context.getBean("applicationEventMulticaster", ApplicationEventMulticaster.class)
                             .multicastEvent(new PayloadApplicationEvent<>(context, event));

@@ -6,9 +6,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +52,23 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
         when(workspace.getStatus()).thenReturn(Workspace.WorkspaceStatus.ACTIVE);
 
         assertThat(adapter.isActive(WS)).isTrue();
+        assertThat(adapter.isActiveTeam(WS)).isTrue();
+    }
+
+    @Test
+    void personalSpacesCannotRunProviderMaintenance() {
+        when(workspaces.findById(WS)).thenReturn(Optional.of(workspace));
+        when(workspace.isPersonal()).thenReturn(true);
+        assertThat(adapter.isActiveTeam(WS)).isFalse();
+    }
+
+    @Test
+    void listsOnlyActiveTeamAccountsForProviderMaintenance() {
+        when(workspaces.findByStatusAndKind(Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM))
+                .thenReturn(List.of(workspace));
+        when(workspace.getId()).thenReturn(WS);
+        when(workspace.getAccountLogin()).thenReturn("group/subgroup");
+        assertThat(adapter.activeSourceAccounts()).containsExactly(new SourceAccount(WS, "group/subgroup"));
     }
 
     @ParameterizedTest
@@ -61,6 +81,7 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
         when(workspace.getStatus()).thenReturn(status);
 
         assertThat(adapter.isActive(WS)).isFalse();
+        assertThat(adapter.isActiveTeam(WS)).isFalse();
     }
 
     @Test
@@ -68,5 +89,6 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
         when(workspaces.findById(WS)).thenReturn(Optional.empty());
 
         assertThat(adapter.isActive(WS)).isFalse();
+        assertThat(adapter.isActiveTeam(WS)).isFalse();
     }
 }

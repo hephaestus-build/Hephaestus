@@ -11,11 +11,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateNonceStore;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -71,6 +74,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -243,7 +247,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         IdentityProvider provider = ensureGitLabProvider();
         Organization org = new Organization();
         org.setNativeId(42L);
-        org.setProvider(provider);
+        org.setProviderId(Objects.requireNonNull(provider.getId()));
         org.setLogin(slug + "-group");
         org.setName("Test Org " + slug);
         org.setCreatedAt(Instant.now());
@@ -267,13 +271,21 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         seedHistory(kept, accountId);
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
+        // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.
+        Connection slack = new Connection(
+                removed,
+                IntegrationKind.SLACK,
+                "T-PURGED",
+                new ConnectionConfig.SlackConfig("T-PURGED", null, null, Set.of()));
+        ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
+        connectionRepository.saveAndFlush(slack);
         seedRemovalRecords(ws, connectionId);
         String nonce = UUID.randomUUID().toString().replace("-", "");
         Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         var binding = new OAuthStateService.StateBinding(ws, IntegrationKind.SLACK, issued, accountId);
         nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId);
         nonces.issue("kept-" + kept.getId(), kept.getId(), IntegrationKind.SLACK, issued, accountId);
-        assertThat(nonces.boundAttempt(nonce, binding).connectionId()).isPositive();
+        assertThat(nonces.boundAttempt(nonce, binding).workspaceId()).isEqualTo(ws);
         jdbcTemplate.update("""
                 INSERT INTO provider_credential_pause(workspace_id, connection_id, credentials_generation, paused_until)
                 SELECT workspace_id, id, credentials_generation, now() + interval '1 hour' FROM connection
