@@ -247,7 +247,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                                 owner.getId(),
                                 intent,
                                 provider.hook(provider.freshId),
-                                ignored -> provider.holding(provider.freshId)));
+                                ignored -> provider.holding(owner, provider.freshId)));
         assertThat(adopted).isFalse();
         List<UUID> cleanup =
                 references.findByWorkspaceIdAndConnection_Id(owner.getWorkspaceId(), owner.getId()).stream()
@@ -279,11 +279,11 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         UUID intent = begin(context, provider, owner, provider.freshId);
         assertThat(captured(context, owner)).extracting(Captured::id).containsExactly(intent);
-        assertThat(hooksOf(owner)).isEqualTo(provider.holding(provider.oldId));
+        assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
         provider.live.add(provider.freshRemoteKey());
         assertThat(complete(context, provider, owner, intent, provider.freshId)).isTrue();
 
-        assertThat(hooksOf(owner)).isEqualTo(provider.holding(provider.freshId));
+        assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.freshId));
         List<Captured> removals = captured(context, owner);
         assertThat(removals)
                 .extracting(removal -> removal.resource().resourceId())
@@ -317,7 +317,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
             assertThat(rows.existsById(intent)).isFalse();
             assertThat(captured(context, owner)).as(state.name()).isEmpty();
-            assertThat(hooksOf(owner)).isEqualTo(provider.holding(provider.oldId));
+            assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
         }
     }
 
@@ -362,7 +362,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(complete(context, provider, owner, newer, newerId)).isTrue();
         assertThat(complete(context, provider, owner, slower, provider.freshId)).isFalse();
 
-        assertThat(hooksOf(owner)).isEqualTo(provider.holding(newerId));
+        assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, newerId));
         assertThat(captured(context, owner))
                 .extracting(removal -> removal.resource().resourceId())
                 .containsExactlyInAnyOrder(provider.oldRemoteKey(), provider.freshRemoteKey());
@@ -385,7 +385,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(complete(context, provider, owner, intent, provider.freshId)).isFalse();
 
-        assertThat(hooksOf(owner)).isEqualTo(provider.holding(provider.oldId));
+        assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
         assertThat(captured(context, owner))
                 .extracting(removal -> removal.resource().resourceId())
                 .containsExactly(provider.freshRemoteKey());
@@ -401,12 +401,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(provider, false, false, IntegrationState.ACTIVE);
         context.transactions()
                 .executeWithoutResult(status -> hooks.replace(
-                        current(owner), provider.holding(provider.oldId), provider.holding(provider.freshId)));
+                        current(owner),
+                        provider.holding(owner, provider.oldId),
+                        provider.holding(owner, provider.freshId)));
 
         assertThatThrownBy(() -> begin(context, provider, owner, provider.freshId + 1))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
-        assertThat(hooksOf(owner)).isEqualTo(provider.holding(provider.freshId));
+        assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.freshId));
         assertThat(captured(context, owner)).isEmpty();
     }
 
@@ -495,7 +497,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(provider.accepted).isEmpty();
         assertThat(provider.live).containsExactly(provider.oldRemoteKey());
-        assertThat(hooksOf(owner)).isEqualTo(provider.holding(provider.oldId));
+        assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
         assertThat(pending)
                 .singleElement()
                 .satisfies(id -> assertThat(rows.findById(id).orElseThrow().getState())
@@ -736,7 +738,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection replaced = current(owner);
         assertThat(replaced.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(replaced.getAttentionProblem()).isNull();
-        assertThat(hooksOf(owner)).isEqualTo(provider.holding(provider.oldId));
+        assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
         assertThat(references.findByWorkspaceIdAndConnection_Id(workspace, owner.getId()))
                 .isEmpty();
 
@@ -948,7 +950,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                                 owner.getId(),
                                 owner.getLifecycleGeneration(),
                                 owner.getCredentialsGeneration(),
-                                provider.holding(provider.oldId),
+                                provider.holding(owner, provider.oldId),
                                 registration)));
         created.add(intent);
         return intent;
@@ -962,7 +964,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                                 owner.getId(),
                                 intent,
                                 provider.hook(id),
-                                ignored -> provider.holding(id))));
+                                ignored -> provider.holding(owner, id))));
     }
 
     /** What the connection leaves to repair, read inside a transaction: the repair behind a reference is lazy. */
@@ -985,7 +987,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
     /** Stores the hook {@code id} for a new connection, in the caller's transaction. */
     private Connection hold(Connection connection, Wire provider, long id) {
-        if (connection.getConfig().holdsHooks()) hooks.replace(connection, HookSet.NONE, provider.holding(id));
+        if (connection.getConfig().holdsHooks())
+            hooks.replace(connection, HookSet.NONE, provider.holding(connection, id));
         return connection;
     }
 
@@ -1114,7 +1117,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         final long freshId = oldId + 1;
         final String oldRoute = UUID.randomUUID().toString();
         final String freshRoute = UUID.randomUUID().toString();
-        final Map<Long, HookSet> holdings = new ConcurrentHashMap<>();
+        final Map<Holding, HookSet> holdings = new ConcurrentHashMap<>();
         final Set<String> live = ConcurrentHashMap.newKeySet();
         final List<String> accepted = new CopyOnWriteArrayList<>();
         final Map<String, Set<String>> botMemberships = new ConcurrentHashMap<>();
@@ -1183,7 +1186,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         }
 
         String hookUrl(boolean fresh) {
-            return OutlineDeliveryUrl.of(receiver, "key/" + (fresh ? freshRoute : oldRoute)).value();
+            return OutlineDeliveryUrl.of(receiver, "key/" + (fresh ? freshRoute : oldRoute))
+                    .value();
         }
 
         CredentialBundle credential(boolean fresh) {
@@ -1217,9 +1221,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             };
         }
 
-        /** The hooks of a connection that adopted the hook {@code id}. Each call answers the same set. */
-        HookSet holding(long id) {
-            return holdings.computeIfAbsent(id, ignored -> {
+        private record Holding(long connectionId, long hookId) {}
+
+        /**
+         * The hooks of {@code owner} after it adopted the hook {@code id}. Each call for the same connection answers the
+         * same set. Another connection holds the same hook in a registration of its own.
+         */
+        HookSet holding(Connection owner, long id) {
+            return holdings.computeIfAbsent(new Holding(Objects.requireNonNull(owner.getId()), id), ignored -> {
                 boolean fresh = id != oldId;
                 String ownership = ProviderResourceAdapter.fingerprint(hookUrl(fresh));
                 if (kind == IntegrationKind.GITLAB) return ConnectionHookFixtures.groupHook(id, ownership);

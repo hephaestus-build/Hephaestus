@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabConnectionStrategy;
@@ -52,8 +53,6 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  */
 class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
-    private static final String URL = "https://receiver.example.test/webhooks/gitlab/connections/1/key/route";
-    private static final String HASH = ProviderResourceAdapter.fingerprint(URL);
     private static final String REFUSED_TOKEN = "refused-token";
     private static final String NEW_TOKEN = "new-token";
 
@@ -86,6 +85,9 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PublicApiUrls urls;
 
     /** The shared test double of the base context. */
     @Autowired
@@ -197,8 +199,8 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
     }
 
     private Connection ownerOfProjectHooks() {
-        upstream.put(firstProject, new ConcurrentHashMap<>(Map.of(40L, URL)));
-        upstream.put(secondProject, new ConcurrentHashMap<>(Map.of(41L, URL)));
+        upstream.put(firstProject, new ConcurrentHashMap<>(Map.of(40L, hookUrl())));
+        upstream.put(secondProject, new ConcurrentHashMap<>(Map.of(41L, hookUrl())));
         return Objects.requireNonNull(transactions.execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "reconnect-" + UUID.randomUUID().toString().substring(0, 8)));
@@ -211,7 +213,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
                     connection,
                     HookSet.NONE,
                     ConnectionHookFixtures.projectHooks(
-                            HASH, new long[] {firstProject, secondProject}, new long[] {40L, 41L}));
+                            ownershipHash(), new long[] {firstProject, secondProject}, new long[] {40L, 41L}));
             return connection;
         }));
     }
@@ -253,6 +255,15 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
+    }
+
+    /** A hook at the address of this server: Hephaestus removes no other. */
+    private String hookUrl() {
+        return urls.originUri("/webhooks/gitlab/connections/1/key/route").toString();
+    }
+
+    private String ownershipHash() {
+        return ProviderResourceAdapter.fingerprint(hookUrl());
     }
 
     private static long randomId() {

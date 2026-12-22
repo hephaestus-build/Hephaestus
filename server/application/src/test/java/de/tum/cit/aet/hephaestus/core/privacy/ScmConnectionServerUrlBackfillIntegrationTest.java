@@ -72,9 +72,12 @@ class ScmConnectionServerUrlBackfillIntegrationTest {
         var jdbc = new JdbcTemplate(source);
         addWithoutUrl(jdbc);
         jdbc.execute("""
+                INSERT INTO workspace(id, slug, display_name, account_login, account_type, status) VALUES
+                    (2, 'backfill-2', 'Backfill', 'backfill-2', 'ORG', 'ACTIVE'),
+                    (3, 'backfill-3', 'Backfill', 'backfill-3', 'ORG', 'ACTIVE');
                 INSERT INTO connection(id, workspace_id, kind, instance_key, state, config) VALUES
-                    (2, 1, 'GITHUB', 'github', 'ACTIVE', '{"type":"GITHUB_PAT","serverUrl":" "}'),
-                    (3, 1, 'GITLAB', 'stated', 'ACTIVE',
+                    (2, 2, 'GITHUB', 'github', 'ACTIVE', '{"type":"GITHUB_PAT","serverUrl":" "}'),
+                    (3, 3, 'GITLAB', 'stated', 'ACTIVE',
                         '{"type":"GITLAB","serverUrl":"https://gitlab.other.example","gitlabGroupId":2}'),
                     (4, 1, 'OUTLINE', 'outline', 'PENDING', '{"type":"OUTLINE"}');
                 """);

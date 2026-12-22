@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -49,10 +50,6 @@ import org.springframework.web.reactive.function.client.WebClientRequestExceptio
 /** The owner's workspace removal removes the GitLab webhooks it registered, with GitLab's hook API faked in memory. */
 class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
-    private static final String MARKER = "marker";
-    private static final String URL =
-            "https://receiver.example.test/webhooks/gitlab/connections/1/key/route?hephaestus_resource=" + MARKER;
-    private static final String HASH = ProviderResourceAdapter.fingerprint(URL);
 
     /** The shared test double of the base context: no new context for this class. */
     @Autowired
@@ -78,6 +75,9 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private WorkspaceProviderRemoval providerRemoval;
+
+    @Autowired
+    private PublicApiUrls urls;
 
     /** GitLab's hooks by project, each a map from hook id to URL. */
     private final Map<Long, Map<Long, String>> gitlab = new ConcurrentHashMap<>();
@@ -215,6 +215,15 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
                 "removal-hooks-" + suffix, "Removal hooks", "removal-org-" + suffix, AccountType.ORG, owner);
     }
 
+    /** A hook at the address of this server: Hephaestus removes no other. */
+    private String hookUrl() {
+        return urls.originUri("/webhooks/gitlab/connections/1/key/route") + "?hephaestus_resource=marker";
+    }
+
+    private String ownershipHash() {
+        return ProviderResourceAdapter.fingerprint(hookUrl());
+    }
+
     private static long projectId() {
         return Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
     }
@@ -228,9 +237,9 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         var config = new GitLabConfig(ORIGIN, groupId, null);
         List<Hook> stored = new ArrayList<>();
         for (var hook : projectHooks.entrySet()) {
-            stored.add(new Hook(UUID.randomUUID(), hook.getKey(), Long.toString(hook.getValue()), HASH));
+            stored.add(new Hook(UUID.randomUUID(), hook.getKey(), Long.toString(hook.getValue()), ownershipHash()));
             gitlab.computeIfAbsent(hook.getKey(), ignored -> new ConcurrentHashMap<>())
-                    .put(hook.getValue(), URL);
+                    .put(hook.getValue(), hookUrl());
         }
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             Connection connection =

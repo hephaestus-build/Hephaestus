@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispat
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -47,10 +48,6 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 /** The admin's disconnect removes the group hook at GitLab, with GitLab's hook API faked in memory. */
 class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
-    private static final String MARKER = "marker";
-    private static final String URL =
-            "https://receiver.example.test/webhooks/gitlab/connections/1/key/route?hephaestus_resource=" + MARKER;
-    private static final String HASH = ProviderResourceAdapter.fingerprint(URL);
     private static final String TOKEN = "disconnect-test-token";
     private static final Duration PATIENCE = Duration.ofSeconds(20);
 
@@ -80,6 +77,9 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PublicApiUrls urls;
 
     /** GitLab's group hooks, each a map from hook id to URL. */
     private final Map<Long, Map<Long, String>> gitlab = new ConcurrentHashMap<>();
@@ -184,7 +184,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, Long.toString(group), config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken(TOKEN, null), writer);
-        gitlab.put(group, new ConcurrentHashMap<>(Map.of(hook, URL)));
+        gitlab.put(group, new ConcurrentHashMap<>(Map.of(hook, hookUrl())));
         var saved = connections.saveAndFlush(connection);
         ConnectionHookFixtures.store(
                 transactions,
@@ -192,12 +192,21 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                 hooks,
                 saved.getWorkspaceId(),
                 saved.getId(),
-                ConnectionHookFixtures.groupHook(hook, HASH));
+                ConnectionHookFixtures.groupHook(hook, ownershipHash()));
         return saved;
     }
 
     private List<String> stored(Connection connection) {
         return ConnectionHookFixtures.nativeIds(hooks.find(connection.getWorkspaceId(), connection.getId()));
+    }
+
+    /** A hook at the address of this server: Hephaestus removes no other. */
+    private String hookUrl() {
+        return urls.originUri("/webhooks/gitlab/connections/1/key/route") + "?hephaestus_resource=marker";
+    }
+
+    private String ownershipHash() {
+        return ProviderResourceAdapter.fingerprint(hookUrl());
     }
 
     private static long id() {

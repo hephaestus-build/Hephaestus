@@ -147,10 +147,11 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private long activeConnection(IntegrationKind kind) {
+        String instanceKey = "instance-" + fixtureWorkspaceId;
         ConnectionConfig config = kind == IntegrationKind.GITHUB
                 ? new GitHubAppConfig(null, null, null)
-                : new SlackConfig(null, null, null);
-        var connection = new Connection(fixtureWorkspaceId, kind, "instance-" + fixtureWorkspaceId, config);
+                : new SlackConfig(instanceKey, null, null);
+        var connection = new Connection(fixtureWorkspaceId, kind, instanceKey, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
