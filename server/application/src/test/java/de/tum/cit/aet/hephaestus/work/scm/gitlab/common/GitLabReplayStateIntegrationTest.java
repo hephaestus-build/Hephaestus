@@ -83,7 +83,7 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
         repository.setPushedAt(REPLAY_VERSION);
         repository.setCreatedAt(REPLAY_VERSION);
         repository.setUpdatedAt(REPLAY_VERSION);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositories.save(repository);
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-replay"));
     }
@@ -104,7 +104,7 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
             stored.setState(Issue.State.CLOSED);
             stored = issueRepository.saveAndFlush(stored);
         }
-        var context = ProcessingContext.forWebhook(workspace.getId(), repository, action);
+        var context = ProcessingContext.forWebhook(workspace.getId(), repository, action, IdentityProviderType.GITLAB);
         switch (action) {
             case "update" -> issues.processUpdated(replay, context);
             case "close" -> issues.processClosed(replay, context);
@@ -153,7 +153,7 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
 
         issues.processFromSync(
                 replay,
-                ProcessingContext.forSync(workspace.getId(), repository)
+                ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITLAB)
                         .withObservedAt(REPLAY_VERSION.minusSeconds(1)));
 
         assertStored(stored, secondsNewer);
@@ -177,11 +177,13 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
         stored.setState(Issue.State.OPEN);
         stored.setHtmlUrl(repository.getHtmlUrl() + "/-/merge_requests/" + attrs.iid());
         stored.setRepository(repository);
-        stored.setProvider(repository.getProvider());
+        stored.setProviderId(repository.getProviderId());
         stored.setUpdatedAt(REPLAY_VERSION.plusSeconds(secondsNewer));
         stored = pullRequests.saveAndFlush(stored);
 
-        mergeRequests.process(replay, ProcessingContext.forWebhook(workspace.getId(), repository, "update"));
+        mergeRequests.process(
+                replay,
+                ProcessingContext.forWebhook(workspace.getId(), repository, "update", IdentityProviderType.GITLAB));
 
         PullRequest actual = pullRequests.findById(stored.getId()).orElseThrow();
         assertThat(actual.getTitle()).isEqualTo("Newer title");
@@ -221,7 +223,7 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
 
         issues.processFromSync(
                 currentProviderState,
-                ProcessingContext.forSync(workspace.getId(), repository)
+                ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITLAB)
                         .withObservedAt(writtenAt.plusNanos(nanosAfterWrite)));
 
         Issue actual = issueRepository.findById(stored.getId()).orElseThrow();
@@ -237,7 +239,7 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
         stored.setState(Issue.State.OPEN);
         stored.setHtmlUrl(repository.getHtmlUrl() + "/-/issues/" + number);
         stored.setRepository(repository);
-        stored.setProvider(repository.getProvider());
+        stored.setProviderId(repository.getProviderId());
         stored.setUpdatedAt(REPLAY_VERSION.plusSeconds(secondsNewer));
         stored.setLastSyncAt(REPLAY_VERSION.plusSeconds(120));
         return issueRepository.saveAndFlush(stored);

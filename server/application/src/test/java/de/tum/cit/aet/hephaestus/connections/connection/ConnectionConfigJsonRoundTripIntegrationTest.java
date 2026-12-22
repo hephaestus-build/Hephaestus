@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -268,21 +268,21 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
-    /** A non-ACTIVE row is invisible to the webhook resolver: a suspended workspace stops verifying. */
+    /** A non-ACTIVE row is invisible to the webhook resolver: a disconnected workspace stops verifying. */
     @Test
     void outlineSubscriptionLookup_ignoresNonActiveConnections() {
-        Connection suspended = new Connection(
+        Connection disconnected = new Connection(
                 workspace,
                 IntegrationKind.OUTLINE,
-                "https://outline.example.com/suspended",
+                "https://outline.example.com/disconnected",
                 new ConnectionConfig.OutlineConfig(
-                        "https://outline.example.com", "sub-suspended", "secret-x", Set.of()));
-        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
-        connectionRepository.save(suspended);
+                        "https://outline.example.com", "sub-disconnected", "secret-x", Set.of()));
+        ConnectionFixtures.reachState(disconnected, IntegrationState.UNINSTALLED);
+        connectionRepository.save(disconnected);
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-suspended"))
+        assertThat(connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-disconnected"))
                 .isEmpty();
     }
 
@@ -294,23 +294,23 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     @Test
     void activeOutlineRoutes_holdEveryActiveConnectionAndItsRoute() {
         Workspace unrouted = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-routes-unrouted"));
-        Workspace suspendedWorkspace =
-                workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-routes-suspended"));
+        Workspace disconnectedWorkspace =
+                workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-routes-disconnected"));
         persistActiveOutline(workspace, "sub-routed", "key/route-routed");
         persistActiveOutline(unrouted, "sub-unrouted", null);
-        Connection suspended = new Connection(
-                suspendedWorkspace,
+        Connection disconnected = new Connection(
+                disconnectedWorkspace,
                 IntegrationKind.OUTLINE,
-                "https://outline.example.com/sub-suspended-route",
+                "https://outline.example.com/sub-disconnected-route",
                 new ConnectionConfig.OutlineConfig(
-                        "https://outline.example.com", "sub-suspended-route", "key/route-suspended", Set.of()));
-        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
-        connectionRepository.save(suspended);
+                        "https://outline.example.com", "sub-disconnected-route", "key/route-disconnected", Set.of()));
+        ConnectionFixtures.reachState(disconnected, IntegrationState.UNINSTALLED);
+        connectionRepository.save(disconnected);
         entityManager.flush();
         entityManager.clear();
 
         var mine = connectionQueries.findActiveOutlineRoutes().stream()
-                .filter(row -> Set.of(workspace.getId(), unrouted.getId(), suspendedWorkspace.getId())
+                .filter(row -> Set.of(workspace.getId(), unrouted.getId(), disconnectedWorkspace.getId())
                         .contains(row.workspaceId()))
                 .toList();
 

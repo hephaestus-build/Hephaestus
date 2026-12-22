@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -426,7 +426,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         Team team = persistTeam(organization, 7103L, "reviewers");
         PullRequest asking = new PullRequest();
         asking.setNativeId(9101L);
-        asking.setProvider(gitProvider);
+        asking.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         asking.setNumber(2);
         asking.setTitle("asks the reviewers team");
         asking.setState(Issue.State.OPEN);
@@ -504,7 +504,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         organization.setNativeId(nativeId);
         organization.setLogin(login);
         organization.setName("Org " + login);
-        organization.setProvider(gitProvider);
+        organization.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         organization.setCreatedAt(Instant.now());
         organization.setUpdatedAt(Instant.now());
         return organizationRepository.save(organization);
@@ -519,7 +519,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private User persistUser(long nativeId, String login) {
         User user = new User();
         user.setNativeId(nativeId);
-        user.setProvider(gitProvider);
+        user.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         user.setLogin(login);
         user.setAvatarUrl("https://github.com/" + login + ".png");
         user.setHtmlUrl("https://github.com/" + login);
@@ -532,7 +532,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private Team persistTeam(Organization organization, long nativeId, String slug) {
         Team team = new Team();
         team.setNativeId(nativeId);
-        team.setProvider(gitProvider);
+        team.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         team.setName(slug);
         team.setSlug(slug);
         team.setOrganization(organization.getLogin());
@@ -564,7 +564,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         repo.setPushedAt(Instant.now());
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setProvider(gitProvider);
+        repo.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         return repositoryRepository.save(repo);
     }
 
@@ -577,7 +577,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         issue.setHtmlUrl(repo.getHtmlUrl() + "/issues/" + number);
         issue.setCreatedAt(Instant.now());
         issue.setUpdatedAt(Instant.now());
-        issue.setProvider(gitProvider);
+        issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         issue.setRepository(repo);
         issueRepository.save(issue);
     }

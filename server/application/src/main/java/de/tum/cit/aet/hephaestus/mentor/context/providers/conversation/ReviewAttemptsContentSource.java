@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.work.framework.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -136,10 +136,8 @@ public class ReviewAttemptsContentSource implements ContentSource {
         boolean attributionComplete = true;
         for (var job : read) {
             UUID jobId = job.id();
-            // A team review's run is nobody's own attempt, so it is neither listed nor missing.
-            if (runs.teamJobs().contains(jobId)) continue;
             var asked = job.input().assignments();
-            var retained = runs.byJob().getOrDefault(jobId, List.of());
+            var retained = runs.getOrDefault(jobId, List.of());
             if (retained.isEmpty() || (!asked.isEmpty() && retained.size() != asked.size())) {
                 attributionComplete = false;
                 continue;

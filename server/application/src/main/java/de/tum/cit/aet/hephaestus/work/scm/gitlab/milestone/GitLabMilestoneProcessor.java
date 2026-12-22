@@ -110,7 +110,7 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             } else {
                 milestone.setNativeId(dto.nativeId());
             }
-            milestone.setProvider(Objects.requireNonNull(context.provider()));
+            milestone.setProviderId(Objects.requireNonNull(context.providerId()));
         } else if (!dto.groupMilestone() && milestone.getNativeId() < 0) {
             // Existing milestone was stored with deterministic ID but now has real ID
             milestone.setNativeId(dto.nativeId());

@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryAccessNarrowing;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -160,7 +160,7 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
         // Create organization
         Organization org = new Organization();
         org.setNativeId(215361191L);
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org.setLogin("HephaestusTest");
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
@@ -171,7 +171,7 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
         // Create repository
         testRepository = new Repository();
         testRepository.setNativeId(998279771L);
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository.setName("TestRepository");
         testRepository.setNameWithOwner("HephaestusTest/TestRepository");
         testRepository.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
@@ -228,7 +228,7 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
         if (addEvent.member() != null) {
             User member = new User();
             member.setNativeId(required(addEvent.member().id()));
-            member.setProvider(gitProvider);
+            member.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             member.setLogin(addEvent.member().login());
             member.setAvatarUrl(required(addEvent.member().avatarUrl()));
             member.setCreatedAt(Instant.now());

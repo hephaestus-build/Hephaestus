@@ -24,7 +24,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     String PERSON_PROJECTION_GUARD = """
             AND EXISTS (SELECT 1 FROM Connection active WHERE active.id=d.connectionId AND active.workspace.id=:workspaceId
               AND active.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.OUTLINE
-              AND active.state=de.tum.cit.aet.hephaestus.connections.spi.IntegrationState.ACTIVE)
+              AND active.state=de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE)
             AND NOT EXISTS (SELECT 1 FROM Identity i, IdentityProvider p, Connection c, Account a
               WHERE i.providerId=p.id AND i.account.id=a.id AND c.id=d.connectionId AND c.workspace.id=:workspaceId
                 AND p.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.OUTLINE

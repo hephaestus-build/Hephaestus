@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -99,13 +100,15 @@ class CommitAuthorResolverTest extends BaseUnitTest {
 
         @Test
         void shouldReturnNullWhenTheEmailIsNull() {
-            assertThat(resolver.resolveByEmail(null, PROVIDER)).isNull();
+            assertThat(resolver.resolveByEmail(null, PROVIDER, IdentityProviderType.GITHUB))
+                    .isNull();
             verifyNoInteractions(userRepository);
         }
 
         @Test
         void shouldReturnNullWhenTheEmailIsBlank() {
-            assertThat(resolver.resolveByEmail("  ", PROVIDER)).isNull();
+            assertThat(resolver.resolveByEmail("  ", PROVIDER, IdentityProviderType.GITHUB))
+                    .isNull();
             verifyNoInteractions(userRepository);
         }
 
@@ -114,7 +117,8 @@ class CommitAuthorResolverTest extends BaseUnitTest {
             when(userRepository.findAllByEmailAndProviderId("a@example.com", PROVIDER))
                     .thenReturn(List.of(createUser(1L)));
 
-            assertThat(resolver.resolveByEmail("a@example.com", PROVIDER)).isEqualTo(1L);
+            assertThat(resolver.resolveByEmail("a@example.com", PROVIDER, IdentityProviderType.GITHUB))
+                    .isEqualTo(1L);
         }
 
         @Test
@@ -122,16 +126,18 @@ class CommitAuthorResolverTest extends BaseUnitTest {
             when(userRepository.findAllByEmailAndProviderId("a@example.com", PROVIDER))
                     .thenReturn(List.of(createUser(1L), createUser(2L)));
 
-            assertThat(resolver.resolveByEmail("a@example.com", PROVIDER)).isNull();
+            assertThat(resolver.resolveByEmail("a@example.com", PROVIDER, IdentityProviderType.GITHUB))
+                    .isNull();
         }
 
         @Test
         void shouldResolveTheAccountIdWhenTheEmailIsAGitHubNoreplyAddress() {
             String email = "12345+octocat@users.noreply.github.com";
             when(userRepository.findAllByEmailAndProviderId(email, PROVIDER)).thenReturn(List.of());
-            when(userRepository.findGitHubUserIdByNativeId(12345L, PROVIDER)).thenReturn(Optional.of(3L));
+            when(userRepository.findIdByNativeIdAndProviderId(12345L, PROVIDER)).thenReturn(Optional.of(3L));
 
-            assertThat(resolver.resolveByEmail(email, PROVIDER)).isEqualTo(3L);
+            assertThat(resolver.resolveByEmail(email, PROVIDER, IdentityProviderType.GITHUB))
+                    .isEqualTo(3L);
         }
 
         @Test
@@ -139,8 +145,9 @@ class CommitAuthorResolverTest extends BaseUnitTest {
             when(userRepository.findAllByEmailAndProviderId("ab12cde@mytum.de", PROVIDER))
                     .thenReturn(List.of());
 
-            assertThat(resolver.resolveByEmail("ab12cde@mytum.de", PROVIDER)).isNull();
-            verify(userRepository, never()).findGitHubUserIdByNativeId(anyLong(), anyLong());
+            assertThat(resolver.resolveByEmail("ab12cde@mytum.de", PROVIDER, IdentityProviderType.GITHUB))
+                    .isNull();
+            verify(userRepository, never()).findIdByNativeIdAndProviderId(anyLong(), anyLong());
         }
     }
 
@@ -187,8 +194,8 @@ class CommitAuthorResolverTest extends BaseUnitTest {
                 .thenReturn(List.of());
         when(erased.erased(1L, 12345L)).thenReturn(true);
 
-        assertThat(resolver.resolveByEmail("12345+erased@users.noreply.github.com", 1L))
+        assertThat(resolver.resolveByEmail("12345+erased@users.noreply.github.com", 1L, IdentityProviderType.GITHUB))
                 .isNull();
-        verify(userRepository, never()).findGitHubUserIdByNativeId(anyLong(), anyLong());
+        verify(userRepository, never()).findIdByNativeIdAndProviderId(anyLong(), anyLong());
     }
 }

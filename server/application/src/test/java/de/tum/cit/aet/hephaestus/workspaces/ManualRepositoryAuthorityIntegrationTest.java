@@ -14,13 +14,16 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -108,6 +111,15 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     private ConnectionService connectionService;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ReplaceToken tokenReplacement;
+
+    @Autowired
+    private ConnectionSettings connectionSettings;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -305,11 +317,11 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 assertThat(asked.await(20, SECONDS))
                         .as("the Add's lookup reached the provider transport")
                         .isTrue();
-                if (change.equals("RECONNECT")) reconnect(connectionId);
+                if (change.equals("RECONNECT")) reconnect(connectionId, own, kind);
                 if (change.equals("MOVE_SERVER")) moveGitHubServer(own.getId());
                 if (change.equals("REPLACE_TOKEN")) {
                     var replacement = new BearerToken(tokenOf(own) + "-replaced", null);
-                    assertThat(connectionService.rotateBearerToken(own.getId(), kind, replacement, null))
+                    assertThat(tokenReplacement.replace(own.getId(), kind, replacement, null))
                             .isPresent();
                     assertThat(connectionService.findActiveBearerToken(own.getId(), kind))
                             .contains(replacement);
@@ -364,7 +376,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     /** A token-managed GitHub connection can change its server while keeping its row. */
     private void moveGitHubServer(long workspaceId) {
-        assertThat(connectionService.updateConfig(workspaceId, IntegrationKind.GITHUB, config -> switch (config) {
+        assertThat(connectionSettings.update(workspaceId, IntegrationKind.GITHUB, config -> switch (config) {
                     case ConnectionConfig.GitHubPatConfig c ->
                         new ConnectionConfig.GitHubPatConfig(
                                 c.orgLogin(), "https://github.enterprise.example.test", c.enabledStreams());
@@ -378,19 +390,20 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         return "synthetic-token-" + workspace.getWorkspaceSlug();
     }
 
-    /** Suspends and resumes the connection on its own row, as a reconnect does. */
-    private void reconnect(long connectionId) {
-        for (IntegrationState state : List.of(IntegrationState.SUSPENDED, IntegrationState.ACTIVE)) {
-            connectionService.transition(
+    /** Disconnects the connection and connects it again on its own row, with the same token. */
+    private void reconnect(long connectionId, Workspace workspace, IntegrationKind kind) {
+        for (IntegrationState state : List.of(IntegrationState.UNINSTALLED, IntegrationState.ACTIVE)) {
+            connectionLifecycle.transition(
                     connections.findById(connectionId).orElseThrow(),
-                    new ConnectionService.TransitionRequest(
+                    new ConnectionLifecycle.TransitionRequest(
                             state,
-                            "TEST_RECONNECTED",
+                            "INITIATE",
                             "SYSTEM",
                             "manual-authority-test",
                             UUID.randomUUID().toString(),
                             "Reconnected while a lookup was answered"));
         }
+        tokenReplacement.replace(workspace.getId(), kind, new BearerToken(tokenOf(workspace), null), null);
     }
 
     private static String gitHubRepository(long nativeId, String path) {
@@ -472,9 +485,9 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 new ConnectionConfig.GitLabConfig(source.getServerUrl(), 42L, null, Set.of(), null));
         unsaved.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         Connection connection = connections.saveAndFlush(unsaved);
-        connectionService.transition(
+        connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "TEST_CONNECTED",
                         "SYSTEM",
@@ -505,7 +518,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
         Repository repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setNameWithOwner(path);
         repository.setName(path.substring(path.lastIndexOf('/') + 1));
@@ -521,7 +534,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     private Issue issue(Repository repository) {
         Issue issue = new Issue();
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNativeId(repository.getNativeId() + 1);
         issue.setNumber(1);
@@ -533,7 +546,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     private PullRequest pullRequest(Repository repository) {
         PullRequest pull = new PullRequest();
-        pull.setProvider(repository.getProvider());
+        pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
         pull.setNativeId(repository.getNativeId() + 2);
         pull.setNumber(2);

@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -144,27 +144,27 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRejectAnEventWhoseConnectionIsSuspendedWhileAdmissionWaitsOnItsLifecycleLock() throws Exception {
+    void shouldRejectAnEventWhoseConnectionIsDisconnectedWhileAdmissionWaitsOnItsLifecycleLock() throws Exception {
         Workspace workspace = workspace("admission-race", 20003L);
         var connection = connections
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
         long connectionId = Objects.requireNonNull(connection.getId());
-        HeldTransaction suspending = HeldTransaction.holdIn(transactions, jdbc, () -> {
+        HeldTransaction disconnecting = HeldTransaction.holdIn(transactions, jdbc, () -> {
             connections.acquireLifecycleLock(connectionId, workspace.getId());
             var current = connections
                     .findByIdAndWorkspaceId(connectionId, workspace.getId())
                     .orElseThrow();
-            ConnectionFixtures.reachState(current, IntegrationState.SUSPENDED);
+            ConnectionFixtures.reachState(current, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(current);
         });
         var receiving = CompletableFuture.supplyAsync(() -> receiver.receive(
                 IntegrationKind.GITHUB,
                 SUBJECT,
-                "suspension-race",
+                "disconnect-race",
                 Map.of(ProviderEvent.GITHUB_INSTALLATION_ID, "20003"),
                 BODY));
-        suspending.commitAfter(receiving);
+        disconnecting.commitAfter(receiving);
 
         assertThat(receiving.get(10, TimeUnit.SECONDS)).isZero();
         assertThat(jdbc.queryForObject(
@@ -184,7 +184,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotFanOutASuspendedInstallationsEventToAnActivePatWorkspace() {
+    void shouldNotFanOutADisconnectedInstallationsEventToAnActivePatWorkspace() {
         Workspace source = workspace("inactive-source", 20004L);
         Workspace recipient = patWorkspace("pat-recipient", 20005L, "https://github.com");
         transactions.executeWithoutResult(status -> {
@@ -192,7 +192,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                     .findActive(source.getId(), IntegrationKind.GITHUB)
                     .orElseThrow();
             connections.acquireLifecycleLock(Objects.requireNonNull(connection.getId()), source.getId());
-            ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+            ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(connection);
         });
 

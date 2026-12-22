@@ -7,28 +7,26 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.identity.GitLabWorkspaceInstance;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy.InitiateRequest;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookService;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
 // A GitLab PAT has no provider uninstall event; disconnect must erase the mirrored content.
 class GitLabConnectionStrategyTest extends BaseUnitTest {
+    private static final String ORIGIN = "https://gitlab.example.test";
+    private static final InitiateRequest REQUEST = new InitiateRequest(11L, IntegrationKind.GITLAB, null, "fresh", 3L);
 
     @Mock
     private GitLabWebhookService webhookService;
@@ -37,13 +35,13 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
     private ScmWorkspaceContentEraser contentEraser;
 
     @Mock
-    private ConnectionQueries connections;
+    private ConnectionSources sources;
 
     @Mock
     private WorkspaceProviderAccounts accounts;
 
     @Mock
-    private GitLabWorkspaceInstance instance;
+    private GitLabInstance instance;
 
     @Mock
     private GitLabPreflightService preflight;
@@ -52,30 +50,28 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
     private GitLabConnectionStrategy strategy;
 
     @Test
-    void shouldKeepProjectExclusionsThatChangedAfterTheTokenCheck() {
-        String origin = "https://gitlab.example.test";
-        var config = new ConnectionConfig.GitLabConfig(
-                origin, 42L, 99L, Set.of("issues"), new ConnectionConfig.GitLabTokenMetadata(null, Instant.EPOCH));
-        when(instance.require(null)).thenReturn(origin);
-        when(connections.findReferenced(new IntegrationRef(IntegrationKind.GITLAB, 11L, origin)))
-                .thenReturn(Optional.of(new ConnectionQueries.ConnectionView(
-                        7L, IntegrationKind.GITLAB, IntegrationState.UNINSTALLED, config, origin, null)));
+    void shouldReconnectTheDisconnectedGroupWithTheNewToken() {
+        when(instance.require(null)).thenReturn(ORIGIN);
+        when(sources.findDisconnectedGitLabGroup(11L, ORIGIN)).thenReturn(Optional.of(42L));
         when(accounts.providerAccount(11L))
                 .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount("group", null)));
-        when(preflight.resolveAccountId("fresh", origin, "group")).thenReturn(42L);
+        when(preflight.resolveAccountId("fresh", ORIGIN, "group")).thenReturn(42L);
 
-        var reconnect = strategy.initiate(
-                new InitiateRequest(11L, IntegrationKind.GITLAB, Map.of("personalAccessToken", "fresh"), 3L));
+        var reconnect = strategy.initiate(REQUEST);
 
-        assertThat(reconnect.instanceKey()).isEqualTo(origin);
+        assertThat(reconnect.instanceKey()).isEqualTo(ORIGIN);
         assertThat(reconnect.credentials()).isEqualTo(new BearerToken("fresh", null));
-        var stopped = new ConnectionConfig.GitLabProjectExclusions(Set.of(21L), Map.of());
-        var locked = config.withProjectExclusions(stopped);
-        assertThat(locked.updatedBy(reconnect.reconfigure()))
-                .isEqualTo(new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of("issues"), null, stopped));
-        assertThatThrownBy(() ->
-                        reconnect.reconfigure().apply(new ConnectionConfig.GitHubPatConfig(null, origin, Set.of())))
-                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldRefuseAGroupThatIsNotTheDisconnectedOne() {
+        when(instance.require(null)).thenReturn(ORIGIN);
+        when(sources.findDisconnectedGitLabGroup(11L, ORIGIN)).thenReturn(Optional.of(42L));
+        when(accounts.providerAccount(11L))
+                .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount("group", null)));
+        when(preflight.resolveAccountId("fresh", ORIGIN, "group")).thenReturn(43L);
+
+        assertThatThrownBy(() -> strategy.initiate(REQUEST)).isInstanceOf(InvalidInputException.class);
     }
 
     @Test

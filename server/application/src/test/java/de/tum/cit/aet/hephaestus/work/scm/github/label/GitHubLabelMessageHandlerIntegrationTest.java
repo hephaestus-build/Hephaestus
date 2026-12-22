@@ -106,7 +106,7 @@ class GitHubLabelMessageHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID + "?v=4");
         org.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching fixture data
@@ -121,7 +121,7 @@ class GitHubLabelMessageHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -176,7 +176,7 @@ class GitHubLabelMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
         Label existingLabel = new Label();
         existingLabel.setNativeId(labelId);
-        existingLabel.setProvider(gitProvider);
+        existingLabel.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         existingLabel.setName("stale-name");
         existingLabel.setColor("ffffff");
         existingLabel.setDescription("stale description");
@@ -206,7 +206,7 @@ class GitHubLabelMessageHandlerIntegrationTest extends BaseIntegrationTest {
         // Create existing label
         Label existingLabel = new Label();
         existingLabel.setNativeId(labelId);
-        existingLabel.setProvider(gitProvider);
+        existingLabel.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         existingLabel.setName(eventLabel.name());
         existingLabel.setColor(eventLabel.color());
         existingLabel.setRepository(testRepository);
@@ -292,7 +292,7 @@ class GitHubLabelMessageHandlerIntegrationTest extends BaseIntegrationTest {
             Long labelId = 987654321L;
             Label existingLabel = new Label();
             existingLabel.setNativeId(labelId);
-            existingLabel.setProvider(gitProvider);
+            existingLabel.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             existingLabel.setName("has-description");
             existingLabel.setColor("123456");
             existingLabel.setDescription("original description");
@@ -414,7 +414,7 @@ class GitHubLabelMessageHandlerIntegrationTest extends BaseIntegrationTest {
             issue.setRepository(testRepository);
             issue.setCreatedAt(Instant.now());
             issue.setUpdatedAt(Instant.now());
-            issue.setProvider(gitProvider);
+            issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             issue.getLabels().add(label);
             Issue savedIssue = issueRepository.save(issue);
             Long savedIssueId = savedIssue.getId();
@@ -459,7 +459,7 @@ class GitHubLabelMessageHandlerIntegrationTest extends BaseIntegrationTest {
         // rows by owner key, which the single-key path allowed all along.
         Label keptLabel = new Label();
         keptLabel.setNativeId(FIXTURE_LABEL_ID + 1);
-        keptLabel.setProvider(gitProvider);
+        keptLabel.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         keptLabel.setRepository(testRepository);
         keptLabel.setName("kept");
         keptLabel.setColor("00ff00");
@@ -475,7 +475,7 @@ class GitHubLabelMessageHandlerIntegrationTest extends BaseIntegrationTest {
         issue.setRepository(testRepository);
         issue.setCreatedAt(Instant.now());
         issue.setUpdatedAt(Instant.now());
-        issue.setProvider(gitProvider);
+        issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         issue.getLabels().add(label);
         issue.getLabels().add(keptLabel);
         Long issueId = issueRepository.save(issue).getId();

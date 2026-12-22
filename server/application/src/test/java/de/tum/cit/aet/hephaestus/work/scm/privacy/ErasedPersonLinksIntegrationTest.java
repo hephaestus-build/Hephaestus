@@ -149,7 +149,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         organization.setCreatedAt(CREATED);
         organization.setUpdatedAt(CREATED);
         organization.setHtmlUrl("https://github.com/erasure-org");
-        organization.setProvider(gitHub);
+        organization.setProviderId(Objects.requireNonNull(gitHub.getId()));
         organization = organizations.save(organization);
 
         repository = new Repository();
@@ -163,7 +163,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(CREATED);
         repository.setPushedAt(CREATED);
         repository.setOrganization(organization);
-        repository.setProvider(gitHub);
+        repository.setProviderId(Objects.requireNonNull(gitHub.getId()));
         repository = repositories.save(repository);
 
         workspace = new Workspace();
@@ -557,7 +557,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext context() {
-        return ProcessingContext.forSync(workspace.getId(), repository);
+        return ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITHUB);
     }
 
     // Installs the restriction an admitted erasure writes, then runs the erasure's own SCM link and user stores.

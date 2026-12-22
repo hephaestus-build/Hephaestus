@@ -8,16 +8,16 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.TRANSPORT_MAX_BACKOFF;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.TRANSPORT_MAX_RETRIES;
 
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import java.io.Serial;
 import java.time.Clock;
 import java.time.Duration;
@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -81,11 +80,6 @@ public class GitLabGraphQlConfig {
         this.throttle = new ProviderGraphQlThrottle(clock);
         this.rateLimitTracker = rateLimitTracker;
         this.endpoints = endpoints;
-    }
-
-    @Bean
-    public GitLabWebClients gitLabWebClients(ObjectProvider<WebClient.Builder> builders) {
-        return () -> builders.getObject().clientConnector(endpoints.connector());
     }
 
     @Bean
@@ -156,7 +150,7 @@ public class GitLabGraphQlConfig {
      * Exchange filter that logs rate limit info AND updates the per-scope rate limit tracker.
      * <p>
      * Uses the {@code (request, next)} filter pattern (not just response processor) to access
-     * the scopeId from the request's {@link GitLabGraphQlClientProvider#SCOPE_ID_ATTRIBUTE}.
+     * the scopeId from the request's {@link GitLabWebClients#SCOPE_ID_ATTRIBUTE}.
      * The tracker update is a non-blocking side-effect via {@code doOnNext}.
      * <p>
      * Package-private for direct unit testing of the scopeId-attribute → tracker seam
@@ -173,7 +167,7 @@ public class GitLabGraphQlConfig {
                             response.statusCode().value(),
                             ProviderReply.headersOf(response.headers().asHttpHeaders())));
             // Update per-scope rate limit tracker from response headers
-            request.attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE)
+            request.attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE)
                     .ifPresent(scopeIdObj -> rateLimitTracker.updateFromHeaders(
                             (Long) scopeIdObj,
                             Objects.requireNonNull(response).headers().asHttpHeaders()));

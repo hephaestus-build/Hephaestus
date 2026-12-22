@@ -12,15 +12,16 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -68,7 +69,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -123,7 +124,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ConnectionSettings connectionSettings;
 
     @Autowired
     private RepositorySyncTargets syncTargets;
@@ -512,7 +516,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .isEmpty();
                 loaded.countDown();
                 resume.join();
-                return connectionService.updateConfig(
+                return connectionSettings.update(
                         own.getId(),
                         IntegrationKind.GITLAB,
                         config -> ((ConnectionConfig.GitLabConfig) config).withGitlabWebhookId(123L));
@@ -634,7 +638,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @EnumSource(
             value = SyncType.class,
             names = {"LABELS", "MILESTONES"})
-    void shouldRetainProviderPresentInventoryWhenTheConnectionResumesAfterARefusedWrite(SyncType phase) {
+    void shouldRetainProviderPresentInventoryWhenTheConnectionReturnsAfterARefusedWrite(SyncType phase) {
         Workspace own = workspace("inventory-" + phase.name().toLowerCase(Locale.ROOT), persistUser("inventory-owner"));
         IdentityProvider source = provider("https://inventory.example.test");
         Connection connection = connect(own, source);
@@ -645,7 +649,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             if (phase == SyncType.LABELS) {
                 var label = new Label();
                 label.setNativeId(1000L + iid);
-                label.setProvider(source);
+                label.setProviderId(Objects.requireNonNull(source.getId()));
                 label.setRepository(repository);
                 label.setName(title);
                 label.setColor("000000");
@@ -653,7 +657,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             } else {
                 var milestone = new Milestone();
                 milestone.setNativeId(1000L + iid);
-                milestone.setProvider(source);
+                milestone.setProviderId(Objects.requireNonNull(source.getId()));
                 milestone.setRepository(repository);
                 milestone.setNumber(iid);
                 milestone.setTitle(title);
@@ -667,11 +671,11 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .mutate()
                 .webClient(builder -> builder.exchangeFunction(request -> {
                     boolean first = page.getAndIncrement() == 0;
-                    connectionService.transition(
+                    connectionLifecycle.transition(
                             connection,
-                            new ConnectionService.TransitionRequest(
-                                    first ? IntegrationState.SUSPENDED : IntegrationState.ACTIVE,
-                                    first ? "TEST_PAUSED" : "TEST_RESUMED",
+                            new ConnectionLifecycle.TransitionRequest(
+                                    first ? IntegrationState.UNINSTALLED : IntegrationState.ACTIVE,
+                                    first ? "DISCONNECT" : "INITIATE",
                                     "SYSTEM",
                                     "inventory-test",
                                     UUID.randomUUID().toString(),
@@ -711,7 +715,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .orElseGet(() -> provider(origin));
         Connection connection = connect(own, source);
         connect(other, source);
-        connectionService.updateConfig(
+        connectionSettings.update(
                 own.getId(),
                 IntegrationKind.GITLAB,
                 config -> ((ConnectionConfig.GitLabConfig) config).withGitlabGroupId(42L));
@@ -1005,7 +1009,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     @WithMentorUser
-    void shouldRetainMonitoredWorkAndRefuseDeliveryWhilePausedThenRestoreAccessOnResume() {
+    void shouldHideMonitoredWorkWhileDisconnectedAndShowItAgainAfterAReconnect() {
         Workspace workspace = workspace("default-source", persistUser("mentor"));
         Repository mine = repository(ensureGitHubProvider(), NATIVE_ID, NAME);
         IdentityProvider enterprise = gitProviderRepository.saveAndFlush(
@@ -1016,9 +1020,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 IntegrationKind.GITHUB,
                 "pat",
                 new ConnectionConfig.GitHubPatConfig("shared-org", null, Set.of())));
-        Connection active = connectionService.transition(
+        Connection active = connectionLifecycle.transition(
                 pending,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "TEST_CONNECTED",
                         "SYSTEM",
@@ -1029,28 +1033,26 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Issue work = issue(mine);
         assertWorkFacts(workspace, work);
 
-        Connection suspended = connectionService.transition(
+        Connection disconnected = connectionLifecycle.transition(
                 active,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.SUSPENDED,
-                        "TEST_PAUSED",
+                new ConnectionLifecycle.TransitionRequest(
+                        IntegrationState.UNINSTALLED,
+                        "DISCONNECT",
                         "SYSTEM",
                         "provider-scope-test",
                         UUID.randomUUID().toString(),
-                        "Source paused"));
-        assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId()))
-                .extracting(Repository::getId)
-                .containsExactly(mine.getId());
+                        "Source disconnected"));
+        assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
         assertNoWorkFacts(workspace, work);
-        connectionService.transition(
-                suspended,
-                new ConnectionService.TransitionRequest(
+        connectionLifecycle.transition(
+                disconnected,
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
-                        "TEST_RESUMED",
+                        "INITIATE",
                         "SYSTEM",
                         "provider-scope-test",
                         UUID.randomUUID().toString(),
-                        "Source resumed"));
+                        "Source connected again"));
         assertWorkFacts(workspace, work);
     }
 
@@ -1136,9 +1138,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
         assertNoWorkFacts(workspace, issue(oldRepository));
 
-        Connection active = connectionService.transition(
+        Connection active = connectionLifecycle.transition(
                 pending,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "TEST_CONNECTED",
                         "SYSTEM",
@@ -1146,9 +1148,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         UUID.randomUUID().toString(),
                         "Source connected"));
         eraser.eraseWorkspaceScmMirror(workspace.getId());
-        connectionService.transition(
+        connectionLifecycle.transition(
                 active,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.UNINSTALLED,
                         "TEST_UNINSTALLED",
                         "SYSTEM",
@@ -1173,9 +1175,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
                 new ConnectionConfig.GitHubAppConfig(installationId, "shared-org", null, Set.of())));
-        connectionService.transition(
+        connectionLifecycle.transition(
                 pending,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "TEST_CONNECTED",
                         "SYSTEM",
@@ -1423,7 +1425,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Issue numberedIssue(Repository repository, int number, long nativeId) {
         Issue issue = new Issue();
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNativeId(nativeId);
         issue.setNumber(number);
@@ -1455,9 +1457,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         long workspaceId = workspace.getId();
         when(clients.forScope(eq(workspaceId), eq(token), eq(provider.getServerUrl())))
                 .thenAnswer(invocation -> clients.forScope(workspaceId));
-        return connectionService.transition(
+        return connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "TEST_CONNECTED",
                         "SYSTEM",
@@ -1468,7 +1470,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Repository repository(IdentityProvider provider, long nativeId, String name) {
         Repository repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setNameWithOwner(name);
         repository.setName(name.substring(name.lastIndexOf('/') + 1));
@@ -1487,7 +1489,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     private Issue issue(Repository repository) {
         Issue issue = new Issue();
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNativeId(7L);
         issue.setNumber(7);

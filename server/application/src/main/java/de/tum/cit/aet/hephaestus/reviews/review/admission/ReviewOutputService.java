@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceAuthority;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadContent;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import java.util.ArrayList;
 import java.util.HashSet;

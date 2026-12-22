@@ -203,9 +203,11 @@ public class ScmItemEventRecorder {
             @Nullable String sourceKey) {
         var repository = audience.repository();
         long repositoryId = repository.getId();
+        if (audience.workspaces().isEmpty()) return;
+        var provider = access.provider(repository);
         for (long workspace : audience.workspaces()) {
             try {
-                access.authorize(workspace, repository);
+                access.authorize(workspace, repository, provider);
             } catch (ItemCaptureException denied) {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;

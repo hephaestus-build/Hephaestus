@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
@@ -36,11 +38,13 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     private static final Logger log = LoggerFactory.getLogger(RepositorySyncTargets.class);
 
     private final RepositorySyncScope scope;
-    private final ConnectionService connectionService;
+    private final ConnectionSources sources;
+    private final SourceCredentials credentials;
 
-    public RepositorySyncTargets(RepositorySyncScope scope, ConnectionService connectionService) {
+    public RepositorySyncTargets(RepositorySyncScope scope, ConnectionSources sources, SourceCredentials credentials) {
         this.scope = scope;
-        this.connectionService = connectionService;
+        this.sources = sources;
+        this.credentials = credentials;
     }
 
     @Override
@@ -50,7 +54,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
                 .map(ws -> {
                     List<RepositoryToMonitor> monitors = scope.monitorsForSync(scopeId);
                     List<SyncTarget> targets = monitors.stream()
-                            .flatMap(rtm -> SyncTargetFactory.create(ws, rtm, connectionService).stream())
+                            .flatMap(rtm -> SyncTargetFactory.create(ws, rtm, sources, credentials).stream())
                             .toList();
                     if (targets.isEmpty() && !monitors.isEmpty()) {
                         log.info(
@@ -180,7 +184,9 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     private Optional<SyncTarget> loadSyncTarget(Long syncTargetId) {
         return scope.monitor(syncTargetId).flatMap(rtm -> {
             var workspace = rtm.getWorkspace();
-            return workspace == null ? Optional.empty() : SyncTargetFactory.create(workspace, rtm, connectionService);
+            return workspace == null
+                    ? Optional.empty()
+                    : SyncTargetFactory.create(workspace, rtm, sources, credentials);
         });
     }
 
@@ -291,23 +297,15 @@ public class RepositorySyncTargets implements SyncTargetProvider {
 
     private SyncSession toSyncSession(Workspace workspace) {
         List<SyncTarget> syncTargets = scope.allowedMonitors(workspace).stream()
-                .flatMap(rtm -> SyncTargetFactory.create(workspace, rtm, connectionService).stream())
+                .flatMap(rtm -> SyncTargetFactory.create(workspace, rtm, sources, credentials).stream())
                 .toList();
 
         long workspaceId = workspace.getId();
-        Long installationId = connectionService
-                .findActiveGitHubAppConfig(workspaceId)
-                .map(ConnectionConfig.GitHubAppConfig::installationId)
-                .orElse(null);
-        String serverUrl = connectionService
-                .findActiveGitLabConfig(workspaceId)
-                .map(ConnectionConfig.GitLabConfig::serverUrl)
-                .or(() -> connectionService
-                        .findActiveGitHubAppConfig(workspaceId)
-                        .map(ConnectionConfig.GitHubAppConfig::serverUrl))
-                .or(() -> connectionService
-                        .findActiveGitHubPatConfig(workspaceId)
-                        .map(ConnectionConfig.GitHubPatConfig::serverUrl))
+        var github = sources.findActiveGitHub(workspaceId);
+        Long installationId = github.map(GitHubSource::installationId).orElse(null);
+        String serverUrl = sources.findActiveGitLab(workspaceId)
+                .map(GitLabSource::serverUrl)
+                .or(() -> github.map(GitHubSource::serverUrl))
                 .orElse(null);
 
         SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(

@@ -401,7 +401,7 @@ public class GitHubOrganizationSyncService {
 
             // Convert GraphQL User to GitHubUserDTO and ensure user exists
             GitHubUserDTO userDTO = convertUserToDTO(graphQlUser);
-            long providerId = Objects.requireNonNull(organization.getProvider().getId());
+            long providerId = organization.getProviderId();
             User user = userProcessor.ensureExists(userDTO, providerId);
 
             if (user != null) {

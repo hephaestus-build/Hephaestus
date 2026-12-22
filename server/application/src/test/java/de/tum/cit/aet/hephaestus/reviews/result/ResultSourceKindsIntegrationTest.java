@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A result records the source kinds that it rests on when it is written, once. A history read then carries those kinds
- * and loads no evidence, and the upgrade records them for earlier rows with the same extraction.
+ * and loads no evidence, and the upgrade records them for earlier rows with its own, fixed extraction.
  */
 class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
     private static final String KIND = "scm.pull-request.diff";
@@ -116,6 +116,40 @@ class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
         var rows = queries.forDevelopersSince(workspaceId, List.of(developerId), Instant.EPOCH, false, false);
         assertThat(rows).hasSize(1);
         return rows.getFirst();
+    }
+
+    @Test
+    void shouldRecordEachKindOnceInOrderWhenAnEarlierResultNamesSourcesInEveryPlace() throws Exception {
+        var id = write();
+        // Only evidence version 0 may name an inapplicability on a Not met result, so one row covers every place.
+        withoutGuard("""
+                UPDATE result SET source_kinds = NULL, evidence_version = 0,
+                    evidence = '{
+                        "citations": [{"sourceKind": "e.citation"}],
+                        "openQuestions": [{"citation": {"sourceKind": "d.question"}}, {"citation": null}],
+                        "search": {"consulted": ["c.search", "c.search"]},
+                        "inapplicability": {"consulted": ["b.path"]}
+                    }',
+                    example = '{"citation": {"sourceKind": "a.example"}}'
+                WHERE id = ?
+                """, id);
+
+        backfill();
+
+        assertThat(kinds(id)).containsExactly("a.example", "b.path", "c.search", "d.question", "e.citation");
+    }
+
+    @Test
+    void shouldWithholdAnEarlierResultWhenAConsultedSourceIsNotAString() throws Exception {
+        var id = write();
+        withoutGuard("""
+                UPDATE result SET source_kinds = NULL, evidence = '{"search": {"consulted": ["c.search", 1]}}'
+                WHERE id = ?
+                """, id);
+
+        backfill();
+
+        assertThat(kinds(id)).isNull();
     }
 
     @Test

@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection.Outcome;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -43,8 +42,8 @@ class GitLabSelectionSnapshots {
     record Snapshot(
             long workspaceId,
             long connectionId,
-            Long connectionVersion,
-            @Nullable String serverUrl,
+            long connectionVersion,
+            String serverUrl,
             long providerId,
             String group,
             @Nullable Long organizationId,
@@ -64,8 +63,9 @@ class GitLabSelectionSnapshots {
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceProviderAccounts providerAccounts;
     private final WorkspaceRepositoryMonitors monitors;
-    private final ConnectionCommands connections;
+    private final ConnectionGrants grants;
     private final ConnectionQueries connectionQueries;
+    private final ConnectionSources sources;
     private final WorkspaceActorSelector actorSelector;
 
     @PersistenceContext
@@ -75,14 +75,16 @@ class GitLabSelectionSnapshots {
             WorkspaceLookup workspaceLookup,
             WorkspaceProviderAccounts providerAccounts,
             WorkspaceRepositoryMonitors monitors,
-            ConnectionCommands connections,
+            ConnectionGrants grants,
             ConnectionQueries connectionQueries,
+            ConnectionSources sources,
             WorkspaceActorSelector actorSelector) {
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
         this.monitors = monitors;
-        this.connections = connections;
+        this.grants = grants;
         this.connectionQueries = connectionQueries;
+        this.sources = sources;
         this.actorSelector = actorSelector;
     }
 
@@ -96,18 +98,18 @@ class GitLabSelectionSnapshots {
         ConnectionQueries.ConnectionSnapshot connection = connectionQueries
                 .findActive(workspaceId, IntegrationKind.GITLAB)
                 .orElse(null);
+        // Read after the version: a change between the two reads moves the version that the write compares.
+        GitLabSource source = sources.findActiveGitLab(workspaceId).orElse(null);
         Workspace workspace = workspaceLookup.find(workspaceId).orElse(null);
         if (policy == null
                 || policy.repositorySelection() != RepositorySelection.SELECTED
                 || connection == null
+                || source == null
                 || workspace == null) {
             return Capture.skip(Outcome.NOT_SELECTED);
         }
         EntityManager em = Objects.requireNonNull(entityManager);
         em.refresh(workspace);
-        if (!(connection.config() instanceof GitLabConfig config)) {
-            return Capture.skip(Outcome.NOT_SELECTED);
-        }
         Optional<Long> providerId = actorSelector.connectedProviderId(workspaceId);
         Optional<Map<Long, Monitored>> monitored = monitored(workspaceId, policy.accountLogin());
         if (providerId.isEmpty() || monitored.isEmpty()) {
@@ -118,7 +120,7 @@ class GitLabSelectionSnapshots {
                 workspaceId,
                 connection.id(),
                 connection.version(),
-                config.serverUrl(),
+                source.serverUrl(),
                 providerId.get(),
                 policy.accountLogin(),
                 workspace.getOrganizationId(),
@@ -145,25 +147,21 @@ class GitLabSelectionSnapshots {
         return Optional.of(Map.copyOf(monitored));
     }
 
-    /** Whether the connection, the selection, the group link and every monitor are still as the snapshot read them. */
+    /**
+     * Whether the connection, the selection, the group link and every monitor are still as the snapshot read them. The
+     * connection stays so until the caller's transaction ends. The caller holds the workspace row first.
+     */
     boolean unchanged(Snapshot snapshot, Workspace workspace) {
         long workspaceId = snapshot.workspaceId();
-        EntityManager em = Objects.requireNonNull(entityManager);
-        em.refresh(workspace);
-        Connection connection = connections
-                .findHeldConnection(workspaceId, snapshot.connectionId())
-                .orElse(null);
-        if (connection == null) {
+        if (grants.holdActive(workspaceId, IntegrationKind.GITLAB)
+                .filter(held -> held.grant().connectionId() == snapshot.connectionId()
+                        && held.version() == snapshot.connectionVersion())
+                .isEmpty()) {
             return false;
         }
-        em.refresh(connection);
-        return connection.getState() == IntegrationState.ACTIVE
-                && Objects.equals(connection.getVersion(), snapshot.connectionVersion())
-                && connection.getConfig() instanceof GitLabConfig config
-                && Objects.equals(config.serverUrl(), snapshot.serverUrl())
-                && connectionQueries
-                        .findActive(workspaceId, IntegrationKind.GITLAB)
-                        .filter(active -> active.id() == snapshot.connectionId())
+        Objects.requireNonNull(entityManager).refresh(workspace);
+        return sources.findActiveGitLab(workspaceId)
+                        .filter(source -> source.serverUrl().equals(snapshot.serverUrl()))
                         .isPresent()
                 && providerAccounts
                         .providerAccount(workspaceId)

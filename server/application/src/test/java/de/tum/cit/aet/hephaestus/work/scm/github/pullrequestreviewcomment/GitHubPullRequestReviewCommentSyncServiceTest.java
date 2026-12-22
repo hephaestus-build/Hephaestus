@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -118,7 +119,7 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
         provider.setId(PROVIDER_ID);
         var repository = new Repository();
         repository.setId(3L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         var pullRequest = new PullRequest();
         pullRequest.setRepository(repository);
         pullRequest.setNumber(1);

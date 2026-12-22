@@ -6,11 +6,11 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -82,12 +82,12 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     @Test
-    void shouldReadGitLabMetadataWhenTheGitHubConnectionIsSuspended() {
+    void shouldReadGitLabMetadataWhenTheGitHubConnectionEnded() {
         var workspace = workspace(owner, 0);
         var github = connections
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        ConnectionFixtures.reachState(github, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(github, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(github);
         var gitlab = new Connection(
                 workspace,
@@ -203,7 +203,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
                 Long.toString(installation),
                 new ConnectionConfig.GitHubAppConfig(
                         installation, "read-new", "https://github.example.test", Set.of()));
-        ConnectionFixtures.reachState(recent, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(recent, IntegrationState.UNINSTALLED);
         recent = connections.saveAndFlush(recent);
         jdbc.update(
                 "UPDATE connection SET created_at = ? WHERE workspace_id = ?",
@@ -225,7 +225,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var github = connections
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        ConnectionFixtures.reachState(github, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(github, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(github);
 
         var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));

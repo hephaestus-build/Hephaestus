@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.slack;
 
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.modulith.NamedInterface;
 
 /** Slack team ownership and connection state. Only active workspaces can supply sources for sync and review. */
-@NamedInterface(name = "spi", propagate = false)
+@NamedInterface(name = "api", propagate = false)
 public interface SlackBindings {
     List<IntegrationRef> findActiveRefs(long workspaceId);
 

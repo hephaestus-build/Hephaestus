@@ -78,8 +78,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             "https://gitlab.com",
             Duration.ofSeconds(30),
             Duration.ofSeconds(60),
-            Duration.ofMillis(10), // fast throttle for tests
-            Duration.ofMinutes(5));
+            Duration.ofMillis(10)); // fast throttle for tests
 
     private GitLabGroupSyncService service;
     private GitLabProjectAdmission.ConnectionRead originalConnection;

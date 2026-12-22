@@ -5,13 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPro
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.number;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.text;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -30,7 +24,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -44,8 +37,7 @@ import tools.jackson.databind.JsonNode;
  * The write side of a route {@link GitLabRouteAdmission} admitted: it holds the admitted connection for a handler's
  * write transaction ({@link #holdActive}), decides whether the admitted workspace may handle work on a stored
  * repository ({@link #admitRepository}), and stores and monitors the project a delivery names once GitLab reports it
- * inside the connected group ({@link #admitProject}). It also says why a connection no longer matches the group a
- * route names ({@link #mismatch}).
+ * inside the connected group ({@link #admitProject}).
  *
  * <p>The GitLab reads here happen outside any transaction; every write happens in a transaction that first holds the
  * connection's lifecycle lock, so a disconnect either happens before and nothing is written, or after.
@@ -56,7 +48,7 @@ public class GitLabRouteWrites {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabRouteWrites.class);
 
-    private final ConnectionCommands connectionCommands;
+    private final GitLabRouteHold routeHold;
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceRepositoryMonitors monitors;
     private final WorkspaceScopeFilter workspaceScopeFilter;
@@ -69,7 +61,7 @@ public class GitLabRouteWrites {
     private final RepositoryObservationStore observations;
 
     public GitLabRouteWrites(
-            ConnectionCommands connectionCommands,
+            GitLabRouteHold routeHold,
             RepositoryRepository repositoryRepository,
             WorkspaceRepositoryMonitors monitors,
             WorkspaceScopeFilter workspaceScopeFilter,
@@ -80,7 +72,7 @@ public class GitLabRouteWrites {
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
             RepositoryObservationStore observations) {
-        this.connectionCommands = connectionCommands;
+        this.routeHold = routeHold;
         this.repositoryRepository = repositoryRepository;
         this.monitors = monitors;
         this.workspaceScopeFilter = workspaceScopeFilter;
@@ -99,11 +91,9 @@ public class GitLabRouteWrites {
      * first write, so a disconnect either finishes first and the handler writes nothing, or waits until it is done.
      */
     public boolean holdActive(AdmittedRoute route) {
-        connectionCommands.holdLifecycleLock(route.workspaceId(), route.connectionId());
-        boolean active = connectionCommands
-                .findHeldConnection(route.workspaceId(), route.connectionId())
-                .filter(connection -> mismatch(connection, route.groupId(), route.groupPath()) == null)
-                .isPresent();
+        boolean active =
+                routeHold.mismatch(route.workspaceId(), route.connectionId(), route.groupId(), route.groupPath())
+                        == null;
         if (!active) {
             log.info("Skipped GitLab delivery: reason=connectionInactive, connectionId={}", route.connectionId());
         }
@@ -122,7 +112,7 @@ public class GitLabRouteWrites {
             return false;
         }
         String path = repository.getNameWithOwner();
-        if (!Objects.equals(repository.getProvider().getId(), route.providerId()) || !route.contains(path)) {
+        if (!Objects.equals(repository.getProviderId(), route.providerId()) || !route.contains(path)) {
             log.warn(
                     "Skipped GitLab delivery: reason=outsideConnectedGroup, connectionId={}, repoId={}",
                     route.connectionId(),
@@ -151,36 +141,7 @@ public class GitLabRouteWrites {
     }
 
     private Workspace workspace(AdmittedRoute route) {
-        return connectionCommands
-                .findHeldConnection(route.workspaceId(), route.connectionId())
-                .orElseThrow()
-                .getWorkspace();
-    }
-
-    /** Why {@code connection} is no longer the active GitLab connection of group {@code groupId} at {@code groupPath}. */
-    @Nullable
-    String mismatch(Connection connection, long groupId, String groupPath) {
-        if (connection.getKind() != IntegrationKind.GITLAB
-                || connection.getState() != IntegrationState.ACTIVE
-                || !(connection.getConfig() instanceof ConnectionConfig.GitLabConfig config)) {
-            return "connectionInactive";
-        }
-        Workspace workspace = connection.getWorkspace();
-        if (workspace.getStatus() != Workspace.WorkspaceStatus.ACTIVE
-                || !workspaceScopeFilter.isWorkspaceAllowed(workspace)) {
-            return "workspaceInactive";
-        }
-        Optional<String> configured = ScmOrigin.of(gitLabProperties.defaultServerUrl());
-        if (configured.isEmpty() || !ScmOrigin.of(config.serverUrl()).equals(configured)) {
-            return "instanceMismatch";
-        }
-        String accountLogin = workspace.getAccountLogin();
-        if (!Objects.equals(config.gitlabGroupId(), groupId)
-                || accountLogin == null
-                || !accountLogin.equalsIgnoreCase(groupPath)) {
-            return "groupMismatch";
-        }
-        return null;
+        return routeHold.workspace(route.workspaceId());
     }
 
     /**
@@ -210,11 +171,12 @@ public class GitLabRouteWrites {
         // A stored project is trusted without asking GitLab only while this workspace monitors it: the shared row may
         // still hold a path its project was moved away from, and monitoring it again needs GitLab's word.
         Boolean monitoredKnown = transaction.execute(status -> holdActive(route)
-                && projectAllowed(route, projectId)
+                && projectId != null
+                && projectAdmission.followed(route.workspaceId(), route.connectionId(), projectId)
                 && monitors.monitorsPath(route.workspaceId(), path)
                 && repositoryRepository
                         .findByNameWithOwnerAndProviderId(path, route.providerId())
-                        .filter(known -> projectId == null || projectId.equals(known.getNativeId()))
+                        .filter(known -> Objects.equals(projectId, known.getNativeId()))
                         .isPresent());
         if (Boolean.TRUE.equals(monitoredKnown)) {
             return true;
@@ -360,16 +322,6 @@ public class GitLabRouteWrites {
                 .filter(monitor ->
                         read.originalMonitors().values().stream().anyMatch(ids -> ids.contains(monitor.getId())))
                 .forEach(monitor -> syncTargetProvider.removeSyncTarget(monitor.getId()));
-    }
-
-    private boolean projectAllowed(AdmittedRoute route, @Nullable Long nativeId) {
-        if (nativeId == null) return false;
-        return connectionCommands
-                .configurationInState(route.workspaceId(), route.connectionId(), IntegrationState.ACTIVE)
-                .filter(ConnectionConfig.GitLabConfig.class::isInstance)
-                .map(ConnectionConfig.GitLabConfig.class::cast)
-                .filter(config -> !config.projectExclusions().excludes(nativeId))
-                .isPresent();
     }
 
     private static long extractId(GitLabProjectResponse project) {

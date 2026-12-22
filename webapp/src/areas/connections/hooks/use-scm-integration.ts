@@ -5,6 +5,8 @@ import { toast } from "@/lib/toast";
 
 import {
 	addRepositoryToMonitorMutation,
+	createConnectionMutation,
+	disconnectConnectionMutation,
 	getGitLabRepositorySelectionOptions,
 	getGitLabRepositorySelectionQueryKey,
 	getIntegrationCatalogOptions,
@@ -12,14 +14,12 @@ import {
 	getRepositoriesToMonitorOptions,
 	getStoppedGitLabProjectsOptions,
 	getWorkspaceOptions,
-	initiateMutation,
 	listWorkspacesQueryKey,
 	removeRepositoryToMonitorMutation,
 	removeStoppedGitLabProjectMutation,
 	readOptions,
-	updateConnectionStatusMutation,
+	replaceConnectionTokenMutation,
 	updateGitLabRepositorySelectionMutation,
-	updateTokenMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	GitLabRepositorySelection,
@@ -37,6 +37,7 @@ import {
 	type ConnectionSyncOptions,
 	useConnectionSync,
 } from "@/areas/connections/hooks/use-connection-sync";
+import { disconnectTargetOf } from "@/areas/connections/lib/disconnect-target";
 import { offersGitLabReconnect, scmProviderOf } from "@/areas/connections/lib/scm-provider";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
@@ -276,7 +277,7 @@ export function useScmIntegration(
 		]);
 
 	const replaceToken = useMutation({
-		...updateTokenMutation(),
+		...replaceConnectionTokenMutation(),
 		gcTime: 0,
 		onMutate: () => ({
 			entry,
@@ -331,7 +332,7 @@ export function useScmIntegration(
 		},
 	});
 	const reconnectGitLab = useMutation({
-		...initiateMutation(),
+		...createConnectionMutation(),
 		gcTime: 0,
 		onSuccess: async () => {
 			await invalidateConnection();
@@ -351,11 +352,17 @@ export function useScmIntegration(
 			if (canReconnectGitLab) {
 				await reconnectGitLab.mutateAsync({
 					path: { workspaceSlug },
-					body: { kind: "GITLAB", userInput: { personalAccessToken } },
+					body: { kind: "GITLAB", personalAccessToken },
 				});
 				reconnectGitLab.reset();
 			} else {
-				await replaceToken.mutateAsync({ path: { workspaceSlug }, body: { personalAccessToken } });
+				if (connectionId == null) {
+					return false;
+				}
+				await replaceToken.mutateAsync({
+					path: { workspaceSlug, connectionId },
+					body: { token: personalAccessToken },
+				});
 				replaceToken.reset();
 			}
 			return true;
@@ -469,7 +476,7 @@ function useGitLabDisconnect(
 	onDisconnected: () => Promise<void>,
 ): ComponentProps<typeof WorkspaceGitLabDisconnect> | undefined {
 	const disconnect = useMutation({
-		...updateConnectionStatusMutation(),
+		...disconnectConnectionMutation(),
 		onSuccess: async () => {
 			await onDisconnected();
 			toast.success("GitLab disconnected");
@@ -478,19 +485,17 @@ function useGitLabDisconnect(
 			toast.error("We could not disconnect GitLab", { description: problemDetailOf(e) });
 		},
 	});
-	const activeGitLabConnectionId =
+	const target =
 		entry?.kind === "GITLAB" && entry.connected && entry.connectionState === "ACTIVE"
-			? entry.connectionId
+			? disconnectTargetOf(entry)
 			: undefined;
-	if (activeGitLabConnectionId === undefined) {
+	if (!target) {
 		return undefined;
 	}
 	return {
-		onDisconnect: async () => {
-			await disconnect.mutateAsync({
-				path: { workspaceSlug, id: activeGitLabConnectionId },
-				body: { state: "UNINSTALLED" },
-			});
+		target,
+		onDisconnect: async ({ connectionId: id, etag }) => {
+			await disconnect.mutateAsync({ path: { workspaceSlug, id }, headers: { "If-Match": etag } });
 		},
 		isDisconnecting: disconnect.isPending,
 	};

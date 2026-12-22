@@ -15,7 +15,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -41,6 +40,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequireAtLeastWorkspaceAdmin
 @Tag(name = "Sync", description = "Integration sync observability and manual controls")
 @Validated
+@ApiResponse(
+        responseCode = "403",
+        description = "The account is not an admin of this workspace",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class SyncController {
 
     private final SyncStatusService syncStatusService;
@@ -51,6 +54,11 @@ public class SyncController {
 
     @GetMapping("/{connectionId}/sync")
     @Operation(summary = "Unified sync status for one connection")
+    @ApiResponse(responseCode = "200", description = "The sync status")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no connection with this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ConnectionSyncStatusDTO> getConnectionSyncStatus(
             WorkspaceContext workspace, @PathVariable Long connectionId) {
         return ResponseEntity.ok(syncStatusService.getStatus(workspace.id(), connectionId));
@@ -58,6 +66,11 @@ public class SyncController {
 
     @GetMapping("/{connectionId}/sync/resources")
     @Operation(summary = "Per-resource sync state (repos / channels / collections) for one connection")
+    @ApiResponse(responseCode = "200", description = "The state of each resource")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no connection with this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<SyncResourceStateDTO>> listConnectionSyncResources(
             WorkspaceContext workspace, @PathVariable Long connectionId) {
         return ResponseEntity.ok(syncStatusService.getResources(workspace.id(), connectionId));
@@ -65,6 +78,11 @@ public class SyncController {
 
     @GetMapping("/{connectionId}/sync/jobs")
     @Operation(summary = "Paginated sync job history for one connection")
+    @ApiResponse(responseCode = "200", description = "A page of sync jobs")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no connection with this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<OffsetPageDTO<SyncJobDTO>> listConnectionSyncJobs(
             WorkspaceContext workspace,
             @PathVariable Long connectionId,
@@ -128,7 +146,7 @@ public class SyncController {
     public ResponseEntity<SyncJobDTO> triggerConnectionSyncJob(
             WorkspaceContext workspace,
             @PathVariable Long connectionId,
-            @RequestBody @Valid @NotNull TriggerSyncJobRequestDTO body) {
+            @RequestBody @Valid TriggerSyncJobRequestDTO body) {
         Long triggeredByAccountId = SecurityUtils.getCurrentAccountId().orElse(null);
         SyncStatusService.TriggerOutcome outcome =
                 syncStatusService.triggerSync(workspace.id(), connectionId, body.type(), triggeredByAccountId);
@@ -171,7 +189,7 @@ public class SyncController {
             WorkspaceContext workspace,
             @PathVariable Long connectionId,
             @PathVariable Long jobId,
-            @RequestBody @Valid @NotNull UpdateSyncJobRequestDTO body) {
+            @RequestBody @Valid UpdateSyncJobRequestDTO body) {
         SyncJobDTO job = syncStatusService.cancelJob(workspace.id(), connectionId, jobId);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(job);
     }

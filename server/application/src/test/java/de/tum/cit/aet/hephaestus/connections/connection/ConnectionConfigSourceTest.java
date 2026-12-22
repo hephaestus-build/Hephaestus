@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -27,5 +29,21 @@ class ConnectionConfigSourceTest {
         assertThat(slack.sourceOrigin(IntegrationKind.SLACK)).contains("https://slack.com");
         assertThat(new ConnectionConfig.FigmaConfig().sourceNamespace(IntegrationKind.FIGMA))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheScopeButNotTheTokenHistoryWhenGitLabReconnects() {
+        var stopped = new ConnectionConfig.GitLabProjectExclusions(Set.of(21L), Map.of());
+        String origin = "https://gitlab.example.test";
+        var config = new ConnectionConfig.GitLabConfig(
+                        origin,
+                        42L,
+                        99L,
+                        Set.of("issues"),
+                        new ConnectionConfig.GitLabTokenMetadata(null, Instant.EPOCH))
+                .withProjectExclusions(stopped);
+
+        assertThat(config.reconnected())
+                .isEqualTo(new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of("issues"), null, stopped));
     }
 }

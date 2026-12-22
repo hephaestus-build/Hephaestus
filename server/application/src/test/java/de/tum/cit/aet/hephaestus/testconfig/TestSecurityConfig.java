@@ -135,9 +135,7 @@ public class TestSecurityConfig {
                             .flatMap(provider ->
                                     users.findByLoginAndProviderId(username, Objects.requireNonNull(provider.getId())))
                             .flatMap(actor -> identities.findActiveByProviderSubject(
-                                    Objects.requireNonNull(actor.getProvider().getId()),
-                                    actor.getNativeId().toString(),
-                                    null))
+                                    actor.getProviderId(), actor.getNativeId().toString(), null))
                             .map(link -> Objects.requireNonNull(
                                             link.getAccount().getId())
                                     .toString())

@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.work.framework.CronSchedules;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker;
@@ -17,8 +16,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.RepoBackfillProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
+import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.time.Clock;
 import java.time.Instant;
@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class GitHubConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final ConnectionQueries connectionQueries;
+    private final ConnectionSources sources;
     private final ScopedRateLimitTracker rateLimitTracker;
     private final GitHubInstallationSuspensionTracker suspensionTracker;
     private final SyncSchedulerProperties syncSchedulerProperties;
@@ -48,7 +48,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final Clock clock;
 
     public GitHubConnectionSyncStateProvider(
-            ConnectionQueries connectionQueries,
+            ConnectionSources sources,
             ScopedRateLimitTracker rateLimitTracker,
             GitHubInstallationSuspensionTracker suspensionTracker,
             SyncSchedulerProperties syncSchedulerProperties,
@@ -56,7 +56,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
             RepositoryRepository repositoryRepository,
             ScmResourceCountReader countReader,
             Clock clock) {
-        this.connectionQueries = connectionQueries;
+        this.sources = sources;
         this.rateLimitTracker = rateLimitTracker;
         this.suspensionTracker = suspensionTracker;
         this.syncSchedulerProperties = syncSchedulerProperties;
@@ -74,18 +74,16 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        ConnectionQueries.ConnectionView connection = connectionQueries
-                .findReferenced(new IntegrationRef(IntegrationKind.GITHUB, workspaceId, null, connectionId))
-                .orElse(null);
+        var connection = sources.findGitHub(workspaceId, connectionId).orElse(null);
 
         // App-installation workspaces have a vendor-managed webhook (registered at install time), so we
         // report TRUE. PAT connections have no webhook signal we track, so webhookRegistered stays null
         // (unknown) rather than a claimed FALSE.
         Boolean webhookRegistered = null;
         Long installationId = null;
-        if (connection != null && connection.config() instanceof ConnectionConfig.GitHubAppConfig appConfig) {
+        if (connection != null && connection.authMode() == AuthMode.INSTALLATION_APP) {
             webhookRegistered = Boolean.TRUE;
-            installationId = appConfig.installationId();
+            installationId = connection.installationId();
         }
 
         boolean vendorHealthDegraded =

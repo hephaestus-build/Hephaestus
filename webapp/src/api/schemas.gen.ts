@@ -2234,6 +2234,66 @@ export const ConfigurationStatusSchema = {
 	examples: ["SATISFIED", "ACTION_REQUIRED", "NOT_CONFIGURED", "NOT_APPLICABLE"],
 } as const;
 
+export const ConnectGitHubRequestSchema = {
+	type: "object",
+	description:
+		"Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.",
+	example: {
+		kind: "GITHUB",
+	},
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["GITHUB"],
+		},
+	},
+	required: ["kind"],
+} as const;
+
+export const ConnectOutlineRequestSchema = {
+	type: "object",
+	description: "Connect or reconnect an Outline team",
+	example: {
+		kind: "OUTLINE",
+		serverUrl: "https://wiki.example.com",
+		token: "example-token",
+	},
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["OUTLINE"],
+		},
+		serverUrl: {
+			type: "string",
+			description: "The address of Outline. The instance operator approves each address.",
+			minLength: 1,
+		},
+		token: {
+			type: "string",
+			description: "Outline API key",
+			maxLength: 512,
+			minLength: 1,
+		},
+	},
+	required: ["kind", "serverUrl", "token"],
+} as const;
+
+export const ConnectSlackRequestSchema = {
+	type: "object",
+	description:
+		"Connect a Slack workspace. The answer is an address where a Slack admin approves the app.",
+	example: {
+		kind: "SLACK",
+	},
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["SLACK"],
+		},
+	},
+	required: ["kind"],
+} as const;
+
 export const ConnectionConfigWebhookFailureSchema = {
 	type: "string",
 	enum: ["CONNECTION_ERROR", "HTTP_ERROR"],
@@ -2241,15 +2301,10 @@ export const ConnectionConfigWebhookFailureSchema = {
 
 export const ConnectionDetailSchema = {
 	type: "object",
-	description:
-		"Detailed view of a single Connection — extends {@link ConnectionSummaryDTO ConnectionSummaryDTO} with the\n sealed config serialized to a free-form JSON object (<code>Map&lt;String, Object&gt;</code> →\n <code>type: object, additionalProperties: true</code> in the spec, so it round-trips through\n client codegen). NEVER carries credentials: the encrypted credential blob stays inside the\n entity, and every secret-bearing key of the config itself is stripped by\n <code>redactSensitive</code> before serialization.\n\n <p><b>Why redact here and not with <code>@JsonIgnore</code> on the record component?</b> The very\n same <code>ObjectMapper</code> bean serializes <code>ConnectionConfig</code> into the JSONB\n <code>connection.config</code> column (Hibernate's <code>json_format_mapper</code> is wired to it in\n <code>HibernateJacksonFormatMapperConfig</code>). Annotating the component would therefore drop the\n secret on write and destroy the stored value — the API-boundary filter below is the only place\n the two concerns can be separated.\n\n <p>Mirroring the summary fields (rather than embedding the summary record) keeps\n the JSON shape flat — the API consumer sees one record, not a nested <code>summary</code>\n object.",
+	description: "A connection, with what is known about its token and its webhook",
 	properties: {
 		attentionProblem: {
 			$ref: "#/components/schemas/IntegrationAttentionChangedEventProblem",
-		},
-		config: {
-			type: "object",
-			additionalProperties: {},
 		},
 		createdAt: {
 			type: "string",
@@ -2261,6 +2316,11 @@ export const ConnectionDetailSchema = {
 		},
 		displayName: {
 			type: "string",
+		},
+		etag: {
+			type: "string",
+			description:
+				"Names the state of the connection. Send it in `If-Match` to disconnect the connection",
 		},
 		family: {
 			$ref: "#/components/schemas/IntegrationFamily",
@@ -2291,17 +2351,44 @@ export const ConnectionDetailSchema = {
 			$ref: "#/components/schemas/ConnectionConfigWebhookFailure",
 		},
 	},
+	required: ["createdAt", "etag", "family", "id", "kind", "state", "updatedAt"],
 } as const;
 
 export const ConnectionHealthSchema = {
 	type: "string",
-	enum: ["PENDING", "HEALTHY", "DEGRADED", "FAILED", "SUSPENDED"],
+	enum: ["PENDING", "HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
+} as const;
+
+export const ConnectionNextActionSchema = {
+	type: "object",
+	description: "What an admin must do before the integration is connected",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "When this request to connect ends. Send it again for a new page.",
+		},
+		type: {
+			$ref: "#/components/schemas/ConnectionNextActionType",
+		},
+		url: {
+			type: "string",
+			format: "uri",
+			description: "The provider's page. Open it in the browser that sent this request.",
+		},
+	},
+	required: ["expiresAt", "type", "url"],
+} as const;
+
+export const ConnectionNextActionTypeSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["REDIRECT"],
 } as const;
 
 export const ConnectionSummarySchema = {
 	type: "object",
-	description:
-		"Wire shape returned by the <code>GET /workspaces/{workspaceSlug</code>/connections}\n list + by lifecycle endpoints (suspend, reactivate). Lightweight — no config, no\n credentials, no audit.",
+	description: "A connection between a workspace and an integration",
 	properties: {
 		attentionProblem: {
 			$ref: "#/components/schemas/IntegrationAttentionChangedEventProblem",
@@ -2316,6 +2403,11 @@ export const ConnectionSummarySchema = {
 		},
 		displayName: {
 			type: "string",
+		},
+		etag: {
+			type: "string",
+			description:
+				"Names the state of the connection. Send it in `If-Match` to disconnect the connection",
 		},
 		family: {
 			$ref: "#/components/schemas/IntegrationFamily",
@@ -2335,6 +2427,7 @@ export const ConnectionSummarySchema = {
 			format: "date-time",
 		},
 	},
+	required: ["createdAt", "etag", "family", "id", "kind", "state", "updatedAt"],
 } as const;
 
 export const ConnectionSyncStatusSchema = {
@@ -3316,6 +3409,50 @@ export const CreateCheckInRequestSchema = {
 		},
 	},
 	required: ["aboutGoal", "localTime", "requestId", "timeZone", "weekday"],
+} as const;
+
+export const CreateConnectionRequestSchema = {
+	discriminator: {
+		mapping: {
+			GITHUB: "#/components/schemas/ConnectGitHubRequest",
+			GITLAB: "#/components/schemas/ReconnectGitLabRequest",
+			OUTLINE: "#/components/schemas/ConnectOutlineRequest",
+			SLACK: "#/components/schemas/ConnectSlackRequest",
+		},
+		propertyName: "kind",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/ConnectGitHubRequest",
+		},
+		{
+			$ref: "#/components/schemas/ReconnectGitLabRequest",
+		},
+		{
+			$ref: "#/components/schemas/ConnectSlackRequest",
+		},
+		{
+			$ref: "#/components/schemas/ConnectOutlineRequest",
+		},
+	],
+} as const;
+
+export const CreateConnectionResultSchema = {
+	type: "object",
+	description:
+		"The active connection, or what an admin must do first. Exactly one of the two is present.",
+	maxProperties: 1,
+	minProperties: 1,
+	properties: {
+		connection: {
+			$ref: "#/components/schemas/ConnectionSummary",
+			description: "The active connection",
+		},
+		nextAction: {
+			$ref: "#/components/schemas/ConnectionNextAction",
+			description: "What an admin must do first. The answer names no connection until then.",
+		},
+	},
 } as const;
 
 export const CreateFeedbackDecisionRequestSchema = {
@@ -6968,50 +7105,6 @@ export const InapplicabilityWarrantSchema = {
 	},
 } as const;
 
-export const InitiateConnectionRequestSchema = {
-	type: "object",
-	description:
-		"Inbound payload for <code>POST /workspaces/{workspaceSlug</code>/connections}.\n\n <p><code>userInput</code> is intentionally a free-form map so per-kind ConnectionStrategy\n implementations can dictate their own field schema (e.g. Outline needs <code>server_url</code>; GitHub\n needs nothing because the install URL is server-configured).",
-	properties: {
-		kind: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		userInput: {
-			type: "object",
-			additionalProperties: {
-				type: "string",
-			},
-		},
-	},
-	required: ["kind"],
-} as const;
-
-export const InitiateConnectionResponseSchema = {
-	type: "object",
-	description:
-		"Flat response for <code>POST /workspaces/{workspaceSlug</code>/connections}.\n\n <p>Two outcomes, distinguished by <code>type</code>:\n <ul>\n   <li><code>REDIRECT</code> — OAuth / App-install flows (GitHub, Slack). <code>vendorUrl</code> is the\n       URL to bounce the browser to; the signed OAuth state is already embedded in it.</li>\n   <li><code>LINKED</code> — inline-credential flows (GitLab PAT). <code>connectionId</code> is the\n       newly-created Connection; no further round-trip is needed.</li>\n </ul>\n\n <p>Deliberately a flat record (nullable per-variant fields) rather than a sealed\n <code>oneOf</code> hierarchy: a discriminated union serialises to OpenAPI <code>oneOf +\n discriminator</code>, which the webapp's hey-api react-query transformer mishandles. A flat shape\n round-trips cleanly through code generation, so the webapp consumes the generated client\n instead of a hand-rolled fetch wrapper.",
-	properties: {
-		connectionId: {
-			type: "integer",
-			format: "int64",
-		},
-		type: {
-			$ref: "#/components/schemas/InitiateConnectionResponseType",
-		},
-		vendorUrl: {
-			type: "string",
-			format: "uri",
-		},
-	},
-	required: ["type"],
-} as const;
-
-export const InitiateConnectionResponseTypeSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["REDIRECT", "LINKED"],
-} as const;
-
 export const InstallationUsageSchema = {
 	type: "object",
 	description:
@@ -7096,7 +7189,13 @@ export const InstanceSettingsSchema = {
 
 export const IntegrationAttentionChangedEventProblemSchema = {
 	type: "string",
-	enum: ["CREDENTIAL_EXPIRING", "CREDENTIAL_REVOKED", "PROVIDER_SUSPENDED", "WEBHOOK_UNAVAILABLE"],
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"CREDENTIAL_EXPIRING",
+		"CREDENTIAL_REVOKED",
+		"PROVIDER_SUSPENDED",
+		"WEBHOOK_UNAVAILABLE",
+	],
 } as const;
 
 export const IntegrationCatalogEntrySchema = {
@@ -7121,6 +7220,11 @@ export const IntegrationCatalogEntrySchema = {
 		connected: {
 			type: "boolean",
 			description: "Whether this workspace has a (non-UNINSTALLED) connection for this kind",
+		},
+		connectionEtag: {
+			type: "string",
+			description:
+				"Names the state of the connection that this entry names. Send it in `If-Match` to disconnect the connection",
 		},
 		connectionId: {
 			type: "integer",
@@ -7176,7 +7280,8 @@ export const IntegrationKindSchema = {
 
 export const IntegrationStateSchema = {
 	type: "string",
-	enum: ["PENDING", "ACTIVE", "SUSPENDED", "UNINSTALLED"],
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["PENDING", "ACTIVE", "UNINSTALLED"],
 } as const;
 
 export const IntroducedBasisSchema = {
@@ -13909,6 +14014,29 @@ export const ReasoningEffortSchema = {
 	enum: ["NONE", "MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH", "MAX"],
 } as const;
 
+export const ReconnectGitLabRequestSchema = {
+	type: "object",
+	description:
+		"Reconnect the GitLab group that this workspace was created with. Create a workspace to connect another group.",
+	example: {
+		kind: "GITLAB",
+		personalAccessToken: "example-token",
+	},
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["GITLAB"],
+		},
+		personalAccessToken: {
+			type: "string",
+			description: "A GitLab access token that can read the group",
+			maxLength: 512,
+			minLength: 1,
+		},
+	},
+	required: ["kind", "personalAccessToken"],
+} as const;
+
 export const RecordResearchRemovalsSchema = {
 	type: "object",
 	properties: {
@@ -14302,15 +14430,16 @@ export const ReorderRequestSchema = {
 	required: ["slugs"],
 } as const;
 
-export const ReplaceOutlineTokenRequestSchema = {
+export const ReplaceConnectionTokenRequestSchema = {
 	type: "object",
-	description: "A new API key of the connected Outline team",
+	description: "A new token for a connection that you connected with a token",
 	properties: {
 		token: {
 			type: "string",
-			description: "Outline API key",
+			description: "A token of the same provider that reaches the work of this connection",
+			example: "example-token",
 			maxLength: 512,
-			minLength: 0,
+			minLength: 1,
 		},
 	},
 	required: ["token"],
@@ -20050,11 +20179,6 @@ export const SlackUserWorkspacePreferencesSchema = {
 		channelMessagesAllowed: {
 			type: "boolean",
 		},
-		paused: {
-			type: "boolean",
-			description:
-				"whether an admin paused the workspace's Slack connection; a paused workspace is listed only while the\n     person holds a personal context grant there, so the screen can turn it off",
-		},
 		personalContext: {
 			$ref: "#/components/schemas/SlackPersonalContext",
 		},
@@ -20077,7 +20201,6 @@ export const SlackUserWorkspacePreferencesSchema = {
 		},
 	},
 	required: [
-		"paused",
 		"personalContext",
 		"slackAccountConnected",
 		"slackTeamId",
@@ -20629,9 +20752,8 @@ export const SyncJobSchema = {
 			description: "Coarse progress: total items, if known",
 		},
 		progress: {
-			type: "object",
-			additionalProperties: {},
-			description: "Per-phase progress detail, integration-specific shape",
+			$ref: "#/components/schemas/SyncJobProgress",
+			description: "What the job does now, or did last",
 		},
 		startedAt: {
 			type: "string",
@@ -20657,6 +20779,36 @@ export const SyncJobSchema = {
 		},
 	},
 	required: ["cancelRequested", "createdAt", "id", "status", "trigger", "type"],
+} as const;
+
+export const SyncJobProgressSchema = {
+	type: "object",
+	description: "What a sync job does now, or did last",
+	properties: {
+		currentRepository: {
+			type: "string",
+			description: "The repository, channel or collection that the sync works on",
+		},
+		currentStep: {
+			type: "string",
+			description: "One sentence that says what the sync does",
+		},
+		phase: {
+			type: "string",
+			description: "The part of the sync that runs. A client accepts a value that it does not know",
+			examples: ["issues", "pullRequests"],
+		},
+		unitsCompleted: {
+			type: "integer",
+			format: "int32",
+			description: "How many units of this phase are complete",
+		},
+		unitsTotal: {
+			type: "integer",
+			format: "int32",
+			description: "How many units this phase has, if known",
+		},
+	},
 } as const;
 
 export const SyncJobStatusSchema = {
@@ -22196,22 +22348,6 @@ export const UpdateCheckInRequestSchema = {
 	required: ["revision", "state"],
 } as const;
 
-export const UpdateConnectionStatusRequestSchema = {
-	type: "object",
-	description: "Request to update a connection's lifecycle status",
-	properties: {
-		reason: {
-			type: "string",
-			description: "Optional human-readable reason recorded on the audit trail",
-		},
-		state: {
-			$ref: "#/components/schemas/IntegrationState",
-			description: "Target lifecycle state. Admin-settable: ACTIVE, SUSPENDED, UNINSTALLED.",
-		},
-	},
-	required: ["state"],
-} as const;
-
 export const UpdateInstanceLlmSettingsRequestSchema = {
 	type: "object",
 	description: "Update instance-wide LLM governance settings (all fields optional)",
@@ -23008,19 +23144,6 @@ export const UpdateWorkspaceStatusRequestSchema = {
 		},
 	},
 	required: ["status"],
-} as const;
-
-export const UpdateWorkspaceTokenRequestSchema = {
-	type: "object",
-	description: "Request to update the workspace's SCM Personal Access Token",
-	properties: {
-		personalAccessToken: {
-			type: "string",
-			description: "SCM Personal Access Token for API access",
-			minLength: 1,
-		},
-	},
-	required: ["personalAccessToken"],
 } as const;
 
 export const UpdatedLaterCardSchema = {

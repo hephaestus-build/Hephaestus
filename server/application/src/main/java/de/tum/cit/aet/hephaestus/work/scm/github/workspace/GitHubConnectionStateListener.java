@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,8 +27,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * which is ordered to run <em>after</em> the repository monitors are materialised from the installation
  * metadata. The {@code Activated} event, by contrast, fires at connection-upsert commit — before those
  * monitors exist — so syncing an App connection here would race an empty monitor set and would also
- * double-fire against the webhook-driven trigger. Restricting this listener to connections whose active
- * config is a {@code GitHubPatConfig} keeps exactly one initial sync per activation for each path.
+ * double-fire against the webhook-driven trigger. Restricting this listener to connections that use a personal access
+ * token keeps exactly one initial sync per activation for each path.
  *
  * <p>Best-effort: a failure here can only cost freshness (the periodic reconcile is the safety net) and is
  * never rethrown off the async thread.
@@ -38,15 +39,15 @@ public class GitHubConnectionStateListener {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubConnectionStateListener.class);
 
-    private final ConnectionService connectionService;
+    private final ConnectionSources sources;
     private final GitHubWorkspaceDataSyncTrigger dataSyncTrigger;
     private final AsyncTaskExecutor monitoringExecutor;
 
     public GitHubConnectionStateListener(
-            ConnectionService connectionService,
+            ConnectionSources sources,
             GitHubWorkspaceDataSyncTrigger dataSyncTrigger,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
-        this.connectionService = connectionService;
+        this.sources = sources;
         this.dataSyncTrigger = dataSyncTrigger;
         this.monitoringExecutor = monitoringExecutor;
     }
@@ -60,7 +61,9 @@ public class GitHubConnectionStateListener {
         long workspaceId = event.workspaceId();
         // App connections own their own (monitor-ordered) initial-sync trigger — only PAT connections
         // reach this path.
-        if (connectionService.findActiveGitHubPatConfig(workspaceId).isEmpty()) {
+        if (sources.findActiveGitHub(workspaceId)
+                .filter(source -> source.authMode() == AuthMode.PERSONAL_ACCESS_TOKEN)
+                .isEmpty()) {
             return;
         }
         monitoringExecutor.execute(() -> {

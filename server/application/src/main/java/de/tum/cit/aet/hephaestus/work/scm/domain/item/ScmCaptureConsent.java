@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -15,7 +16,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -30,6 +34,8 @@ public class ScmCaptureConsent {
     private final AccountDirectory accounts;
     private final PersonProcessingSuppression suppression;
     private final PersonDataCopyRecorder copies;
+    private final IdentityProviderLookup providers;
+
     /**
      * Each contributor's decision, once per read-only snapshot: the record sources of a capture name the same people,
      * and in one snapshot every check reads the same rows. Only a permit is kept; a refusal throws and decides again.
@@ -41,22 +47,25 @@ public class ScmCaptureConsent {
      * their content is recorded under. A retained occasion stores both, so it needs no mirror row of the person.
      */
     public record Contributor(PersonIdentity identity, PersonCopyIdentity copy) {
-        public static Contributor of(User user) {
-            var provider = user.getProvider();
-            Long providerId = provider.getId();
-            if (providerId == null)
-                throw new ItemCaptureException(
-                        ItemCaptureCode.STORED_RECORD_INVALID,
-                        "Contributor provider identity is unavailable: userId=" + user.getId());
+        static Contributor of(User user, IdentityProviderLookup.Provider provider) {
             String key = Long.toString(user.getNativeId());
             return new Contributor(
-                    new PersonIdentity(providerId, key, null),
-                    new PersonCopyIdentity(provider.getType().name(), provider.getServerUrl(), key, null));
+                    new PersonIdentity(provider.id(), key, null),
+                    new PersonCopyIdentity(provider.type().name(), provider.serverUrl(), key, null));
         }
     }
 
-    public void require(Collection<User> contributors) {
-        requireContributors(contributors.stream().map(Contributor::of).toList());
+    Function<User, Contributor> contributorsFor(Collection<User> users) {
+        var ids = users.stream().map(User::getProviderId).collect(Collectors.toSet());
+        if (ids.contains(null))
+            throw new ItemCaptureException(
+                    ItemCaptureCode.STORED_RECORD_INVALID, "Contributor provider identity is unavailable");
+        var instances = providers.requireByIds(ids);
+        return user -> Contributor.of(user, Objects.requireNonNull(instances.get(user.getProviderId())));
+    }
+
+    public void require(Collection<User> users) {
+        requireContributors(users.stream().map(contributorsFor(users)).toList());
     }
 
     /** The one consent decision for current and retained contributors alike; it records a copy of each it permits. */

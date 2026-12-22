@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -141,8 +141,7 @@ public class GitLabDiscussionSyncService {
             Long scopeId, Repository repository, int mrIid, PullRequest pr, GitLabProjectAdmission.ProjectRead read) {
         String projectPath = repository.getNameWithOwner();
         String safeContext = sanitizeForLog(projectPath) + "!" + mrIid;
-        IdentityProvider provider = repository.getProvider();
-        Long providerId = Objects.requireNonNull(provider.getId());
+        Long providerId = repository.getProviderId();
 
         List<ThreadResolution> resolutions = new ArrayList<>();
         // diff notes, general notes, skipped
@@ -158,8 +157,7 @@ public class GitLabDiscussionSyncService {
                 }
                 try {
                     var stored = RefusedReviewRetry.run(() -> admission.write(
-                            read,
-                            () -> processDiscussion(discussionNode, pr, repository, provider, providerId, scopeId)));
+                            read, () -> processDiscussion(discussionNode, pr, repository, providerId, scopeId)));
                     if (stored.isEmpty()) {
                         notes.outcome = Outcome.NOT_ADMITTED;
                         continue;
@@ -272,8 +270,7 @@ public class GitLabDiscussionSyncService {
      * for a thread whose resolution the read did not state.
      */
     public void applyThreadResolutions(Repository repository, int iid, DiscussionRead read, Long scopeId) {
-        IdentityProvider provider = repository.getProvider();
-        Long providerId = Objects.requireNonNull(provider.getId());
+        Long providerId = repository.getProviderId();
         List<GitLabPullRequestReviewThreadProcessor.ThreadData> threads = new ArrayList<>();
         for (ThreadResolution thread : read.threads()) {
             // Applying a read creates a discussion's thread when none is stored; an erased person's discussion has
@@ -542,12 +539,7 @@ public class GitLabDiscussionSyncService {
      */
     @SuppressWarnings("unchecked")
     private int[] processDiscussion(
-            Map<String, Object> discussionNode,
-            PullRequest pr,
-            Repository repository,
-            IdentityProvider provider,
-            Long providerId,
-            Long scopeId) {
+            Map<String, Object> discussionNode, PullRequest pr, Repository repository, Long providerId, Long scopeId) {
         String discussionGlobalId = (String) discussionNode.get("id");
         if (discussionGlobalId == null) {
             return new int[] {0, 0, 1};
@@ -580,15 +572,7 @@ public class GitLabDiscussionSyncService {
 
         if (isDiffDiscussion) {
             return processDiffDiscussion(
-                    discussionNode,
-                    discussionGlobalId,
-                    resolved,
-                    noteNodes,
-                    pr,
-                    repository,
-                    provider,
-                    providerId,
-                    scopeId);
+                    discussionNode, discussionGlobalId, resolved, noteNodes, pr, repository, providerId, scopeId);
         } else {
             return processGeneralDiscussion(noteNodes, pr, providerId, scopeId);
         }
@@ -605,7 +589,6 @@ public class GitLabDiscussionSyncService {
             List<Map<String, Object>> noteNodes,
             PullRequest pr,
             Repository repository,
-            IdentityProvider provider,
             Long providerId,
             Long scopeId) {
         int diffNotes = 0;
@@ -627,14 +610,14 @@ public class GitLabDiscussionSyncService {
 
         // The thread for the comments; its resolution is recorded from the whole read (applyThreadResolutions).
         var threadData = threadData(discussionGlobalId, resolved, discussionNode, noteNodes);
-        PullRequestReviewThread thread = threadProcessor.findOrCreateThread(threadData, pr, provider, scopeId);
+        PullRequestReviewThread thread = threadProcessor.findOrCreateThread(threadData, pr, providerId, scopeId);
         if (thread == null) {
             return new int[] {0, 0, 1};
         }
 
         // The thread starter creates a review; subsequent replies remain comments.
-        Map<Long, PullRequestReview> reviewsByAuthor = reconcileDiscussionReview(
-                storedNotes, discussionGlobalId, pr, repository, provider, providerId, scopeId);
+        Map<Long, PullRequestReview> reviewsByAuthor =
+                reconcileDiscussionReview(storedNotes, discussionGlobalId, pr, repository, providerId, scopeId);
 
         // Process each note in the discussion as a review comment
         PullRequestReviewComment previousComment = null;
@@ -706,7 +689,7 @@ public class GitLabDiscussionSyncService {
                     thread,
                     pr,
                     author,
-                    provider,
+                    providerId,
                     previousComment, // first note has no parent, subsequent notes are replies
                     review,
                     scopeId,
@@ -741,7 +724,6 @@ public class GitLabDiscussionSyncService {
             String discussionGlobalId,
             PullRequest pr,
             Repository repository,
-            IdentityProvider provider,
             Long providerId,
             Long scopeId) {
         var root = noteNodes.stream()
@@ -753,9 +735,9 @@ public class GitLabDiscussionSyncService {
         }
         User author = resolveAuthor(root, providerId);
         if (author == null || author.getNativeId() == null) return Map.of();
-        ProcessingContext ctx = ProcessingContext.forSync(scopeId, repository);
+        ProcessingContext ctx = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB);
         PullRequestReview review = reviewReconciler.findOrCreateCommentedReview(
-                pr, author, discussionGlobalId, parseTimestamp((String) root.get("createdAt")), provider, ctx);
+                pr, author, discussionGlobalId, parseTimestamp((String) root.get("createdAt")), providerId, ctx);
         return review == null ? Map.of() : Map.of(author.getNativeId(), review);
     }
 
@@ -834,7 +816,7 @@ public class GitLabDiscussionSyncService {
             return;
         }
         reviewReconciler.recordSystemNote(
-                pr, author, new GitLabReviewReconciler.SystemNote(body, at, noteGlobalId, false), pr.getProvider());
+                pr, author, new GitLabReviewReconciler.SystemNote(body, at, noteGlobalId, false), pr.getProviderId());
     }
 
     private static boolean isComment(Map<String, Object> note) {

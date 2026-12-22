@@ -71,10 +71,8 @@ public class MembershipService {
      */
     @Transactional(noRollbackFor = HumanAccountRefusedException.class)
     public long accountIdForUser(long scmUserId) {
-        var actor = providers
-                .actor(scmUserId)
-                .filter(GitProviderRegistry.ActorProfile::human)
-                .orElseThrow(() -> new InvalidInputException("A human provider account is required."));
+        var actor = providers.actors(List.of(scmUserId)).get(scmUserId);
+        if (actor == null || !actor.human()) throw new InvalidInputException("A human provider account is required.");
         return humanFor(actor).requireAccountId();
     }
 
@@ -93,13 +91,11 @@ public class MembershipService {
     public int ensureMemberships(ProviderSync sync, Set<Long> scmUserIds) {
         Workspace workspace = sync.workspace();
         int inserted = 0;
+        var profiles = providers.actors(scmUserIds);
         for (long scmUserId : scmUserIds) {
-            var actor = providers
-                    .actor(scmUserId)
-                    .filter(GitProviderRegistry.ActorProfile::human)
-                    .filter(sync::holds);
-            if (actor.isEmpty()) continue;
-            switch (humanFor(actor.get())) {
+            var actor = profiles.get(scmUserId);
+            if (actor == null || !actor.human() || !sync.holds(actor)) continue;
+            switch (humanFor(actor)) {
                 case HumanAccount.Ensured ensured ->
                     inserted += memberships.insertIfAbsent(
                             workspace.getId(), ensured.accountId(), Membership.WorkspaceRole.MEMBER.name(), false);
@@ -130,14 +126,14 @@ public class MembershipService {
         boolean initialImport = workspaces.isInitialMemberImport(workspace.getId());
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
         Set<Long> untouched = new HashSet<>();
+        var profiles = providers.actors(providerRoles.keySet());
         for (var entry : providerRoles.entrySet()) {
-            var actor = providers.actor(entry.getKey()).filter(GitProviderRegistry.ActorProfile::human);
-            if (actor.isEmpty()) continue;
-            if (!sync.holds(actor.get())) {
+            var actor = profiles.get(entry.getKey());
+            if (actor == null || !actor.human()) continue;
+            if (!sync.holds(actor)) {
                 // Listed after the sync chose whom to hold: the next sync decides this person's grant.
                 people.getObject()
-                        .findHuman(new PersonIdentity(
-                                actor.get().providerId(), actor.get().providerUserKey(), null))
+                        .findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
                         .ifPresent(untouched::add);
                 continue;
             }
@@ -145,7 +141,7 @@ public class MembershipService {
             // deleting their account. A disabled identity keeps its grant unchanged. Everyone else's grants still apply
             // (#6185).
             Membership.WorkspaceRole role = entry.getValue();
-            switch (humanFor(actor.get())) {
+            switch (humanFor(actor)) {
                 case HumanAccount.Ensured ensured ->
                     desired.merge(ensured.accountId(), role, Membership.WorkspaceRole::highest);
                 case HumanAccount.Refused refused -> {
@@ -191,10 +187,8 @@ public class MembershipService {
      */
     public void applyProviderGrant(ProviderSync sync, Long scmUserId, Membership.@Nullable WorkspaceRole role) {
         Workspace workspace = sync.workspace();
-        var actor = providers
-                .actor(scmUserId)
-                .filter(GitProviderRegistry.ActorProfile::human)
-                .orElseThrow(() -> new InvalidInputException("A human provider account is required."));
+        var actor = providers.actors(List.of(scmUserId)).get(scmUserId);
+        if (actor == null || !actor.human()) throw new InvalidInputException("A human provider account is required.");
         if (role != null && !sync.holds(actor))
             throw new IllegalStateException("A provider sync grants only a person whose fence it holds");
         Optional<Long> account;
@@ -308,22 +302,14 @@ public class MembershipService {
         return memberships.save(member);
     }
 
+    /** Gives a current member another role, or brings an ended membership back with this role. */
     public Membership assignRole(Long workspaceId, Long accountId, Membership.WorkspaceRole role) {
         var workspace = lockForMembershipChange(workspaceId);
-        var existing = memberships.findByWorkspace_IdAndId_AccountId(workspaceId, accountId);
-        authorizeRoleChange(workspace, accountId, existing.orElse(null), role);
-        if (existing.isEmpty()) {
-            var member = createMembership(workspace, accountId, role);
-            member.setRoleSource(Membership.RoleSource.PERSON);
-            audit.roleChanged(
-                    ConfigAuditEntry.created(
-                            ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspaceId, snapshot(member)),
-                    member,
-                    null,
-                    CurrentAccount.idOrNull());
-            return member;
-        }
-        var member = existing.get();
+        // Before every other check, so the answer for an account without a membership row is always the same.
+        var member = memberships
+                .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
+                .orElseThrow(() -> new EntityNotFoundException("Account", accountId));
+        authorizeRoleChange(workspace, accountId, member, role);
         var before = snapshot(member);
         var previousRole = member.getLeftAt() == null ? member.getRole() : null;
         member.setRole(role);
@@ -505,16 +491,11 @@ public class MembershipService {
      * except when the caller lowers their own role.
      */
     public void authorizeRoleChange(
-            Workspace workspace,
-            long accountId,
-            @Nullable Membership member,
-            Membership.@Nullable WorkspaceRole target) {
+            Workspace workspace, long accountId, Membership member, Membership.@Nullable WorkspaceRole target) {
         if (target != null) requireCanManageRole(workspace, target);
-        if (member != null) {
-            requireCanManageRole(workspace, member.getRole());
-            if (target != Membership.WorkspaceRole.OWNER) requireNotLastOwner(workspace, member);
-        }
-        var current = member == null || member.getLeftAt() != null ? null : member.getRole();
+        requireCanManageRole(workspace, member.getRole());
+        if (target != Membership.WorkspaceRole.OWNER) requireNotLastOwner(workspace, member);
+        var current = member.getLeftAt() != null ? null : member.getRole();
         boolean grantsOwner = target == Membership.WorkspaceRole.OWNER && current != Membership.WorkspaceRole.OWNER;
         boolean takesOwner = current == Membership.WorkspaceRole.OWNER && target != Membership.WorkspaceRole.OWNER;
         boolean lowersOwnRole = takesOwner && Long.valueOf(accountId).equals(CurrentAccount.idOrNull());

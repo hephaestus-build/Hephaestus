@@ -112,7 +112,7 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
         project.setPushedAt(CREATED);
         project.setCreatedAt(CREATED);
         project.setUpdatedAt(CREATED);
-        project.setProvider(host);
+        project.setProviderId(Objects.requireNonNull(host.getId()));
         return repositories.save(project);
     }
 
@@ -567,7 +567,7 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() ->
                         providers.save(new IdentityProvider(IdentityProviderType.GITLAB, "https://other.example.com")));
         var otherRepository = projectOn(otherProvider);
-        var otherContext = ProcessingContext.forSync(workspace.getId(), otherRepository);
+        var otherContext = ProcessingContext.forSync(workspace.getId(), otherRepository, IdentityProviderType.GITLAB);
 
         assertThat(issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED), syncContext()))
                 .isInstanceOf(GitLabItemWrite.Stored.class);
@@ -662,11 +662,11 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             @Nullable Object deletedAt) {}
 
     private ProcessingContext syncContext() {
-        return ProcessingContext.forSync(workspace.getId(), repository);
+        return ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITLAB);
     }
 
     private ProcessingContext webhookContext(String action) {
-        return ProcessingContext.forWebhook(workspace.getId(), repository, action);
+        return ProcessingContext.forWebhook(workspace.getId(), repository, action, IdentityProviderType.GITLAB);
     }
 
     private GitLabIssueProcessor.SyncIssueData issueSync(long nativeId, String title, Instant updatedAt) {
