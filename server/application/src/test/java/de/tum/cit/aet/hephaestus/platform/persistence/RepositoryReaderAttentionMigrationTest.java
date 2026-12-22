@@ -71,7 +71,16 @@ class RepositoryReaderAttentionMigrationTest {
 
             PracticeMigrationFixture.execute(owner, """
                     INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id)
-                    VALUES (971513, 971501, '[]', 'group/new', 43);
+                    VALUES (971513, 971501, '[]', 'group/new', 43),
+                           (971514, 971502, '[]', 'group/new', 43);
+                    """);
+            assertThat(PracticeMigrationFixture.column(owner, """
+                    SELECT proof_state || ' ' || proof_reason FROM repository_to_monitor
+                    WHERE id IN (971513, 971514) ORDER BY id
+                    """))
+                    .containsExactly("FAILED CREDENTIAL_REVOKED", "PENDING AWAITING_READERS");
+
+            PracticeMigrationFixture.execute(owner, """
                     UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE id = 971501;
                     """);
             assertThat(PracticeMigrationFixture.column(owner, """

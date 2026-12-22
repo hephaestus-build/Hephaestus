@@ -871,6 +871,22 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertScopeSaved(monitor);
     }
 
+    @Test
+    void shouldSaveGeneratedPathsWhileAReviewScopeInsertIsUncommitted() throws Exception {
+        var monitor = monitor("paths-during-scope");
+        long workspace = scope(monitor);
+        var paths = List.of("build/**");
+        var insert = holdScopeInsert(monitor);
+        // The insert holds a key share lock on the workspace and on the monitor. Only the monitor lock is under test.
+        var edit = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(
+                status -> commands.patchGeneratedPaths(workspace, Map.of(monitor.getId(), paths))));
+        insert.commitAfter(edit, () -> assertThat(edit).isCompleted());
+
+        assertThat(monitors.findById(monitor.getId()).orElseThrow().getGeneratedPaths())
+                .isEqualTo(paths);
+        assertScopeSaved(monitor);
+    }
+
     private HeldTransaction holdScopeInsert(RepositoryToMonitor monitor) throws InterruptedException {
         long workspace = scope(monitor);
         return HeldTransaction.holdIn(

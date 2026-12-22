@@ -159,6 +159,29 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseTheDocumentWhileItsConnectionIsSuspended() {
+        var fixture = readableDocument("https://wiki.example.com");
+        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+        var document = documents
+                .findById(Objects.requireNonNull(fixture.item().sourceId()))
+                .orElseThrow();
+        var connection = connections.findById(document.getConnectionId()).orElseThrow();
+
+        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        connection = connections.saveAndFlush(connection);
+
+        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        assertUnavailable(fixture.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
+
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connections.saveAndFlush(connection);
+        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
+    }
+
+    @Test
     void aContextualCollaboratorsAccountChoiceWithholdsTheWholePinnedDocument() {
         var fixture = readableDocument("https://wiki.example.com");
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
