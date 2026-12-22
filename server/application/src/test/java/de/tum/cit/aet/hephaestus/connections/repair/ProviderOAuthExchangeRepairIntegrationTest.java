@@ -432,6 +432,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldRefuseAFirstGitHubConnectionWhenGitLabWasConnectedMeanwhile() {
+        ensureGitHubProvider();
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-" + UUID.randomUUID()));
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
         var gitLab = new Connection(

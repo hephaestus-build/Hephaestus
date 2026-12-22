@@ -2267,7 +2267,7 @@ export const ConnectOutlineRequestSchema = {
 			type: "string",
 			description: "The address of Outline. The instance operator approves each address.",
 			maxLength: 512,
-			minLength: 0,
+			minLength: 1,
 		},
 		token: {
 			type: "string",

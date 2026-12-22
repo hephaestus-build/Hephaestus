@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
@@ -34,6 +35,8 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto.GitHubI
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -115,6 +118,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ProvisioningListener provisioning;
+
+    @Autowired
+    private IdentityRepository identities;
 
     @Autowired
     private OAuthCallbackService callbacks;
@@ -394,7 +400,10 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Workspace workspace() {
-        return createWorkspace(login, login, login, AccountType.ORG, persistUser("owner-" + accountId));
+        User owner = persistUser("owner-" + accountId);
+        // Only an active account may connect a tool, so the owner has signed in.
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, owner);
+        return createWorkspace(login, login, login, AccountType.ORG, owner);
     }
 
     private long connected() {

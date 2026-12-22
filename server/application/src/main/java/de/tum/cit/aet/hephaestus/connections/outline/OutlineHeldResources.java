@@ -48,7 +48,8 @@ public class OutlineHeldResources implements HeldResources {
     /** The ownership of a subscription from before its URL was recorded: the URL of its route at this server. */
     private @Nullable String routeOwnership(@Nullable String route) {
         return route != null && route.indexOf('/') > 0
-                ? ProviderResourceAdapter.fingerprint(OutlineDeliveryUrl.of(urls, route).value())
+                ? ProviderResourceAdapter.fingerprint(
+                        OutlineDeliveryUrl.of(urls, route).value())
                 : null;
     }
 

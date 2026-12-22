@@ -645,7 +645,7 @@ export const zConnectGitHubRequest = z.object({
  */
 export const zConnectOutlineRequest = z.object({
 	kind: z.enum(["OUTLINE"]),
-	serverUrl: z.string().min(0).max(512),
+	serverUrl: z.string().min(1).max(512),
 	token: z.string().min(1).max(512),
 });
 
