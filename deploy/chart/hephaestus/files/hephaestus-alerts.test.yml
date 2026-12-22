@@ -5593,7 +5593,7 @@ tests:
       - eval_time: 20m
         alertname: HephaestusEmailNotSent
         exp_alerts: []
-      - eval_time: 45m
+      - eval_time: 60m
         alertname: HephaestusEmailNotSent
         exp_alerts:
           - exp_labels:
@@ -5614,13 +5614,36 @@ tests:
     interval: 1m
     input_series:
       - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="unavailable"}'
-        values: "0 1 2 2 3x60"
+        values: "0 2 3 3 4 4 4 4 5x7 6x60"
       - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="sent"}'
-        values: "0x10 1x60"
+        values: "0x31 1x60"
     alert_rule_test:
-      - eval_time: 45m
+      - eval_time: 31m
         alertname: HephaestusEmailNotSent
         exp_alerts: []
+      - eval_time: 60m
+        alertname: HephaestusEmailNotSent
+        exp_alerts: []
+
+  - name: email that stops after one left earlier the same day fires
+    interval: 1m
+    input_series:
+      - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="unavailable"}'
+        values: "0x239 1 2 2 3 3 3 3 4x60 5x60"
+      - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="sent"}'
+        values: "0x4 1x340"
+    alert_rule_test:
+      - eval_time: 260m
+        alertname: HephaestusEmailNotSent
+        exp_alerts: []
+      - eval_time: 300m
+        alertname: HephaestusEmailNotSent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Attempts to send email fail, and none succeeds
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: two emails refused hours apart fire on an instance that sends little
     interval: 1m
@@ -5650,7 +5673,7 @@ tests:
       - series: 'notification_email_delivery_total{job="hephaestus",instance="server-a:9090",kind="role-changed",outcome="sent"}'
         values: "0x60"
     alert_rule_test:
-      - eval_time: 45m
+      - eval_time: 60m
         alertname: HephaestusEmailNotSent
         exp_alerts: []
 

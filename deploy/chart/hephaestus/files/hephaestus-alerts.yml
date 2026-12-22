@@ -957,15 +957,16 @@ groups:
           summary: An outbox action ended uncertain, so its write may have reached the provider and nothing confirms it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # An email that keeps failing tries about once an hour, so three hours hold two of its attempts. The day covers an
-      # instance that sends little: a refused email ends at once, and the next one can be hours away. One refused email,
-      # or an outage that ends while the emails still try, stays silent.
+      # instance that sends little: a refused email ends at once, and the next one can be hours away. One refused email
+      # stays silent. The seventh attempt comes about 32 minutes after the first, so 45 minutes keep an outage silent that
+      # is over by then. A longer outage can fire, and the alert ends once an email leaves.
       - alert: HephaestusEmailNotSent
         expr: >-
           (sum(increase(notification_email_delivery_total{job="hephaestus",outcome=~"unavailable|rejected"}[3h])) >= 2
           unless sum(increase(notification_email_delivery_total{job="hephaestus",outcome="sent"}[3h])) > 0)
           or (sum(increase(notification_email_delivery_total{job="hephaestus",outcome=~"unavailable|rejected"}[1d])) >= 2
           unless sum(increase(notification_email_delivery_total{job="hephaestus",outcome="sent"}[1d])) > 0)
-        for: 30m
+        for: 45m
         labels:
           severity: warning
         annotations:

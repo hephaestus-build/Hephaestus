@@ -423,8 +423,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     }
 
     /**
-     * The newest attempt of a kind, ended or waiting for its next one. An action that was withheld, that expired on its
-     * first attempt, or that a restore holds or ended says nothing about an attempt at the provider and does not count.
+     * The newest attempt of a kind, ended or waiting for its next one. An action that expired or was withheld counts only
+     * when it had an earlier attempt. One that a restore holds or ended does not count.
      * The two branches use the indexes on the end time and on the admitted rows.
      */
     @WorkspaceAgnostic("One instance-wide reading of a kind; it reads no content or identifiers")
@@ -437,7 +437,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                       WHERE kind = :kind AND ended_at IS NOT NULL AND attempts > 0
                         AND (stop_reason IN ('COMPLETED', 'WRITE_UNCONFIRMED', 'LEASE_LOST_AFTER_WRITE', 'REJECTED',
                                              'ATTEMPTS_EXHAUSTED')
-                          OR (stop_reason = 'EXPIRED' AND attempts > 1))
+                          OR (stop_reason IN ('EXPIRED', 'SILENCED', 'WITHDRAWN', 'RECIPIENT_UNAVAILABLE', 'NOT_CONFIGURED')
+                              AND attempts > 1))
                       ORDER BY ended_at DESC LIMIT 1)
                     UNION ALL
                     (SELECT state, updated_at AS at FROM agent_action

@@ -512,6 +512,21 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = ActionStopReason.class,
+            names = {"EXPIRED", "SILENCED", "WITHDRAWN", "RECIPIENT_UNAVAILABLE", "NOT_CONFIGURED"})
+    void shouldKeepTheFailureOfAnEmailThatIsWithheldAfterIt(ActionStopReason reason) {
+        settledEmail(new ActionResult.Done("ref"));
+        UUID failed = settledEmail(new ActionResult.Retry(Duration.ZERO));
+        var again = claimOwn(List.of(failed)).getFirst();
+        store.settle(failed, again.epoch(), new ActionResult.Cancelled(reason), ActionStoreIntegrationTest::ignore);
+
+        assertThat(actions.lastAttempt(ActionKind.EMAIL))
+                .map(LastAttempt::state)
+                .contains(ActionState.CANCELLED);
+    }
+
     private UUID settledEmail(ActionResult result) {
         UUID id = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), null, 3));
         var claim = claimOwn(List.of(id)).getFirst();
