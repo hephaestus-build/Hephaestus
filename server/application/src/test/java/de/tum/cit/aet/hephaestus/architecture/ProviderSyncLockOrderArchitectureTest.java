@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.InstallationConnector;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
@@ -71,7 +72,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> LIFECYCLE_ACTIVATIONS = Set.of("connect", "connectNew");
 
-    private static final Set<String> ACTIVATIONS = Set.of("toInstallation", "withGitHubToken", "withGitLabToken");
+    private static final Set<String> ACTIVATIONS = Set.of("toInstallation", "withToken");
 
     private static final Set<String> COPY_FENCE_WAITS =
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
@@ -321,7 +322,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 || owner.isAssignableTo(IdentityProviderLookup.Registration.class)
                 || (owner.isEquivalentTo(SourceProviderNamespaces.class) && NAMESPACE_WAITS.contains(name))
                 || (owner.isEquivalentTo(ConnectionLifecycle.class) && LIFECYCLE_ACTIVATIONS.contains(name))
-                || (owner.isAssignableTo(ConnectWorkspace.class) && ACTIVATIONS.contains(name));
+                || ((owner.isAssignableTo(ConnectWorkspace.class) || owner.isEquivalentTo(InstallationConnector.class))
+                        && ACTIVATIONS.contains(name));
     }
 
     /**

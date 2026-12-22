@@ -110,6 +110,14 @@ public sealed interface ConnectionConfig
             @Nullable String teamId,
             @Nullable String teamName) {}
 
+    /**
+     * The origin that a stored document and the account of its author have in common, for a tool that needs it to match
+     * them in SQL. The connection keeps it in a column.
+     */
+    default @Nullable String accountOrigin() {
+        return null;
+    }
+
     /** What the provider said about the stored token, or null when it says nothing. */
     default @Nullable GitLabTokenMetadata tokenMetadata() {
         return null;
@@ -252,8 +260,8 @@ public sealed interface ConnectionConfig
         @Override
         public Optional<SourceAccess> sourceAccess() {
             // A person can register a webhook for a token connection, and Hephaestus does not hear of it.
-            return Optional.of(new SourceAccess(
-                    AuthMode.PERSONAL_ACCESS_TOKEN, Objects.requireNonNull(serverUrl), null, null));
+            return Optional.of(
+                    new SourceAccess(AuthMode.PERSONAL_ACCESS_TOKEN, Objects.requireNonNull(serverUrl), null, null));
         }
     }
 
@@ -700,6 +708,11 @@ public sealed interface ConnectionConfig
         @Override
         public Optional<AccountLink> accountLink(@Nullable String instanceKey) {
             return Optional.of(new AccountLink(serverUrl, instanceKey, null));
+        }
+
+        @Override
+        public @Nullable String accountOrigin() {
+            return ScmOrigin.of(serverUrl).orElse(null);
         }
 
         /**

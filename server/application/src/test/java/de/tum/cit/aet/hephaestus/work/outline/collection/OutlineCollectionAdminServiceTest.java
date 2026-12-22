@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -129,6 +130,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         return new OutlineCollectionAdminService(
                 new OutlineConnectionResolver(
                         connections,
+                        mock(OutlineConnectionRepository.class),
                         grants,
                         credentials,
                         workspaces,

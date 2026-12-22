@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
@@ -50,6 +51,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
@@ -285,8 +287,13 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldSyncOnceWhenTheServerStartConnectsAWorkspaceWithAGitHubToken() throws Exception {
         Workspace workspace = workspace();
 
-        startServer(new TokenBootstrap(
-                () -> connect.withGitHubToken(workspace.getId(), login, null, "token", "bootstrap-" + login)));
+        startServer(new TokenBootstrap(() -> connect.withToken(
+                workspace.getId(),
+                "pat",
+                new ConnectionConfig.GitHubPatConfig(login, null, Set.of()),
+                login,
+                "token",
+                "bootstrap-" + login)));
 
         assertJobs(workspace.getId(), INITIAL);
         verify(dataSync).syncAllRepositories(eq(workspace.getId()), any());
@@ -297,8 +304,13 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldInitializeOnceWhenTheServerStartConnectsAWorkspaceWithAGitLabToken() throws Exception {
         Workspace workspace = workspace();
 
-        startServer(new TokenBootstrap(() -> connect.withGitLabToken(
-                workspace.getId(), login, "https://gitlab.com", accountId, "token", "bootstrap-" + login)));
+        startServer(new TokenBootstrap(() -> connect.withToken(
+                workspace.getId(),
+                "https://gitlab.com",
+                new ConnectionConfig.GitLabConfig("https://gitlab.com", accountId, null, Set.of(), null),
+                login,
+                "token",
+                "bootstrap-" + login)));
 
         assertJobs(workspace.getId());
         verify(gitLabInitialization).initializeAsync(workspace.getId());

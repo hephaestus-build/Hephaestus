@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -30,6 +32,9 @@ import org.springframework.web.server.ResponseStatusException;
 class GitHubFirstSource implements FirstSource {
     /** The only server that sync reads. A token for another one is never sent to it. */
     private static final String SERVER_URL = "https://github.com";
+
+    /** Every token connection of GitHub has this instance key. */
+    private static final String TOKEN_INSTANCE = "pat";
 
     private final CurrentAccountUsers accounts;
     private final ConnectWorkspace connect;
@@ -107,7 +112,13 @@ class GitHubFirstSource implements FirstSource {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void attach(long workspaceId, Confirmed source, String token) {
-        connect.withGitHubToken(workspaceId, source.account(), null, token, "create-workspace-" + workspaceId);
+        connect.withToken(
+                workspaceId,
+                TOKEN_INSTANCE,
+                new GitHubPatConfig(source.account(), null, Set.of()),
+                source.account(),
+                token,
+                "create-workspace-" + workspaceId);
     }
 
     private static ResponseStatusException refused(String reason) {

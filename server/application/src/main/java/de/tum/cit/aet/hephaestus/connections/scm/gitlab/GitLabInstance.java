@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;

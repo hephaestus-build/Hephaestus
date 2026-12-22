@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;

@@ -31,6 +31,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
     private final ConnectionRepository connections;
+    private final OutlineConnectionRepository outlineConnections;
     private final ConnectionGrants grants;
     private final CredentialReader credentials;
     private final WorkspaceLocks workspaces;
@@ -102,7 +103,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
     @Override
     public Optional<Grant> forDelivery(String subscriptionId, @Nullable String route) {
         if (subscriptionId.isBlank()) return Optional.empty();
-        var subscriptions = connections.findOutlineSubscriptionsBySubscriptionId(subscriptionId);
+        var subscriptions = outlineConnections.findActiveBySubscriptionId(subscriptionId);
         if (subscriptions.size() > 1) {
             // Outline gives each subscription its own ID. A choice between two rows could refresh the wrong workspace.
             // Never log the ID: the sender supplies it.

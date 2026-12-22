@@ -12,9 +12,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceConnector;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
@@ -35,6 +36,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,7 +66,10 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     private WorkspaceSummaryQuery workspaceSummaries;
 
     @Autowired
-    private WorkspaceConnector connector;
+    private ConnectWorkspace connect;
+
+    @Autowired
+    private InstallationConnector connector;
 
     @Autowired
     private WorkspaceScopeFilter scopeFilter;
@@ -124,8 +129,13 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         workspace.setOrganizationId(
                 organizations.upsertIdentity(accountId, login, providerId).getId());
         workspace = workspaces.saveAndFlush(workspace);
-        connector.withGitHubToken(
-                workspace.getId(), workspace.getAccountLogin(), null, "fixture-token", "create-" + accountId);
+        connect.withToken(
+                workspace.getId(),
+                "pat",
+                new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null, Set.of()),
+                Objects.requireNonNull(workspace.getAccountLogin()),
+                "fixture-token",
+                "create-" + accountId);
 
         var reported = binding.report(installation(repository("first")), RepositorySelection.SELECTED);
 

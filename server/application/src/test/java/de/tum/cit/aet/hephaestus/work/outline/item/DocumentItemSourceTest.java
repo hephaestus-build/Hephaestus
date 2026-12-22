@@ -10,8 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -50,7 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 class DocumentItemSourceTest extends BaseUnitTest {
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
     private final OutlineDocumentProjector projection = mock(OutlineDocumentProjector.class);
-    private final ConnectionSources connections = mock(ConnectionSources.class);
+    private final OutlineSources connections = mock(OutlineSources.class);
     private final OutlineDocumentPermission permission = mock(OutlineDocumentPermission.class);
     private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null);
     private final OutlineDocument document = new OutlineDocument();
@@ -70,7 +70,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     private void readyDocument() {
         String url = "https://wiki.example.com";
         var connection = new OutlineSource(21L, 7L, true, url, url, "team-a", false);
-        when(connections.findOutline(7L, 21L)).thenReturn(Optional.of(connection));
+        when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
         document.setId(19L);
         document.setWorkspaceId(7L);
         document.setConnectionId(21L);
@@ -170,7 +170,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayADocumentOfADisconnectedOutlineIsNotVisible() {
         readyDocument();
-        when(connections.findOutline(7L, 21L)).thenReturn(Optional.empty());
+        when(connections.find(7L, 21L)).thenReturn(Optional.empty());
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 

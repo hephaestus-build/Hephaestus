@@ -7,11 +7,8 @@ import java.util.List;
 /** Connection names and checks for erasure within the caller's workspace transaction. */
 @SourceControlContract
 public interface ConnectionLoginErasure {
-    /** Whether every one of these ids is a GitHub or GitLab connection of the workspace. */
+    /** Whether every one of these ids is a source-control connection of the workspace. */
     boolean allScm(long workspaceId, Collection<Long> connectionIds);
-
-    /** Whether the workspace has, or had, a GitLab group connection: its namespace is a group's, not a person's. */
-    boolean belongsToGitLabGroup(long workspaceId);
 
     /** The display names of these connections of the workspace. */
     List<String> names(long workspaceId, Collection<Long> connectionIds);

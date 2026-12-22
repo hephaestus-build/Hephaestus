@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceConnector;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
@@ -103,7 +102,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     private ConnectionRepository connections;
 
     @Autowired
-    private WorkspaceConnector connect;
+    private InstallationConnector connect;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;

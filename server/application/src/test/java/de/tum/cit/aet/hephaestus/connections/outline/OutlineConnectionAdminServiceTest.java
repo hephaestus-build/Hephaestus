@@ -80,6 +80,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         return new OutlineConnectionAdminService(
                 new OutlineConnectionResolver(
                         connections,
+                        mock(OutlineConnectionRepository.class),
                         grants,
                         credentials,
                         workspaces,

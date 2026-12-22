@@ -1,18 +1,19 @@
 package de.tum.cit.aet.hephaestus.connections.api;
 
-import org.jspecify.annotations.Nullable;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 
 /** Gives a workspace its source-control connection, in the transaction of the caller. */
 public interface ConnectWorkspace {
     /**
-     * Connects a new workspace. It must not have a GitHub token connection yet.
+     * Connects a new workspace with a token. It must not have a connection with this instance key yet.
      *
-     * @param serverUrl the GitHub server, or null for github.com
+     * @param instanceKey what tells the connection from another one of the same tool
      */
-    void withGitHubToken(
-            long workspaceId, String accountLogin, @Nullable String serverUrl, String token, String correlationId);
-
-    /** Connects a new workspace. It must not have a connection to that GitLab server yet. */
-    void withGitLabToken(
-            long workspaceId, String groupPath, String serverUrl, long groupId, String token, String correlationId);
+    void withToken(
+            long workspaceId,
+            String instanceKey,
+            ConnectionConfig config,
+            String displayName,
+            String token,
+            String correlationId);
 }

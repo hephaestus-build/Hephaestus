@@ -1,42 +1,73 @@
 package de.tum.cit.aet.hephaestus.connections.scm.github.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 class GitHubCredentialProviderTest extends BaseUnitTest {
+    private static final IntegrationRef GITHUB = new IntegrationRef(IntegrationKind.GITHUB, 17L, "100", 1L);
 
     @Mock
-    private SourceCredentials credentials;
+    private ConnectionService connections;
+
+    @Mock
+    private CredentialReader credentials;
 
     @Mock
     private GitHubAppTokenService appTokenService;
 
-    @Test
-    void shouldUseTheConfiguredAppAndTheRequestedWorkspace() {
-        var installation = new InstallationCredential(100L, "42");
-        when(appTokenService.appId()).thenReturn(42L);
-        when(credentials.gitHubCredential(17L, 42L)).thenReturn(Optional.of(installation));
+    private GitHubCredentialProvider provider;
 
-        var provider = new GitHubCredentialProvider(credentials, appTokenService);
-        assertThat(provider.resolve(new IntegrationRef(IntegrationKind.GITHUB, 17L, "100", 1L)))
-                .contains(installation);
+    @BeforeEach
+    void setUp() {
+        lenient().when(appTokenService.appId()).thenReturn(42L);
+        provider = new GitHubCredentialProvider(connections, credentials, appTokenService);
+    }
+
+    private Connection active(ConnectionConfig config) {
+        var connection = new Connection(17L, IntegrationKind.GITHUB, "instance", config);
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        when(connections.findActive(17L, IntegrationKind.GITHUB)).thenReturn(Optional.of(connection));
+        return connection;
+    }
+
+    @Test
+    void shouldNameTheInstallationWithoutReadingItsStoredCredential() {
+        active(new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of()));
+
+        assertThat(provider.resolve(GITHUB)).contains(new InstallationCredential(100L, "42"));
+        verifyNoInteractions(credentials);
+    }
+
+    @Test
+    void shouldReadNoCredentialForATokenConnectionThatStoresNone() {
+        active(new ConnectionConfig.GitHubPatConfig(null, null, Set.of()));
+
+        assertThat(provider.resolve(GITHUB)).isEmpty();
+        verifyNoInteractions(credentials);
     }
 
     @Test
     void shouldNotResolveAnotherProvider() {
-        var provider = new GitHubCredentialProvider(credentials, appTokenService);
         assertThat(provider.resolve(new IntegrationRef(IntegrationKind.GITLAB, 17L, null, 1L)))
                 .isEmpty();
-        verifyNoInteractions(credentials, appTokenService);
+        verifyNoInteractions(connections, credentials);
     }
 }

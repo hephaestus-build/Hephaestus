@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
@@ -49,7 +50,9 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
                 .findActiveBearerConnection(
                         workspaceId,
                         IntegrationKind.GITHUB,
-                        origin -> CLIENT_ORIGIN.equals(origin) ? CLIENT_ORIGIN : null)
+                        server -> ScmOrigin.of(server)
+                                .filter(CLIENT_ORIGIN::equals)
+                                .orElse(null))
                 .orElse(null);
         if (connection == null || connection.bearer().token().isBlank()) return Optional.empty();
         return resolve(connection.bearer().token(), fullPath, workspaceId);

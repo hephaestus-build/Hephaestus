@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
@@ -159,6 +160,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenReturn(Optional.of(1L));
         var access = new OutlineConnectionResolver(
                 connections,
+                mock(OutlineConnectionRepository.class),
                 grants,
                 credentials,
                 workspaces,
@@ -343,6 +345,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 mock(ConnectionQueries.class),
                 new OutlineConnectionResolver(
                         connections,
+                        mock(OutlineConnectionRepository.class),
                         grants,
                         credentials,
                         workspaces,

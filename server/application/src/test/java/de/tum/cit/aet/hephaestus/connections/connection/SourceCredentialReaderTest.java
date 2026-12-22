@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials.BearerConnection;
@@ -35,22 +34,6 @@ class SourceCredentialReaderTest extends BaseUnitTest {
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         when(connections.findActive(17L, kind)).thenReturn(Optional.of(connection));
         return connection;
-    }
-
-    @Test
-    void shouldReturnTheInstallationWithoutReadingItsStoredCredential() {
-        active(IntegrationKind.GITHUB, new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of()));
-
-        assertThat(reader.gitHubCredential(17L, 42L)).contains(new InstallationCredential(100L, "42"));
-        verifyNoInteractions(credentials);
-    }
-
-    @Test
-    void shouldReturnEmptyWhenThePatHasNoStoredCredential() {
-        active(IntegrationKind.GITHUB, new ConnectionConfig.GitHubPatConfig(null, null, Set.of()));
-
-        assertThat(reader.gitHubCredential(17L, 42L)).isEmpty();
-        verifyNoInteractions(credentials);
     }
 
     @Test

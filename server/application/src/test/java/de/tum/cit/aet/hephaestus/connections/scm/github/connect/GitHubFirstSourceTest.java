@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Confirmed;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Request;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -120,7 +122,14 @@ class GitHubFirstSourceTest extends BaseUnitTest {
                         new Confirmed("https://github.com", "octo", 42L, AccountType.ORG, null, List.of()),
                         "ghp-test");
 
-        verify(connect).withGitHubToken(12L, "octo", null, "ghp-test", "create-workspace-12");
+        verify(connect)
+                .withToken(
+                        12L,
+                        "pat",
+                        new ConnectionConfig.GitHubPatConfig("octo", null, Set.of()),
+                        "octo",
+                        "ghp-test",
+                        "create-workspace-12");
     }
 
     private static void assertRefused(GitHubFirstSource source, Request request, int status, String reason) {

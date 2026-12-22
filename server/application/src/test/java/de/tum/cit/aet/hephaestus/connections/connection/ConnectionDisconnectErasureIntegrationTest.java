@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispat
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairRepository;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.connections.repair.ReleaseProviderResourceRepairRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.InstallationConnector;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -103,7 +104,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
 
     @Autowired
-    private WorkspaceConnector connect;
+    private InstallationConnector connect;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;

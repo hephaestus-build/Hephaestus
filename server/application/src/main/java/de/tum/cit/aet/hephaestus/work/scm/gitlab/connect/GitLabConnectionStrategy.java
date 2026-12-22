@@ -2,11 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabGroups;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService;
@@ -34,19 +33,19 @@ import org.springframework.stereotype.Component;
 public class GitLabConnectionStrategy implements ConnectionStrategy {
 
     private final ScmWorkspaceContentEraser contentEraser;
-    private final ConnectionSources sources;
+    private final GitLabGroups groups;
     private final WorkspaceProviderAccounts providerAccounts;
     private final GitLabInstance instance;
     private final GitLabPreflightService preflight;
 
     public GitLabConnectionStrategy(
             ScmWorkspaceContentEraser contentEraser,
-            ConnectionSources sources,
+            GitLabGroups groups,
             WorkspaceProviderAccounts providerAccounts,
             GitLabInstance instance,
             GitLabPreflightService preflight) {
         this.contentEraser = contentEraser;
-        this.sources = sources;
+        this.groups = groups;
         this.providerAccounts = providerAccounts;
         this.instance = instance;
         this.preflight = preflight;
@@ -61,7 +60,7 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
     public ConnectInitiation.ReconnectSource initiate(InitiateRequest request) {
         String token = Objects.requireNonNull(request.token());
         String serverUrl = instance.require(null);
-        long previousGroup = sources.findDisconnectedGitLabGroup(request.workspaceId(), serverUrl)
+        long previousGroup = groups.findDisconnected(request.workspaceId(), serverUrl)
                 .orElseThrow(
                         () -> new InvalidInputException(
                                 "This workspace has no disconnected GitLab connection. Create a GitLab workspace to connect one."));

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -126,7 +128,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         var refused = mock(ConnectWorkspace.class);
         doThrow(new IllegalStateException("write refused"))
                 .when(refused)
-                .withGitLabToken(anyLong(), any(), any(), anyLong(), any(), any());
+                .withToken(anyLong(), any(), any(), any(), any(), any());
         var service = service(group, nativeId, refused, new AtomicInteger());
         assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
                 .isInstanceOf(IllegalStateException.class)
@@ -438,10 +440,21 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         public void attach(long workspaceId, Confirmed source, String token) {
             String correlation = "start-" + workspaceId;
             if (kind == IntegrationKind.GITHUB) {
-                connect.withGitHubToken(workspaceId, source.account(), null, token, correlation);
+                connect.withToken(
+                        workspaceId,
+                        "pat",
+                        new ConnectionConfig.GitHubPatConfig(source.account(), null, Set.of()),
+                        source.account(),
+                        token,
+                        correlation);
             } else {
-                connect.withGitLabToken(
-                        workspaceId, source.account(), serverUrl, source.accountId(), token, correlation);
+                connect.withToken(
+                        workspaceId,
+                        serverUrl,
+                        new ConnectionConfig.GitLabConfig(serverUrl, source.accountId(), null, Set.of(), null),
+                        source.account(),
+                        token,
+                        correlation);
             }
         }
     }

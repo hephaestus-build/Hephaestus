@@ -2,14 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.util.Optional;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The stored credential of a workspace's GitHub or GitLab connection. {@link SourceConnections} answers every question
+ * The stored credential of a workspace's source-control connection. {@link SourceConnections} answers every question
  * that needs no credential.
  */
 @SourceControlContract
@@ -26,14 +25,12 @@ public interface SourceCredentials {
     /** Whether requests of the workspace still run on this connection and this credential. */
     boolean isCurrent(long workspaceId, ConnectionGrant grant);
 
-    /** The credential of the App or of the token. The workspace itself can be suspended. */
-    Optional<CredentialBundle> gitHubCredential(long workspaceId, long appId);
-
     /** The stored token. The workspace itself can be suspended. */
     Optional<BearerToken> findActiveBearerToken(long workspaceId, IntegrationKind kind);
 
     /**
-     * Validate the destination before reading the token from the same row. Null rejects the destination. The workspace
+     * Validates the destination before it reads the token from the same row. It gets the server as the connection stores
+     * it, and null rejects the destination. The workspace
      * itself can be suspended.
      */
     Optional<BearerConnection> findActiveBearerConnection(

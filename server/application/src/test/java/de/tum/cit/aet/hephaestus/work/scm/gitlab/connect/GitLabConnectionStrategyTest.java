@@ -8,10 +8,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabGroups;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -35,7 +35,7 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
     private ScmWorkspaceContentEraser contentEraser;
 
     @Mock
-    private ConnectionSources sources;
+    private GitLabGroups groups;
 
     @Mock
     private WorkspaceProviderAccounts accounts;
@@ -52,7 +52,7 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldReconnectTheDisconnectedGroupWithTheNewToken() {
         when(instance.require(null)).thenReturn(ORIGIN);
-        when(sources.findDisconnectedGitLabGroup(11L, ORIGIN)).thenReturn(Optional.of(42L));
+        when(groups.findDisconnected(11L, ORIGIN)).thenReturn(Optional.of(42L));
         when(accounts.providerAccount(11L))
                 .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount("group", null)));
         when(preflight.resolveAccountId("fresh", ORIGIN, "group")).thenReturn(42L);
@@ -66,7 +66,7 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldRefuseAGroupThatIsNotTheDisconnectedOne() {
         when(instance.require(null)).thenReturn(ORIGIN);
-        when(sources.findDisconnectedGitLabGroup(11L, ORIGIN)).thenReturn(Optional.of(42L));
+        when(groups.findDisconnected(11L, ORIGIN)).thenReturn(Optional.of(42L));
         when(accounts.providerAccount(11L))
                 .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount("group", null)));
         when(preflight.resolveAccountId("fresh", ORIGIN, "group")).thenReturn(43L);

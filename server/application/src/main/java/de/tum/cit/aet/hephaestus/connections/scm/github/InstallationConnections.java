@@ -1,11 +1,13 @@
-package de.tum.cit.aet.hephaestus.connections.api;
+package de.tum.cit.aet.hephaestus.connections.scm.github;
 
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import java.util.Optional;
+import org.springframework.modulith.NamedInterface;
 
 /** The active connection that a GitHub App installation is bound to. */
 @SourceControlContract
+@NamedInterface(name = "api", propagate = false)
 public interface InstallationConnections {
     /** What an enumeration of the installation's repositories was started for. The workspace is active too. */
     Optional<InstallationSnapshot> findActiveInstallationSnapshot(long installationId);
@@ -16,5 +18,6 @@ public interface InstallationConnections {
      */
     Optional<Credential> fenceActiveInstallation(long workspaceId, long installationId);
 
+    @NamedInterface(name = "api", propagate = false)
     record InstallationSnapshot(Long connectionId, Long workspaceId, long lifecycleGeneration, Long version) {}
 }

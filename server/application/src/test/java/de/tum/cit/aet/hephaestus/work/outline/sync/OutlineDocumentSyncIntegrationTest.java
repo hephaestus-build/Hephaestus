@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
@@ -152,6 +153,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connectionRepository;
+
+    @Autowired
+    private OutlineConnectionRepository outlineConnections;
 
     @Autowired
     private WorkspaceSummaryQuery workspaceStates;
@@ -379,6 +383,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(Optional.empty());
         var admitting = new OutlineConnectionResolver(
                 connectionRepository,
+                outlineConnections,
                 connectionGrants,
                 credentialReader,
                 workspaceLocks,

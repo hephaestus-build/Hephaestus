@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.outline.documentation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -38,7 +38,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
 
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
-    private final ConnectionSources sources;
+    private final OutlineSources sources;
     private final OutlineIdentityResolver identityResolver;
     private final OutlineDocumentSelector documentSelector;
     private final PersonDataCopyRecorder personCopies;
@@ -47,7 +47,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
     public OutlineDocumentProjector(
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
-            ConnectionSources sources,
+            OutlineSources sources,
             OutlineIdentityResolver identityResolver,
             OutlineDocumentSelector documentSelector,
             PersonDataCopyRecorder personCopies,
@@ -146,7 +146,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
     /** Maps a mirrored row to the agent view; a tombstoned/evicted document serves a null body. */
     private ProjectedDocument project(
             OutlineDocument doc, AuthorContext authors, Map<CollectionKey, String> collectionNames) {
-        Optional<OutlineSource> source = sources.findOutline(doc.getWorkspaceId(), doc.getConnectionId());
+        Optional<OutlineSource> source = sources.find(doc.getWorkspaceId(), doc.getConnectionId());
         String url = source.map(connection -> documentUrl(connection, doc)).orElse(null);
         var outlineSource = source.map(connection -> {
                     String origin = connection.origin();
@@ -243,7 +243,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
     // Cache author resolution per connection because native identities are tenant-specific.
     private AuthorContext authorContext(OutlineDocument document, Map<Long, AuthorContext> contexts) {
         return contexts.computeIfAbsent(document.getConnectionId(), ignored -> {
-            var connection = sources.findOutline(document.getWorkspaceId(), document.getConnectionId());
+            var connection = sources.find(document.getWorkspaceId(), document.getConnectionId());
             if (connection.isEmpty()
                     || connection.get().serverUrl() == null
                     || connection.get().serverUrl().isBlank()) return AuthorContext.unresolvable();

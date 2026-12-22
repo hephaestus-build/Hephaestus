@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions.Stored;
@@ -34,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -68,7 +68,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     private OutlineApiClient outlineApiClient;
 
     @Mock
-    private ConnectionQueries connectionQueries;
+    private OutlineConnectionRepository connections;
 
     @Mock
     private StoredOutlineSubscriptions subscriptions;
@@ -82,7 +82,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
                 outlineApiClient,
                 CREDENTIAL,
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(externalUrl))),
-                connectionQueries,
+                connections,
                 ClusterLocks.free(),
                 meters);
     }
@@ -174,11 +174,25 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         verify(subscriptions).complete(eq(GRANT), any(), eq("sub-99"), anyString());
     }
 
+    private static OutlineConnectionRepository.RouteRow route(@Nullable String route) {
+        return new OutlineConnectionRepository.RouteRow() {
+            @Override
+            public Long getWorkspaceId() {
+                return WORKSPACE_ID;
+            }
+
+            @Override
+            public @Nullable String getRoute() {
+                return route;
+            }
+        };
+    }
+
     @Test
     void healRoutes_registersEveryActiveConnectionWithoutACurrentRoute() {
-        var unrouted = new ConnectionQueries.WebhookRoute(WORKSPACE_ID, null);
-        var routed = new ConnectionQueries.WebhookRoute(WORKSPACE_ID, ROUTE);
-        when(connectionQueries.findActiveOutlineRoutes()).thenReturn(List.of(unrouted, routed));
+        var unrouted = route(null);
+        var routed = route(ROUTE);
+        when(connections.findActiveRoutes()).thenReturn(List.of(unrouted, routed));
         stubActiveConnection(new Stored(null, null));
         stubCreateReturning("sub-99");
 
@@ -205,7 +219,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
                         outlineApiClient,
                         credential(""),
                         new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(API_ORIGIN))),
-                        connectionQueries,
+                        connections,
                         ClusterLocks.free(),
                         meters)
                 .ensureSubscription(WORKSPACE_ID);

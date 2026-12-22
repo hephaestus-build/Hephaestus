@@ -32,9 +32,7 @@ public class StoreCredential {
     public Connection store(Connection connection, @Nullable CredentialBundle credential, Cause cause) {
         boolean replaces = connection.getState() == IntegrationState.ACTIVE && connection.hasCredentials();
         connection.setCredentials(credential, converter);
-        if (connection.getConfig() instanceof ConnectionConfig.GitLabConfig gitLab) {
-            connection.setConfig(gitLab.withTokenMetadata(null));
-        }
+        connection.setConfig(connection.getConfig().withNewToken());
         // The flush compares the version, so a stale row ends here and not after its history and its event.
         Connection stored = connections.saveAndFlush(connection);
         if (credential == null) return stored;

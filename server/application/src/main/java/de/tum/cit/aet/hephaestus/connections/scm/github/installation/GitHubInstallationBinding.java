@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.scm.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceConnector;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
@@ -42,7 +41,7 @@ public class GitHubInstallationBinding {
     private final GitHubInstallationRequests requests;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceSummaryQuery workspaces;
-    private final WorkspaceConnector connector;
+    private final InstallationConnector connector;
     private final WorkspaceScopeFilter scopeFilter;
     private final ProvisioningListener work;
 
@@ -171,7 +170,7 @@ public class GitHubInstallationBinding {
                         installationId);
                 return Reported.UNBOUND;
             }
-            if (ofOrganization != null && connector.usesGitHubToken(ofOrganization.id())) {
+            if (ofOrganization != null && connector.usesToken(ofOrganization.id())) {
                 log.info(
                         "Skipped installation: reason=workspaceUsesToken, workspaceId={}, installationId={}",
                         ofOrganization.id(),

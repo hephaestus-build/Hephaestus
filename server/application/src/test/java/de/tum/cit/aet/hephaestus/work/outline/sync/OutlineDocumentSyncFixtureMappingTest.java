@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineEnvelope;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
@@ -128,6 +129,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 .thenReturn(Optional.of(1L));
         var access = new OutlineConnectionResolver(
                 connections,
+                mock(OutlineConnectionRepository.class),
                 grants,
                 credentials,
                 workspaces,

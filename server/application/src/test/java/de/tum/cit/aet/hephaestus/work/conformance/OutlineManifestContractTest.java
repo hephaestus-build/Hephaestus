@@ -12,11 +12,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
@@ -74,8 +74,8 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                 new OutlineDocumentAccess(WORKSPACE, SOURCE, connection.getId(), "author", null, List.of(), null);
         // Simulate a stale row from the wrong workspace. Only the permission check can reject it.
         when(documents.findAccess(anyLong(), eq(SOURCE))).thenReturn(Optional.of(document));
-        var connections = mock(ConnectionSources.class);
-        when(connections.findOutline(anyLong(), eq(connection.getId())))
+        var connections = mock(OutlineSources.class);
+        when(connections.find(anyLong(), eq(connection.getId())))
                 .thenAnswer(ignored -> Optional.of(new OutlineSource(
                         connection.getId(),
                         WORKSPACE,
@@ -112,7 +112,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                         case FOREIGN_INSTANCE -> {
                             var other = "https://other.example";
                             when(providers.findProviderId("OUTLINE", other)).thenReturn(Optional.of(20L));
-                            when(connections.findOutline(anyLong(), eq(connection.getId())))
+                            when(connections.find(anyLong(), eq(connection.getId())))
                                     .thenReturn(Optional.of(new OutlineSource(
                                             connection.getId(), WORKSPACE, true, other, other, "T1", true)));
                         }

@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
@@ -76,7 +75,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.env.Environment;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
@@ -104,9 +102,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private Environment environment;
 
     private static final long INSTALLATION_ID = 9912345L;
 
@@ -207,25 +202,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                         new ClassPathResource(
                                                 GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE))))
                         .build());
-    }
-
-    @Test
-    void shouldReadOnlyTheActiveInstallationFenceWithAnIndexedGenericPlan() {
-        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
-        Connection connection = connectionRepository
-                .findActive(workspace.getId(), IntegrationKind.GITHUB)
-                .orElseThrow();
-        var captured = connectionRepository
-                .findActiveInstallationSnapshot(Long.toString(INSTALLATION_ID))
-                .orElseThrow();
-        assertThat(captured.connectionId()).isEqualTo(connection.getId());
-        assertThat(captured.workspaceId()).isEqualTo(workspace.getId());
-        assertThat(captured.lifecycleGeneration()).isEqualTo(connection.getLifecycleGeneration());
-        assertThat(captured.version()).isEqualTo(connection.getVersion());
-        assertThat(new QueryPlans(environment)
-                        .fullScans(List.of(
-                                ConnectionRepository.ACTIVE_INSTALLATION_SNAPSHOT_SQL.replace(":instanceKey", "?"))))
-                .isEmpty();
     }
 
     @Test

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.outline.identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
@@ -21,13 +21,13 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 public class OutlineRosterIdentityResolver {
-    private final ConnectionSources connections;
+    private final OutlineSources connections;
     private final GitProviderRegistry providers;
     private final MembershipRoster memberships;
     private final PersonDataWriteFence fence;
 
     public OutlineRosterIdentityResolver(
-            ConnectionSources connections,
+            OutlineSources connections,
             GitProviderRegistry providers,
             MembershipRoster memberships,
             PersonDataWriteFence fence) {
@@ -98,7 +98,7 @@ public class OutlineRosterIdentityResolver {
     private record Endpoint(String serverUrl, @Nullable String team) {}
 
     private Endpoint endpoint(long workspaceId, long connectionId) {
-        var connection = connections.findOutline(workspaceId, connectionId).orElseThrow();
+        var connection = connections.find(workspaceId, connectionId).orElseThrow();
         String serverUrl = connection.serverUrl();
         if (serverUrl == null || serverUrl.isBlank())
             throw new IllegalArgumentException("Outline server URL is required");

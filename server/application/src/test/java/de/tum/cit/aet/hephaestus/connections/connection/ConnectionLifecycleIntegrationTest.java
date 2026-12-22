@@ -301,7 +301,13 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var original = connection();
         long workspaceId = original.getWorkspaceId();
 
-        assertThatThrownBy(() -> connect.withGitHubToken(workspaceId, "course", null, "second", "second-connection"))
+        assertThatThrownBy(() -> connect.withToken(
+                        workspaceId,
+                        "pat",
+                        new ConnectionConfig.GitHubPatConfig("course", null, Set.of()),
+                        "course",
+                        "second",
+                        "second-connection"))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(current(original).grant()).isEqualTo(original.grant());
@@ -316,7 +322,13 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
 
-        assertThatThrownBy(() -> connect.withGitHubToken(workspace.getId(), "course", null, " ", "blank-token"))
+        assertThatThrownBy(() -> connect.withToken(
+                        workspace.getId(),
+                        "pat",
+                        new ConnectionConfig.GitHubPatConfig("course", null, Set.of()),
+                        "course",
+                        " ",
+                        "blank-token"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))

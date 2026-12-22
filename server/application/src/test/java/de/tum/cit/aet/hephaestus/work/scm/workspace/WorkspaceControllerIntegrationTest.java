@@ -618,10 +618,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace =
                 createWorkspace("repo-conflict", "Repo Conflict", "repo-conflict", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        connect.withGitHubToken(
+        connect.withToken(
                 workspace.getId(),
+                "pat",
+                new ConnectionConfig.GitHubPatConfig("repo-conflict", null, Set.of()),
                 "repo-conflict",
-                null,
                 "ghp_dummy_token_for_test",
                 "repo-conflict-" + workspace.getId());
 

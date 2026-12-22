@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEven
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Optional;
@@ -31,7 +31,7 @@ class SourceConnectionReader implements SourceConnections {
             .toList();
 
     static final String TWO_ACTIVE =
-            "This workspace has active GitHub and GitLab connections, which Hephaestus does not support. Ask your instance operator to fix it.";
+            "This workspace has two active source-control connections, which Hephaestus does not support. Ask your instance operator to fix it.";
 
     private final ConnectionRepository connections;
 

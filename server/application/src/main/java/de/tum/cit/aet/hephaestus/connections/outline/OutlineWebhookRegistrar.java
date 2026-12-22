@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.outline;
 
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
@@ -50,7 +49,7 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
     private final OutlineRouteCredential credential;
     private final PublicApiUrls publicApiUrls;
 
-    private final ConnectionQueries connections;
+    private final OutlineConnectionRepository connections;
 
     private final ClusterLock locks;
 
@@ -66,7 +65,7 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
             OutlineWebhookClient outlineApiClient,
             OutlineRouteCredential credential,
             PublicApiUrls publicApiUrls,
-            ConnectionQueries connections,
+            OutlineConnectionRepository connections,
             ClusterLock locks,
             MeterRegistry meterRegistry) {
         this.access = access;
@@ -96,17 +95,17 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
             return;
         }
         int left = 0;
-        for (ConnectionQueries.WebhookRoute row : connections.findActiveOutlineRoutes()) {
-            String route = row.route();
+        for (OutlineConnectionRepository.RouteRow row : connections.findActiveRoutes()) {
+            String route = row.getRoute();
             if (route != null && credential.isCurrent(route)) {
                 continue;
             }
             try {
-                ensureSubscription(row.workspaceId());
+                ensureSubscription(row.getWorkspaceId());
             } catch (RuntimeException e) {
                 log.warn(
                         "outline.webhook: heal failed for workspaceId={}: {}",
-                        row.workspaceId(),
+                        row.getWorkspaceId(),
                         e.getClass().getSimpleName());
             }
             left++;

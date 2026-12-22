@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaCall.Predicates.target;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
-import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.nameMatching;
+import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
@@ -65,8 +65,8 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .that()
                 .areNotAssignableTo(FirstSource.class)
                 .should()
-                .callMethodWhere(target(owner(assignableTo(ConnectWorkspace.class)))
-                        .and(target(nameMatching("with(GitHub|GitLab)Token"))))
+                .callMethodWhere(
+                        target(owner(assignableTo(ConnectWorkspace.class))).and(target(name("withToken"))))
                 .because("every way in confirms the token before the connection becomes active.");
         rule.check(classes);
     }

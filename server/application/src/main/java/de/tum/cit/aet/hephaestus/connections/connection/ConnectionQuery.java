@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -27,14 +28,6 @@ public class ConnectionQuery
     private final ConnectionRepository connections;
 
     @Override
-    @WorkspaceAgnostic("Heals Outline webhook routes across workspaces; each registration binds its workspace")
-    public List<WebhookRoute> findActiveOutlineRoutes() {
-        return connections.findActiveOutlineRoutes().stream()
-                .map(row -> new WebhookRoute(row.getWorkspaceId(), row.getRoute()))
-                .toList();
-    }
-
-    @Override
     public boolean hasActiveSourceInstance(long workspaceId, IntegrationKind kind, String origin) {
         return connections.findActiveWorkspaceConfigs(List.of(workspaceId)).stream()
                 .filter(connection -> connection.kind() == kind)
@@ -49,10 +42,16 @@ public class ConnectionQuery
     @Override
     public List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind) {
         return connections.findViewsByWorkspaceId(workspaceId).stream()
-                .filter(row -> row.kind() == kind && row.config() instanceof ConnectionConfig.GitHubAppConfig)
+                .filter(row -> row.kind() == kind && actsForAnInstallation(row.config()))
                 .map(ConnectionView::instanceKey)
                 .filter(Objects::nonNull)
                 .toList();
+    }
+
+    private static boolean actsForAnInstallation(ConnectionConfig config) {
+        return config.sourceAccess()
+                .filter(access -> access.mode() == AuthMode.INSTALLATION_APP)
+                .isPresent();
     }
 
     @Override

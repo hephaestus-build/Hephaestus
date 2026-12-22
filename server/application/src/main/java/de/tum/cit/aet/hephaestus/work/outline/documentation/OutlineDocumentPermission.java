@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -26,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(readOnly = true)
 public class OutlineDocumentPermission {
     private final OutlineDocumentRepository documents;
-    private final ConnectionSources connections;
+    private final OutlineSources connections;
     private final GitProviderRegistry providers;
     private final PersonIdentityResolver identities;
     private final AccountDirectory accounts;
@@ -35,7 +35,7 @@ public class OutlineDocumentPermission {
 
     public OutlineDocumentPermission(
             OutlineDocumentRepository documents,
-            ConnectionSources connections,
+            OutlineSources connections,
             GitProviderRegistry providers,
             PersonIdentityResolver identities,
             AccountDirectory accounts,
@@ -89,7 +89,7 @@ public class OutlineDocumentPermission {
     }
 
     public boolean workspaceReadable(long workspaceId) {
-        return connections.findActiveOutline(workspaceId).stream()
+        return connections.findActive(workspaceId).stream()
                 .anyMatch(config -> config.serverUrl() != null && origins.allows(config.serverUrl()));
     }
 
@@ -103,7 +103,7 @@ public class OutlineDocumentPermission {
                 .findAccess(workspaceId, documentId)
                 .filter(access -> access.workspaceId() == workspaceId && access.id() == documentId)
                 .flatMap(access -> connections
-                        .findOutline(workspaceId, access.connectionId())
+                        .find(workspaceId, access.connectionId())
                         .flatMap(connection -> {
                             if (connection.serverUrl() == null
                                     || connection.serverUrl().isBlank()) return Optional.empty();

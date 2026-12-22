@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.connections.scm.github;
 
-import de.tum.cit.aet.hephaestus.connections.api.InstallationConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import java.util.Optional;
@@ -12,8 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Fleet inventory for connection reconciliation; each write binds its captured authority to a workspace. */
 @Service
 @RequiredArgsConstructor
-class ConnectionMaintenanceQueries implements InstallationConnections {
-    private final ConnectionRepository connections;
+class StoredInstallationConnections implements InstallationConnections {
+    private final GitHubConnectionRepository connections;
 
     @Override
     @Transactional(readOnly = true)

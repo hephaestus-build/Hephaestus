@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.OutlineSubscriptionProjection;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionRepository.SubscriptionRow;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
@@ -40,6 +40,9 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     private ConnectionRepository connections;
 
     @Mock
+    private OutlineConnectionRepository outlineConnections;
+
+    @Mock
     private ConnectionGrants grants;
 
     @Mock
@@ -51,6 +54,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     private OutlineConnectionResolver resolver() {
         return new OutlineConnectionResolver(
                 connections,
+                outlineConnections,
                 grants,
                 credentials,
                 workspaces,
@@ -58,9 +62,8 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 WorkspaceSummaryFixtures.active(WORKSPACE_ID));
     }
 
-    private void registered(String subscriptionId, OutlineSubscriptionProjection... rows) {
-        when(connections.findOutlineSubscriptionsBySubscriptionId(subscriptionId))
-                .thenReturn(List.of(rows));
+    private void registered(String subscriptionId, SubscriptionRow... rows) {
+        when(outlineConnections.findActiveBySubscriptionId(subscriptionId)).thenReturn(List.of(rows));
     }
 
     private void connected(String serverUrl) {
@@ -77,14 +80,13 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         when(connections.findConnected(WORKSPACE_ID, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
     }
 
-    private static OutlineSubscriptionProjection row(
-            long workspaceId, @Nullable String serverUrl, @Nullable String route) {
+    private static SubscriptionRow row(long workspaceId, @Nullable String serverUrl, @Nullable String route) {
         return row(CONNECTION_ID, workspaceId, serverUrl, route);
     }
 
-    private static OutlineSubscriptionProjection row(
+    private static SubscriptionRow row(
             long connectionId, long workspaceId, @Nullable String serverUrl, @Nullable String route) {
-        return new OutlineSubscriptionProjection() {
+        return new SubscriptionRow() {
             @Override
             public long getConnectionId() {
                 return connectionId;

@@ -17,7 +17,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceConnector;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
@@ -68,7 +67,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     private WorkspaceSummaryQuery workspaces;
 
     @Mock
-    private WorkspaceConnector connector;
+    private InstallationConnector connector;
 
     @Mock
     private WorkspaceScopeFilter scopeFilter;
@@ -195,7 +194,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     @Test
     void shouldReturnTheWorkspaceUnchangedWhenItReadsGitHubWithAToken() {
         when(work.lockForOrganization(ACCOUNT)).thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false)));
-        when(connector.usesGitHubToken(WORKSPACE)).thenReturn(true);
+        when(connector.usesToken(WORKSPACE)).thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isEqualTo(WORKSPACE);
 

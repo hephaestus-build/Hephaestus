@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.outline.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final ConnectionSources sources;
+    private final OutlineSources sources;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
     private final ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider;
@@ -39,7 +39,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     private final Clock clock;
 
     public OutlineConnectionSyncStateProvider(
-            ConnectionSources sources,
+            OutlineSources sources,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
             ObjectProvider<OutlineRateLimitTracker> rateLimitTrackerProvider,
@@ -60,7 +60,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
 
     @Override
     public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
-        var source = sources.findOutline(ref.workspaceId(), connectionId);
+        var source = sources.find(ref.workspaceId(), connectionId);
         Boolean webhookRegistered = source.map(OutlineSource::webhookRegistered).orElse(null);
 
         // Rate-limit budget observed on the connection's Outline host, or null until the first API call

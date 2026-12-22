@@ -2,11 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -17,7 +14,6 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,9 +31,6 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connectionRepository;
-
-    @Autowired
-    private ConnectionQueries connectionQueries;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -235,98 +228,6 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         assertThat(cfg.enabledStreams()).containsExactly("documents");
 
         assertDiscriminator(id, "OUTLINE");
-    }
-
-    /**
-     * The Outline consumer resolves a delivery's subscription through the JSONB expression
-     * index {@code ix_connection_outline_subscription}. Exercised against real Postgres because the
-     * {@code ->>} operator, the quoted projection aliases, and the ACTIVE/OUTLINE predicates only
-     * exist in native SQL — a mock cannot tell us the query parses, let alone that it isolates
-     * tenants.
-     */
-    @Test
-    void outlineSubscriptionLookup_isKeyedOnTheSubscriptionAndNeverCrossesWorkspaces() {
-        Workspace other = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-roundtrip-b"));
-
-        persistActiveOutline(workspace, "sub-a", "key/route-a");
-        persistActiveOutline(other, "sub-b", "key/route-b");
-        entityManager.flush();
-        entityManager.clear();
-
-        var a = connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-a");
-        assertThat(a).hasSize(1);
-        assertThat(a.getFirst().getWorkspaceId()).isEqualTo(workspace.getId());
-        assertThat(a.getFirst().getRoute()).isEqualTo("key/route-a");
-
-        var b = connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-b");
-        assertThat(b).hasSize(1);
-        assertThat(b.getFirst().getWorkspaceId()).isEqualTo(other.getId());
-        assertThat(b.getFirst().getRoute()).isEqualTo("key/route-b");
-
-        // A forged id matches nothing.
-        assertThat(connectionRepository.findOutlineSubscriptionsBySubscriptionId("forged"))
-                .isEmpty();
-    }
-
-    /** A non-ACTIVE row is invisible to the webhook resolver: a disconnected workspace stops verifying. */
-    @Test
-    void outlineSubscriptionLookup_ignoresNonActiveConnections() {
-        Connection disconnected = new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                "https://outline.example.com/disconnected",
-                new ConnectionConfig.OutlineConfig(
-                        "https://outline.example.com", "sub-disconnected", "secret-x", Set.of()));
-        ConnectionFixtures.reachState(disconnected, IntegrationState.UNINSTALLED);
-        connectionRepository.save(disconnected);
-        entityManager.flush();
-        entityManager.clear();
-
-        assertThat(connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-disconnected"))
-                .isEmpty();
-    }
-
-    /**
-     * The route projection and the heal read every ACTIVE Outline connection through this native query. A broken
-     * filter or a renamed JSON key would refuse every live subscription within a minute, so it runs against real
-     * Postgres.
-     */
-    @Test
-    void activeOutlineRoutes_holdEveryActiveConnectionAndItsRoute() {
-        Workspace unrouted = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-routes-unrouted"));
-        Workspace disconnectedWorkspace =
-                workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-routes-disconnected"));
-        persistActiveOutline(workspace, "sub-routed", "key/route-routed");
-        persistActiveOutline(unrouted, "sub-unrouted", null);
-        Connection disconnected = new Connection(
-                disconnectedWorkspace.getId(),
-                IntegrationKind.OUTLINE,
-                "https://outline.example.com/sub-disconnected-route",
-                new ConnectionConfig.OutlineConfig(
-                        "https://outline.example.com", "sub-disconnected-route", "key/route-disconnected", Set.of()));
-        ConnectionFixtures.reachState(disconnected, IntegrationState.UNINSTALLED);
-        connectionRepository.save(disconnected);
-        entityManager.flush();
-        entityManager.clear();
-
-        var mine = connectionQueries.findActiveOutlineRoutes().stream()
-                .filter(row -> Set.of(workspace.getId(), unrouted.getId(), disconnectedWorkspace.getId())
-                        .contains(row.workspaceId()))
-                .toList();
-
-        assertThat(mine)
-                .extracting(ConnectionQueries.WebhookRoute::workspaceId, ConnectionQueries.WebhookRoute::route)
-                .containsExactlyInAnyOrder(tuple(workspace.getId(), "key/route-routed"), tuple(unrouted.getId(), null));
-    }
-
-    private void persistActiveOutline(Workspace ws, String subscriptionId, @Nullable String route) {
-        Connection conn = new Connection(
-                ws.getId(),
-                IntegrationKind.OUTLINE,
-                "https://outline.example.com/" + subscriptionId,
-                new ConnectionConfig.OutlineConfig("https://outline.example.com", subscriptionId, route, Set.of()));
-        ConnectionFixtures.reachState(conn, IntegrationState.ACTIVE);
-        connectionRepository.save(conn);
     }
 
     @Test

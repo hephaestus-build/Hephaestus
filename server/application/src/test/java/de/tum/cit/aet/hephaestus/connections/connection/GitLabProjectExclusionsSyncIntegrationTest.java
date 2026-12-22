@@ -4,8 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops.Stop;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops.StoppedProjects;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops.Stop;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops.StoppedProjects;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;

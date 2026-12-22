@@ -8,8 +8,6 @@ import org.jspecify.annotations.Nullable;
 
 /** Connection metadata for consumers outside the owning module. Never includes credentials. */
 public interface ConnectionQueries {
-    List<WebhookRoute> findActiveOutlineRoutes();
-
     List<ConnectionView> findByWorkspaceId(long workspaceId);
 
     /** All recorded installation keys, including removed installations. Closing a workspace keeps this history. */
@@ -45,6 +43,4 @@ public interface ConnectionQueries {
             ConnectionConfig config,
             @Nullable String instanceKey,
             @Nullable String displayName) {}
-
-    record WebhookRoute(long workspaceId, @Nullable String route) {}
 }
