@@ -518,6 +518,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // optional-bean break as the GitLab provider
                     "SecurityConfig", // InstalledClientRegistry is server-role only; the CORS configuration
                     // it contributes origins to is built on every runtime role
+                    "ConnectionErasures", // Breaks the circular reference with each module that erases its rows
+                    // and also reads connections
                     "ProviderResourceRepairs", // Adapters are server-role beans; migration mode does not dispatch
                     // provider operations.
                     "GitLabResourceAdapter", // The client is conditional on GitLab runtime; without it a removal waits
