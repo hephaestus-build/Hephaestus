@@ -358,6 +358,7 @@
 		"reviews.integration.core.events": "reviews.events",
 		"reviews.integration.core.spi": "reviews.spi",
 		"reviews.integration.submission.adapter": "reviews.submission.adapter",
+		"reviews.outline.connect": "connections.outline",
 		"reviews.practices.acrossworkspace": "reviews.acrossworkspace",
 		"reviews.practices.acrossworkspace.dto": "reviews.acrossworkspace.dto",
 		"reviews.practices.adapter": "reviews.adapter",
