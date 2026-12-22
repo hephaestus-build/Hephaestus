@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.figma;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.CredentialUse;
 import org.springframework.modulith.NamedInterface;
 
 /** Figma has no provider installation. */

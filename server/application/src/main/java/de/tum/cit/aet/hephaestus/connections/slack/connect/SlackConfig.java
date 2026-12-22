@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.slack.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.AccountLink;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.CredentialUse;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
