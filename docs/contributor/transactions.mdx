@@ -147,6 +147,8 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   It takes the removal lock of each of its repositories in ID order, after the connection and before the context fence (`UnusedRepositories.lockForRemoval`).
   A workspace purge can hold its own context fence by then, because it holds the workspace row first.
   The recovery of a repository removal takes no removal lock, because it runs with background work off.
+  A transaction that indexes a repository claims the repository row and its monitors without a wait (`ScmItemSourceQuery#claimMonitoringWorkspaces`).
+  A removal that starts later waits for it, and then removes what it indexed. If a removal runs already, the claim fails and the caller tries again.
   An outbox action locks before its domain row: its end moves that row in the same transaction ([The outbox](./outbox.mdx)).
   One exception: a domain write that holds its row may cancel the pending actions of the row's lane.
   It never touches an action that runs, and an end only locks an action that runs, so the two never wait on each other.

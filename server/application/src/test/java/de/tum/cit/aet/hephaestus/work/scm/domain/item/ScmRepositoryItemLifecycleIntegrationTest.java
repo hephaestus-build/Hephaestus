@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService;
@@ -44,7 +46,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -59,6 +63,15 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder events;
+
+    @Autowired
+    private ScmItemEventRecorder recorder;
+
+    @Autowired
+    private ScmRepositoryItemLifecycle lifecycle;
+
+    @Autowired
+    private ScmWorkspaceContentEraser eraser;
 
     @Autowired
     private WorkspaceRepositoryMonitorService monitorService;
@@ -420,6 +433,74 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(repositories.findById(stopped.getId())).isPresent();
         assertActive(fixture.workspace(), holder, true);
         memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldKeepNoActiveItemWhenAnEventOfASharedRepositoryIsRecordedWhileOneWorkspaceIsErased(
+            IdentityProviderType type) throws Exception {
+        var fixture = fixture(type);
+        monitor(fixture.workspace(), fixture.repository());
+        var leaving = sharing(fixture, type);
+        long pullId = mirroredPull(fixture.repository(), 1);
+
+        var recording = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> recorder.onPullRequest(new ScmDomainEvent.PullRequestCreated(
+                        ScmEventPayload.PullRequestData.from(
+                                pulls.findById(pullId).orElseThrow()),
+                        EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now()))));
+        var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));
+        recording.commitAfter(erasure);
+        erasure.get(20, TimeUnit.SECONDS);
+
+        assertActive(fixture.workspace(), repositoryItemId(fixture), true);
+        assertUnindexed(leaving, fixture.repository());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldKeepNoActiveItemWhenTheRepositoryIsIndexedWhileItsWorkspaceIsErased(IdentityProviderType type)
+            throws Exception {
+        var fixture = fixture(type);
+        monitor(fixture.workspace(), fixture.repository());
+        var leaving = sharing(fixture, type);
+
+        var indexing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> lifecycle.onMonitoringChanged(new RepositoryMonitoringChangedEvent(
+                        leaving.getId(), List.of(fixture.repository().getId()))));
+        var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));
+        indexing.commitAfter(erasure);
+        erasure.get(20, TimeUnit.SECONDS);
+
+        assertUnindexed(leaving, fixture.repository());
+    }
+
+    /** Another workspace on the same instance that monitors the fixture's repository, so the row outlives either one. */
+    private Workspace sharing(Fixture fixture, IdentityProviderType type) {
+        var other = connectedWorkspace(
+                type,
+                providers
+                        .findById(fixture.repository().getProviderId())
+                        .orElseThrow()
+                        .getServerUrl());
+        monitor(other, fixture.repository());
+        return other;
+    }
+
+    /** The item was written, and the erasure that waited for it removed it. */
+    private void assertUnindexed(Workspace workspace, Repository repository) {
+        assertThat(repositories.isIndexedByWorkspace(workspace.getId(), repository.getId()))
+                .isFalse();
+        assertThat(items.findSource(workspace.getId(), ScmItemEvents.REPOSITORY.value(), repository.getId()))
+                .isPresent();
     }
 
     @Test

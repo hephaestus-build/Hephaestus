@@ -5,3 +5,4 @@
 A synchronization now stores an answer about a repository, a member, a team or a permission only while its connection and token stay the same.
 If the workspace disconnects or replaces the token while Hephaestus reads GitHub or GitLab, Hephaestus does not store the answer.
 A GitHub synchronization then stops. The next synchronization uses the new token.
+If a workspace leaves a repository that another workspace also uses, Hephaestus no longer indexes the repository again for the workspace that left.

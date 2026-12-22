@@ -174,17 +174,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         for (Path root : roots) {
-            var properties = new GitRepositoryProperties(true, 1, 1024, 1L << 40);
-            var locks = new GitRepositoryLockManager();
-            var layout = new FabricLayout(root.toString());
-            var retention = new GitMirrorRetention(
-                    new GitRepositoryManager(
-                            properties, locks, layout, GitTransportFixtures.guarded(), new SimpleMeterRegistry()),
-                    locks,
-                    layout,
-                    repositoryRepository,
-                    properties,
-                    new SimpleMeterRegistry());
+            var retention = retention(root);
             assertThat(retention.removeUnretainedMirrors()).isEqualTo(1);
             assertThat(retention.removeUnretainedMirrors())
                     .as("a retry finds nothing left")
@@ -211,17 +201,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 workspaceId,
                 repositoryId);
         repositoryToMonitorRepository.deleteAllByWorkspaceId(workspaceId);
-        var properties = new GitRepositoryProperties(true, 1, 1024, 1L << 40);
-        var locks = new GitRepositoryLockManager();
-        var layout = new FabricLayout(mirrorRoot.toString());
-        var retention = new GitMirrorRetention(
-                new GitRepositoryManager(
-                        properties, locks, layout, GitTransportFixtures.guarded(), new SimpleMeterRegistry()),
-                locks,
-                layout,
-                repositoryRepository,
-                properties,
-                new SimpleMeterRegistry());
+        var retention = retention(mirrorRoot);
 
         assertThat(retention.removeUnretainedMirrors()).isZero();
         assertThat(mirror).isDirectory();
@@ -229,6 +209,43 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         jdbcTemplate.update("UPDATE item SET removed_at=now() WHERE id=?", item);
         assertThat(retention.removeUnretainedMirrors()).isEqualTo(1);
         assertThat(mirror).doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("a clone that a late fetch creates after a disconnect goes with the next retention pass")
+    void shouldRemoveACloneThatIsCreatedAfterTheDisconnect(boolean stopped) throws Exception {
+        long repositoryId = repositoryRepository
+                .findByNameWithOwner(EXCLUSIVE_REPO)
+                .orElseThrow()
+                .getId();
+        long workspaceId = Objects.requireNonNull(tenantA.getId());
+        jdbcTemplate.update(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.repository',?,now())",
+                workspaceId,
+                repositoryId);
+        if (stopped) repositoryToMonitorRepository.deleteAllByWorkspaceId(workspaceId);
+
+        disconnect(IntegrationKind.GITLAB, tenantA);
+        Path late = mirrorRoot.resolve(localMirror(workspaceId, repositoryId));
+        Files.createDirectories(late);
+
+        assertThat(retention(mirrorRoot).removeUnretainedMirrors()).isEqualTo(1);
+        assertThat(late).doesNotExist();
+    }
+
+    private GitMirrorRetention retention(Path root) {
+        var properties = new GitRepositoryProperties(true, 1, 1024, 1L << 40);
+        var locks = new GitRepositoryLockManager();
+        var layout = new FabricLayout(root.toString());
+        return new GitMirrorRetention(
+                new GitRepositoryManager(
+                        properties, locks, layout, GitTransportFixtures.guarded(), new SimpleMeterRegistry()),
+                locks,
+                layout,
+                repositoryRepository,
+                properties,
+                new SimpleMeterRegistry());
     }
 
     private static Path localMirror(long workspaceId, long repositoryId) {
