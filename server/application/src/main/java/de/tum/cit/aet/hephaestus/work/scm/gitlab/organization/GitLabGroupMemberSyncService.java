@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabAccessLevel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabMemberUser;
@@ -144,7 +143,7 @@ public class GitLabGroupMemberSyncService {
      * the scope whose reading of the group is authoritative, per {@link GitLabWorkspaceLinkService#mayWriteGroup},
      * writes.
      * <p>
-     * Circuit breaker permission and rate limit checks are performed per page,
+     * Each page checks the rate limit,
      * matching the canonical pattern in {@code GitLabGroupSyncService.reconcileDirectProjects}.
      *
      * @param scopeId       the workspace/scope ID for authentication
@@ -183,9 +182,6 @@ public class GitLabGroupMemberSyncService {
 
         try {
             do {
-                // Per-page circuit breaker + rate limit wait
-                // (matches reconcileDirectProjects canonical pattern)
-                graphQlClientProvider.acquirePermission();
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
                 } catch (InterruptedException e) {
@@ -211,11 +207,8 @@ public class GitLabGroupMemberSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     break;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 // GitLab answers a field it could not resolve with an error beside the data it could, such as a
                 // member whose access level is missing: that page does not say who holds which role.
@@ -343,7 +336,6 @@ public class GitLabGroupMemberSyncService {
             log.info("Group membership sync deferred until {}", throttle.until());
             return -1;
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error("Failed to sync group memberships: scopeId={}, groupPath={}", scopeId, safeGroupPath, e);
             return -1;
         }

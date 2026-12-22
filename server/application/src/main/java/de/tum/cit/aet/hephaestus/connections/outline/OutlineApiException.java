@@ -10,7 +10,7 @@ import org.springframework.modulith.NamedInterface;
  * is connecting the integration.
  *
  * <p>{@link #isRetryable()} distinguishes transient failures (5xx, a transport error, a 429 via the
- * {@link OutlineRateLimitedException} subtype) from the rest (4xx, an open circuit) so the
+ * {@link OutlineRateLimitedException} subtype) from the rest (other 4xx) so the
  * {@code outlineRestApiRetry} decorator retries the former with backoff and gives up on the latter.
  */
 @NamedInterface(name = "api", propagate = false)

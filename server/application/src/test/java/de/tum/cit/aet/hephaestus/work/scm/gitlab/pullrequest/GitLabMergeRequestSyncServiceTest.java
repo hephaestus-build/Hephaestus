@@ -12,7 +12,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -250,7 +249,6 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .noneMatch(
                         event -> event.getFormattedMessage().equals("Mirror write conflicts with another transaction"));
@@ -627,7 +625,6 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
     }
 
     private void assertConcurrentWriteStayedLocal() {
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .filteredOn(
                         event -> event.getFormattedMessage().equals("Mirror write conflicts with another transaction"))
@@ -901,7 +898,6 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::iid)
                 .containsExactly("3", "3", "4", "5");
         assertThat(scriptedResponses).as("the pass reads the list to its end").isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .filteredOn(event -> event.getLevel().isGreaterOrEqual(Level.WARN))
                 .singleElement()

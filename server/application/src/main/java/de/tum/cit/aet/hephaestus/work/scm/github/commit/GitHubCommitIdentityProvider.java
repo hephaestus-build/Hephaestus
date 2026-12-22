@@ -39,7 +39,7 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
             String nameWithOwner, long providerId, long scopeId, SourceAccess credential, Set<Question> questions) {
         var shas = questions.stream().map(Question::sha).distinct().toList();
         var actors = commits.fetchCommitActors(nameWithOwner, scopeId, credential, shas);
-        Instant until = actors.throttledUntil();
+        Instant until = actors.pausedUntil();
         Map<Question, Answer> answers = new HashMap<>();
         for (var question : questions) {
             var commitActors = actors.bySha().get(question.sha());

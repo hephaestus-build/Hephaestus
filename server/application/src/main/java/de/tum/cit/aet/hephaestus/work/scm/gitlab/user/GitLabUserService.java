@@ -95,7 +95,6 @@ public class GitLabUserService {
             List<Long> page = ids.subList(start, Math.min(ids.size(), start + GitLabSyncConstants.LARGE_PAGE_SIZE));
             List<String> globalIds = new ArrayList<>(page.size());
             page.forEach(id -> globalIds.add(USER_GLOBAL_ID_PREFIX + id));
-            clients.acquirePermission();
             ClientGraphQlResponse response = ScmGraphQlRead.execute(
                     clients.forScope(scopeId)
                             .documentName(GET_USERS_BY_IDS_DOCUMENT)
@@ -108,10 +107,8 @@ public class GitLabUserService {
                     || response.field("users.nodes").getValue() == null) {
                 GitLabSyncException failure =
                         GitLabSyncException.unanswered("GitLab did not report the requested users", response);
-                clients.recordFailure(failure);
                 throw failure;
             }
-            clients.recordSuccess();
             List<UserNode> nodes =
                     Objects.requireNonNull(response).field("users.nodes").toEntityList(UserNode.class);
             for (UserNode node : nodes) {

@@ -302,14 +302,12 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         void nullProjectPath_returnsEmpty() {
             Optional<Repository> result = service.syncProject(1L, null);
             assertThat(result).isEmpty();
-            verify(graphQlClientProvider, never()).acquirePermission();
         }
 
         @Test
         void blankProjectPath_returnsEmpty() {
             Optional<Repository> result = service.syncProject(1L, "  ");
             assertThat(result).isEmpty();
-            verify(graphQlClientProvider, never()).acquirePermission();
         }
 
         @Test
@@ -353,8 +351,6 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
             assertThat(result).isPresent();
             assertThat(result.get().getId()).isEqualTo(123L);
-            verify(graphQlClientProvider).acquirePermission();
-            verify(graphQlClientProvider).recordSuccess();
             verify(groupProcessor).processId(groupData, TEST_PROVIDER_ID);
             verify(projectProcessor).processGraphQlResponse(eq(projectData), eq(org.getId()), anyLong(), any());
         }
@@ -400,7 +396,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void invalidResponse_returnsEmptyAndRecordsFailure() {
+        void shouldReturnEmptyWhenTheResponseIsInvalid() {
             HttpGraphQlClient client = mock(HttpGraphQlClient.class);
             when(graphQlClientProvider.forScope(any())).thenReturn(client);
 
@@ -420,7 +416,6 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             Optional<Repository> result = service.syncProject(1L, "my-org/my-project");
 
             assertThat(result).isEmpty();
-            verify(graphQlClientProvider).recordFailure(any());
         }
 
         @Test
@@ -457,13 +452,12 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void exception_returnsEmptyAndRecordsFailure() {
+        void shouldReturnEmptyWhenTheRequestThrows() {
             when(graphQlClientProvider.forScope(any())).thenThrow(new RuntimeException("connection refused"));
 
             Optional<Repository> result = service.syncProject(1L, "my-org/my-project");
 
             assertThat(result).isEmpty();
-            verify(graphQlClientProvider).recordFailure(any());
         }
     }
 

@@ -296,7 +296,6 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isSameAs(conflict);
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
     }
 
     @Test
@@ -310,7 +309,6 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isZero();
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 
@@ -589,7 +587,6 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     /** The conflict ended the read on its page: the next page stays unread, no resolution is recorded, and GitLab is not blamed. */
     private void assertConflictStoppedTheRead() {
         assertThat(scriptedResponses).hasSize(1);
-        verify(graphQlClientProvider, never()).recordFailure(any());
         verify(threadProcessor, never()).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 

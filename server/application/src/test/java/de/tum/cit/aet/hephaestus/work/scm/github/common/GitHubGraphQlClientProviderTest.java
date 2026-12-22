@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -52,9 +51,6 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     private InstallationTokenProvider tokenProvider;
 
     @Mock
-    private CircuitBreaker circuitBreaker;
-
-    @Mock
     private RateLimitTracker rateLimitTracker;
 
     @Mock
@@ -68,13 +64,7 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         provider = new GitHubGraphQlClientProvider(
-                baseClient,
-                credentials,
-                tokenProvider,
-                circuitBreaker,
-                rateLimitTracker,
-                rateLimitSeeder,
-                clientFactory);
+                baseClient, credentials, tokenProvider, rateLimitTracker, rateLimitSeeder, clientFactory);
     }
 
     @Test
@@ -148,7 +138,6 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
                 factory.create(transport, name -> Mono.just("query Probe { probe }")),
                 credentials,
                 tokenProvider,
-                circuitBreaker,
                 rateLimitTracker,
                 rateLimitSeeder,
                 factory);
@@ -215,17 +204,6 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
         @Test
         void getRateLimitTrackerReturnsInstance() {
             assertThat(provider.getRateLimitTracker()).isSameAs(rateLimitTracker);
-        }
-    }
-
-    @Nested
-    class CircuitBreakerTests {
-
-        @Test
-        void isCircuitClosedWhenClosed() {
-            when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.CLOSED);
-
-            assertThat(provider.isCircuitClosed()).isTrue();
         }
     }
 }

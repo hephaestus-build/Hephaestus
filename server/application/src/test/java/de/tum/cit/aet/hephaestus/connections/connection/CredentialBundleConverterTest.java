@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.OAuthSession;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -64,17 +63,6 @@ class CredentialBundleConverterTest extends BaseUnitTest {
             CredentialBundleConverter c = enabled();
             InstallationCredential bundle = new InstallationCredential(987654L, "12345");
             assertThat(c.decrypt(c.encrypt(bundle, CTX_A), CTX_A)).isEqualTo(bundle);
-        }
-
-        @Test
-        void oauthSession_roundTrips() {
-            CredentialBundleConverter c = enabled();
-            OAuthSession withRefresh = new OAuthSession(
-                    "ya29.access-token-here", "refresh-token-xyz", Instant.parse("2030-06-15T12:00:00Z"));
-            OAuthSession withoutRefresh = new OAuthSession("opaque-access", null, null);
-
-            assertThat(c.decrypt(c.encrypt(withRefresh, CTX_A), CTX_A)).isEqualTo(withRefresh);
-            assertThat(c.decrypt(c.encrypt(withoutRefresh, CTX_A), CTX_A)).isEqualTo(withoutRefresh);
         }
 
         @Test

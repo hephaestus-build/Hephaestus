@@ -120,7 +120,6 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             GitLabSyncResult result = service.syncGroupProjects(1L, null, null);
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
-            verify(graphQlClientProvider, never()).acquirePermission();
         }
 
         @Test
@@ -128,7 +127,6 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             GitLabSyncResult result = service.syncGroupProjects(1L, "   ", null);
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
-            verify(graphQlClientProvider, never()).acquirePermission();
         }
 
         @Test
@@ -577,8 +575,6 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             assertThat(result.projectsReconciled()).isEqualTo(1);
             // Verify canonical rate limit pattern: waitIfRateLimitLow called during reconciliation
             verify(graphQlClientProvider, atLeast(1)).waitIfRateLimitLow(1L);
-            // Verify circuit breaker checked per page during reconciliation
-            verify(graphQlClientProvider, atLeast(2)).acquirePermission();
         }
 
         @Test

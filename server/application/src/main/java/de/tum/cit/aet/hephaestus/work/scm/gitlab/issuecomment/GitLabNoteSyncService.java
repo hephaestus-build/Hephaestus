@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -118,8 +117,6 @@ public class GitLabNoteSyncService {
                     break;
                 }
 
-                graphQlClientProvider.acquirePermission();
-
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
                 } catch (InterruptedException e) {
@@ -146,8 +143,6 @@ public class GitLabNoteSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(
-                            new GitLabSyncException("Invalid GraphQL response: context=" + safeContext));
                     break;
                 }
 
@@ -159,7 +154,6 @@ public class GitLabNoteSyncService {
                     log.warn("Skipped issue notes: reason=unverifiedParent, context={}", safeContext);
                     break;
                 }
-                graphQlClientProvider.recordSuccess();
 
                 if (page == 0) {
                     try {
@@ -227,7 +221,6 @@ public class GitLabNoteSyncService {
             // A local write conflict is not a provider failure; the parent sync aborts on it.
             throw conflict;
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error(
                     "Note sync failed: context={}, error={}",
                     safeContext,

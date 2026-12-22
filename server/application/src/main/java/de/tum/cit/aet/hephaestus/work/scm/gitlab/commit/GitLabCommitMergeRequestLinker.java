@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
@@ -176,8 +175,6 @@ public class GitLabCommitMergeRequestLinker {
                     break;
                 }
 
-                graphQlClientProvider.acquirePermission();
-
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
                 } catch (InterruptedException e) {
@@ -205,12 +202,9 @@ public class GitLabCommitMergeRequestLinker {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     errorAborted = true;
                     break;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 @SuppressWarnings({"unchecked", "rawtypes"})
                 List<Map<String, Object>> nodes = (List) Objects.requireNonNull(response)
@@ -324,7 +318,6 @@ public class GitLabCommitMergeRequestLinker {
                 }
             } while (true);
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error("commit→MR linker failed: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
             errorAborted = true;
         }
@@ -454,7 +447,6 @@ public class GitLabCommitMergeRequestLinker {
 
         try {
             while (page < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
@@ -471,11 +463,8 @@ public class GitLabCommitMergeRequestLinker {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     return null;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 List<Map<String, Object>> mrNodes =
                         (List<Map<String, Object>>) (List<?>) Objects.requireNonNull(response)
@@ -542,7 +531,6 @@ public class GitLabCommitMergeRequestLinker {
 
         try {
             while (cursor != null && page < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
@@ -559,11 +547,8 @@ public class GitLabCommitMergeRequestLinker {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     return null;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 List<Map<String, Object>> mrNodes =
                         (List<Map<String, Object>>) (List<?>) Objects.requireNonNull(response)

@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
@@ -704,7 +703,6 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         return new GitLabGraphQlClientProvider(
                 HttpGraphQlClient.builder(http).build(),
                 tokens,
-                CircuitBreaker.ofDefaults("gitlab-health"),
                 mock(GitLabRateLimitTracker.class),
                 new ProviderGraphQlClientFactory(),
                 filter);

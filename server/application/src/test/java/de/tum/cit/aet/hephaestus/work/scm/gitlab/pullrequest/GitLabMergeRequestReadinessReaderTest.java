@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -204,7 +203,6 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
                 mock(GitLabApprovalClient.class));
 
         assertThat(reader.read(1L, "hephaestustest/demo-repository", 4)).isNull();
-        verify(provider).recordFailure(unreachable);
     }
 
     private static GitLabMergeRequestReadinessReader.Facts decode(

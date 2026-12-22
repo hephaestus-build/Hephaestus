@@ -11,33 +11,23 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineResilienceConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ResilienceConfig;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -130,31 +120,8 @@ class ProviderWaitRetryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheEventWhenTheScmCircuitIsOpen() {
-        handler.handleFailure(atTheBudget(), openScmCircuit());
-
-        assertRetriedWithoutCounting();
-    }
-
-    @Test
-    void shouldKeepTheEventWhenTheOutlineCircuitIsOpen() {
-        var breaker = CircuitBreaker.ofDefaults("outline");
-        breaker.transitionToForcedOpenState();
-        var client = new OutlineApiClient(
-                breaker,
-                new OutlineResilienceConfig().outlineRestApiRetry(),
-                WebClient.create(),
-                new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
-
-        handler.handleFailure(
-                atTheBudget(), failureOf(() -> client.validateToken("https://wiki.example.com", "token")));
-
-        assertRetriedWithoutCounting();
-    }
-
-    @Test
     void shouldEndTheEventWhenItsPayloadIsUnreadableDuringAnOutage() {
-        handler.handleFailure(claimed(1, 0), new PayloadParsingException("invalid JSON", openScmCircuit()));
+        handler.handleFailure(claimed(1, 0), new PayloadParsingException("invalid JSON", longRateLimit()));
 
         verify(store).dead(eq(1L), eq(1), anyString());
         verify(store, never())
@@ -186,25 +153,6 @@ class ProviderWaitRetryTest extends BaseUnitTest {
                 .interceptor(throttle)
                 .build();
         return failureOf(() -> ScmGraphQlRead.execute(client.document("query { id }"), Duration.ofSeconds(5)));
-    }
-
-    private static Throwable openScmCircuit() {
-        var breaker = scmBreaker();
-        breaker.transitionToForcedOpenState();
-        var clients = new GitLabGraphQlClientProvider(
-                mock(HttpGraphQlClient.class),
-                mock(GitLabTokenService.class),
-                breaker,
-                mock(GitLabRateLimitTracker.class),
-                mock(ProviderGraphQlClientFactory.class),
-                mock(GitLabCredentialHealthFilter.class));
-        return failureOf(clients::acquirePermission);
-    }
-
-    private static CircuitBreaker scmBreaker() {
-        return new ResilienceConfig(new SimpleMeterRegistry())
-                .circuitBreakerRegistry()
-                .circuitBreaker(ResilienceConfig.GITLAB_GRAPHQL_CIRCUIT_BREAKER);
     }
 
     private static Throwable failureOf(Runnable call) {

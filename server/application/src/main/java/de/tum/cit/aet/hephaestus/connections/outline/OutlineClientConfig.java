@@ -36,8 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       only observes.</li>
  * </ul>
  *
- * Resilience (circuit breaker + bounded retry) lives in {@link OutlineResilienceConfig}; this bean carries no
- * retry filter because {@link OutlineApiClient} wraps every call in the Resilience4j decorators instead.
+ * {@link OutlineApiClient} applies the bounded retry from {@link OutlineResilienceConfig}.
  */
 @Configuration
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)

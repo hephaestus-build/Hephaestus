@@ -65,7 +65,6 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
             throw new IllegalStateException("Repository lookup requires no active database transaction");
         var name = GitHubRepositoryNameParser.parse(fullPath).orElse(null);
         if (name == null) return Optional.empty();
-        clients.acquirePermission();
         ClientGraphQlResponse response = clients.withToken(token)
                 .documentName(QUERY_DOCUMENT)
                 .variable("owner", name.owner())

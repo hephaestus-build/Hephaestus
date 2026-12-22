@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.List;
@@ -172,7 +171,6 @@ public class GitLabMergeRequestReadinessReader {
         String context = sanitizeForLog(projectPath) + "!" + iid;
         HttpGraphQlClient client;
         try {
-            graphQlClientProvider.acquirePermission();
             client = graphQlClientProvider.forScope(scopeId);
         } catch (RuntimeException e) {
             log.warn(
@@ -193,10 +191,8 @@ public class GitLabMergeRequestReadinessReader {
                     continue;
                 }
                 if (handled.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     return null;
                 }
-                graphQlClientProvider.recordSuccess();
                 Facts facts = decode(Objects.requireNonNull(response));
                 if (facts == null) {
                     log.warn("GitLab did not describe the merge request whole: context={}", context);
@@ -212,7 +208,6 @@ public class GitLabMergeRequestReadinessReader {
             }
             return null;
         } catch (RuntimeException e) {
-            graphQlClientProvider.recordFailure(e);
             log.warn(
                     "Could not read merge request readiness: context={}, reason={}",
                     context,

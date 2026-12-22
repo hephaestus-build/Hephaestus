@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -149,8 +148,6 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         assertThat(result.count()).isEqualTo(3);
         verify(commitRepository).linkPullRequestToCommits(REPO_ID, mergeRequestId(101), List.of("sha-a1", "sha-a2"));
         verify(commitRepository).linkPullRequestToCommits(REPO_ID, mergeRequestId(102), List.of("sha-b1"));
-        verify(graphQlClientProvider).acquirePermission();
-        verify(graphQlClientProvider).recordSuccess();
     }
 
     @Test
@@ -184,11 +181,10 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         assertThat(result.count()).isEqualTo(2);
         verify(commitRepository).linkPullRequestToCommits(REPO_ID, mergeRequestId(1), List.of("sha-1"));
         verify(commitRepository).linkPullRequestToCommits(REPO_ID, mergeRequestId(2), List.of("sha-2"));
-        verify(graphQlClientProvider, atLeast(2)).acquirePermission();
     }
 
     @Test
-    void abortAction_recordsFailureAndAbortsWithError() {
+    void shouldAbortWithErrorWhenTheResponseHandlerAborts() {
         ClientGraphQlResponse invalid = mock(ClientGraphQlResponse.class);
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, invalid);
@@ -199,7 +195,6 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
         assertThat(result.count()).isZero();
-        verify(graphQlClientProvider).recordFailure(any());
         verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyLong(), any());
     }
 
@@ -222,9 +217,6 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isEqualTo(1);
-        verify(graphQlClientProvider, atLeast(2)).acquirePermission();
-        // recordSuccess only after the CONTINUE response, not after RETRY
-        verify(graphQlClientProvider).recordSuccess();
     }
 
     @Test
@@ -307,7 +299,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @Test
-    void unexpectedException_recordsFailureAndAbortsWithError() {
+    void shouldAbortWithErrorWhenTheRequestThrows() {
         HttpGraphQlClient client = mockClient();
         GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
         when(client.documentName(anyString())).thenReturn(requestSpec);
@@ -318,7 +310,6 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
         assertThat(result.count()).isZero();
-        verify(graphQlClientProvider).recordFailure(any());
     }
 
     @Test

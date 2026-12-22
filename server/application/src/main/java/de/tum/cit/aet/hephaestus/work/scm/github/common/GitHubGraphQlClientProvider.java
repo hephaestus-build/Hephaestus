@@ -8,30 +8,22 @@ import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProviderWriteGuard;
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Instant;
-import java.util.concurrent.TimeUnit;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
 
 /** Creates authenticated GitHub GraphQL clients. Only {@link #forWrites} gives one that may send a mutation. */
 @Component
-@Slf4j
 public class GitHubGraphQlClientProvider {
 
     private final HttpGraphQlClient baseClient;
     private final SourceCredentials credentials;
     private final InstallationTokenProvider tokenProvider;
-    private final CircuitBreaker circuitBreaker;
     private final RateLimitTracker rateLimitTracker;
     private final GitHubRestRateLimitSeeder rateLimitSeeder;
     private final ProviderGraphQlClientFactory clientFactory;
@@ -40,56 +32,15 @@ public class GitHubGraphQlClientProvider {
             HttpGraphQlClient gitHubGraphQlClient,
             SourceCredentials credentials,
             InstallationTokenProvider tokenProvider,
-            @Qualifier("githubGraphQlCircuitBreaker") CircuitBreaker circuitBreaker,
             RateLimitTracker rateLimitTracker,
             GitHubRestRateLimitSeeder rateLimitSeeder,
             ProviderGraphQlClientFactory clientFactory) {
         this.baseClient = gitHubGraphQlClient;
         this.credentials = credentials;
         this.tokenProvider = tokenProvider;
-        this.circuitBreaker = circuitBreaker;
         this.rateLimitTracker = rateLimitTracker;
         this.rateLimitSeeder = rateLimitSeeder;
         this.clientFactory = clientFactory;
-    }
-
-    /**
-     * Checks if the circuit breaker allows calls to GitHub.
-     * <p>
-     * Use this to preemptively check if sync operations should be attempted.
-     *
-     * @return true if circuit is closed or half-open, false if open
-     */
-    public boolean isCircuitClosed() {
-        return circuitBreaker.getState() != CircuitBreaker.State.OPEN;
-    }
-
-    public CircuitBreaker.State getCircuitState() {
-        return circuitBreaker.getState();
-    }
-
-    /** Call after a successful GraphQL operation completes. */
-    public void recordSuccess() {
-        circuitBreaker.onSuccess(0, TimeUnit.MILLISECONDS);
-    }
-
-    /** Call when a GraphQL operation fails with a retryable error. */
-    public void recordFailure(Throwable throwable) {
-        circuitBreaker.onError(0, TimeUnit.MILLISECONDS, throwable);
-    }
-
-    /**
-     * Call before making a GraphQL request to fail fast when the circuit is open.
-     *
-     * @throws CircuitBreakerOpenException if the circuit is open
-     */
-    public void acquirePermission() {
-        try {
-            circuitBreaker.acquirePermission();
-        } catch (CallNotPermittedException e) {
-            log.warn("Rejected GraphQL call: reason=circuitBreakerOpen, state={}", circuitBreaker.getState());
-            throw new CircuitBreakerOpenException("GitHub GraphQL API circuit breaker is open", e);
-        }
     }
 
     /**

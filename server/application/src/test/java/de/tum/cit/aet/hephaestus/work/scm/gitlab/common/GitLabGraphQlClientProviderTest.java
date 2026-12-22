@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -17,10 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -50,9 +46,6 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
     private GitLabTokenService tokenService;
 
     @Mock
-    private CircuitBreaker circuitBreaker;
-
-    @Mock
     private GitLabRateLimitTracker rateLimitTracker;
 
     @Mock
@@ -63,12 +56,7 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         provider = new GitLabGraphQlClientProvider(
-                baseClient,
-                tokenService,
-                circuitBreaker,
-                rateLimitTracker,
-                clientFactory,
-                mock(GitLabCredentialHealthFilter.class));
+                baseClient, tokenService, rateLimitTracker, clientFactory, mock(GitLabCredentialHealthFilter.class));
     }
 
     @Test
@@ -144,7 +132,6 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
             var bound = new GitLabGraphQlClientProvider(
                     factory.create(transport, name -> Mono.just("query Probe { probe }")),
                     tokenService,
-                    circuitBreaker,
                     rateLimitTracker,
                     factory,
                     credentialHealth);
@@ -170,6 +157,40 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
     class WithToken {
 
         @Test
+        void shouldReadAnotherOriginAfterFiveRefusals() {
+            var transport = WebClient.builder()
+                    .exchangeFunction(request -> Mono.just(
+                            "offline.example.test".equals(request.url().getHost())
+                                    ? ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
+                                            .build()
+                                    : ClientResponse.create(HttpStatus.OK)
+                                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                                            .body("{\"data\":{\"probe\":true}}")
+                                            .build()))
+                    .build();
+            var factory = new SilentModeGraphQlClientFactory(
+                    new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
+            var clients = new GitLabGraphQlClientProvider(
+                    factory.create(transport, name -> Mono.just("query Probe { probe }")),
+                    tokenService,
+                    rateLimitTracker,
+                    factory,
+                    mock(GitLabCredentialHealthFilter.class));
+            for (int i = 0; i < 5; i++) {
+                var request = clients.withToken("offline", "https://offline.example.test")
+                        .documentName("Probe");
+                assertThatThrownBy(() -> request.execute().block())
+                        .isInstanceOf(org.springframework.graphql.client.GraphQlTransportException.class);
+            }
+            assertThat(clients.withToken("online", "https://online.example.test")
+                            .documentName("Probe")
+                            .retrieve("probe")
+                            .toEntity(Boolean.class)
+                            .block())
+                    .isTrue();
+        }
+
+        @Test
         void shouldBuildClientWithProvidedTokenAndUrl() {
             HttpGraphQlClient builtClient = mock(HttpGraphQlClient.class);
             when(clientFactory.withBearerToken(baseClient, "https://gitlab.com/api/graphql", "glpat-direct"))
@@ -179,37 +200,6 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
 
             assertThat(result).isSameAs(builtClient);
             verify(clientFactory).withBearerToken(baseClient, "https://gitlab.com/api/graphql", "glpat-direct");
-        }
-    }
-
-    @Nested
-    class CircuitBreakerTests {
-
-        @Test
-        void isCircuitClosedWhenClosed() {
-            when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.CLOSED);
-            assertThat(provider.isCircuitClosed()).isTrue();
-        }
-
-        @Test
-        void isCircuitClosedReturnsFalseWhenOpen() {
-            when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.OPEN);
-            assertThat(provider.isCircuitClosed()).isFalse();
-        }
-
-        @Test
-        void acquirePermissionThrowsWhenOpen() {
-            CallNotPermittedException exception = mock(CallNotPermittedException.class);
-
-            doThrow(exception).when(circuitBreaker).acquirePermission();
-
-            assertThatThrownBy(() -> provider.acquirePermission()).isInstanceOf(CircuitBreakerOpenException.class);
-        }
-
-        @Test
-        void getCircuitStateReturnsCurrent() {
-            when(circuitBreaker.getState()).thenReturn(CircuitBreaker.State.HALF_OPEN);
-            assertThat(provider.getCircuitState()).isEqualTo(CircuitBreaker.State.HALF_OPEN);
         }
     }
 

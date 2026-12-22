@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorReposit
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ResilienceConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -34,8 +33,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRestRateLimitSeeder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -45,7 +42,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
@@ -58,7 +54,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
-class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
+class CommitEnrichmentRecoveryTest extends BaseUnitTest {
 
     private static final long REPO_ID = 1L;
     private static final long SCOPE_ID = 1L;
@@ -91,27 +87,18 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
     @Mock
     private RateLimitTracker rateLimitTracker;
 
-    private CircuitBreaker breaker;
     private GraphQlClient.RequestSpec requestSpec;
     private GitHubGraphQlClientProvider provider;
 
     @BeforeEach
     void setUp() {
-        breaker = new ResilienceConfig(new SimpleMeterRegistry())
-                .circuitBreakerRegistry()
-                .circuitBreaker(ResilienceConfig.GITHUB_GRAPHQL_CIRCUIT_BREAKER);
-        breaker.transitionToOpenState();
-        breaker.transitionToHalfOpenState();
-
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         requestSpec = mock(GraphQlClient.RequestSpec.class);
-        // A call the breaker refuses never reaches the client.
         lenient().when(client.document(anyString())).thenReturn(requestSpec);
         provider = spy(new GitHubGraphQlClientProvider(
                 mock(HttpGraphQlClient.class),
                 mock(SourceCredentials.class),
                 mock(InstallationTokenProvider.class),
-                breaker,
                 rateLimitTracker,
                 mock(GitHubRestRateLimitSeeder.class),
                 mock(ProviderGraphQlClientFactory.class)));
@@ -119,8 +106,7 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
     }
 
     @Test
-    @DisplayName("refused metadata batches give their calls back, and three answered batches close the breaker")
-    void shouldCloseTheBreakerAfterRefusedMetadataBatches() {
+    void shouldRecoverAfterRefusedMetadataBatches() {
         var service = metadataService();
         when(commitRepository.findShasWithoutContributorsByRepositoryId(REPO_ID))
                 .thenReturn(List.of(SHA));
@@ -140,7 +126,6 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
                 .isZero();
         assertThat(service.enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
                 .isZero();
-        assertProbingWith(0);
         verify(contributorRepository, never())
                 .upsertContributorByNativeUserId(anyLong(), any(), any(), any(), any(), anyInt());
 
@@ -148,18 +133,15 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
                 .isEqualTo(1);
         assertThat(service.enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
                 .isEqualTo(1);
-        assertProbingWith(2);
         assertThat(service.enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
                 .isEqualTo(1);
 
-        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
         verify(contributorRepository, times(3))
                 .upsertContributorByNativeUserId(eq(42L), any(), eq("AUTHOR"), any(), eq("one@example.com"), eq(0));
     }
 
     @Test
-    @DisplayName("a refused author follow-up gives its calls back, and later answered batches close the breaker")
-    void shouldCloseTheBreakerAfterARefusedAuthorFollowUp() {
+    void shouldRecoverAfterARefusedAuthorFollowUp() {
         var service = metadataService();
         when(commitRepository.findShasWithoutContributorsByRepositoryId(REPO_ID))
                 .thenReturn(List.of(SHA));
@@ -188,19 +170,15 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
                 .upsertContributorByNativeUserId(anyLong(), any(), any(), any(), eq("author11@example.com"), anyInt());
         assertThat(service.enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
                 .isZero();
-        assertProbingWith(1);
 
         assertThat(service.enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
                 .isEqualTo(1);
         assertThat(service.enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
                 .isEqualTo(1);
-
-        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
     }
 
     @Test
-    @DisplayName("refused author batches give their calls back and resolve nobody; answered ones close the breaker")
-    void shouldCloseTheBreakerAfterRefusedAuthorBatches() {
+    void shouldRecoverAfterRefusedAuthorBatches() {
         var service = new CommitAuthorEnrichmentService(
                 commitRepository,
                 identityResolutions,
@@ -231,66 +209,18 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
 
         service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null);
         service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null);
-        assertProbingWith(0);
         verify(authorResolver, never()).resolveByLogin(any(), any());
 
         service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null);
         service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null);
-        assertProbingWith(2);
         service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null);
 
-        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
         verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(any(), any(), any());
     }
 
     @Test
-    @DisplayName("calls the saturated breaker refuses are neither sent nor counted, and enrich nothing")
-    void shouldNeitherSendNorCountCallsTheSaturatedBreakerRefuses() {
-        IntStream.range(0, 3).forEach(i -> breaker.acquirePermission());
-        abortsUnclassifiedFailures();
-        when(commitRepository.findShasWithoutContributorsByRepositoryId(REPO_ID))
-                .thenReturn(List.of(SHA));
-        when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(REPO_ID))
-                .thenReturn(List.of("dev@example.com"));
-        when(authorResolver.resolveByEmail(eq("dev@example.com"), any(), any())).thenReturn(null);
-        when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(REPO_ID))
-                .thenReturn(List.of());
-        when(commitRepository.findRepresentativeShasByUnresolvedEmail(REPO_ID))
-                .thenReturn(List.<Object[]>of(new Object[] {"dev@example.com", SHA}));
-
-        assertThat(metadataService().enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
-                .isZero();
-        assertThat(authorService().enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null))
-                .isZero();
-
-        assertProbingWith(0);
-        verify(requestSpec, never()).execute();
-        verify(contributorRepository, never())
-                .upsertContributorByNativeUserId(anyLong(), any(), any(), any(), any(), anyInt());
-        verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("a follow-up the breaker refuses is not counted, and the batch's first page stays as it was")
-    void shouldNotCountAFollowUpTheBreakerRefuses() {
-        IntStream.range(0, 2).forEach(i -> breaker.acquirePermission());
-        abortsUnclassifiedFailures();
-        var service = metadataServiceWithCommit();
-        ClientGraphQlResponse firstPage = overflowed();
-        when(requestSpec.execute()).thenReturn(Mono.just(firstPage));
-
-        assertThat(service.enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
-                .isEqualTo(1);
-
-        assertProbingWith(1);
-        verify(requestSpec, times(1)).execute();
-        assertOnlyFirstAuthorPageStored();
-    }
-
-    @Test
-    @DisplayName("a follow-up answer that cannot be read counts once as answered, never as an outage")
     @SuppressWarnings("unchecked")
-    void shouldCountAnUnreadableFollowUpAnswerOnceAsAnswered() {
+    void shouldKeepFirstPageWhenTheFollowUpIsUnreadable() {
         abortsUnclassifiedFailures();
         var service = metadataServiceWithCommit();
         ClientResponseField authors = mock(ClientResponseField.class);
@@ -309,12 +239,10 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
 
         assertThat(service.enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
                 .isEqualTo(1);
-        assertProbingWith(2);
         assertOnlyFirstAuthorPageStored();
 
         assertThat(service.enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
                 .isEqualTo(1);
-        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
     }
 
     private CommitMetadataEnrichmentService metadataServiceWithCommit() {
@@ -324,19 +252,6 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
         return metadataService();
-    }
-
-    private CommitAuthorEnrichmentService authorService() {
-        return new CommitAuthorEnrichmentService(
-                commitRepository,
-                identityResolutions,
-                authorResolver,
-                provider,
-                coordinator,
-                exceptionClassifier,
-                userProcessor,
-                eventPublisher,
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
     }
 
     private void abortsUnclassifiedFailures() {
@@ -374,12 +289,6 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
                 exceptionClassifier,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 new ErasedCommitActors(commitRepository, mock(PersonDataWriteFence.class)));
-    }
-
-    private void assertProbingWith(int answeredCalls) {
-        assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.HALF_OPEN);
-        assertThat(breaker.getMetrics().getNumberOfSuccessfulCalls()).isEqualTo(answeredCalls);
-        assertThat(breaker.getMetrics().getNumberOfFailedCalls()).isZero();
     }
 
     /** A semantic error the coordinator classifies as worth another attempt, retried without waiting. */

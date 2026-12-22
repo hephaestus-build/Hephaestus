@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabFieldUtils;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
@@ -436,8 +435,6 @@ public class GitLabDiscussionSyncService {
                     return Outcome.PARTIAL_MORE_PAGES;
                 }
 
-                graphQlClientProvider.acquirePermission();
-
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
                 } catch (InterruptedException e) {
@@ -464,15 +461,12 @@ public class GitLabDiscussionSyncService {
                     continue;
                 }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(
-                            new GitLabSyncException("Invalid GraphQL response: context=" + safeContext));
                     return response != null && ScmGraphQlRead.rateLimited(response)
                             ? Outcome.RATE_LIMITED
                             : Outcome.PROVIDER_ERROR;
                 }
 
                 if (response == null || !response.getErrors().isEmpty()) return Outcome.PROVIDER_ERROR;
-                graphQlClientProvider.recordSuccess();
 
                 if (!("gid://gitlab/MergeRequest/" + nativeId)
                         .equals(response.field("project.mergeRequest.id").getValue())) {
@@ -523,7 +517,6 @@ public class GitLabDiscussionSyncService {
             // A page's local write conflict is not a provider failure; the parent sync aborts on it.
             throw conflict;
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error(
                     "Discussion sync failed: context={}, error={}",
                     safeContext,

@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
 import java.time.Instant;
 import java.util.Optional;
@@ -51,7 +50,6 @@ class OutlineApiClientTokenDescriptionTest extends BaseUnitTest {
                     .build());
         };
         return new OutlineApiClient(
-                CircuitBreaker.ofDefaults("outlineRestApi"),
                 Retry.ofDefaults("outlineRestApi"),
                 WebClient.builder().exchangeFunction(exchange).build(),
                 new OutlineOriginPolicy(Set.of("https://wiki.example.com")));

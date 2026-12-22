@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineTeam;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineUser;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
 import java.net.URI;
 import java.time.Duration;
@@ -67,18 +65,15 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
             new ParameterizedTypeReference<>() {};
 
     private final WebClient webClient;
-    private final CircuitBreaker circuitBreaker;
     private final Retry retry;
     private final OutlineOriginPolicy originPolicy;
 
     @Autowired
     public OutlineApiClient(
-            @Qualifier("outlineRestApiCircuitBreaker") CircuitBreaker circuitBreaker,
             @Qualifier("outlineRestApiRetry") Retry retry,
             @Qualifier("outlineWebClient") WebClient webClient,
             OutlineOriginPolicy originPolicy) {
         this.webClient = webClient;
-        this.circuitBreaker = circuitBreaker;
         this.retry = retry;
         this.originPolicy = originPolicy;
     }
@@ -415,7 +410,6 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
 
     private record SubscriptionDeletion(@Nullable Boolean success) {}
 
-    /** One {@code POST} through the retry decorator; each attempt goes through the circuit breaker so every failure counts toward the rate. */
     private <T> T post(
             String resolvedUrl,
             String token,
@@ -425,12 +419,6 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
         return retry.executeSupplier(() -> executeOnce(resolvedUrl, token, path, requestBody, responseType));
     }
 
-    /**
-     * A single attempt through the circuit breaker. Translates the raw wire failures: HTTP 429 →
-     * {@link OutlineRateLimitedException} (with {@code Retry-After}), a 5xx / transport failure →
-     * retryable {@link OutlineApiException}, a 4xx → permanent {@link OutlineApiException}, an open breaker
-     * → {@link OutlineCircuitOpenException}, which the retry decorator does not repeat.
-     */
     private <T> T executeOnce(
             String resolvedUrl,
             String token,
@@ -451,7 +439,7 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
 
     private <T> T executeCall(String resolvedUrl, String path, Supplier<T> call) {
         try {
-            return circuitBreaker.executeSupplier(call);
+            return call.get();
         } catch (WebClientResponseException.TooManyRequests e) {
             throw new OutlineRateLimitedException(parseRetryAfter(e), e);
         } catch (WebClientResponseException e) {
@@ -468,8 +456,6 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
                     "Outline " + path + " failed (HTTP " + status + ")",
                     e,
                     e.getStatusCode().is5xxServerError());
-        } catch (CallNotPermittedException e) {
-            throw new OutlineCircuitOpenException(e);
         } catch (OutlineApiException e) {
             throw e;
         } catch (Exception e) {

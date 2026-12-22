@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
 import java.util.List;
 import java.util.Optional;
@@ -64,7 +63,6 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
                 .body(bodyForCall.apply(calls.getAndIncrement()))
                 .build());
         return new OutlineApiClient(
-                CircuitBreaker.ofDefaults("outlineRestApi"),
                 Retry.ofDefaults("outlineRestApi"),
                 WebClient.builder().exchangeFunction(exchange).build(),
                 new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
@@ -89,7 +87,6 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
                     ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build());
         };
         var client = new OutlineApiClient(
-                CircuitBreaker.ofDefaults("outlineRestApi"),
                 new OutlineResilienceConfig().outlineRestApiRetry(),
                 WebClient.builder().exchangeFunction(exchange).build(),
                 new OutlineOriginPolicy(Set.of(SERVER_URL)));

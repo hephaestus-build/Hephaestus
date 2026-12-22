@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.outline;
 
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.core.IntervalFunction;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
@@ -12,19 +9,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
-/**
- * The Outline REST client owns its exception policy. Its circuit breaker reuses the shared
- * {@link CircuitBreakerRegistry} for default thresholds and Micrometer metrics.
- */
 @Configuration
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineResilienceConfig {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineResilienceConfig.class);
 
-    /** Shared name for the Outline circuit breaker and its bounded retry. */
     private static final String OUTLINE_REST = "outlineRestApi";
 
     private static final int RETRY_MAX_ATTEMPTS = 3;
@@ -34,38 +25,11 @@ public class OutlineResilienceConfig {
     private static final Duration RETRY_AFTER_CAP = Duration.ofSeconds(60);
 
     /**
-     * Circuit breaker guarding the document-sync RPC-over-POST calls so repeated Outline outages fail fast
-     * instead of stalling the sync cycle. A refusal or rate limit for one key says nothing about the
-     * availability of Outline for the other workspaces.
-     */
-    @Bean
-    public CircuitBreaker outlineRestApiCircuitBreaker(CircuitBreakerRegistry registry) {
-        CircuitBreakerConfig defaults = registry.getDefaultConfig();
-        CircuitBreakerConfig config = CircuitBreakerConfig.from(defaults)
-                .ignoreException(defaults.getIgnoreExceptionPredicate()
-                        .or(error -> error instanceof WebClientResponseException response
-                                && response.getStatusCode().is4xxClientError()))
-                .build();
-        CircuitBreaker breaker = registry.circuitBreaker(OUTLINE_REST, config);
-        breaker.getEventPublisher()
-                .onStateTransition(event -> log.warn(
-                        "Circuit breaker state transition: breakerName={}, fromState={}, toState={}",
-                        event.getCircuitBreakerName(),
-                        event.getStateTransition().getFromState(),
-                        event.getStateTransition().getToState()))
-                .onCallNotPermitted(event -> log.warn(
-                        "Circuit breaker rejected call: breakerName={}, reason=circuit_open",
-                        event.getCircuitBreakerName()));
-        log.info("Initialized circuit breaker: name={}", OUTLINE_REST);
-        return breaker;
-    }
-
-    /**
      * Bounded retry wrapping each Outline REST call. Retries only transient failures
      * ({@link OutlineApiException#isRetryable()} — 5xx, transport errors, and 429s). A 429 carrying a
      * {@link OutlineRateLimitedException#getRetryAfter() Retry-After} hint waits exactly that long (capped at
      * {@link #RETRY_AFTER_CAP}); every other transient failure uses exponential backoff with jitter.
-     * A 4xx and an open circuit are not retried here and propagate on the first attempt.
+     * Other client errors propagate on the first attempt.
      */
     @Bean
     public Retry outlineRestApiRetry() {

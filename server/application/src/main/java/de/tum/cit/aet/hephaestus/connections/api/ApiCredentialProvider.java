@@ -36,14 +36,12 @@ public interface ApiCredentialProvider {
     @JsonSubTypes({
         @JsonSubTypes.Type(value = BearerToken.class, name = "BEARER"),
         @JsonSubTypes.Type(value = InstallationCredential.class, name = "INSTALLATION_APP"),
-        @JsonSubTypes.Type(value = OAuthSession.class, name = "OAUTH_SESSION"),
     })
-    sealed interface CredentialBundle permits BearerToken, InstallationCredential, OAuthSession {}
+    sealed interface CredentialBundle permits BearerToken, InstallationCredential {}
 
     /**
      * Long-lived or short-lived bearer (PAT, Slack xoxb, OAuth access token).
-     * {@link #toString()} redacts {@code token} so accidental log calls do not leak it;
-     * the same applies to the other two variants below.
+     * {@link #toString()} redacts {@code token} so accidental log calls do not leak it.
      */
     record BearerToken(String token, @Nullable Instant expiresAt) implements CredentialBundle {
         @Override
@@ -60,18 +58,4 @@ public interface ApiCredentialProvider {
      * private signing key. Kept vendor-neutral so the SPI does not pin to "GitHub" by name.
      */
     record InstallationCredential(long installationId, String issuer) implements CredentialBundle {}
-
-    /** OAuth session with refresh capability. {@code accessToken} + {@code refreshToken} redacted. */
-    record OAuthSession(
-            String accessToken,
-            @Nullable String refreshToken,
-            @Nullable Instant expiresAt) implements CredentialBundle {
-        @Override
-        public String toString() {
-            return ("OAuthSession[accessToken=***, refreshToken=" + (refreshToken == null ? "null" : "***")
-                    + ", expiresAt="
-                    + expiresAt
-                    + "]");
-        }
-    }
 }

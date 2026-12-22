@@ -64,7 +64,6 @@ public class GitHubReplacementTokenCheck implements ReplacementTokenCheck {
                     "This workspace uses a GitHub server other than github.com. Hephaestus cannot check a token for it.",
                     null);
         }
-        if (!clients.isCircuitClosed()) throw unavailable(null);
         List<Monitored> monitored = monitors.available(connection.workspaceId()).stream()
                 .flatMap(repository -> GitHubRepositoryNameParser.parse(repository.nameWithOwner()).stream()
                         .map(name -> new Monitored(name, repository.nativeId())))

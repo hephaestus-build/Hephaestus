@@ -909,26 +909,6 @@ hephaestus:
             # How long a document that has vanished upstream is kept as a tombstone before its row is dropped.
             staleness: ${HEPHAESTUS_INTEGRATION_OUTLINE_STALENESS:30d}
 
-# Protects against cascading failures when GitHub API is unavailable; defaults in ResilienceConfig.java.
-resilience4j:
-    circuitbreaker:
-        configs:
-            default:
-                slidingWindowSize: 10
-                failureRateThreshold: 50
-                waitDurationInOpenState: 30s
-                permittedNumberOfCallsInHalfOpenState: 3
-                minimumNumberOfCalls: 5
-                slowCallDurationThreshold: 10s
-                slowCallRateThreshold: 80
-        instances:
-            githubGraphQl:
-                baseConfig: default
-            githubRest:
-                baseConfig: default
-            gitlabGraphQl:
-                baseConfig: default
-
 # Shared logging defaults (apply to every profile, incl. prod which sets no overrides).
 # WARN is reserved for genuinely actionable situations; per-event/per-changeset chatter is
 # silenced here (3rd-party loggers) or downgraded to DEBUG at the source (our own packages).

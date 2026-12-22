@@ -58,7 +58,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 import java.time.Duration;
@@ -310,7 +309,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
             };
         };
         var client = new OutlineApiClient(
-                CircuitBreaker.ofDefaults("outline"),
                 Retry.of("outline", RetryConfig.custom().maxAttempts(1).build()),
                 WebClient.builder().exchangeFunction(outline).build(),
                 new OutlineOriginPolicy(Set.of(SERVER_URL)));

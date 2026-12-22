@@ -7,14 +7,9 @@ import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProviderWriteGuard;
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Instant;
-import java.util.concurrent.TimeUnit;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,67 +23,26 @@ import reactor.core.publisher.Mono;
 
 /** Creates authenticated GitLab GraphQL clients. Only {@link #forWrites} gives one that may send a mutation. */
 @Component
-@Slf4j
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabGraphQlClientProvider {
 
     private final GitLabCredentialHealthFilter credentialHealth;
     private final HttpGraphQlClient baseClient;
     private final GitLabTokenService tokenService;
-    private final CircuitBreaker circuitBreaker;
     private final GitLabRateLimitTracker rateLimitTracker;
     private final ProviderGraphQlClientFactory clientFactory;
 
     public GitLabGraphQlClientProvider(
             @Qualifier("gitLabGraphQlClient") HttpGraphQlClient gitLabGraphQlClient,
             GitLabTokenService tokenService,
-            @Qualifier("gitlabGraphQlCircuitBreaker") CircuitBreaker circuitBreaker,
             GitLabRateLimitTracker rateLimitTracker,
             ProviderGraphQlClientFactory clientFactory,
             GitLabCredentialHealthFilter credentialHealth) {
         this.credentialHealth = credentialHealth;
         this.baseClient = gitLabGraphQlClient;
         this.tokenService = tokenService;
-        this.circuitBreaker = circuitBreaker;
         this.rateLimitTracker = rateLimitTracker;
         this.clientFactory = clientFactory;
-    }
-
-    /**
-     * Checks if the circuit breaker allows calls to GitLab.
-     *
-     * @return true if circuit is closed or half-open, false if open
-     */
-    public boolean isCircuitClosed() {
-        return circuitBreaker.getState() != CircuitBreaker.State.OPEN;
-    }
-
-    public CircuitBreaker.State getCircuitState() {
-        return circuitBreaker.getState();
-    }
-
-    /** Records a successful API call for the circuit breaker. */
-    public void recordSuccess() {
-        circuitBreaker.onSuccess(0, TimeUnit.MILLISECONDS);
-    }
-
-    /** Records a failed API call for the circuit breaker. */
-    public void recordFailure(Throwable throwable) {
-        circuitBreaker.onError(0, TimeUnit.MILLISECONDS, throwable);
-    }
-
-    /**
-     * Checks if the circuit breaker permits a call, throwing if not.
-     *
-     * @throws CircuitBreakerOpenException if the circuit is open
-     */
-    public void acquirePermission() {
-        try {
-            circuitBreaker.acquirePermission();
-        } catch (CallNotPermittedException e) {
-            log.warn("Rejected GitLab GraphQL call: reason=circuitBreakerOpen, state={}", circuitBreaker.getState());
-            throw new CircuitBreakerOpenException("GitLab GraphQL API circuit breaker is open", e);
-        }
     }
 
     /**
