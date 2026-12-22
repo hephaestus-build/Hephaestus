@@ -359,6 +359,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
     @Modifying
     @Query(value = """
+            DELETE FROM provider_event WHERE workspace_id = :workspaceId AND provider = :provider AND state = 'QUEUED'
+            """, nativeQuery = true)
+    int deleteQueued(@Param("workspaceId") long workspaceId, @Param("provider") String provider);
+
+    @Modifying
+    @Query(value = """
             DELETE FROM provider_event
             WHERE workspace_id = :workspaceId AND provider = :provider AND state = 'DONE' AND headers->>:key = :value
             """, nativeQuery = true)

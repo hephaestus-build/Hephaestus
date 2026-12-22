@@ -68,6 +68,7 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
     void eraseWorkspace_dropsAllIngestedContentConsentAndDerivedFeedback() {
         eraser.eraseWorkspace(42L);
 
+        verify(events).deleteQueued(42L, "slack");
         verify(events).deleteHandledByHeader(42L, "slack", ProviderEvent.PRODUCER, "MENTOR");
 
         // The Slack notices, joins and consent announcements of the workspace.

@@ -43,6 +43,7 @@ The inbox opens no `LISTEN` connection, so the chart's connection budget stays a
 
 Every installation control event shares one system `scope_key`, including a subject that names an organization.
 Other rows use their workspace and their subject without the event token.
+A removal notice has a scope of its own, so an older event that waits for the resume of the workspace cannot hold it.
 One scope is one resource of one workspace, such as a repository or a Slack channel.
 Order is serial per scope, in row id order, not provider event time.
 All installation events share one scope.

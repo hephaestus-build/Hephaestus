@@ -45,6 +45,7 @@ public class SlackWorkspaceContentEraser {
     /** Idempotent: an already-erased (or never-populated) workspace deletes 0 rows. */
     @Transactional
     public void eraseWorkspace(long workspaceId) {
+        events.deleteQueued(workspaceId, "slack");
         events.deleteHandledByHeader(workspaceId, "slack", ProviderEvent.PRODUCER, Producer.MENTOR.name());
         actions.eraseKinds(
                 workspaceId,

@@ -130,7 +130,7 @@ public class ProviderEventStore {
     /**
      * Leases the oldest due event whose scope has no leased event and no older open one. A failed event waits for its
      * retry at the head of its scope, so the scope keeps its order. The events of a suspended workspace wait until it
-     * is active again.
+     * is active again, except a {@linkplain ConsumerSubjectMath#isRemovalNotice removal notice}.
      */
     @Transactional
     @WorkspaceAgnostic("The claim offers the queued events of every workspace and of the installation")
@@ -291,6 +291,12 @@ public class ProviderEventStore {
         return erased.size();
     }
 
+    /** Erases the events of one provider that no handler has taken yet. A suspended workspace never hands them out. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int deleteQueued(long workspaceId, String provider) {
+        return events.deleteQueued(workspaceId, provider);
+    }
+
     /** Erases one provider producer's terminal copies in the workspace. */
     @Transactional(propagation = Propagation.MANDATORY)
     public int deleteHandledByHeader(long workspaceId, String provider, String key, String value) {
@@ -319,13 +325,17 @@ public class ProviderEventStore {
         return replayed;
     }
 
-    /** One workspace and one subject without its event token. */
+    /**
+     * One workspace and one subject without its event token. Removal notices have a scope of their own: an older event of
+     * the same subject, such as a channel rename, waits for the resume of a suspended workspace and must not hold them.
+     */
     static String scopeKey(@Nullable Long workspaceId, String subject) {
         if (workspaceId == null && ConsumerSubjectMath.isInstallationControlSubject(subject)) {
             return "installation:github.?.?";
         }
         int lastDot = subject.lastIndexOf('.');
         String resource = lastDot > 0 ? subject.substring(0, lastDot) : subject;
+        if (ConsumerSubjectMath.isRemovalNotice(subject)) resource += ".removal";
         return (workspaceId == null ? "installation" : workspaceId.toString()) + ":" + resource;
     }
 

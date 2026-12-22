@@ -262,6 +262,12 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         new SlackThreadTestSupport(jdbcTemplate)
                 .seedMessage(neighbour.getId(), "TOTHER", CHANNEL, TS, TS, "a message of the other workspace");
         long queued = StoredEventHandling.stored(eventStore, jdbcTemplate, workspaceId, "slack.TERASE.CERASE.message");
+        long otherQueued =
+                StoredEventHandling.stored(eventStore, jdbcTemplate, neighbour.getId(), "slack.TOTHER.CERASE.message");
+        // Not due, so the claims below cannot take it.
+        jdbcTemplate.update(
+                "UPDATE provider_event SET available_at = clock_timestamp() + interval '1 hour' WHERE id = ?",
+                otherQueued);
         if (state == IntegrationState.SUSPENDED) {
             var suspended = stored();
             ConnectionFixtures.reachState(suspended, state);
@@ -298,8 +304,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("DONE");
         assertErased(conversation);
         assertThat(stored().getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        assertThat(jdbcTemplate.queryForList("SELECT state FROM provider_event WHERE id = ?", String.class, queued))
-                .doesNotContain("LEASED", "DONE", "DEAD");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, queued, otherQueued))
+                .as("the waiting message goes with the erased data, and the neighbour keeps its own")
+                .containsExactly(otherQueued);
         assertThat(connectionRepository.findById(otherId))
                 .get()
                 .extracting(Connection::getState)

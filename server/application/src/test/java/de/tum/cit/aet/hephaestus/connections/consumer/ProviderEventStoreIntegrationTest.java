@@ -82,7 +82,9 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldClaimOnlyARemovalNoticeOfAPausedWorkspace() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-claim"));
-        long message = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.C1.message");
+        // The rename has the subject scope of the notice, and is older.
+        long rename =
+                StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.channel_rename");
         long notice = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.app_uninstalled");
         workspace.suspend();
         workspace = workspaces.save(workspace);
@@ -92,7 +94,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
         workspace.resume();
         workspaces.save(workspace);
-        assertThat(store.claim(LEASE)).get().extracting(Claimed::id).isEqualTo(message);
+        assertThat(store.claim(LEASE)).get().extracting(Claimed::id).isEqualTo(rename);
     }
 
     private static Throwable badGateway() {
