@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -197,7 +198,12 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         workspace.setAccountLogin("inbound-" + workspace.getId());
         var connection = connection(workspaces.save(workspace));
         ConnectionFixtures.reachState(connection, state);
-        return connections.saveAndFlush(connection);
+        // The save returns a copy whose workspace is not loaded, and a delivery can name the workspace's account.
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var saved = connections.saveAndFlush(connection);
+            Hibernate.initialize(saved.getWorkspace());
+            return saved;
+        }));
     }
 
     protected final Connection connection(Workspace workspace, String instanceKey, ConnectionConfig config) {
