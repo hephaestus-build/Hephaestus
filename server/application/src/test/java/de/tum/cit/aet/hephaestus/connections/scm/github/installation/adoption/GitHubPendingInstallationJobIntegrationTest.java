@@ -33,6 +33,8 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -371,7 +373,10 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private Workspace workspace(String name) {
-        return createWorkspace(name, name, name, AccountType.ORG, persistUser("owner-" + name));
+        User owner = persistUser("owner-" + name);
+        // A state counts only while its account is active, so the owner has signed in.
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, owner);
+        return createWorkspace(name, name, name, AccountType.ORG, owner);
     }
 
     /** A person connects a workspace of theirs that has nothing to do with the installation. */

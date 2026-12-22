@@ -263,7 +263,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldKeepNothingWhenTheConnectionFailsAndCreateTheSameWorkspaceNextTime() {
         Consumer<HttpHeaders> caller = gitLabCaller("attach-failed");
-        long connections = connectionRepository.count();
+        long connections = countConnections();
         // GitLab numbers its groups from 1, so no connection can hold this one.
         doReturn(0L).when(fixtureGitLabGroups).resolveAccountId(anyString(), any(), anyString());
 
@@ -274,7 +274,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
         assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-attach-failed"))
                 .isEmpty();
-        assertThat(connectionRepository.count()).isEqualTo(connections);
+        assertThat(countConnections()).isEqualTo(connections);
 
         doReturn(42L).when(fixtureGitLabGroups).resolveAccountId(anyString(), any(), anyString());
         postGitLabWorkspace(caller, "gitlab-attach-failed", DEFAULT_INSTANCE)
@@ -284,7 +284,12 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
         assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-attach-failed"))
                 .isPresent();
-        assertThat(connectionRepository.count()).isEqualTo(connections + 1);
+        assertThat(countConnections()).isEqualTo(connections + 1);
+    }
+
+    /** Of every workspace, because the failed request leaves no workspace to ask for. */
+    private long countConnections() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM connection", Long.class));
     }
 
     @Test

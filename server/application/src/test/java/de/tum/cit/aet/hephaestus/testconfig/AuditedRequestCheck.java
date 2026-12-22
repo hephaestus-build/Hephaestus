@@ -108,7 +108,7 @@ public class AuditedRequestCheck {
         }
     }
 
-    @AfterReturning("execution(* org.springframework.data.repository.CrudRepository+.save*(..)) && args(saved)")
+    @AfterReturning("execution(* org.springframework.data.repository.Repository+.save*(..)) && args(saved)")
     public void countRow(Object saved) {
         @Nullable Window window = WINDOW.get();
         if (window == null) {
