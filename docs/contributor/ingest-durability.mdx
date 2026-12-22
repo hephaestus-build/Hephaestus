@@ -158,7 +158,7 @@ A committed handler step that deliberately erases its own event is successful ha
 A caught write-fence failure still reaches the consumer, which can retry the unfinished work.
 
 Retention runs every hour on one server.
-It deletes DONE rows after the replay window and DEAD rows after the dead retention.
+It deletes DONE rows after `handled-retention` and DEAD rows after `dead-letter-retention`.
 A failure leaves the rows in place and increments `integration_consumer_inbox_retention_failures_total`.
 [Alert response](../admin/production-operations-runbook#alert-response) owns the operator response.
 

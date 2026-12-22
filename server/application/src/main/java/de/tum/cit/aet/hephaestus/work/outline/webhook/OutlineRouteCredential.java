@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  * delivery whose route is not the one its subscription registered.
  *
  * <p>A route id is random, so every registration gets a new secret. The key id names the signing key, so rotating
- * the key (with the old one kept as {@code previous-secret}) keeps existing subscriptions verifiable until the
+ * the key (with the old one kept as {@code signing-key-previous}) keeps existing subscriptions verifiable until the
  * reconcile registers them again under the new key.
  */
 @Component

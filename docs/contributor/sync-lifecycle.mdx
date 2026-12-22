@@ -245,8 +245,8 @@ Two reports still apply:
 ### A redelivered or older payload changes nothing
 
 A provider can deliver a webhook again, even hours later.
-The inbox keeps each handled delivery identifier for its replay window.
-A later redelivery can arrive after that window.
+The inbox keeps each handled delivery identifier for its `handled-retention`.
+A later redelivery can arrive after that time.
 Two rules make it harmless.
 
 **The stored work only moves forward.**

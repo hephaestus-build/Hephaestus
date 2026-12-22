@@ -155,7 +155,7 @@ public class ProviderEventConsumer {
         }
     }
 
-    /** Deletes the handled events after the replay window and the dead letters after their retention. */
+    /** Deletes the handled events and the dead letters, each after its retention. */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
     @SchedulerLock(name = "provider-event-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Retention removes the ended events of every workspace")

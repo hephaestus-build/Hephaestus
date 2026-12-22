@@ -196,14 +196,15 @@ A workspace that reads its work through another connection now does not change.
 1. Open the settings of the organization on GitHub, then **GitHub Apps**.
 2. Select **Configure** for the App, then **Uninstall**.
 3. Remove `config.github.appId`, `config.github.appClientId` and `config.github.appInstallationUrl` from `site.yaml`.
-4. Remove the keys from the release Secret:
+4. If the Secret has [keys with an old name](./secret-custody#keys-with-an-old-name), remove those first.
+5. Remove the keys from the release Secret:
 
    ```bash
    kubectl -n hephaestus patch secret hephaestus-app --type json \
      -p '[{"op":"remove","path":"/data/GITHUB_APP_PRIVATE_KEY"},{"op":"remove","path":"/data/GITHUB_APP_CLIENT_SECRET"}]'
    ```
 
-5. Apply `site.yaml` as in [Set the Helm values and Secret keys](./github-integration.mdx#install-and-configure).
+6. Apply `site.yaml` as in [Set the Helm values and Secret keys](./github-integration.mdx#install-and-configure).
 
 [GitHub App keys](./secret-custody#github-app-keys) describes how to replace the private key and the client secret without a gap.
 
