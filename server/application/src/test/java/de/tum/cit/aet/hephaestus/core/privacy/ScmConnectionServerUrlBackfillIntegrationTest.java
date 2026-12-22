@@ -80,6 +80,31 @@ class ScmConnectionServerUrlBackfillIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldStopBeforeARootProviderCouldRelayAnErasureBetweenTwoStoredPaths() {
+        databaseTestUtils.cleanDatabase();
+        long id = connection(
+                "backfill-legacy-paths",
+                IntegrationKind.GITLAB,
+                new ConnectionConfig.GitLabConfig(CONFIGURED, 1L, null, Set.of(), null));
+        forgetUrl(id);
+        jdbc.update("DELETE FROM identity_provider WHERE type = 'GITLAB' AND server_url = ?", CONFIGURED);
+        jdbc.update("""
+                INSERT INTO identity_provider(type,server_url,created_at)
+                VALUES ('GITLAB','HTTPS://GITLAB.CORP.EXAMPLE:443/a',now()), ('GITLAB',?,now())
+                """, CONFIGURED + "/b");
+
+        assertThatThrownBy(this::backfill)
+                .isInstanceOf(CustomChangeException.class)
+                .hasMessageContaining("stored GitLab");
+        assertThat(urlOf(id)).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_provider WHERE type='GITLAB' AND server_url=?",
+                        Long.class,
+                        CONFIGURED))
+                .isZero();
+    }
+
+    @Test
     void shouldUseTheLoginAddressWhenTheDefaultIsBlank() throws Exception {
         databaseTestUtils.cleanDatabase();
         long id = connection(

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContri
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -162,7 +163,11 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
 
     /** Provider rows may retain different spellings of the same exact network origin. */
     private void includeEquivalentProviders(Set<PersonIdentity> identities, List<Provider> instances) {
-        for (var identity : List.copyOf(identities)) {
+        // An account link can reach a bare login origin through a path. Check that origin too,
+        // before an erasure can copy its restriction to a different path.
+        var pending = new ArrayDeque<>(identities);
+        while (!pending.isEmpty()) {
+            var identity = pending.removeFirst();
             validateProvider(identity, instances);
             var selected = instances.stream()
                     .filter(provider -> provider.id() == identity.providerId())
@@ -174,7 +179,6 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                     .filter(candidate -> candidate.type().equals(selected.type())
                             && ProviderNamespace.same(selected.type(), selected.serverUrl(), candidate.serverUrl()))
                     .toList();
-            // The second pass must never expand a legacy login origin to two unrelated GitLab paths.
             if (aliases.stream()
                     .anyMatch(alias -> aliases.stream()
                             .anyMatch(other ->
@@ -182,7 +186,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 throw conflict("The login origin matches multiple paths. Check the stored provider URLs.");
             }
             for (var alias : aliases) {
-                identities.add(new PersonIdentity(alias.id(), identity.subject(), identity.teamId()));
+                var match = new PersonIdentity(alias.id(), identity.subject(), identity.teamId());
+                if (identities.add(match)) pending.addLast(match);
             }
         }
     }

@@ -505,6 +505,24 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStopAccountErasureWhenALinkedPathWouldReachAnotherAccountThroughTheOrigin() {
+        String origin = "https://" + UUID.randomUUID() + ".example.test";
+        var first = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/a"));
+        var second = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/b"));
+        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + ":443/"));
+        var account = accounts.saveAndFlush(new Account("First group"));
+        link(account, first, "42", null);
+        link(accounts.saveAndFlush(new Account("Second group")), second, "42", null);
+
+        assertThatThrownBy(() -> resolver.resolve(account.getId(), List.of()))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("multiple paths");
+        assertThatThrownBy(() -> resolver.accountFor(identity(first, "42", null)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("multiple paths");
+    }
+
+    @Test
     void shouldKeepEqualNativeIdsInDifferentProviderInstancesSeparate() {
         var first = provider(IdentityProviderType.GITLAB);
         var second = provider(IdentityProviderType.GITLAB);
