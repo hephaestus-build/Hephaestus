@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -49,7 +49,7 @@ class ProviderEventClaimersTest extends BaseUnitTest {
         var event = new ProviderEventStore.Claimed(
                 12L, null, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), 1, 0, 3, null);
         var failure = new DataAccessResourceFailureException("database unavailable");
-        when(store.claim(any(), eq(keys), eq(1), eq(""), any(), anyMap(), any()))
+        when(store.claim(any(), eq(keys), any(), any()))
                 .thenThrow(failure)
                 .thenReturn(Optional.of(new ProviderEventStore.Assignment("github", event, true)))
                 .thenReturn(Optional.empty());
@@ -77,7 +77,12 @@ class ProviderEventClaimersTest extends BaseUnitTest {
                     .isOne();
             verify(store).complete(12L, 3);
             // With two slots, a leaked GitHub reservation would exclude GitHub from the third call.
-            verify(store, times(3)).claim(any(), eq(keys), eq(1), eq(""), any(), anyMap(), any());
+            verify(store, times(3))
+                    .claim(
+                            any(),
+                            eq(keys),
+                            argThat(share -> share.fullProvider().isEmpty()),
+                            any());
         } finally {
             worker.close();
             registry.close();

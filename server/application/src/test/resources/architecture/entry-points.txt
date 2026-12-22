@@ -2,7 +2,7 @@
 # Types outside provider adapters with entry point or scheduler names. Remove a line when its type goes.
 de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver | This driver advances existing scans across multiple passes.
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler | The exchange rate cache needs a daily refresh and a startup check.
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventIntake | Provider admission must join the verified receiver transaction.
+de.tum.cit.aet.hephaestus.connections.inbox.EventIntake | A module admits a verified delivery to the inbox in the transaction of the receiver.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake | Verified events enter the mentor through this transaction boundary.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake | A sealed review needs an event bound to its reviewed account.
 de.tum.cit.aet.hephaestus.mentor.spi.MentorIngress | Transports share this port for verified events.

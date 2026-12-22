@@ -6,6 +6,7 @@ public final class OutlineMetrics {
     public static final String OUTLINE_API_RATELIMIT_REMAINING = "outline.api.ratelimit.remaining";
     public static final String OUTLINE_API_RATELIMIT_SECONDS_UNTIL_RESET = "outline.api.ratelimit.seconds_until_reset";
     public static final String OUTLINE_API_RATELIMIT_THROTTLES = "outline.api.ratelimit.throttles";
+    public static final String OUTLINE_WEBHOOK_SUBSCRIPTION_UNROUTED = "outline.webhook.subscription.unrouted";
 
     private OutlineMetrics() {}
 }

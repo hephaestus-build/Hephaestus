@@ -1,8 +1,10 @@
-package de.tum.cit.aet.hephaestus.delivery.egress;
+package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import java.time.Duration;

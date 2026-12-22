@@ -16,7 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ProviderEventIntake implements EventIntake {
+class InboxArrivals implements EventIntake {
     private final ProviderEventRepository events;
     private final ProviderEventStore queue;
     private final ObjectMapper mapper;
@@ -31,7 +31,7 @@ class ProviderEventIntake implements EventIntake {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Receipt> storeHandled(long workspaceId, Arrival arrival) {
         requireWorkspace(workspaceId, arrival);
-        return events.storeHandled(queue.row(arrival, null)).map(ProviderEventIntake::receipt);
+        return events.storeHandled(queue.row(arrival, null)).map(InboxArrivals::receipt);
     }
 
     @Override
@@ -56,7 +56,7 @@ class ProviderEventIntake implements EventIntake {
         if (queue.store(List.of(arrival)) == 0) return Optional.empty();
         return events.findByWorkspaceIdAndProviderAndDeliveryKey(
                         workspaceId, stored(arrival.provider()), arrival.deliveryKey())
-                .map(ProviderEventIntake::receipt);
+                .map(InboxArrivals::receipt);
     }
 
     @Override

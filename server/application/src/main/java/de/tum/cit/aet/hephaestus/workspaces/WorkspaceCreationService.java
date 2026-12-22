@@ -21,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
  * together or not at all.
  */
 @Service
-public class WorkspaceCreationService {
+class WorkspaceCreationService {
 
     private final WorkspaceService workspaces;
     private final List<FirstSource> sources;

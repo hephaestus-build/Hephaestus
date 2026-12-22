@@ -64,7 +64,7 @@ public class WorkspaceActivationService {
     }
 
     /** The team workspaces that have an active source connection now. */
-    public Set<Long> connectedWorkspaces() {
+    Set<Long> connectedWorkspaces() {
         return workspaceRepository.findAllByKind(WorkspaceKind.TEAM).stream()
                 .map(Workspace::getId)
                 .filter(id -> sourceConnection.activeKind(id).isPresent())

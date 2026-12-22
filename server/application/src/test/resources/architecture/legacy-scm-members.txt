@@ -64,7 +64,6 @@ work.scm.gitlab.commit.GitLabCommitBackfillService -> work.scm.domain.commit.Com
 work.scm.gitlab.commit.GitLabCommitBackfillService -> work.scm.domain.commit.CommitDetailsPersister$Enrichment | The GitLab backfill supplies an enrichment callback to the shared write.
 work.scm.gitlab.commit.GitLabCommitBackfillService -> work.scm.domain.commit.CommitDetailsPersister$Origin | GitLab uses the shared CommitDetailsPersister contract while the mirror is open.
 work.scm.gitlab.commit.GitLabCommitBackfillService -> work.scm.domain.commit.CommitDetailsPersister$Outcome | GitLab uses the shared CommitDetailsPersister contract while the mirror is open.
-work.scm.gitlab.commit.GitLabCommitBackfillService -> work.scm.domain.workdir.GitRepositoryManager$GitOperationException | GitLab uses the shared GitRepositoryManager contract while the mirror is open.
 work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer | The batch maps each question to an identity answer.
 work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$Account | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.
 work.scm.gitlab.commit.GitLabCommitIdentityProvider -> work.scm.domain.commit.identity.CommitIdentityProvider$Answer$Erased | GitLab uses the shared CommitIdentityProvider contract while the mirror is open.

@@ -210,6 +210,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "ItemEventRepository.insertIfAbsent",
                     // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.
                     "HostPairingRepository.insertIfAbsent",
+                    // The one statement that selects and leases an event; each limit of the turn is a distinct @Param.
+                    "ProviderEventRepository.claim",
                     "ItemEventRepository.insertUnresolvedIfAbsent",
                     // Each work-place lease and settle statement binds its scope, attempt and the clock's instant
                     // individually.

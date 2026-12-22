@@ -41,6 +41,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
 /**
@@ -473,6 +474,7 @@ public class GitRepositoryManager {
         }
     }
 
+    @NamedInterface("spi")
     public static class GitOperationException extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;

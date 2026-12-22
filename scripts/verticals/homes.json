@@ -428,7 +428,7 @@
 		"connections.api.CopyNotSentReason": "delivery.spi",
 		"connections.api.FeedbackDeliveryException": "delivery.spi",
 		"connections.api.FeedbackNotSentException": "delivery.spi",
-		"connections.api.OutboundEgressGateway": "delivery.egress",
+		"connections.api.OutboundEgressGateway": "delivery.spi",
 		"connections.connection.api.InstanceProviderResourceRepairController": "connections.repair",
 		"connections.connection.api.ProviderResourceRepairAdminService": "connections.repair",
 		"connections.connection.api.ProviderResourceRepairController": "connections.repair",

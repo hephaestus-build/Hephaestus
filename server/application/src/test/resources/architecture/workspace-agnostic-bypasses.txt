@@ -349,7 +349,7 @@ de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.retry(long, 
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.store(de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository$NewEvent)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.assertLease(long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.boundStatements(java.time.Duration)
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.claim(java.time.Duration, java.util.List, int, java.lang.String, java.util.Optional, java.util.Map, de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore$Scan)
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.claim(java.time.Duration, java.util.List, de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore$Share, de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore$Scan)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.claimStep(long, int, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.complete(long, int)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.dead(long, int, java.lang.String, java.time.Duration)

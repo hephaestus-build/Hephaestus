@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
@@ -156,6 +156,16 @@ public class ProviderEventStore implements StoredEvents {
     }
 
     /**
+     * What the running handlers of this server leave for the next claim.
+     *
+     * @param allowance how many events of one workspace may run while others wait
+     * @param fullProvider the provider that already holds all slots but one, or an empty string
+     * @param previous the provider of the last claim, only if this server has a single slot
+     * @param served the workspaces of each provider that had their turn in this round
+     */
+    record Share(int allowance, String fullProvider, Optional<String> previous, Map<String, Set<String>> served) {}
+
+    /**
      * The caller supplies the routes it can handle. Handlers can write to this store without loading the dispatcher.
      * The claim lock covers selection and the lease write. The handler keeps its slot after the lock is released.
      * Each scope waits for its oldest open event. Only removal notices can run in a suspended workspace.
@@ -163,14 +173,7 @@ public class ProviderEventStore implements StoredEvents {
     @Transactional(timeout = 5)
     @WorkspaceAgnostic(
             "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. The reservation checks only whether another provider is connected.")
-    public Optional<Assignment> claim(
-            Duration lease,
-            List<EventTypeKey> handlers,
-            int allowance,
-            String fullProvider,
-            Optional<String> previous,
-            Map<String, Set<String>> served,
-            Scan scan) {
+    public Optional<Assignment> claim(Duration lease, List<EventTypeKey> handlers, Share share, Scan scan) {
         var providers = handlers.stream()
                 .map(EventTypeKey::kind)
                 .distinct()
@@ -178,14 +181,16 @@ public class ProviderEventStore implements StoredEvents {
                 .toList();
         if (providers.isEmpty()) return Optional.empty();
         var keys = handlers.stream().map(EventTypeKey::handlerKey).toList();
-        var selection = new Selection(events, mapper, lease.toSeconds(), allowance, subjects, keys, removalNotices, scan);
-        if (previous.isEmpty()) {
+        var selection = new Selection(
+                events, mapper, lease.toSeconds(), share.allowance(), subjects, keys, removalNotices, scan);
+        var served = share.served();
+        if (share.previous().isEmpty()) {
             var turns = served.values().stream().flatMap(Set::stream).toArray(String[]::new);
-            return selection.pick(providers, fullProvider, turns);
+            return selection.pick(providers, share.fullProvider(), turns);
         }
         // A single slot rotates providers and gives each ready workspace a turn within its provider.
         var ordered = providers.stream().sorted().toList();
-        int last = ordered.indexOf(previous.orElseThrow());
+        int last = ordered.indexOf(share.previous().orElseThrow());
         for (int i = 1; i <= ordered.size(); i++) {
             String provider = ordered.get((last + i) % ordered.size());
             var next = selection.pick(
@@ -420,7 +425,7 @@ public class ProviderEventStore implements StoredEvents {
     public int deleteResource(long workspaceId, IntegrationKind provider, String resource) {
         if (DeliveryInbox.current().isDispatching()) holdCopyFence();
         List<ProviderEventRepository.ErasedRow> erased =
-                events.deleteResource(workspaceId, ProviderEventIntake.stored(provider), resource);
+                events.deleteResource(workspaceId, InboxArrivals.stored(provider), resource);
         ProviderEventDispatch.erasedByHandler(erased);
         return erased.size();
     }
@@ -428,7 +433,7 @@ public class ProviderEventStore implements StoredEvents {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int deleteQueuedAndHandledByHeader(long workspaceId, IntegrationKind provider, String key, String value) {
-        return events.deleteQueuedAndHandledByHeader(workspaceId, ProviderEventIntake.stored(provider), key, value);
+        return events.deleteQueuedAndHandledByHeader(workspaceId, InboxArrivals.stored(provider), key, value);
     }
 
     /** The dead letters of one workspace, or of the installation when {@code workspaceId} is null, after {@code idAfter}. */
@@ -457,7 +462,7 @@ public class ProviderEventStore implements StoredEvents {
     ProviderEventRepository.NewEvent row(Arrival arrival, @Nullable String handlerKey) {
         return new ProviderEventRepository.NewEvent(
                 arrival.workspaceId(),
-                ProviderEventIntake.stored(arrival.provider()),
+                InboxArrivals.stored(arrival.provider()),
                 arrival.subject(),
                 handlerKey,
                 scopeKey(arrival.workspaceId(), arrival.subject()),

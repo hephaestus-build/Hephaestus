@@ -121,10 +121,7 @@ public class ProviderEventClaimers implements SmartLifecycle {
                 assignment = store.claim(
                         lease,
                         dispatcher.claimableKeys(),
-                        Math.max(1, count / 4),
-                        fullProvider,
-                        previous,
-                        served,
+                        new ProviderEventStore.Share(Math.max(1, count / 4), fullProvider, previous, served),
                         scan);
                 scan.nextClaim();
             } catch (RuntimeException failure) {
