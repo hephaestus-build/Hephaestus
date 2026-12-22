@@ -124,8 +124,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
 
     private static String problem(Problem problem, Tool tool) {
         return switch (problem) {
-            case CREDENTIAL_EXPIRING ->
-                "Hephaestus has no new token for %s. Replace the token before the current one expires.";
+            case CREDENTIAL_EXPIRING -> "Hephaestus has no new token for %s. Replace the token now.";
             case CREDENTIAL_REVOKED -> tool.refused() + tool.afterReconnect();
             case PROVIDER_SUSPENDED ->
                 "The workspace is suspended too, so nothing syncs and members cannot open it. First unsuspend the app in %s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
@@ -179,7 +178,9 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                     new Tool(
                             "Slack",
                             "/slack",
-                            CONNECT_AGAIN,
+                            // Slack reports it only after the connection ended, and its data is erased with it.
+                            "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. "
+                                    + CONNECT_AGAIN,
                             " A new connection has no channels: add each channel that you want, then select Activate monitoring in its menu.");
                 case OUTLINE -> new Tool("Outline", "/outline", CONNECT_AGAIN, "");
                 case FIGMA -> new Tool("Figma", "", CONNECT_AGAIN, "");

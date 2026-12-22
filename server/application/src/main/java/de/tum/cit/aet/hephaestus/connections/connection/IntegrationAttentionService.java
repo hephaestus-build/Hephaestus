@@ -149,6 +149,11 @@ public class IntegrationAttentionService implements IntegrationAttention {
                 .filter(connection -> event.recovered()
                         ? connection.getAttentionProblem() == null
                         : connection.getAttentionProblem() == event.problem())
+                // Another Slack team can take the place of the one that ended.
+                .filter(connection -> connections
+                        .findActive(event.workspaceId(), connection.getKind())
+                        .filter(active -> !active.getId().equals(connection.getId()))
+                        .isEmpty())
                 .isPresent();
     }
 }

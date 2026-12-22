@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
@@ -15,6 +14,8 @@ import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -96,26 +97,70 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(attention.isCurrent(change)).isFalse();
     }
 
-    @Test
-    void shouldWithdrawAPendingAlertWhenTheConnectionIsDisconnected() {
+    @ParameterizedTest
+    @EnumSource(names = {"SUSPENDED", "UNINSTALLED"})
+    void shouldWithdrawAPendingAlertWhenTheConnectionStops(IntegrationState stopped) {
         Connection connection = connection();
-        long workspace = connection.getWorkspace().getId();
-        long id = connection.getId();
-        attention.report(id, workspace, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_EXPIRING, false);
+        move(connection, IntegrationState.ACTIVE, "INITIATE");
+        var alert = refuse(connection);
+        assertThat(attention.isCurrent(alert)).isTrue();
 
-        transactions.executeWithoutResult(tx -> connections
-                .findByIdAndWorkspaceId(id, workspace)
-                .orElseThrow()
-                .transitionTo(IntegrationState.UNINSTALLED, "ADMIN_DISCONNECT", null));
+        move(connection, stopped, "ADMIN_STOP");
 
-        // Slack reports a refused credential right after its own disconnect, and that alert must still go out.
-        attention.report(id, workspace, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED, false);
-        assertThat(events.of(
-                        IntegrationAttentionChangedEvent.class, IntegrationAttentionChangedEvent::connectionId, id))
-                .extracting(IntegrationAttentionChangedEvent::problem, attention::isCurrent)
-                .containsExactly(
-                        tuple(IntegrationAttentionChangedEvent.Problem.CREDENTIAL_EXPIRING, false),
-                        tuple(IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED, true));
+        assertThat(attention.isCurrent(alert)).isFalse();
+        // The proof of repository readers reads the stored problem, so only its alert ends.
+        assertThat(current(connection).getAttentionProblem())
+                .isEqualTo(IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED);
+    }
+
+    @Test
+    void shouldKeepTheAlertOfAConnectionThatTheProviderEnded() {
+        Connection connection = connection();
+        move(connection, IntegrationState.UNINSTALLED, "TOKENS_REVOKED");
+
+        assertThat(attention.isCurrent(refuse(connection))).isTrue();
+    }
+
+    @Test
+    void shouldWithdrawTheAlertOfAConnectionThatAnotherOneReplaced() {
+        Connection ended = connection();
+        move(ended, IntegrationState.UNINSTALLED, "TOKENS_REVOKED");
+        var alert = refuse(ended);
+        String team = "T" + UUID.randomUUID();
+        Connection replacement = connections.save(new Connection(
+                ended.getWorkspace(),
+                IntegrationKind.SLACK,
+                team,
+                new ConnectionConfig.SlackConfig(team, "Replacement", null, Set.of())));
+        assertThat(attention.isCurrent(alert)).isTrue();
+
+        move(replacement, IntegrationState.ACTIVE, "OAUTH_COMPLETE");
+
+        assertThat(attention.isCurrent(alert)).isFalse();
+    }
+
+    private IntegrationAttentionChangedEvent refuse(Connection connection) {
+        attention.report(
+                connection.getId(),
+                connection.getWorkspace().getId(),
+                IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED,
+                false);
+        return events.of(
+                        IntegrationAttentionChangedEvent.class,
+                        IntegrationAttentionChangedEvent::connectionId,
+                        connection.getId())
+                .getLast();
+    }
+
+    private void move(Connection connection, IntegrationState next, String event) {
+        transactions.executeWithoutResult(tx -> current(connection).transitionTo(next, event, null));
+    }
+
+    private Connection current(Connection connection) {
+        return connections
+                .findByIdAndWorkspaceId(
+                        connection.getId(), connection.getWorkspace().getId())
+                .orElseThrow();
     }
 
     private Connection connection() {

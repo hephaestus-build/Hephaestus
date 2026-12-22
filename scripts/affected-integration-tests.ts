@@ -89,14 +89,13 @@ export function affected(
 		if (!file.startsWith(MAIN)) {
 			return false;
 		}
-		const name = path.posix.basename(file, ".java");
-		if (name.endsWith("Repository") || repositorySources.has(file)) {
+		if (repositorySources.has(file)) {
 			return true;
 		}
 		// Spring Data finds a fragment's implementation by the `Impl` suffix on its interface's name,
 		// and the repository that extends the interface builds it. A database test slice then needs
 		// every bean that the implementation needs.
-		const fragment = /^(?<name>\w+)Impl$/u.exec(name)?.groups?.name;
+		const fragment = /(?<name>\w+)Impl\.java$/u.exec(file)?.groups?.name;
 		if (fragment === undefined) {
 			return false;
 		}
@@ -141,11 +140,9 @@ function gitGrep(directory: string, patterns: string[], revisions: string[] = []
 
 function repositories(base: string): Map<string, string> {
 	const sources = new Map<string, string>();
-	for (const file of git("ls-files", "--", `${MAIN}*Repository.java`)) {
-		sources.set(file, readFileSync(file, "utf8"));
-	}
-	// Query interfaces can import Spring Data's Repository or extend its fully qualified name.
-	// Check both trees so that deleting one selects the database tests too.
+	// The Spring Data type decides, not the file name: a query interface has another name, and an
+	// entity or a Spring Security store can end in `Repository`. A source imports the type or names it
+	// in full. Both trees, so that deleting a repository selects the database tests too.
 	for (const match of gitGrep(
 		MAIN,
 		["org[.]springframework[.]data[.].*Repository[;<]"],

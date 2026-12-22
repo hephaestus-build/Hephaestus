@@ -101,16 +101,13 @@ void test("classes of one test context pay its boot once, and an unrecorded clas
 	);
 });
 
-void test("a changed repository selects the database tests", () => {
-	assert.equal(
-		affected(
-			[main("reviews/result/ProblemLineageRepository.java")],
-			testFiles,
-			new Map(),
-			durations,
-		).repository,
-		true,
-	);
+void test("a changed repository selects the database tests, and a class that only has the name does not", () => {
+	const lineage = main("reviews/result/ProblemLineageRepository.java");
+	const repositories = new Map([[lineage, "interface ProblemLineageRepository {}"]]);
+	const changes = (file: string) => affected([file], testFiles, repositories, durations).repository;
+	assert.equal(changes(lineage), true);
+	assert.equal(changes(main("work/scm/domain/repository/Repository.java")), false);
+	assert.equal(changes(main("accounts/auth/CookieRequestRepository.java")), false);
 });
 
 void test("a changed fragment selects the database tests only when a repository extends it", () => {
@@ -191,6 +188,13 @@ void test("the checkout selects tagged tests and Spring Data interfaces regardle
 	assert.match(select(), /^repository=true$/mu);
 	git("rm", "--quiet", main("scm/SourceQuery.java"));
 	assert.match(select(), /^repository=true$/mu);
+	write(
+		main("scm/ItemRepository.java"),
+		"import org.springframework.data.jpa.repository.JpaRepository;\ninterface ItemRepository extends JpaRepository<Item, Long> {}",
+	);
+	assert.match(select(), /^repository=true$/mu);
+	write(main("scm/Repository.java"), "@Entity\nclass Repository {}");
+	assert.match(select(), /^repository=false$/mu);
 });
 
 void test("classes above the time budget are left to the merge group", () => {

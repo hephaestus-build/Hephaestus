@@ -10,9 +10,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackUninstallService;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
@@ -39,7 +39,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     private SlackChannelJoinNoticeHandler joinNoticeHandler;
 
     @Mock
-    private SlackUninstallService uninstallService;
+    private SlackRemoval uninstallService;
 
     private SlackConversationDmMessageHandler dmHandler;
     private SlackAppHomeOpenedMessageHandler appHomeHandler;

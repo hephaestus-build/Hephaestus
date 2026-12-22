@@ -122,6 +122,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         assertThat(message.subject()).containsIgnoringCase(kind.name()).contains("Owned");
         // Hephaestus sees a refused token. It does not see who ended it, or why.
         assertThat(message.text()).doesNotContainIgnoringCase("revoked").doesNotContain("%s");
+        assertThat(link(message)).startsWith(WORKSPACE + "/");
         assertThat(Files.readString(Path.of("../../webapp/src/routeTree.gen.ts")))
                 .contains("'/w/$workspaceSlug" + link(message).substring(WORKSPACE.length()) + "'");
     }
@@ -133,8 +134,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         "GITHUB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,Alert closed: GitHub no longer accepts the connection to Owned",
         "GITHUB,PROVIDER_SUSPENDED,false,/admin/settings,The Hephaestus app for Owned is suspended in GitHub",
         "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
-        "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations/scm,The GitLab token for Owned expires soon",
-        "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,Alert closed: the GitLab token for Owned expires soon",
+        "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations/scm,The GitLab token for Owned needs a replacement",
+        "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,Alert closed: the GitLab token for Owned needs a replacement",
         "GITLAB,CREDENTIAL_REVOKED,false,/admin/integrations/scm,GitLab no longer accepts the connection to Owned",
         "GITLAB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,Alert closed: GitLab no longer accepts the connection to Owned",
         "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,GitLab sends no live changes to Owned",
@@ -162,6 +163,13 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         EmailMessage active = alert(IntegrationKind.GITHUB, Problem.PROVIDER_SUSPENDED, true);
         assertThat(active.text()).doesNotContain("Manage installation on GitHub");
         assertThat(active.html()).doesNotContain("Manage installation on GitHub");
+    }
+
+    @Test
+    void shouldSayWhichSlackDataWasErased() {
+        assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, false)
+                        .text())
+                .contains("Hephaestus deleted the messages");
     }
 
     @ParameterizedTest
