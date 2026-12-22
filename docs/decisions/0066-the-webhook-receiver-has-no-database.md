@@ -124,3 +124,7 @@ A provider whose deliveries cannot be verified without per-tenant data that the 
 The receiver now runs in the server and writes to PostgreSQL. It reads the Slack channel consent and the active Outline routes from PostgreSQL, so the two NATS key-value projections and their rebuilds go.
 The Outline secret stays derived from the routing secret and the route, as decided above.
 The rejected option 4 and the lazy DataSource stay rejected: the receiver is not a separate process any more.
+
+## Update — 2026-12-22: the settings have new names
+
+The routing secret is now `hephaestus.connections.webhook.signing-key`, and its previous value is `signing-key-previous`.

@@ -132,3 +132,7 @@ An event whose provider failed on every attempt retried forever, so no alert sho
 An operational failure still spends no budget, but it retries only for `hephaestus.integration.consumer.poison.transient-window` (default 6 hours) from its first such failure.
 The next operational failure after that window makes the row `DEAD`. The row keeps its payload for replay, and `integration.dead_reason` records `transient-window`.
 A counted failure, an expired lease or a replay clears the start of the window. Contention leaves it unchanged.
+
+## Update — 2026-12-22: the settings have new names
+
+The settings of the inbox are now under `hephaestus.connections.inbox`, and the limits of a retry are under `hephaestus.connections.inbox.retry`.

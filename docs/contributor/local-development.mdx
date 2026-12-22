@@ -194,7 +194,7 @@ One command writes it: `vp run dev:env`.
 It is safe to run again: it never replaces a value that is set.
 
 1. If `server/.env` does not exist, the command creates it from `server/.env.example`.
-2. If the file has a connection setting under an old name, the command gives it the new name and keeps the value.
+2. It gives each connection setting with an old name its new name, and keeps the value.
 3. It adds each of these values that the file and your shell do not set:
 
    | Value | Added | Why |

@@ -91,7 +91,9 @@ if (has("pvc")) {
 	save();
 } else if (has("patch")) {
 	const patch = JSON.parse(fs.readFileSync(args[args.indexOf("--patch-file") + 1], "utf8"));
-	if ((patch.metadata?.resourceVersion ?? "7") !== (state.resourceVersion ?? "7")) {
+	const seen = patch.metadata?.resourceVersion;
+	// As the API does, a patch without a version overwrites.
+	if (seen !== undefined && seen !== (state.resourceVersion ?? "7")) {
 		console.error("error: the object has been modified");
 		process.exit(1);
 	}
