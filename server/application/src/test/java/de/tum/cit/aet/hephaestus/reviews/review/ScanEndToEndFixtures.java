@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.StartScanRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -538,42 +539,41 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             // The guards of a review's rows admit a result from its running job only.
             jdbc.execute("SET LOCAL session_replication_role=replica");
+            // One statement, because the application role may not create a temporary table for the new ids.
             jdbc.update("""
-                    CREATE TEMPORARY TABLE copied_file ON COMMIT DROP AS
-                    SELECT m.workspace_id, m.review_id, m.item_id AS source_item, m.result_id AS source_result,
-                      i.path AS source_path, nextval(pg_get_serial_sequence('item', 'id')) AS item_id,
-                      gen_random_uuid() AS result_id, 'copies/' || lpad(g::text, 5, '0') || '.java' AS path
-                    FROM review_item m JOIN item i ON i.id = m.item_id AND i.workspace_id = m.workspace_id
-                    CROSS JOIN generate_series(1, ?) g
-                    WHERE m.workspace_id = ? AND m.review_id = ? AND i.path = ?
-                    """, count, scan.workspaceId(), scan.id(), path);
-            jdbc.update("""
-                    INSERT INTO item
-                    SELECT (jsonb_populate_record(i, jsonb_build_object('id', c.item_id, 'path', c.path))).*
-                    FROM copied_file c JOIN item i ON i.id = c.source_item AND i.workspace_id = c.workspace_id
-                    """);
-            jdbc.update("""
-                    INSERT INTO result
-                    SELECT (jsonb_populate_record(r, jsonb_build_object('id', c.result_id, 'item_id', c.item_id,
-                      'evidence', replace(r.evidence::text, c.source_path, c.path)::jsonb))).*
-                    FROM copied_file c JOIN result r ON r.id = c.source_result AND r.workspace_id = c.workspace_id
-                    """);
-            jdbc.update("""
-                    INSERT INTO problem
-                    SELECT (jsonb_populate_record(p, jsonb_build_object('id', gen_random_uuid(), 'result_id', c.result_id,
-                      'position', g, 'key', p.key || '-' || g,
-                      'citations', replace(p.citations::text, c.source_path, c.path)::jsonb))).*
-                    FROM copied_file c JOIN problem p ON p.result_id = c.source_result AND p.workspace_id = c.workspace_id
-                    CROSS JOIN generate_series(0, ? - 1) g
-                    """, problems);
-            jdbc.update("""
-                    INSERT INTO review_item
-                    SELECT (jsonb_populate_record(m, jsonb_build_object('item_id', c.item_id, 'result_id', c.result_id))).*
-                    FROM copied_file c JOIN review_item m ON m.review_id = c.review_id AND m.item_id = c.source_item
+                    WITH copied AS MATERIALIZED (
+                      SELECT m.workspace_id, m.review_id, m.item_id AS source_item, m.result_id AS source_result,
+                        i.path AS source_path, nextval(pg_get_serial_sequence('item', 'id')) AS item_id,
+                        gen_random_uuid() AS result_id, 'copies/' || lpad(g::text, 5, '0') || '.java' AS path
+                      FROM review_item m JOIN item i ON i.id = m.item_id AND i.workspace_id = m.workspace_id
+                      CROSS JOIN generate_series(1, ?) g
+                      WHERE m.workspace_id = ? AND m.review_id = ? AND i.path = ?
+                    ), items AS (
+                      INSERT INTO item SELECT n.* FROM copied c
+                      JOIN item i ON i.id = c.source_item AND i.workspace_id = c.workspace_id
+                      CROSS JOIN LATERAL jsonb_populate_record(i, jsonb_build_object('id', c.item_id, 'path', c.path)) n
+                    ), results AS (
+                      INSERT INTO result SELECT n.* FROM copied c
+                      JOIN result r ON r.id = c.source_result AND r.workspace_id = c.workspace_id
+                      CROSS JOIN LATERAL jsonb_populate_record(r, jsonb_build_object('id', c.result_id,
+                        'item_id', c.item_id, 'evidence', replace(r.evidence::text, c.source_path, c.path)::jsonb)) n
+                    ), problems AS (
+                      INSERT INTO problem SELECT n.* FROM copied c
+                      JOIN problem p ON p.result_id = c.source_result AND p.workspace_id = c.workspace_id
+                      CROSS JOIN generate_series(0, ? - 1) g
+                      CROSS JOIN LATERAL jsonb_populate_record(p, jsonb_build_object('id', gen_random_uuid(),
+                        'result_id', c.result_id, 'position', g, 'key', p.key || '-' || g,
+                        'citations', replace(p.citations::text, c.source_path, c.path)::jsonb)) n
+                    )
+                    INSERT INTO review_item SELECT n.* FROM copied c
+                    JOIN review_item m ON m.review_id = c.review_id AND m.item_id = c.source_item
                       AND m.workspace_id = c.workspace_id
-                    """);
+                    CROSS JOIN LATERAL jsonb_populate_record(m,
+                      jsonb_build_object('item_id', c.item_id, 'result_id', c.result_id)) n
+                    """, count, scan.workspaceId(), scan.id(), path, problems);
         });
-        jdbc.execute("ANALYZE item, result, problem, review_item");
+        // Only the owner of a table may analyze it.
+        PostgreSQLTestContainer.ownerJdbc().execute("ANALYZE item, result, problem, review_item");
     }
 
     /** The scan's SARIF as the export writes it. */

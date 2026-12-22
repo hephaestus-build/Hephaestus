@@ -115,11 +115,10 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
     }
 
     /**
-     * The export reads the scan in batches inside one transaction. A scan of the most files that one scan reviews still
-     * exports each problem once.
+     * The export reads the scan in batches inside one transaction. A scan of 2,000 files still exports each problem once.
      */
     @Test
-    void shouldExportEachProblemOnceWhenTheScanReviewedTheMostFiles() throws Exception {
+    void shouldExportEachProblemOnceWhenTheScanReviewedManyFiles() throws Exception {
         int copies = 1_999;
         int problemsPerCopy = 10;
         var upstream = upstream(Map.of("src/Util.java", "class Util {}\n"));
@@ -136,8 +135,8 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
         var exported = mapper.readTree(sarif).path("runs").path(0).path("results");
         log.info("Scan export problems={} bytes={} elapsed={}", exported.size(), sarif.length, elapsed);
         assertThat(exported)
-                .extracting(result ->
-                        result.path("properties").path("problemId").asString())
+                .extracting(
+                        result -> result.path("properties").path("problemId").asString())
                 .hasSize(1 + copies * problemsPerCopy)
                 .doesNotHaveDuplicates();
         assertThat(exported)
