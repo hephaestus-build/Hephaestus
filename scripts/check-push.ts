@@ -673,7 +673,7 @@ async function main(): Promise<void> {
 		);
 	}
 	console.log(
-		"Push checks passed. Complete frontend unit projects and Node suites, Java unit and integration tests, Storybook, browser suites and other builds did not run; CI runs them.",
+		"Push checks passed. Complete frontend unit projects and Node suites, all Java tests, Storybook, browser suites and other builds did not run; CI runs them.",
 	);
 }
 

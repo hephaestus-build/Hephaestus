@@ -5,7 +5,7 @@ title: Local verification
 | Command                 | What success proves                                                | Excludes                                                                                                                         |
 | ----------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `vp run check:affected` | Selected gates passed, including any tests they contain            | Unselected scopes, verification-only suites and builds, and CI-only checks                                                       |
-| `vp run check:push`     | Selected static checks, prose checks and focused unit tests passed | Complete frontend unit projects and Node suites, Java unit and integration tests, Storybook, browser suites, builds other than the webapp bundle, and live-service tests |
+| `vp run check:push`     | Selected static checks, prose checks and focused unit tests passed | Complete frontend unit projects and Node suites, every Java test tier, Storybook, browser suites, builds other than the webapp bundle, and live-service tests |
 | `vp run check`          | Every gate the `quality` task in `vite.config.ts` runs passed      | Distributable builds, browser and live-service tests, images, mutation analysis, and release security                            |
 | `vp run verify`         | The local verification suites and builds passed                    | Server integration and database tests, full-application E2E, live-service tests, images, mutation analysis, and release security |
 
@@ -189,8 +189,20 @@ Such a test names the hook directory, `core.hooksPath` or the hook installer.
 This selection does not cover every fixture or resource input.
 The complete Node suites remain in `check` and CI.
 
-A server change runs one Gradle invocation: Spotless, PMD, the test compilation and the architecture tier.
-The Java unit and integration tiers remain in CI.
+A server change runs one Gradle invocation: Spotless, PMD, and the compilation of main and test code.
+CI runs every Java test tier, including the architecture tier.
+A pull request run executes the architecture tier for a server change, and the merge group executes it again before the merge.
+For a stacked layer, a change of only migrations and a [rename-only head](./ci-cd.mdx#rename-only-heads), the merge group is the first run of the tier.
+A failure shows in the check `Server tests / Architecture`.
+
+After a change to a module boundary, run the affected architecture test class before you push:
+
+```bash
+(cd server && ./gradlew :application:architectureTest --tests '*ClassName')
+```
+
+`vp run test:server:architecture` runs the complete tier.
+
 A docs or instruction change also runs the instruction gate.
 The workflow parser and CI linters remain outside the hook.
 
@@ -208,7 +220,7 @@ When a changed file can reach tests that did not run, the hook says so.
 | Format, lint and type check of each changed tree | The complete webapp and extension unit projects |
 | The changed frontend tests and the colocated tests of changed sources | Tests that reach a change through imports, a helper, a mock, the setup file or a shared input |
 | Changed Node tests, their source companions, the CI contract suites for workflow changes, and the tests that run a hook for a hook change | The complete Node suites |
-| Spotless, PMD, the test compilation and the architecture tier for a server change | The Java unit and integration tiers |
+| Spotless, PMD, and the compilation of main and test code for a server change | The Java test tiers and the check that each test is in a tier |
 | The webapp build and its bundle budget, for a webapp change | Storybook, the browser suites, the other builds and the images |
 
 Without a merge base, the hook cannot choose, so it runs the complete unit projects.
@@ -297,7 +309,7 @@ commands `format:java:check` and `lint:java` use the same native tasks. Test exe
 
 `gate:server` and the Java check of the pre-push hook run Gradle with `--continue`.
 Thus, one run reports each failure that another failure does not block.
-`gate:server` checks formatting and PMD, and the hook also runs the architecture tests.
+PMD needs the compiled main and test code, so both runs compile it.
 
 Gradle reports individual deprecations through `org.gradle.warning.mode=all`. The pinned
 [GraphQL code-generation plugin](https://github.com/kobylynskyi/graphql-java-codegen/blob/v5.10.0/plugins/gradle/graphql-java-codegen-gradle-plugin/src/main/java/io/github/kobylynskyi/graphql/codegen/gradle/GraphQLCodegenGradleTask.java#L1022)

@@ -116,9 +116,6 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads m
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads practice of practices x4
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads practice of practices x1
 mentor de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository reads practice of practices x1
-reviews de.tum.cit.aet.hephaestus.reviews.result.ResultQueriesImpl reads practice of practices x1
-reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewQueriesImpl reads practice of practices x1
-reviews de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueriesImpl reads practice of practices x3
 workspaces de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository reads practice of practices x2
 
 # Mentor owns practice_advice and has no read port for this use yet.
@@ -126,13 +123,9 @@ reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository rea
 
 # Practices owns practice_group and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads practice_group of practices x4
-reviews de.tum.cit.aet.hephaestus.reviews.result.ResultQueriesImpl reads practice_group of practices x1
-reviews de.tum.cit.aet.hephaestus.reviews.review.ReviewQueriesImpl reads practice_group of practices x1
 
 # Practices owns practice_version and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository reads practice_version of practices x1
-reviews de.tum.cit.aet.hephaestus.reviews.result.ResultQueriesImpl reads practice_version of practices x2
-reviews de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueriesImpl reads practice_version of practices x4
 
 # Reviews owns problem and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads problem of reviews x2
@@ -152,7 +145,7 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads r
 
 # Reviews owns result and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads result of reviews x4
-mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads result of reviews x3
+mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads result of reviews x2
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads result of reviews x8
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads result of reviews x10
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandRepository reads result of reviews x1
@@ -168,7 +161,7 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationRepository r
 
 # Reviews owns review and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads review of reviews x1
-mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads review of reviews x4
+mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads review of reviews x3
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository reads review of reviews x10
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads review of reviews x8
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads review of reviews x22
