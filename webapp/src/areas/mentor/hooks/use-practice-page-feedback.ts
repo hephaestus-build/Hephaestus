@@ -3,11 +3,8 @@ import { useState } from "react";
 
 import { getOwnPracticePageFeedbackOptions } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
-import { useFeedbackResponseWrite } from "@/areas/reviews/hooks/use-feedback-response-write";
-import {
-	toCopyOnlyCard,
-	toFeedbackCard,
-} from "@/areas/reviews/practice-profile/practice-feedback-cards";
+import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
+import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
 import { type LoadState, queryLoadState } from "@/components/common/panel-state";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import type {

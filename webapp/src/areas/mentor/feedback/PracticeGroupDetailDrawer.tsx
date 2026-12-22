@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
-import type { PracticeGroupDetail } from "@/areas/reviews/hooks/use-practice-group-detail";
+import type { PracticeGroupDetail } from "@/areas/mentor/hooks/use-practice-group-detail";
 import { type LoadState, loadProps } from "@/components/common/panel-state";
 import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
@@ -9,6 +9,11 @@ import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
 import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
 import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
 import { ALL_PRACTICE_GROUPS } from "@/components/practice-vocabulary/practice-group-text";
+import {
+	openLevelId,
+	type PracticeProfileDetailLevelKind,
+	REVIEWS_OF_YOUR_WORK,
+} from "@/components/practice-vocabulary/practice-profile-address";
 import type {
 	FeedbackRatingProps,
 	PracticeFeedbackCardEntry,
@@ -19,11 +24,6 @@ import { hasText } from "@/lib/text";
 import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
 import type { PracticeTab } from "./feedback-search";
 import { practicePatternOf } from "./practice-pattern";
-import {
-	openLevelId,
-	type PracticeProfileDetailLevelKind,
-	REVIEWS_OF_YOUR_WORK,
-} from "./practice-profile-search";
 import { PracticeDetailLevel, type PracticeDetailLevelProps } from "./PracticeDetailLevel";
 import { PracticePatternLine } from "./PracticePatternLine";
 

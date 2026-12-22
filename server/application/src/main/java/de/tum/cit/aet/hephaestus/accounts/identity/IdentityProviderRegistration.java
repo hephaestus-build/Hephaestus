@@ -26,6 +26,7 @@ public class IdentityProviderRegistration implements IdentityProviderLookup.Regi
         // Retain the source's URL spelling. Resolver alias closure supplies the canonical comparison;
         // source SQL can then bind the exact connection without a second URL parser in PostgreSQL.
         copies.holdForCapture();
+        requireValidServer(IdentityProviderType.valueOf(namespace.providerType()), serverUrl);
         providers.registerSourceInstance(namespace.providerType(), serverUrl);
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.valueOf(namespace.providerType()), serverUrl)
@@ -40,6 +41,7 @@ public class IdentityProviderRegistration implements IdentityProviderLookup.Regi
     @Override
     public long registerIdentityProvider(IdentityProviderType type, String serverUrl) {
         copies.holdForCapture();
+        requireValidServer(type, serverUrl);
         providers.registerSourceInstance(type.name(), serverUrl);
         return registered(Objects.requireNonNull(
                 providers.findByTypeAndServerUrl(type, serverUrl).orElseThrow().getId()));
@@ -49,8 +51,20 @@ public class IdentityProviderRegistration implements IdentityProviderLookup.Regi
     @Override
     public long createIdentityProvider(IdentityProviderType type, String serverUrl) {
         copies.holdForCapture();
+        requireValidServer(type, serverUrl);
         return registered(Objects.requireNonNull(
                 providers.save(new IdentityProvider(type, serverUrl)).getId()));
+    }
+
+    private void requireValidServer(IdentityProviderType type, String serverUrl) {
+        var origin = type.sourceOrigin(serverUrl)
+                .orElseThrow(() -> new IllegalArgumentException("The provider requires a valid server address."));
+        // Do not create a second identity at the root if an older install stored a path on this host.
+        for (var existing : providers.findViewsByType(type)) {
+            if (type.conflictsWithOrigin(origin, existing.serverUrl())) {
+                throw new IllegalStateException("Check the stored provider address before registering this origin.");
+            }
+        }
     }
 
     /**

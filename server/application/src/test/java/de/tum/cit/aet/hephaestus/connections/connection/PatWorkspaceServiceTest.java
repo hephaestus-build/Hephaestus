@@ -254,6 +254,17 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                                 new MonitoredRepository(6L, "my-group/six"))));
     }
 
+    @Test
+    void shouldWriteNothingWhenGitLabCannotConfirmAGroup() {
+        when(gitLabVerifier.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(gitLabVerifier.resolveAccountId("glpat-test", GITLAB, "my-group"))
+                .thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT));
+
+        assertThatThrownBy(() -> service.createWorkspace(gitLab(null, null)))
+                .isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(transactionManager, workspaceCreation, connectionService, eventPublisher);
+    }
+
     /** #6184: the request's type made a verified group a personal namespace. */
     @Test
     void shouldStoreAVerifiedGitLabGroupAsAnOrganizationWhateverTheRequestSays() {

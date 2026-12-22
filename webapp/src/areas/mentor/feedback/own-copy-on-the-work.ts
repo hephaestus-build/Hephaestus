@@ -4,7 +4,7 @@ import type {
 	FeedbackCard,
 	FeedbackCopySummary,
 } from "@/api/types.gen";
-import type { CopyCommand, CopyCommands } from "@/areas/reviews/vocabulary/copy-commands";
+import type { CopyCommand, CopyCommands } from "@/areas/mentor/feedback/copy-commands";
 import type {
 	CopyOnTheWork,
 	CopyProblem,

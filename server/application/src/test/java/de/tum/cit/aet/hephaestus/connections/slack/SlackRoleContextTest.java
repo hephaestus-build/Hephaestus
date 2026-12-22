@@ -1,8 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.slack;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackAppUninstalledMessageHandler;
+import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelMessagePublishGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackTokensRevokedMessageHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import org.junit.jupiter.api.Tag;
@@ -15,18 +21,33 @@ class SlackRoleContextTest {
 
     @ParameterizedTest
     @CsvSource({"false,true", "true,false"})
-    void shouldHandleARemovalOnlyOnAServerWithSlackEnabled(boolean server, boolean slack) {
+    void shouldKeepRetentionReadsOnTheServerButOmitIngressAndRemovalWhenDisabled(boolean server, boolean slack) {
         new ApplicationContextRunner()
+                .withBean(ConnectionRepository.class, () -> mock(ConnectionRepository.class))
+                .withBean(ConnectionQueries.class, () -> mock(ConnectionQueries.class))
+                .withBean(ActiveConnectionGuard.class, () -> mock(ActiveConnectionGuard.class))
                 .withUserConfiguration(
+                        SlackChannelMessagePublishGate.class,
+                        SlackWorkspaceResolver.class,
                         SlackUninstallService.class,
+                        SlackChannelConsentService.class,
                         SlackAppUninstalledMessageHandler.class,
                         SlackTokensRevokedMessageHandler.class)
                 .withPropertyValues(
                         RuntimeRole.SERVER_PROPERTY + "=" + server, "hephaestus.integration.slack.enabled=" + slack)
-                .run(context -> assertThat(context)
-                        .hasNotFailed()
-                        .doesNotHaveBean(SlackRemoval.class)
-                        .doesNotHaveBean(SlackAppUninstalledMessageHandler.class)
-                        .doesNotHaveBean(SlackTokensRevokedMessageHandler.class));
+                .run(context -> {
+                    assertThat(context)
+                            .hasNotFailed()
+                            .doesNotHaveBean(SlackChannelMessagePublishGate.class)
+                            .doesNotHaveBean(SlackRemoval.class)
+                            .doesNotHaveBean(SlackChannelConsentService.class)
+                            .doesNotHaveBean(SlackAppUninstalledMessageHandler.class)
+                            .doesNotHaveBean(SlackTokensRevokedMessageHandler.class);
+                    if (server) {
+                        assertThat(context).hasSingleBean(SlackBindings.class);
+                    } else {
+                        assertThat(context).doesNotHaveBean(SlackBindings.class);
+                    }
+                });
     }
 }

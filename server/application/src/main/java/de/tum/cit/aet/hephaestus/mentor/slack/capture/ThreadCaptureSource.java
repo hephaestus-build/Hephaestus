@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -45,13 +46,13 @@ public class ThreadCaptureSource {
     private final ObjectMapper mapper;
     private final SlackThreadProjector projection;
     private final SlackThreadRepository threads;
-    private final ConnectionService connections;
+    private final SlackBindings connections;
 
     public ThreadCaptureSource(
             ObjectMapper mapper,
             SlackThreadProjector projection,
             SlackThreadRepository threads,
-            ConnectionService connections) {
+            SlackBindings connections) {
         this.mapper = mapper;
         this.projection = projection;
         this.threads = threads;
@@ -70,19 +71,7 @@ public class ThreadCaptureSource {
                 || integration.workspaceId() != pinned.item().workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread source does not match the pinned item");
-        var instanceKey = integration.instanceKey();
-        boolean connected =
-                connections.findActiveConnections(pinned.item().workspaceId(), IntegrationKind.SLACK).stream()
-                        .anyMatch(connection -> Objects.equals(connection.getInstanceKey(), instanceKey));
-        if (!connected) {
-            return contribution(
-                    Map.of(),
-                    Map.of(),
-                    Map.of(),
-                    Map.of(),
-                    Map.of(),
-                    Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER)));
-        }
+        if (!connected(integration)) return noProvider();
         Long sourceId = pinned.item().sourceId();
         if (sourceId == null) throw new IllegalArgumentException("Thread source id is required");
         var thread = threads.findByWorkspaceIdAndId(pinned.item().workspaceId(), sourceId);
@@ -95,6 +84,9 @@ public class ThreadCaptureSource {
                     Map.of(),
                     Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NOT_FOUND)));
         }
+        var candidate = threads.findConsentedCandidateRow(pinned.item().workspaceId(), sourceId);
+        if (candidate.isPresent() && !candidate.get().getSlackTeamId().equals(integration.instanceKey()))
+            return noProvider();
         var row = thread.get();
         var readability =
                 projection.threadReadability(row.getWorkspaceId(), row.getSlackChannelId(), row.getSlackThreadTs());
@@ -128,6 +120,15 @@ public class ThreadCaptureSource {
             }
             case READABLE -> {}
         }
+        if (candidate.isEmpty()) {
+            return contribution(
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(SOURCE, new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE)));
+        }
         var payload = projection.threadPayload(row.getWorkspaceId(), row.getSlackChannelId(), row.getSlackThreadTs());
         String lastTs = row.getLastTs();
         byte[] record = mapper.writeValueAsBytes(payload);
@@ -152,6 +153,7 @@ public class ThreadCaptureSource {
                                 case CONSENT_NOT_ACTIVE, READABLE ->
                                     new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE);
                             }));
+        if (!connected(integration)) return noProvider();
         Instant effectiveAt = projection.sourceEffectiveAt(lastTs);
         var files = new LinkedHashMap<String, byte[]>();
         var texts = new ArrayList<CitableText>();
@@ -179,6 +181,25 @@ public class ThreadCaptureSource {
                 List.of(),
                 List.of(),
                 texts);
+    }
+
+    private boolean connected(IntegrationRef pinned) {
+        String team = pinned.instanceKey();
+        if (team == null || team.isBlank()) return false;
+        var matches = connections.findActiveRefs(pinned.workspaceId()).stream()
+                .filter(ref -> team.equals(ref.instanceKey()))
+                .toList();
+        return matches.size() == 1 && (pinned.connectionId() == null || pinned.equals(matches.getFirst()));
+    }
+
+    private static CaptureContribution noProvider() {
+        return contribution(
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER)));
     }
 
     private static CaptureContribution contribution(
