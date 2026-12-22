@@ -178,15 +178,6 @@ public class ConnectionService {
                 .map(c -> (ConnectionConfig.GitLabConfig) c);
     }
 
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.SlackConfig> findSlackConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.SLACK)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.SlackConfig)
-                .map(c -> (ConnectionConfig.SlackConfig) c);
-    }
-
     /**
      * Resolves the ACTIVE Outline Connection that registered the given change-notification
      * subscription id, returning its workspace and the route the subscription posts to. The
