@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.github.connect;
+package de.tum.cit.aet.hephaestus.connections.scm.github.connect;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthori
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubUserAuthorizationException;
-import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationReader;

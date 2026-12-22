@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.github.connect;
+package de.tum.cit.aet.hephaestus.connections.scm.github.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;

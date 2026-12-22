@@ -214,7 +214,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy",
+                    "de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabConnectionStrategy",

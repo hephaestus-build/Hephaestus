@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -93,10 +92,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         pullRequest = data.scenario(new ItemKind("scm.pull_request"), DefinitionTestFixtures.definition());
         workspaceId = pullRequest.workspace().getId();
         var outline = new Connection(
-                workspaceId,
-                IntegrationKind.OUTLINE,
-                "team-9",
-                new OutlineConfig("https://docs.example.test", null, null, Set.of()));
+                workspaceId, IntegrationKind.OUTLINE, "team-9", new OutlineConfig("https://docs.example.test"));
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         outline.setCredentials(new BearerToken("outline-token", null), credentials);
         connection = connections.saveAndFlush(outline);

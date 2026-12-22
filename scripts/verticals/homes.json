@@ -177,7 +177,7 @@
 		"integration.scm.github.check.dto": "work.scm.github.check.dto",
 		"integration.scm.github.commit": "work.scm.github.commit",
 		"integration.scm.github.common": "work.scm.github.common",
-		"integration.scm.github.connect": "work.scm.github.connect",
+		"integration.scm.github.connect": "connections.scm.github.connect",
 		"integration.scm.github.credentials": "work.scm.github.credentials",
 		"integration.scm.github.feedback": "delivery.scm.github.feedback",
 		"integration.scm.github.graphql": "work.scm.github.graphql",
