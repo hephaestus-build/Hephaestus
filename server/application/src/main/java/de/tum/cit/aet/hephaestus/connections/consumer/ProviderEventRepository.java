@@ -75,6 +75,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
         long getEvents();
 
         long getOldestDueSeconds();
+
+        long getNewestDeadEpochSeconds();
     }
 
     @WorkspaceAgnostic("The inbox backlog of the whole instance; its gauges name no workspace")
@@ -82,7 +84,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             SELECT provider, state, count(*) AS events,
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(available_at)
                        FILTER (WHERE state = 'QUEUED' AND available_at <= clock_timestamp())) AS bigint), 0)
-                       AS "oldestDueSeconds"
+                       AS "oldestDueSeconds",
+                   COALESCE(CAST(EXTRACT(EPOCH FROM max(ended_at) FILTER (WHERE state = 'DEAD')) AS bigint), 0)
+                       AS "newestDeadEpochSeconds"
             FROM provider_event WHERE state IN ('QUEUED', 'LEASED', 'DEAD')
             GROUP BY provider, state
             """, nativeQuery = true)

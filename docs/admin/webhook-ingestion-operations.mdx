@@ -125,7 +125,8 @@ The server exports these meters on its private management listener.
 | `integration.consumer.backlog` | gauge | Events in the inbox, by `provider` and `state`: `QUEUED`, `LEASED` or `DEAD`. | None |
 | `integration.consumer.backlog.sampler.failures` | counter | Passes that could not read the backlog. The gauges keep their last values. | `HephaestusProviderEventBacklogUnsampled` |
 | `integration.consumer.retry` | counter | Attempts that failed and wait for a retry, by `kind`. | `HephaestusConsumerRetryStalled` |
-| `integration.consumer.poison` | counter | Events that became dead letters, by `kind`. | `HephaestusConsumerPoison` |
+| `integration.consumer.poison` | counter | Events that became dead letters, by `kind`. | None |
+| `integration.consumer.newest_dead.timestamp_seconds` | gauge (s) | Unix time when the newest dead letter in the inbox ended, by `provider`. 0 when there is none. | `HephaestusConsumerPoison` |
 | `integration.message.dropped` | counter | Attempts that the write fence stopped, by `kind` and `reason`: `erased-during-processing` or `lease-lost`. | None |
 | `integration.consumer.inbox.retention.failures` | counter | Retention passes that failed. | `HephaestusInboxRetentionFailing` |
 | `webhook.unhandled` | counter | Verified deliveries skipped because no handler reads them, by `provider` and `event_type`. Unknown event names count as `other`. | None |

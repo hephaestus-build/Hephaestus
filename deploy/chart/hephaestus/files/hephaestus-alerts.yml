@@ -126,14 +126,12 @@ groups:
         annotations:
           summary: A closed workspace has waited more than two days past its erasure date
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # The first dead letter of a kind creates its series, so increase() has no earlier sample. The second operand
-      # counts a series that is new in the window, as for tenancy violations.
+      # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
+      # range covers a new process, whose gauge is 0 until its first pass.
       - alert: HephaestusConsumerPoison
         expr: >-
-          sum by (kind) (
-            increase(integration_consumer_poison_total{job="hephaestus"}[10m]) > 0
-            or (integration_consumer_poison_total{job="hephaestus"} > 0 unless integration_consumer_poison_total{job="hephaestus"} offset 10m)
-          ) > 0
+          (max by (provider) (max_over_time(integration_consumer_newest_dead_timestamp_seconds{job="hephaestus"}[5m])) > 0)
+          > time() - 1800
         labels:
           severity: warning
         annotations:

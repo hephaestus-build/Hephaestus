@@ -508,13 +508,13 @@ tests:
         alertname: HephaestusPrivateRepositoryNotWithdrawn
         exp_alerts: []
 
-  - name: a poison event fires, an unchanged poison count does not
+  - name: the first dead letter of a provider fires for half an hour
     interval: 1m
     input_series:
-      - series: 'integration_consumer_poison_total{job="hephaestus",instance="server:9090",kind="github"}'
-        values: "0x12 1x15"
-      - series: 'integration_consumer_poison_total{job="hephaestus",instance="server:9090",kind="gitlab"}'
-        values: "2x28"
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "0x12 770x50"
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="gitlab"}'
+        values: "0x63"
     alert_rule_test:
       - eval_time: 12m
         alertname: HephaestusConsumerPoison
@@ -524,35 +524,118 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              kind: github
+              provider: github
             exp_annotations:
               summary: An integration event became a dead letter for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 25m
+      - eval_time: 40m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 45m
         alertname: HephaestusConsumerPoison
         exp_alerts: []
 
-  - name: the first dead letter of a kind fires although its counter has no earlier sample
+  - name: a dead letter around a restart that keeps the labels fires once and stays
     interval: 1m
     input_series:
-      - series: 'integration_consumer_poison_total{job="hephaestus",instance="server:9090",kind="github"}'
-        values: "_x12 1x18"
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "60x40 0 2450x40"
     alert_rule_test:
-      - eval_time: 11m
+      - eval_time: 38m
         alertname: HephaestusConsumerPoison
         exp_alerts: []
+      - eval_time: 42m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 70m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 75m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+
+  - name: a restart does not hide a dead letter from just before it
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "0x12 _x8 0 770x40"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 45m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+
+  - name: a scrape gap does not repeat the alert of an old dead letter
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+        values: "60x35 _x8 60x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 35m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+      - eval_time: 44m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+      - eval_time: 54m
+        alertname: HephaestusConsumerPoison
+        exp_alerts: []
+
+  - name: two servers that read the same dead letter raise one alert
+    interval: 1m
+    input_series:
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server-a:9090",provider="github"}'
+        values: "0x12 770x30"
+      - series: 'integration_consumer_newest_dead_timestamp_seconds{job="hephaestus",instance="server-b:9090",provider="github"}'
+        values: "0x12 770x30"
+    alert_rule_test:
       - eval_time: 14m
         alertname: HephaestusConsumerPoison
         exp_alerts:
           - exp_labels:
               severity: warning
-              kind: github
+              provider: github
             exp_annotations:
               summary: An integration event became a dead letter for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 25m
-        alertname: HephaestusConsumerPoison
-        exp_alerts: []
 
   - name: a timed-out handler fires, completed and failed handling does not
     interval: 1m
