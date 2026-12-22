@@ -399,12 +399,14 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void anotherApprovedConnectionCannotPermitAnUnapprovedDocumentOrigin() {
+    void shouldNotPermitADocumentOfAFormerConnectionWhenAnApprovedConnectionFollows() {
         var fixture = readableDocument("https://unapproved.example.com");
         var document = documents
                 .findById(Objects.requireNonNull(fixture.item().sourceId()))
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        connections.saveAndFlush(connection);
         var approved = new Connection(
                 connection.getWorkspace(),
                 IntegrationKind.OUTLINE,

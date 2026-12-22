@@ -29,6 +29,7 @@ const DESTINATIONS: [path: string, entry: string][] = [
 	["/admin/models", "AI models"],
 	["/admin/usage", "AI usage"],
 	["/admin/audit", "Audit log"],
+	["/admin/failed-events", "Failed events"],
 	["/admin/settings", "Instance settings"],
 ];
 

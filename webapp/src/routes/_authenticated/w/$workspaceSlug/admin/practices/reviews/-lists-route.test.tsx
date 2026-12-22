@@ -468,6 +468,7 @@ describe("practice review list routes", () => {
 	/**
 	 * A practice's feedback count on the overview links here filtered to that practice, so a list that
 	 * dropped the practice would show every piece of feedback under a number that counted a few.
+	 * The number also counts feedback from personal reviews, so the list says that it leaves them out.
 	 */
 	it("sends the practice filter to the feedback endpoint", async () => {
 		const { feedbackUrls } = recordRequests();
@@ -478,7 +479,23 @@ describe("practice review list routes", () => {
 		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
 		expect(values(feedbackUrls.at(-1), "practiceSlug")).toStrictEqual(["thin-controllers"]);
+		screen.getByText(/Feedback from personal reviews stays off this list/u);
 	});
+
+	it.each(["practiceSlug", "groupSlug"])(
+		"does not say that personal feedback is left out when two values of %s send no filter",
+		async (filter) => {
+			const { feedbackUrls } = recordRequests();
+
+			renderRouteAtWithRouter(
+				`/w/acme/admin/practices/reviews/feedback?${filter}=["first","second"]`,
+			);
+			await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
+
+			expect(values(feedbackUrls.at(-1), filter)).toStrictEqual([]);
+			expect(screen.queryByText(/Feedback from personal reviews stays off this list/u)).toBeNull();
+		},
+	);
 
 	it("sends the location filter to the feedback endpoint", async () => {
 		const { feedbackUrls, locationCountUrls } = recordRequests();

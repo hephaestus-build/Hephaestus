@@ -18,10 +18,9 @@ ExternalFeedbackPersonDataStore#unresolved ALL_ROWS NEVER_SERVED erasure names t
 FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc ALL_ROWS NEVER_SERVED the feedback gate and practice-page preparation read the basis of pieces they evaluate; they serve no row
 FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc ALL_ROWS NEVER_SERVED the gate, preparation and supersession read the basis of the piece they write
 FeedbackBasisRepository#findByWorkspaceIdAndResultId ALL_ROWS NEVER_SERVED the mark listener finds the pieces that rest on a result that was just marked, to act on them
-FeedbackBasisRepository#findLaterOpportunities ALL_ROWS NEVER_SERVED practice-page preparation reads later opportunities for the pieces it prepares
 FeedbackBasisRepository#findPrivateDecisions ALL_ROWS NEVER_SERVED the preparation store reads private decisions for the composer of the addressee's own pieces
 FeedbackBasisRepository#findProblemIds ONE_REVIEW derives the delivery key from problem IDs in the basis of one feedback row the send queue owns
-FeedbackBasisRepository#findReadRows CHECKED_IN_JAVA the basis of pieces that a guarded read chose: FeedbackHistoryQueryService (TeamFeedbackAudience.feedbackShown), the weekly digest's pieces, and the readback of a piece the pipeline holds
+FeedbackBasisRepository#findReadRows CHECKED_IN_JAVA the basis of pieces that a guarded read chose: FeedbackHistoryQueryService (TeamFeedbackAudience.feedbackShown), FeedbackBasisRead (pieces of a FEEDBACK_READABLE query, whose results it narrows with TeamAudience.STAFF_RESULT), the weekly digest's pieces, and the readback of a piece the pipeline holds
 FeedbackBasisRepository#findAnsweredProblems ALL_ROWS NEVER_SERVED the composition query returns only IDs of excluded problems for the scoped developer
 FeedbackBasisRepository#findStatedProblems ONE_REVIEW FeedbackCardService reads the problems of the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)
 FeedbackBasisRepository#incorrectFeedbackIds CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under TeamFeedbackAudience.feedbackShown, the gate and readback the pieces they write; ids only
@@ -128,13 +127,14 @@ ResultRepository#countProblems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder a
 ResultRepository#deliveredGuidance CHECKED_IN_JAVA PracticeStandingService passes ids from forDevelopersSince, whose SQL applies TeamAudience.RESULT
 ResultRepository#expiredUnreferencedIds ALL_ROWS NEVER_SERVED the retention job finds expired results to delete; it serves no row to a reader
 ResultRepository#findBasisOfFeedback CHECKED_IN_JAVA the feedback thread reads the basis of feedback that its caller already let the reader read; the feedback_basis trigger keeps a basis on its feedback's side of a team boundary
-ResultRepository#findById ALL_ROWS NEVER_SERVED FeedbackThreadResolver decides a thread step from the result id it already holds; it serves no row
+ResultRepository#findById ALL_ROWS NEVER_SERVED ThreadEvidence.owner gives FeedbackThreadResolver the work of a result id it already holds; it serves no row
 ResultRepository#findByIdAndWorkspaceId ALL_ROWS NEVER_SERVED writers and checks only: admission, the attempt read of the agent runtime, source authorization, and the scan comparison written at close into its own review
 ResultRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA loads by ids that the caller's own guarded read or writer chose: a feedback's basis, one review's pairs, a guidance's sources, retention
 ResultRepository#findByWorkspaceIdAndItemIdAndEndedAtIsNull ALL_ROWS NEVER_SERVED currentness writers end and mark stale an item's open results; they serve no row
 ResultRepository#findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc ONE_REVIEW the results of one review whose audience the caller checked with TeamAudience.shown (practice profile, own trace, repair)
 ResultRepository#findCurrentClaim ALL_ROWS NEVER_SERVED the claim writer ends the open result of a pair in its lineage; it serves no row
 ResultRepository#findCurrentWithoutPersonFor ONE_REVIEW the scan report's previous results, scoped to the report review's lineage; reuse never crosses a team boundary
+ResultRepository#findLaterOpportunities CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked; practice-page reads and preparation use the rows
 ResultRepository#findOfTeamReview ONE_REVIEW the sealed team review's own results, for the team's own guidance writer
 ResultRepository#findOfTeamVersion CHECKED_IN_JAVA TeamObservationReads passes only the ids that ContentAudienceGuard.readableObservations admitted for the reader, without results that an active erasure froze
 ResultRepository#findOutsideTeamReviews ONE_REVIEW the item trace's results; its SQL excludes TEAM reviews inline (source.audience IS DISTINCT FROM 'TEAM')
@@ -149,7 +149,7 @@ ResultRepository#ordered ALL_ROWS NEVER_SERVED ResultQueriesImpl.ordered has no 
 ResultRepository#placesOnWork CHECKED_IN_JAVA ResultQueriesImpl's SQL applies TeamAudience.REVIEW to the reviews it reads
 ResultRepository#problemSelection CHECKED_IN_JAVA the private WHERE builder of problems and countProblems extends selection, which applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#problems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
-ResultRepository#selection CHECKED_IN_JAVA the private WHERE builder of list and problems applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads; it passes the FROM part only to the currentness filter
+ResultRepository#resultSelection CHECKED_IN_JAVA the private WHERE builder of list and countMatching extends selection, which applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#shareKeysInIdOrder ALL_ROWS NEVER_SERVED advice rows key-share-lock results in id order; the lock serves no row
 ResultRepository#shareOfTeamInIdOrder ONE_REVIEW the team's own hold query share-locks that team's results
 ResultRepository#withoutFeedbackBasis ALL_ROWS NEVER_SERVED the retention job finds results that no feedback rests on; it returns ids only

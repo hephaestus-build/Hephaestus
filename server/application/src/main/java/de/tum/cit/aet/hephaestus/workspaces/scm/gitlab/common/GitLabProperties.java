@@ -3,10 +3,9 @@ package de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common;
 import static java.time.temporal.ChronoUnit.MILLIS;
 import static java.time.temporal.ChronoUnit.SECONDS;
 
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -56,14 +55,9 @@ public record GitLabProperties(
             message =
                     "hephaestus.integration.gitlab.default-server-url must be the origin of the GitLab instance, without a path")
     private boolean isDefaultServerUrlWithoutPath() {
-        if (defaultServerUrl == null) {
-            return true;
-        }
-        try {
-            String path = new URI(defaultServerUrl.trim()).getRawPath();
-            return path == null || path.isEmpty() || path.equals("/");
-        } catch (URISyntaxException malformed) {
-            return false;
-        }
+        // An install with only keyed login providers can leave the default address empty.
+        return defaultServerUrl == null
+                || defaultServerUrl.isBlank()
+                || ScmOrigin.serverUrl(defaultServerUrl).isPresent();
     }
 }

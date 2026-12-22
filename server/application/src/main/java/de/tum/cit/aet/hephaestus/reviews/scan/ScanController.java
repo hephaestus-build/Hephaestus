@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeSelectionLimitResponse;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.CancelScanRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportDTO;
@@ -60,6 +61,8 @@ public class ScanController {
 
     @GetMapping
     @Operation(operationId = "listScans", summary = "List repository scans")
+    @ApiResponse(responseCode = "200", description = "A page of scans")
+    @PracticeSelectionLimitResponse
     public OffsetPageDTO<ScanSummaryDTO> listScans(
             WorkspaceContext context,
             @RequestParam(required = false) @Nullable String repositoryItemId,
@@ -77,6 +80,7 @@ public class ScanController {
     @Operation(operationId = "startScan", summary = "Start a repository scan")
     @AuditExempt(reason = "This operation changes execution state recorded on the review, not configuration or access")
     @ApiResponse(responseCode = "202", description = "Accepted")
+    @PracticeSelectionLimitResponse
     public ResponseEntity<ScanSummaryDTO> startScan(
             WorkspaceContext context,
             @RequestHeader("Idempotency-Key") UUID key,
@@ -91,6 +95,8 @@ public class ScanController {
 
     @GetMapping("/{scanId}")
     @Operation(operationId = "getScan", summary = "Read a repository scan")
+    @ApiResponse(responseCode = "200", description = "The scan")
+    @PracticeSelectionLimitResponse
     public ScanDetailDTO getScan(WorkspaceContext context, @PathVariable UUID scanId) {
         return query.detail(context.id(), scanId);
     }
@@ -100,6 +106,7 @@ public class ScanController {
     @AuditExempt(reason = "This operation changes execution state recorded on the review, not configuration or access")
     @ApiResponse(responseCode = "200", description = "Completed")
     @ApiResponse(responseCode = "202", description = "Accepted")
+    @PracticeSelectionLimitResponse
     public ResponseEntity<ScanDetailDTO> cancelScan(
             WorkspaceContext context, @PathVariable UUID scanId, @Valid @RequestBody CancelScanRequestDTO request) {
         var detail = query.cancel(context.id(), scanId);
@@ -113,6 +120,8 @@ public class ScanController {
 
     @GetMapping("/{scanId}/report")
     @Operation(operationId = "getScanReport", summary = "Read a scan report")
+    @ApiResponse(responseCode = "200", description = "The scan report")
+    @PracticeSelectionLimitResponse
     public ScanReportDTO getScanReport(WorkspaceContext context, @PathVariable UUID scanId) {
         return query.report(context.id(), scanId);
     }
@@ -128,6 +137,8 @@ public class ScanController {
 
     @GetMapping("/{scanId}/report/problems")
     @Operation(operationId = "listScanReportProblems", summary = "List the problems in a scan report")
+    @ApiResponse(responseCode = "200", description = "A page of scan problems")
+    @PracticeSelectionLimitResponse
     public CursorPageDTO<ScanReportProblemDTO> listScanReportProblems(
             WorkspaceContext context,
             @PathVariable UUID scanId,
@@ -154,6 +165,7 @@ public class ScanController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
+    @PracticeSelectionLimitResponse
     public ResponseEntity<byte[]> exportScanSarif(WorkspaceContext context, @PathVariable UUID scanId) {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("application/sarif+json"))
