@@ -95,7 +95,7 @@ public class GitHubInstallationProvisioning {
      * @param accountKind         the account kind (USER or ORGANIZATION)
      * @param avatarUrl           the account's avatar URL
      * @param repositorySelection the repository selection mode (ALL or SELECTED)
-     * @return the created or updated workspace, or null if the installation changes no workspace, such as one that an
+     * @return the created or updated workspace, or null if the installation binds no workspace, such as one that an
      *     admin disconnected
      */
     @Transactional

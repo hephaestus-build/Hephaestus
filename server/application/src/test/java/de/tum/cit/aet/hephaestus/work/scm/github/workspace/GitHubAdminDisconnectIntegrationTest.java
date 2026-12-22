@@ -143,10 +143,15 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         var installation = installation();
         var connection = connectedByAPerson(installation);
         service.transition(connection, byAdmin(IntegrationState.SUSPENDED, "SUSPEND"));
+        String renamed = "renamed-" + installation.accountId();
 
-        restart(installation);
+        restart(new Installation(installation.id(), installation.accountId(), renamed));
 
         assertThat(state(connection)).isEqualTo(IntegrationState.SUSPENDED);
+        assertThat(workspace(connection))
+                .as("the workspace still follows the account")
+                .extracting(Workspace::getRepositorySelection, Workspace::getAccountLogin)
+                .containsExactly(RepositorySelection.SELECTED, renamed);
     }
 
     @Test

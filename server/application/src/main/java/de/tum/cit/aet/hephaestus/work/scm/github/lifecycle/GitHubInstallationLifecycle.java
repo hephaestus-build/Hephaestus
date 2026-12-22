@@ -227,6 +227,20 @@ public class GitHubInstallationLifecycle {
     }
 
     /**
+     * Repeats the account name and the repository selection that GitHub lists for an installation that binds nothing.
+     * An event can be lost while the workspace is paused, and an admin's suspension keeps the installation with it.
+     */
+    @Transactional
+    public void refreshFromListing(long installationId, String login, @Nullable RepositorySelection selection) {
+        lockUsing(installationId)
+                .filter(workspace -> workspace.getStatus() != Workspace.WorkspaceStatus.PURGED)
+                .ifPresent(workspace -> {
+                    if (!isBlank(login)) workspaces.renameAccount(workspace.getId(), login);
+                    if (selection != null) workspaces.selectRepositories(workspace.getId(), selection);
+                });
+    }
+
+    /**
      * Handle a GitHub account rename (installation_target event).
      * Updates the workspace account login, retargets repository monitors,
      * renames tracked repositories, and rotates the provider inbox organization consumer.

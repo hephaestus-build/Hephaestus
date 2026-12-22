@@ -205,6 +205,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
             installationLifecycle.resumeForInstallation(installationId);
         }
         if (workspace == null) {
+            installationLifecycle.refreshFromListing(installationId, login, selection);
             log.info("Skipped installation sync: reason=noWorkspace, installationId={}", installationId);
             return;
         }
