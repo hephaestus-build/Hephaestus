@@ -74,9 +74,9 @@ public class FeedbackCopyLocations {
     }
 
     /**
-     * Keeps the places of these copies, in the transaction that deletes them. Call it before that transaction redacts
-     * an answer: the rows that name a Slack reply lose its message then. Returns the copies whose places it kept. A copy
-     * that another delete took since is not one of them, because that delete kept its place.
+     * Keeps the places of these copies, in the transaction that deletes them and before it deletes them. Returns the
+     * copies whose places it kept. A copy that another delete took since is not one of them, because that delete kept
+     * its place.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<UUID> keep(long workspaceId, Collection<UUID> copyIds) {

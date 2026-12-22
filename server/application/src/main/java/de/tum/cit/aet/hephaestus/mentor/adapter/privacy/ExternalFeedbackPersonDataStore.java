@@ -221,7 +221,7 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                 feedback,
                 copy,
                 kind == null ? null : FeedbackCopyKind.valueOf(kind.toString()));
-        // A settled conversation copy gets here only without its turn: settledConversationCopies holds the others.
+        // A settled conversation copy gets here only without its turn: the others have a place that says so.
         return FeedbackCopyKind.CHAT_TURN.name().equals(kind)
                         && row.path("lastError").isString()
                 ? new PersonDataCopyUnresolved(
