@@ -153,6 +153,23 @@ class SyncEventHubTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNameTheWorkspaceInTheRecordWhenTheAccessCannotBeReadAtAHeartbeat() {
+        SyncEventHub live = newHub(Duration.ofMillis(10));
+        hub = live;
+        live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        RecordingEmitter emitter = createdEmitters.get(0);
+        accessUnreadable = true;
+
+        try (var records = new LogCapture(SyncEventHub.class)) {
+            live.sendHeartbeats();
+
+            await().atMost(Duration.ofSeconds(2))
+                    .untilAsserted(() -> assertThat(emitter.completed()).isTrue());
+            assertThat(records.encoded()).singleElement().asString().contains("\"workspace\":{\"id\":\"1\"}");
+        }
+    }
+
+    @Test
     void shouldReadTheAccessOncePerAccountWhenAHeartbeatReachesSeveralStreams() {
         SyncEventHub live = newHub(Duration.ofSeconds(30));
         hub = live;

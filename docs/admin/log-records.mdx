@@ -81,9 +81,10 @@ Sync, provider and webhook failures log the class with the operation, the status
 The subject, which names an owner and a repository, stays out of the record.
 Workspaces are identified by `workspace.id`. The workspace slug is not a log field.
 
-The records of a workspace request carry `workspace.id`, also when the server refuses the caller.
+The records of a workspace request carry `workspace.id` from the point where the server has found the workspace, also when it then refuses the caller.
+Earlier records have none, such as a failed check of the sign-in (`auth.jwt: revocation lookup failed`).
 The answer to a signed-in caller who is neither a member nor an instance admin does not say that the workspace exists.
-When the database fails before the server has admitted the caller, the web server's own error record has no `workspace.id`.
+When the database fails before the server has admitted the caller, the web server's own error record has none either.
 The application's records of a live update stream carry `workspace.id` too.
 
 Provider-event failures identify `integration.operation` and `integration.event.id`.
