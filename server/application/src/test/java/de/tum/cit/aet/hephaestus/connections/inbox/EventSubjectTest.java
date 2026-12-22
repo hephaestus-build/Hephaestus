@@ -13,11 +13,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * Pure-function tests for {@link ConsumerSubjectMath}. Mirrors the publisher-side coverage
+ * Pure-function tests for {@link EventSubject}. Mirrors the publisher-side coverage
  * in {@code SubjectGrammarRoundTripTest} and pins the consumer-side wildcard shapes that drive
  * provider inbox filter creation.
  */
-class ConsumerSubjectMathTest extends BaseUnitTest {
+class EventSubjectTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "github.acme.repo.>, github.acme.repo.issues, true",
@@ -30,7 +30,7 @@ class ConsumerSubjectMathTest extends BaseUnitTest {
         "github.*.repo.issues, github.acme.repo.issues, true"
     })
     void shouldMatchOnlySubjectsInTheCurrentSubscription(String filter, String subject, boolean expected) {
-        assertThat(ConsumerSubjectMath.matchesFilter(filter, subject)).isEqualTo(expected);
+        assertThat(EventSubject.matchesFilter(filter, subject)).isEqualTo(expected);
     }
 
     @Nested
@@ -39,19 +39,18 @@ class ConsumerSubjectMathTest extends BaseUnitTest {
 
         @Test
         void repositoryFilterForGitHubAppendsWildcardSuffix() {
-            assertThat(ConsumerSubjectMath.repositoryFilter("github", "ls1intum/Artemis"))
+            assertThat(EventSubject.repositoryFilter("github", "ls1intum/Artemis"))
                     .isEqualTo("github.ls1intum.Artemis.>");
         }
 
         @Test
         void connectionFilterNamesTheConnectionNotAPath() {
-            assertThat(ConsumerSubjectMath.connectionFilter("gitlab", 7L)).isEqualTo("gitlab.?connection.7.>");
+            assertThat(EventSubject.connectionFilter("gitlab", 7L)).isEqualTo("gitlab.?connection.7.>");
         }
 
         @Test
         void organizationFilterPlacesPlaceholderInRepoSlot() {
-            assertThat(ConsumerSubjectMath.organizationFilter("github", "ls1intum"))
-                    .isEqualTo("github.ls1intum.?.>");
+            assertThat(EventSubject.organizationFilter("github", "ls1intum")).isEqualTo("github.ls1intum.?.>");
         }
     }
 
@@ -61,24 +60,22 @@ class ConsumerSubjectMathTest extends BaseUnitTest {
         @Test
         void shouldReadEveryKindFromTheFirstTokenOfItsSubjects() {
             for (var kind : IntegrationKind.values()) {
-                assertThat(ConsumerSubjectMath.kindFromSubjectPrefix(kind.name().toLowerCase(Locale.ROOT) + ".a.b"))
+                assertThat(EventSubject.kindFromSubjectPrefix(kind.name().toLowerCase(Locale.ROOT) + ".a.b"))
                         .contains(kind);
             }
         }
 
         @Test
         void recognisesKnownKindsCaseInsensitively() {
-            assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("github.acme.foo.issues"))
+            assertThat(EventSubject.kindFromSubjectPrefix("github.acme.foo.issues"))
                     .contains(IntegrationKind.GITHUB);
-            assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("GitLab.x.y.z"))
-                    .contains(IntegrationKind.GITLAB);
-            assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("SLACK.t.c.message"))
-                    .contains(IntegrationKind.SLACK);
+            assertThat(EventSubject.kindFromSubjectPrefix("GitLab.x.y.z")).contains(IntegrationKind.GITLAB);
+            assertThat(EventSubject.kindFromSubjectPrefix("SLACK.t.c.message")).contains(IntegrationKind.SLACK);
         }
 
         @Test
         void unknownPrefixReturnsEmpty() {
-            assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("bitbucket.repo.event"))
+            assertThat(EventSubject.kindFromSubjectPrefix("bitbucket.repo.event"))
                     .isEmpty();
         }
 
@@ -87,15 +84,15 @@ class ConsumerSubjectMathTest extends BaseUnitTest {
             // No dot means we can't isolate a prefix; this is a malformed subject, not a
             // missing-handler case. Returning empty rather than guessing is the safer
             // behaviour at the consumer's edge.
-            assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("github")).isEmpty();
+            assertThat(EventSubject.kindFromSubjectPrefix("github")).isEmpty();
         }
 
         @Test
         void nullBlankAndLeadingDotAllReturnEmpty() {
-            assertThat(ConsumerSubjectMath.kindFromSubjectPrefix(null)).isEmpty();
-            assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("")).isEmpty();
-            assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("   ")).isEmpty();
-            assertThat(ConsumerSubjectMath.kindFromSubjectPrefix(".github.x")).isEmpty();
+            assertThat(EventSubject.kindFromSubjectPrefix(null)).isEmpty();
+            assertThat(EventSubject.kindFromSubjectPrefix("")).isEmpty();
+            assertThat(EventSubject.kindFromSubjectPrefix("   ")).isEmpty();
+            assertThat(EventSubject.kindFromSubjectPrefix(".github.x")).isEmpty();
         }
     }
 
@@ -104,19 +101,18 @@ class ConsumerSubjectMathTest extends BaseUnitTest {
 
         @Test
         void wrapsSubscriptionIdInAWildcardFilter() {
-            assertThat(ConsumerSubjectMath.subscriptionFilter("outline", "sub-abc"))
-                    .isEqualTo("outline.sub-abc.>");
+            assertThat(EventSubject.subscriptionFilter("outline", "sub-abc")).isEqualTo("outline.sub-abc.>");
         }
 
         @Test
         void rejectsBlankSubscriptionId() {
-            assertThatThrownBy(() -> ConsumerSubjectMath.subscriptionFilter("outline", "  "))
+            assertThatThrownBy(() -> EventSubject.subscriptionFilter("outline", "  "))
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
         void outlinePrefixResolvesToKind() {
-            assertThat(ConsumerSubjectMath.kindFromSubjectPrefix("outline.sub.documents~update"))
+            assertThat(EventSubject.kindFromSubjectPrefix("outline.sub.documents~update"))
                     .contains(IntegrationKind.OUTLINE);
         }
     }

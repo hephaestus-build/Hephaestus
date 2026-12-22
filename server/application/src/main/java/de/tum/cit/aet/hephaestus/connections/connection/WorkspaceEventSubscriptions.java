@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
@@ -40,7 +40,7 @@ public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
     @Override
     @Transactional(readOnly = true)
     public List<Subscription> subscribers(String subject) {
-        return ConsumerSubjectMath.kindFromSubjectPrefix(subject)
+        return EventSubject.kindFromSubjectPrefix(subject)
                 .flatMap(kind -> Optional.ofNullable(routes.get(kind)))
                 .map(route -> subscribers(route, subject))
                 .orElse(List.of());
@@ -63,7 +63,7 @@ public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
                         .flatMap(workspace -> connections.findByWorkspaceId(workspaceId).stream()
                                 .filter(connection -> connection.kind() == route.kind())
                                 .filter(connection -> route.filters(connection, workspace).stream()
-                                        .anyMatch(filter -> ConsumerSubjectMath.matchesFilter(filter, subject)))
+                                        .anyMatch(filter -> EventSubject.matchesFilter(filter, subject)))
                                 .sorted(Comparator.comparingLong(ConnectionView::id))
                                 .map(connection -> new Subscription(workspaceId, connection.id()))))
                 .toList();

@@ -15,9 +15,9 @@ import org.jspecify.annotations.Nullable;
  * <p>{@link #kindFromSubjectPrefix(String)} is the single source of truth for provider inbox-subject routing. The first
  * token of a subject is the lower-case name of its {@link IntegrationKind}.
  */
-public final class ConsumerSubjectMath {
+public final class EventSubject {
 
-    private ConsumerSubjectMath() {}
+    private EventSubject() {}
 
     /** provider inbox '*' matches one token; a final '>' matches one or more tokens. */
     public static boolean matchesFilter(String filter, String subject) {

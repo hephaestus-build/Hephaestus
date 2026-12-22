@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -52,8 +52,8 @@ class OutlineSubjectParserTest extends BaseUnitTest {
         String subject = deriver.deriveSubject(payload, Map.of());
 
         // Consumer subscribes to outline.<sub>.> — the deriver's subject must fall under it.
-        String filterPrefix = ConsumerSubjectMath.subscriptionFilter("outline", subscriptionId)
-                .replace(".>", ".");
+        String filterPrefix =
+                EventSubject.subscriptionFilter("outline", subscriptionId).replace(".>", ".");
         assertThat(subject).startsWith(filterPrefix);
         // And that subject parses back to the single handler key.
         assertThat(parser.parse(subject)).isEqualTo(OutlineEventType.KEY);

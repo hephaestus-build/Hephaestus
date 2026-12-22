@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -30,14 +30,14 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
         String producerSubject = DERIVER.subjectFor(payload);
 
         assertThat(producerSubject).isEqualTo(expectedSubject);
-        assertThat(ConsumerSubjectMath.kindFromSubjectPrefix(producerSubject)).contains(IntegrationKind.SLACK);
+        assertThat(EventSubject.kindFromSubjectPrefix(producerSubject)).contains(IntegrationKind.SLACK);
         assertThat(PARSER.parse(producerSubject)).isEqualTo(expectedKey);
         assertThat(producerSubject.split("\\.", -1)).hasSize(4);
     }
 
     @Test
     void shouldFilterTheSubjectsOfOneTeam() {
-        assertThat(ConsumerSubjectMath.teamFilter("slack", "T0ABC123")).isEqualTo("slack.T0ABC123.>");
+        assertThat(EventSubject.teamFilter("slack", "T0ABC123")).isEqualTo("slack.T0ABC123.>");
     }
 
     @Test
@@ -47,7 +47,7 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
         JsonNode payload = MAPPER.readTree(
                 "{\"type\":\"event_callback\",\"team_id\":\"T.dotted\",\"event\":{\"type\":\"message\",\"channel_type\":\"channel\",\"channel\":\"C1\"}}");
         String subject = DERIVER.deriveSubject(payload, Map.of());
-        String filterPrefix = ConsumerSubjectMath.teamFilter("slack", "T.dotted");
+        String filterPrefix = EventSubject.teamFilter("slack", "T.dotted");
         assertThat(filterPrefix).isEqualTo("slack.T~dotted.>");
         assertThat(subject).startsWith("slack.T~dotted.");
     }

@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionVie
 import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.HashSet;
@@ -80,10 +80,10 @@ public class GitHubDeliveryRoute implements DeliveryRoute {
         Set<String> subjects = new HashSet<>();
         workspaces
                 .monitoredRepositories(workspace.workspaceId())
-                .forEach(name -> subjects.add(ConsumerSubjectMath.repositoryFilter("github", name)));
+                .forEach(name -> subjects.add(EventSubject.repositoryFilter("github", name)));
         String login = workspace.accountLogin();
         if (login != null && !login.isBlank()) {
-            subjects.add(ConsumerSubjectMath.organizationFilter("github", login));
+            subjects.add(EventSubject.organizationFilter("github", login));
         }
         return subjects;
     }

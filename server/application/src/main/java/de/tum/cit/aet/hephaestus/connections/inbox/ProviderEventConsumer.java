@@ -316,7 +316,7 @@ public class ProviderEventConsumer {
                 log.info(
                         "Skipped event: reason=routeNotAdmitted, scopeId={}, route={}",
                         claimed.workspaceId(),
-                        ConsumerSubjectMath.routeLabel(event.subject()));
+                        EventSubject.routeLabel(event.subject()));
             }
             return new Dispatch(resolved, admitted[0], erased);
         });
@@ -357,7 +357,7 @@ public class ProviderEventConsumer {
                 .addKeyValue("event.name", "integration.message.failed")
                 .addKeyValue("integration.operation", "handle")
                 .addKeyValue("integration.event.id", claimed.id())
-                .addKeyValue("integration.route", ConsumerSubjectMath.routeLabel(event.subject()))
+                .addKeyValue("integration.route", EventSubject.routeLabel(event.subject()))
                 .addKeyValue("integration.delivery", claimed.attempt())
                 .addKeyValue("error.type", thrown.getClass().getName());
         if (claimed.workspaceId() != null) logged = logged.addKeyValue("integration.scope.id", claimed.workspaceId());
@@ -419,7 +419,7 @@ public class ProviderEventConsumer {
                 .addKeyValue("event.name", "integration.message.timed_out")
                 .addKeyValue(
                         "integration.route",
-                        ConsumerSubjectMath.routeLabel(claimed.event().subject()))
+                        EventSubject.routeLabel(claimed.event().subject()))
                 .addKeyValue("integration.delivery", claimed.attempt())
                 .addKeyValue(
                         "integration.handler_timeout",

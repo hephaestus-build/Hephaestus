@@ -148,7 +148,7 @@ public class IntegrationPoisonHandler {
                 .addKeyValue("integration.dead_reason", reason)
                 .addKeyValue("integration.operation", "capture-for-replay")
                 .addKeyValue("integration.event.id", eventId)
-                .addKeyValue("integration.route", ConsumerSubjectMath.routeLabel(subject))
+                .addKeyValue("integration.route", EventSubject.routeLabel(subject))
                 .addKeyValue("integration.scope.id", workspaceId)
                 .addKeyValue("integration.delivery", attempt);
     }
@@ -269,7 +269,7 @@ public class IntegrationPoisonHandler {
     }
 
     static String kindTag(@Nullable String subject) {
-        return ConsumerSubjectMath.kindFromSubjectPrefix(subject)
+        return EventSubject.kindFromSubjectPrefix(subject)
                 .map(k -> k.name().toLowerCase(Locale.ROOT))
                 .orElse(UNKNOWN_KIND_TAG);
     }

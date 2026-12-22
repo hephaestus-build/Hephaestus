@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.Map;
@@ -31,7 +31,7 @@ public class GitLabDeliveryRoute implements DeliveryRoute {
 
     @Override
     public Set<String> filters(ConnectionView connection, Admitted workspace) {
-        return Set.of(ConsumerSubjectMath.connectionFilter("gitlab", connection.id()));
+        return Set.of(EventSubject.connectionFilter("gitlab", connection.id()));
     }
 
     @Override

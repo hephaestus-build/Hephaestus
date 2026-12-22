@@ -47,7 +47,7 @@ final class ProviderEventSubjects {
 
     /** Resolve the route even if this server lacks the handler that accepted the event. */
     Optional<EventTypeKey> parse(String fullSubject) {
-        Optional<IntegrationKind> kind = ConsumerSubjectMath.kindFromSubjectPrefix(fullSubject);
+        Optional<IntegrationKind> kind = EventSubject.kindFromSubjectPrefix(fullSubject);
         if (kind.isEmpty()) {
             return Optional.empty();
         }
@@ -65,7 +65,7 @@ final class ProviderEventSubjects {
             // path; double-logging here just creates noise.
             log.debug(
                     "SubjectParser rejected subject: route={}, error={}",
-                    ConsumerSubjectMath.routeLabel(fullSubject),
+                    EventSubject.routeLabel(fullSubject),
                     e.getClass().getSimpleName());
             return Optional.empty();
         }

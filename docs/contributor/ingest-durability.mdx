@@ -17,7 +17,7 @@ It then takes each connection's scoped lifecycle lock and reads its current stat
 Only an `ACTIVE` connection of an ACTIVE workspace can admit a workspace row.
 The one exception is a removal notice: Slack's `app_uninstalled` or `tokens_revoked`.
 A suspended workspace also admits it, because it still holds the data that the removal erases.
-`ConsumerSubjectMath.REMOVAL_NOTICE` names these subjects for the receiver and for the claim.
+`SlackDeliveryRoute.removalNotice()` gives the receiver and the claim query the same rule for these subjects.
 A concurrent disconnect or workspace suspension commits before this check or waits until the inbox insert commits.
 A refused connection adds no payload or dedupe row. Its refusal reason is recorded in `webhook.rejected` and the admission log.
 GitHub App deliveries match the installation ID from the signed body. A request header cannot set that ID.

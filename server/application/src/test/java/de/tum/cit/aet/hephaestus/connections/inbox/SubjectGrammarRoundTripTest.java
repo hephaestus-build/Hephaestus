@@ -25,9 +25,9 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * For every committed fixture, asserts the publisher-side subject built by the per-kind deriver is matched by the
- * consumer-side filter that {@link ConsumerSubjectMath} subscribes with: {@link ConsumerSubjectMath#buildSubjectPrefix}
- * for GitHub, {@link ConsumerSubjectMath#connectionFilter} for GitLab and
- * {@link ConsumerSubjectMath#subscriptionFilter} for Outline. It catches the drift class that per-side unit tests
+ * consumer-side filter that {@link EventSubject} subscribes with: {@link EventSubject#buildSubjectPrefix}
+ * for GitHub, {@link EventSubject#connectionFilter} for GitLab and
+ * {@link EventSubject#subscriptionFilter} for Outline. It catches the drift class that per-side unit tests
  * cannot see in isolation: a deriver that emits a subject no consumer filter matches publishes into the stream, but no
  * consumer receives it.
  *
@@ -76,12 +76,12 @@ class SubjectGrammarRoundTripTest extends BaseUnitTest {
         // Only a connection's own route publishes GitLab deliveries. Whatever path the payload names, the subject
         // must reach that connection's filter and no other connection's.
         String publisherSubject = GITLAB.deriveConnectionSubject(7L, payload);
-        assertThat(subjectMatchesFilter(publisherSubject, ConsumerSubjectMath.connectionFilter("gitlab", 7L)))
+        assertThat(subjectMatchesFilter(publisherSubject, EventSubject.connectionFilter("gitlab", 7L)))
                 .as(
                         "publisher %s (%s) should be matched by its connection filter",
                         fixture.getFileName(), publisherSubject)
                 .isTrue();
-        assertThat(subjectMatchesFilter(publisherSubject, ConsumerSubjectMath.connectionFilter("gitlab", 8L)))
+        assertThat(subjectMatchesFilter(publisherSubject, EventSubject.connectionFilter("gitlab", 8L)))
                 .isFalse();
         assertThat(GITLAB_PARSER.parse(publisherSubject).kind()).isEqualTo(IntegrationKind.GITLAB);
     }
@@ -134,7 +134,7 @@ class SubjectGrammarRoundTripTest extends BaseUnitTest {
         // the deriver's org-scoping fails here — the freeze-after-rename regression this guards.
         String[] subjectParts = publisherSubject.split("\\.", -1);
         if (subjectParts.length >= 3 && "?".equals(subjectParts[2])) {
-            String orgFilter = ConsumerSubjectMath.organizationFilter("github", owner);
+            String orgFilter = EventSubject.organizationFilter("github", owner);
             assertThat(subjectMatchesFilter(publisherSubject, orgFilter))
                     .as(
                             "org-tier publisher %s (%s) should be matched by org filter '%s'",
@@ -142,7 +142,7 @@ class SubjectGrammarRoundTripTest extends BaseUnitTest {
                     .isTrue();
             return;
         }
-        String consumerPrefix = ConsumerSubjectMath.buildSubjectPrefix("github", owner + "/" + repo);
+        String consumerPrefix = EventSubject.buildSubjectPrefix("github", owner + "/" + repo);
         assertThat(publisherSubject)
                 .as("publisher %s should start with consumer prefix '%s.'", fixture.getFileName(), consumerPrefix)
                 .startsWith(consumerPrefix + ".");
@@ -165,13 +165,12 @@ class SubjectGrammarRoundTripTest extends BaseUnitTest {
             String subject = GITHUB.deriveSubject(payload, Map.of("X-GitHub-Event", "repository"));
 
             assertThat(subject).isEqualTo("github." + owner + ".?.repository");
-            assertThat(subjectMatchesFilter(subject, ConsumerSubjectMath.organizationFilter("github", owner)))
+            assertThat(subjectMatchesFilter(subject, EventSubject.organizationFilter("github", owner)))
                     .as("%s must be routed by the workspace org filter, not a (stale) repo filter", name)
                     .isTrue();
             // The repo filter built from the OLD name cannot match — which is why only the org tier heals a
             // rename in real time.
-            assertThat(subjectMatchesFilter(
-                            subject, ConsumerSubjectMath.repositoryFilter("github", owner + "/anything")))
+            assertThat(subjectMatchesFilter(subject, EventSubject.repositoryFilter("github", owner + "/anything")))
                     .isFalse();
         }
     }
@@ -209,7 +208,7 @@ class SubjectGrammarRoundTripTest extends BaseUnitTest {
 
     /** The consumer's {@code outline.<sub>.>} filter with its trailing wildcard stripped to a prefix. */
     private static String consumerSubscriptionPrefix(String subscriptionId) {
-        String filter = ConsumerSubjectMath.subscriptionFilter("outline", subscriptionId);
+        String filter = EventSubject.subscriptionFilter("outline", subscriptionId);
         return filter.substring(0, filter.length() - 1); // drop the trailing '>'
     }
 

@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionVie
 import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.Map;
 import java.util.Set;
@@ -38,7 +38,7 @@ public class SlackDeliveryRoute implements DeliveryRoute {
         return connection.config() instanceof ConnectionConfig.SlackConfig slack
                         && slack.teamId() != null
                         && !slack.teamId().isBlank()
-                ? Set.of(ConsumerSubjectMath.teamFilter("slack", slack.teamId()))
+                ? Set.of(EventSubject.teamFilter("slack", slack.teamId()))
                 : Set.of();
     }
 
