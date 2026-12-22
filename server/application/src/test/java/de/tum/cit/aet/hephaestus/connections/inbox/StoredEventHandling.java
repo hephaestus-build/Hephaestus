@@ -38,7 +38,7 @@ public final class StoredEventHandling {
                 .orElseThrow();
         String sql = Objects.requireNonNull(claim.getAnnotation(Query.class)).value();
         return new NamedParameterJdbcTemplate(jdbc)
-                .queryForList(
+                .query(
                         "EXPLAIN (ANALYZE, BUFFERS) " + sql.replaceAll(":#\\{#search\\.(\\w+)\\(\\)}", ":$1"),
                         new MapSqlParameterSource()
                                 .addValue("leaseSeconds", lease.toSeconds())
@@ -52,7 +52,7 @@ public final class StoredEventHandling {
                                 .addValue("afterTime", Timestamp.from(Instant.EPOCH))
                                 .addValue("afterId", 0L)
                                 .addValue("removalNotices", null, Types.VARCHAR),
-                        String.class);
+                        (row, line) -> Objects.requireNonNull(row.getString(1)));
     }
 
     /** Claims once on a fresh server. The caller controls the lifetime of the lease. */
