@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.sync.api;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -83,6 +86,7 @@ public class SyncController {
      * Trigger a manual sync. Idempotent-absorb: a connection that already has an active job answers
      * 200 with that job rather than erroring, so a double-click "Sync now" is harmless.
      */
+    @RateLimited(RateLimit.SYNC_TRIGGER)
     @PostMapping("/{connectionId}/sync/jobs")
     @Operation(summary = "Trigger a manual sync or backfill", operationId = "triggerSyncJob")
     @ApiResponses({
@@ -137,6 +141,7 @@ public class SyncController {
                 : ResponseEntity.ok(outcome.job());
     }
 
+    @RateLimitExempt(reason = "stops a running job and starts none")
     @PatchMapping("/{connectionId}/sync/jobs/{jobId}")
     @Operation(summary = "Update a running sync job")
     @ApiResponses({

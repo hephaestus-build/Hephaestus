@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -33,6 +34,9 @@ public class ConversationLiveController {
         this.hub = hub;
     }
 
+    @RateLimitExempt(
+            reason = "opens a stream of stored answers; the provider calls on its path belong to the listener that all"
+                    + " streams share")
     @GetMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamConversationEvents(WorkspaceContext workspace, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-cache");

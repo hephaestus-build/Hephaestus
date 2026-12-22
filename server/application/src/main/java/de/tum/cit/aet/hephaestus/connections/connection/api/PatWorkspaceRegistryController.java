@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection.api;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceService;
@@ -48,6 +50,7 @@ public class PatWorkspaceRegistryController {
     private final WorkspaceQueryService workspaceQueryService;
     private final WorkspaceProperties workspaceProperties;
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
     @Operation(summary = "Create a new workspace")
     @ApiResponse(

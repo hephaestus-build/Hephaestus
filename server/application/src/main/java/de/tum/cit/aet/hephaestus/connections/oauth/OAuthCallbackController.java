@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
@@ -87,6 +89,7 @@ public class OAuthCallbackController {
         this.properties = properties;
     }
 
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping("/{kind}")
     @PreAuthorize("permitAll()")
     public ResponseEntity<?> callbackGet(
@@ -97,6 +100,7 @@ public class OAuthCallbackController {
         return handleCallback(kind, allParams.get("state"), allParams.get("error"), allParams, request, response);
     }
 
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @PostMapping("/{kind}")
     @PreAuthorize("permitAll()")
     public ResponseEntity<?> callbackPost(

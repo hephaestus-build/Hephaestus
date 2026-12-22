@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.servlet.FilterChain;
 import java.time.Duration;
@@ -26,6 +27,9 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AuthRateLimitProperties configured;
+
+    @Autowired
+    private RequestRoutes routes;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -58,15 +62,20 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
                 configured.hostCodeEntry(),
                 configured.hostSession(),
                 configured.hostSubmission(),
-                configured.hostReviewRead());
-        var first = new AuthRateLimitFilter(properties, buckets, objectMapper, metrics);
-        var second = new AuthRateLimitFilter(properties, buckets, objectMapper, metrics);
+                configured.hostReviewRead(),
+                configured.openRequest(),
+                configured.providerCall(),
+                configured.modelCheck(),
+                configured.startWork(),
+                configured.fileExport());
+        var first = new AuthRateLimitFilter(properties, buckets, routes, objectMapper, metrics);
+        var second = new AuthRateLimitFilter(properties, buckets, routes, objectMapper, metrics);
         String clientIp = "2001:db8::" + Integer.toHexString(UUID.randomUUID().hashCode() & 0xffff);
         String key = "oauth-authz:ip:" + clientIp;
         try {
-            assertThat(signIn(first, clientIp).getStatus()).isEqualTo(200);
-            assertThat(signIn(second, clientIp).getStatus()).isEqualTo(200);
-            assertThat(signIn(first, clientIp).getStatus()).isEqualTo(429);
+            assertThat(authorize(first, clientIp).getStatus()).isEqualTo(200);
+            assertThat(authorize(second, clientIp).getStatus()).isEqualTo(200);
+            assertThat(authorize(first, clientIp).getStatus()).isEqualTo(429);
             assertThat(jdbc.queryForObject(
                             "SELECT COUNT(*) FROM auth_rate_limit_bucket WHERE id = ? AND state IS NOT NULL AND expires_at IS NOT NULL",
                             Long.class,
@@ -77,8 +86,8 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private static MockHttpServletResponse signIn(AuthRateLimitFilter filter, String clientIp) throws Exception {
-        var request = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+    private static MockHttpServletResponse authorize(AuthRateLimitFilter filter, String clientIp) throws Exception {
+        var request = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
         request.setRemoteAddr(clientIp);
         var response = new MockHttpServletResponse();
         filter.doFilter(request, response, mock(FilterChain.class));

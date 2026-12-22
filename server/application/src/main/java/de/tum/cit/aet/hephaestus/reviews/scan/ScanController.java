@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.scan;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -76,6 +79,7 @@ public class ScanController {
                 PageRequest.of(page, size)));
     }
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping
     @Operation(operationId = "startScan", summary = "Start a repository scan")
     @AuditExempt(reason = "This operation changes execution state recorded on the review, not configuration or access")
@@ -101,6 +105,7 @@ public class ScanController {
         return query.detail(context.id(), scanId);
     }
 
+    @RateLimitExempt(reason = "stops a scan and starts none")
     @PatchMapping("/{scanId}/status")
     @Operation(operationId = "updateScanStatus", summary = "Cancel a repository scan")
     @AuditExempt(reason = "This operation changes execution state recorded on the review, not configuration or access")
@@ -146,6 +151,7 @@ public class ScanController {
         return items.problems(context.id(), scanId, filter.getCursor(), filter.getSize(), filter.filter());
     }
 
+    @RateLimited(RateLimit.FILE_EXPORT)
     @GetMapping(value = "/{scanId}/report/sarif", produces = "application/sarif+json")
     @Operation(operationId = "exportScanSarif", summary = "Export a scan report as SARIF")
     @ApiResponse(

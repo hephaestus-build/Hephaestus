@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -64,6 +66,7 @@ public class McpAuthorizationController {
         this.clock = clock;
     }
 
+    @RateLimited(RateLimit.OAUTH_AUTHORIZATION)
     @GetMapping("/authorize")
     @PreAuthorize("permitAll()")
     @Operation(summary = "Start an MCP client authorization (RFC 6749 § 4.1.1)", operationId = "authorizeMcpClient")
@@ -129,6 +132,7 @@ public class McpAuthorizationController {
                 .orElseThrow(McpAuthorizationController::gone);
     }
 
+    @RateLimited(RateLimit.OAUTH_AUTHORIZATION)
     @PutMapping("/requests/{requestId}/approval")
     @PreAuthorize("isAuthenticated()")
     @RequiresRecentSignIn
@@ -165,6 +169,7 @@ public class McpAuthorizationController {
         };
     }
 
+    @RateLimited(RateLimit.OAUTH_AUTHORIZATION)
     @DeleteMapping("/requests/{requestId}")
     @PreAuthorize("isAuthenticated()")
     @RecentSignInExempt(reason = "refuses a pending client request; nothing is removed and the client can ask again")
@@ -179,6 +184,7 @@ public class McpAuthorizationController {
                 .orElseThrow(McpAuthorizationController::gone);
     }
 
+    @RateLimited(RateLimit.CLIENT_SESSION)
     @PostMapping(value = "/token", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     @PreAuthorize("permitAll()")
     @Operation(summary = "Exchange a code or rotate a refresh token (RFC 6749 § 3.2)", operationId = "exchangeMcpToken")

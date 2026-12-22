@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -110,6 +112,7 @@ public class WorkspaceController {
         return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @DeleteMapping
     @Operation(summary = "Permanently delete a workspace and purge its data")
     @ApiResponse(responseCode = "204", description = "Workspace purged")

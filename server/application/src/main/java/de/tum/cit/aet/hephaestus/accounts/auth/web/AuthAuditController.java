@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthAuditService;
@@ -125,6 +127,7 @@ public class AuthAuditController {
         return new TotalCountDTO(authAuditService.count(filter.toFilter()));
     }
 
+    @RateLimited(RateLimit.FILE_EXPORT)
     @GetMapping(value = "/export", produces = "text/csv")
     @Operation(
             summary = "Export the filtered audit log as CSV (newest first, capped)",

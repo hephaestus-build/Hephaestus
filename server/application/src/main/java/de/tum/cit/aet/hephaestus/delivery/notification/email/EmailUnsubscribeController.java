@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
@@ -34,6 +36,7 @@ public class EmailUnsubscribeController {
         this.subscriptions = subscriptions;
     }
 
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @PostMapping(
             value = "/notifications/unsubscribe/{token}",
             consumes = {MediaType.APPLICATION_FORM_URLENCODED_VALUE, MediaType.MULTIPART_FORM_DATA_VALUE})

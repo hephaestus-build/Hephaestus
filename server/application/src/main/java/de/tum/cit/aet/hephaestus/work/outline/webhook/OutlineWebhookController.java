@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.VerificationResult;
@@ -52,6 +53,9 @@ public class OutlineWebhookController {
         this.deriver = deriver;
     }
 
+    @RateLimitExempt(
+            reason = "a signature or route credential is checked before any work, and a refused provider event can be"
+                    + " lost")
     @PostMapping(PATH_PREFIX + "{keyId}/{routeId}")
     @PreAuthorize("permitAll()")
     public ResponseEntity<?> ingest(@PathVariable String keyId, @PathVariable String routeId, HttpServletRequest req)

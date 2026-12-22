@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,6 +25,7 @@ public class GitHubInstallationClaimController {
         this.claims = claims;
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/{installationId}/claim")
     @PreAuthorize("isAuthenticated()")
     @Operation(

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -70,6 +72,7 @@ public class TeamReviewController {
         return reviews.history(workspace.id(), teamProjectId, reader(), cursor, size);
     }
 
+    @RateLimited(RateLimit.REVIEW_REQUEST)
     @PostMapping("/team-projects/{teamProjectId}/reviews")
     @Operation(
             operationId = "requestTeamReview",

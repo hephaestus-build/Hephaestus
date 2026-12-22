@@ -15,21 +15,9 @@ import org.springframework.validation.annotation.Validated;
  * holds every value and its environment variable. This record holds no defaults: startup refuses a missing value and
  * names each one, so a deleted line cannot loosen a limit.
  *
- * <ul>
- *   <li>{@code GET /oauth2/authorization/*} — keyed by client IP</li>
- *   <li>{@code POST /auth/refresh} — keyed by account (JWT sub; IP fallback)</li>
- *   <li>{@code POST /auth/client/token|refresh|logout} — keyed by client IP</li>
- *   <li>The redemption of a host pairing and {@code POST /host/session/refresh|logout} — keyed by client IP, an
- *       IPv6 client by its /64</li>
- *   <li>{@code DELETE /user} — keyed by account</li>
- *   <li>{@code POST /user/exports} — keyed by account</li>
- *   <li>{@code GET /public/usage} and {@code GET /public/usage/*} — keyed by client IP</li>
- *   <li>{@code POST /web-vitals} and {@code POST /browser-faults} — keyed by account, IP fallback</li>
- *   <li>{@code POST /host/pairings} — keyed by client IP, an IPv6 client by its /64</li>
- *   <li>a member's pairing page: read, approval and refusal — keyed by account, IP fallback</li>
- *   <li>an editor host's previews and submissions of team work — keyed by the session's account</li>
- *   <li>an editor host's reads of a review — keyed by the session's account</li>
- * </ul>
+ * <p>Each component sizes the {@link de.tum.cit.aet.hephaestus.accounts.access.RateLimit} of the same name, which says
+ * whose budget a request spends. The operations that spend it declare it with
+ * {@link de.tum.cit.aet.hephaestus.accounts.access.RateLimited}. Passkeys take the size of {@code oauthAuthorization}.
  *
  * <p>Set {@code enabled=false} to bypass the filter entirely (e.g. load tests). The limits are
  * shared across replicas through the PostgreSQL store in {@link AuthRateLimitConfig}.
@@ -64,7 +52,12 @@ public record AuthRateLimitProperties(
         @Valid @NotNull Limit hostCodeEntry,
         @Valid @NotNull Limit hostSession,
         @Valid @NotNull Limit hostSubmission,
-        @Valid @NotNull Limit hostReviewRead) {
+        @Valid @NotNull Limit hostReviewRead,
+        @Valid @NotNull Limit openRequest,
+        @Valid @NotNull Limit providerCall,
+        @Valid @NotNull Limit modelCheck,
+        @Valid @NotNull Limit startWork,
+        @Valid @NotNull Limit fileExport) {
 
     /**
      * A single token-bucket limit: {@code capacity} requests per {@code period}.

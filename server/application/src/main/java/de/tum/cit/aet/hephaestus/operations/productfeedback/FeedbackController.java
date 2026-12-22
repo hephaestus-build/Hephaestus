@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class FeedbackController {
     private final FeedbackService feedback;
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping
     @Operation(
             operationId = "submitWorkspaceProductFeedback",

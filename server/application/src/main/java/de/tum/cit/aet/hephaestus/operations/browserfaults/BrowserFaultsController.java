@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.browserfaults;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultRecorder;
 import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.BrowserFaultsReportDTO;
@@ -41,6 +43,7 @@ public class BrowserFaultsController {
         this.recorder = recorder;
     }
 
+    @RateLimited(RateLimit.BROWSER_REPORTS)
     @PostMapping
     @Operation(summary = "Record the faults that one page met", operationId = "reportBrowserFaults")
     @SecurityRequirements

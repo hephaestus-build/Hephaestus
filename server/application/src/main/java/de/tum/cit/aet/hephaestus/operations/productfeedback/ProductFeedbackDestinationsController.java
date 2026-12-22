@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
@@ -39,6 +41,7 @@ public class ProductFeedbackDestinationsController {
     private final FilingService filing;
     private final CleanupService cleanups;
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/destinations")
     @Operation(
             operationId = "getProductFeedbackDestinations",
@@ -47,6 +50,7 @@ public class ProductFeedbackDestinationsController {
         return destinations.get();
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PutMapping("/destinations")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PRODUCT_FEEDBACK_DESTINATIONS_CHANGED")
@@ -63,6 +67,7 @@ public class ProductFeedbackDestinationsController {
         return new ProductFeedbackNeedsActionListDTO(filing.needsAction(), cleanups.needsAction());
     }
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping("/{feedbackId}/retry")
     @RecentSignInExempt(reason = "files a stopped report again; changes no destination and grants no access")
     @AuditExempt(reason = "sends a stopped report through filing again; changes no configuration")
@@ -74,6 +79,7 @@ public class ProductFeedbackDestinationsController {
         return ResponseEntity.noContent().build();
     }
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping("/file-saved")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PRODUCT_FEEDBACK_FILED_BY_ADMIN")
@@ -84,6 +90,7 @@ public class ProductFeedbackDestinationsController {
         return new FilingDTOs.ProductFeedbackMoveDTO(filing.fileAllSaved(CurrentAccount.requireId()));
     }
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping("/{feedbackId}/file")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PRODUCT_FEEDBACK_FILED_BY_ADMIN")

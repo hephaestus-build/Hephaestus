@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.dev.DevLoginService;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
@@ -64,6 +66,7 @@ public class IdentityProviderDiscoveryController {
     public record IdentityProviderViewDTO(
             String registrationId, String displayName, String providerType, String baseUrl) {}
 
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping("/identity-providers")
     @PreAuthorize("permitAll()")
     @Operation(summary = "List available identity providers", operationId = "listIdentityProviders")

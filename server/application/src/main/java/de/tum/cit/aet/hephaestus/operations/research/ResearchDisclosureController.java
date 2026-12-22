@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
@@ -95,6 +97,7 @@ public class ResearchDisclosureController {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             int recorded) {}
 
+    @RateLimited(RateLimit.FILE_EXPORT)
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(
             operationId = "releaseResearchDataset",

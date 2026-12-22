@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
@@ -32,6 +34,7 @@ public class GitHubInstallationAdminController {
         return adoptions.list();
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/{installationId}/adopt")
     @Operation(
             operationId = "adoptGitHubInstallation",

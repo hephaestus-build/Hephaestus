@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.project;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewStartedDTO;
@@ -58,6 +60,7 @@ public class HostReviewController {
     private final SubmittedSnapshots snapshots;
     private final TeamSubmissions submissions;
 
+    @RateLimited(RateLimit.REVIEW_REQUEST)
     @PostMapping
     @Operation(
             operationId = "requestHostReview",
@@ -110,6 +113,7 @@ public class HostReviewController {
                 null));
     }
 
+    @RateLimited(RateLimit.HOST_REVIEW_READ)
     @GetMapping("/{reviewId}")
     @Operation(
             operationId = "getHostReview",

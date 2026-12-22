@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -74,6 +76,7 @@ public class OutlineCollectionAdminController {
         return ResponseEntity.ok(adminService.listCollections(workspace.id()));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/candidates")
     @Operation(
             operationId = "listOutlineCollectionCandidates",
@@ -101,6 +104,7 @@ public class OutlineCollectionAdminController {
                 .body(adminService.listCandidates(workspace.id()));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
     @Operation(
             operationId = "registerOutlineCollection",

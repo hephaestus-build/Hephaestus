@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -66,6 +68,7 @@ public class ScmWorkspaceController {
         return ResponseEntity.ok(repositories);
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/repositories")
     @Operation(summary = "Add a repository to a workspace monitor list")
     @ApiResponse(responseCode = "201", description = "Repository added to the monitor list")

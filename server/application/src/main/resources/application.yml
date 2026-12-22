@@ -413,7 +413,7 @@ hephaestus:
         # limit: `capacity` requests per `period` (interval refill — a fresh budget per window).
         rate-limit:
             enabled: ${HEPHAESTUS_AUTH_RATE_LIMIT_ENABLED:true}
-            # GET /oauth2/authorization/* — keyed by client IP
+            # The approval of an MCP client — keyed by client IP. Passkeys take the same size — keyed by account
             oauth-authorization:
                 capacity: ${HEPHAESTUS_AUTH_RATE_LIMIT_OAUTH_CAPACITY:20}
                 period: ${HEPHAESTUS_AUTH_RATE_LIMIT_OAUTH_PERIOD:1m}
@@ -483,6 +483,28 @@ hephaestus:
             host-review-read:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_REVIEW_READ_CAPACITY:120}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_REVIEW_READ_PERIOD:1m}
+            # Operations that need no sign-in and have no budget of their own — keyed by account, else by client IP, IPv6 by
+            # its /64. One address can stand for a whole lecture hall. A sign-in spends three of them.
+            open-request:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_CAPACITY:1200}
+                period: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_PERIOD:1m}
+            # Operations that ask a connected provider, such as a token check or a channel list — keyed by account. An open
+            # settings page reads some of them every minute.
+            provider-call:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_PROVIDER_CALL_CAPACITY:300}
+                period: ${HEPHAESTUS_RATE_LIMIT_PROVIDER_CALL_PERIOD:10m}
+            # Operations that send test calls to an AI provider — keyed by account
+            model-check:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_MODEL_CHECK_CAPACITY:120}
+                period: ${HEPHAESTUS_RATE_LIMIT_MODEL_CHECK_PERIOD:10m}
+            # Operations that queue background work, such as a scan or a trial — keyed by account
+            start-work:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_START_WORK_CAPACITY:60}
+                period: ${HEPHAESTUS_RATE_LIMIT_START_WORK_PERIOD:10m}
+            # Operations that build a file from stored records — keyed by account
+            file-export:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_FILE_EXPORT_CAPACITY:30}
+                period: ${HEPHAESTUS_RATE_LIMIT_FILE_EXPORT_PERIOD:10m}
 
     host-url: ${APPLICATION_HOST_URL:http://localhost:${WEBAPP_PORT:4200}}
 

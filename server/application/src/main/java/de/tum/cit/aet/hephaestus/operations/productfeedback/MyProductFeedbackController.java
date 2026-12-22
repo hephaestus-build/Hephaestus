@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.AllowPublicDTO;
@@ -60,6 +62,7 @@ public class MyProductFeedbackController {
         return reports.mine(CurrentAccount.requireId(), CurrentAccount.roles().contains("app_admin"));
     }
 
+    @RateLimited(RateLimit.START_WORK)
     @PutMapping("/{feedbackId}/draft")
     @AuditExempt(reason = "a person edits their own held report")
     @Operation(operationId = "editMyProductFeedbackDraft", summary = "Edit a held report before it is filed")
@@ -75,6 +78,7 @@ public class MyProductFeedbackController {
         return reports.keepPrivate(CurrentAccount.requireId(), feedbackId);
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/{feedbackId}/make-private")
     @AuditExempt(reason = "a person withdraws their own public issue")
     @Operation(

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -53,6 +55,7 @@ public class LlmModelAdminController {
     private final PublicApiUrls publicApiUrls;
     private final LlmModelToolChoiceTests toolChoiceTests;
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PostMapping("/connections/{connectionId}/models")
     @Operation(summary = "Create a model on an LLM connection", operationId = "adminCreateLlmModel")
     @ApiResponse(responseCode = "201", description = "Model created; URL in the Location header")
@@ -90,6 +93,7 @@ public class LlmModelAdminController {
                 .toList());
     }
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PatchMapping("/models/{id}")
     @Operation(summary = "Update a model's metadata", operationId = "adminUpdateLlmModel")
     @ApiResponse(
@@ -116,6 +120,7 @@ public class LlmModelAdminController {
         return ResponseEntity.ok(toDTO(modelService.get(id), testError));
     }
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PutMapping("/models/{id}/capabilities")
     @Operation(
             summary = "Probe the model's forced tool-choice capability",

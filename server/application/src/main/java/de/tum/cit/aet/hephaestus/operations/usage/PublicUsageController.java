@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.usage;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,6 +49,7 @@ public class PublicUsageController {
     private final JsonMapper json;
     private final Clock clock;
 
+    @RateLimited(RateLimit.PUBLIC_USAGE)
     @GetMapping(value = "/public/usage", produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirements
     @Operation(operationId = "getPublicUsage", summary = "Read the released half-years of Hephaestus in numbers")
@@ -64,6 +67,7 @@ public class PublicUsageController {
         return cached(usage.periods(), request, read);
     }
 
+    @RateLimited(RateLimit.PUBLIC_USAGE)
     @GetMapping(value = "/public/usage/{period}", produces = MediaType.APPLICATION_JSON_VALUE)
     @SecurityRequirements
     @Operation(operationId = "getPublicUsagePeriod", summary = "Read one released half-year of Hephaestus in numbers")

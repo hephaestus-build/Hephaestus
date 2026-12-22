@@ -12,7 +12,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
+import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProductionRoutes;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.BucketConfiguration;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -59,6 +61,8 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
     private static final String ACCOUNT_CANARY = "8675309";
     private static final String IP_CANARY = "198.51.100.73";
 
+    private static final RequestRoutes ROUTES = ProductionRoutes.create();
+
     private final Map<String, Bucket> store = new ConcurrentHashMap<>();
     private final Map<String, BucketConfiguration> capturedConfigs = new ConcurrentHashMap<>();
 
@@ -73,7 +77,11 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
     private final AuthMetrics metrics = new AuthMetrics(meterRegistry);
 
     private AuthRateLimitFilter filter(AuthRateLimitProperties props) {
-        return new AuthRateLimitFilter(props, resolver, objectMapper, metrics);
+        return filter(props, resolver, metrics);
+    }
+
+    private AuthRateLimitFilter filter(AuthRateLimitProperties props, BucketResolver store, AuthMetrics counts) {
+        return new AuthRateLimitFilter(props, store, ROUTES, objectMapper, counts);
     }
 
     /**
@@ -95,6 +103,9 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 String method = operation.getKey().toUpperCase(Locale.ROOT);
                 capturedConfigs.clear();
                 var request = new MockHttpServletRequest(method, address);
+                operation.getValue().path("requestBody").path("content").propertyNames().stream()
+                        .findFirst()
+                        .ifPresent(request::setContentType);
                 limited.doFilter(request, new MockHttpServletResponse(), (req, res) -> {});
                 for (String key : capturedConfigs.keySet()) {
                     String bucket = key.substring(0, key.indexOf(':'));
@@ -151,12 +162,78 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("submitHostVersion", "host-submission"),
                         Map.entry("getHostTeam", "host-review-read"),
                         Map.entry("getHostReview", "host-review-read"),
-                        Map.entry("getHostSourceReview", "host-review-read")));
+                        Map.entry("getHostSourceReview", "host-review-read"),
+                        Map.entry("callbackGet", "open-request"),
+                        Map.entry("callbackPost", "open-request"),
+                        Map.entry("getProvenanceKeys", "open-request"),
+                        Map.entry("getProviders", "open-request"),
+                        Map.entry("listGlobalContributors", "open-request"),
+                        Map.entry("listIdentityProviders", "open-request"),
+                        Map.entry("unsubscribeEmail", "open-request"),
+                        Map.entry("addRepositoryToMonitor", "provider-call"),
+                        Map.entry("adminCheckRelease", "provider-call"),
+                        Map.entry("adminCreateLoginProvider", "provider-call"),
+                        Map.entry("adminSendTestEmail", "provider-call"),
+                        Map.entry("adoptGitHubInstallation", "provider-call"),
+                        Map.entry("changePracticeEditedIn", "provider-call"),
+                        Map.entry("claimGitHubInstallation", "provider-call"),
+                        Map.entry("createWorkspace", "provider-call"),
+                        Map.entry("getOutlineTokenStatus", "provider-call"),
+                        Map.entry("getProductFeedbackDestinations", "provider-call"),
+                        Map.entry("getSlackScopes", "provider-call"),
+                        Map.entry("initiate", "provider-call"),
+                        Map.entry("listOutlineCollectionCandidates", "provider-call"),
+                        Map.entry("listSlackChannelCandidates", "provider-call"),
+                        Map.entry("makeMyProductFeedbackPrivate", "provider-call"),
+                        Map.entry("purgeWorkspace", "provider-call"),
+                        Map.entry("registerOutlineCollection", "provider-call"),
+                        Map.entry("registerSlackChannel", "provider-call"),
+                        Map.entry("replaceOutlineToken", "provider-call"),
+                        Map.entry("syncPracticeRepository", "provider-call"),
+                        Map.entry("updateProductFeedbackDestinations", "provider-call"),
+                        Map.entry("adminCreateLlmModel", "model-check"),
+                        Map.entry("adminProbeLlmConnection", "model-check"),
+                        Map.entry("adminProbeLlmConnectionDraft", "model-check"),
+                        Map.entry("adminProbeLlmModelCapabilities", "model-check"),
+                        Map.entry("adminUpdateLlmConnection", "model-check"),
+                        Map.entry("adminUpdateLlmModel", "model-check"),
+                        Map.entry("workspaceCreateLlmModel", "model-check"),
+                        Map.entry("workspaceProbeLlmConnection", "model-check"),
+                        Map.entry("workspaceProbeLlmModelCapabilities", "model-check"),
+                        Map.entry("workspaceUpdateLlmConnection", "model-check"),
+                        Map.entry("workspaceUpdateLlmModel", "model-check"),
+                        Map.entry("editMyProductFeedbackDraft", "start-work"),
+                        Map.entry("fileAllSavedProductFeedback", "start-work"),
+                        Map.entry("fileSavedProductFeedback", "start-work"),
+                        Map.entry("recheckFeedbackDelivery", "start-work"),
+                        Map.entry("retryFeedback", "start-work"),
+                        Map.entry("retryProductFeedbackFiling", "start-work"),
+                        Map.entry("sendCardCommand", "start-work"),
+                        Map.entry("startPracticeTrial", "start-work"),
+                        Map.entry("startScan", "start-work"),
+                        Map.entry("submitInstanceProductFeedback", "start-work"),
+                        Map.entry("submitWorkspaceProductFeedback", "start-work"),
+                        Map.entry("adminExportAuthEvents", "file-export"),
+                        Map.entry("downloadPracticeFiles", "file-export"),
+                        Map.entry("createReviewBatch", "start-work"),
+                        Map.entry("updateReviewBatchStatus", "start-work"),
+                        Map.entry("createReviewSchedule", "start-work"),
+                        Map.entry("updateReviewSchedule", "start-work"),
+                        Map.entry("setReviewScheduleEnabled", "start-work"),
+                        Map.entry("exportScanSarif", "file-export"),
+                        Map.entry("releaseResearchDataset", "file-export"),
+                        Map.entry("requestTeamReview", "review-request"),
+                        Map.entry("askTeamQuestion", "conversation-turns")));
     }
 
     // Spring Security and the MCP transport register these routes outside the generated API.
     @ParameterizedTest
-    @CsvSource({"GET, /api/oauth2/authorization/github, oauth-authz", "POST, /api/workspaces/demo/mcp, mcp-call"})
+    @CsvSource({
+        "GET, /api/oauth2/authorization/github, open-request",
+        "GET, /api/login/oauth2/code/github, open-request",
+        "POST, /api/login/oauth2/code/github, open-request",
+        "POST, /api/workspaces/demo/mcp, mcp-call"
+    })
     void shouldLimitProtocolRequests(String method, String path, String bucket) throws Exception {
         var request = new MockHttpServletRequest(method, path);
         filter(props()).doFilter(request, new MockHttpServletResponse(), (req, res) -> {});
@@ -292,7 +369,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         BucketResolver failing = (key, config) -> {
             throw new IllegalStateException("store down");
         };
-        var limited = new AuthRateLimitFilter(props(), failing, objectMapper, metrics);
+        var limited = filter(props(), failing, metrics);
         FilterChain chain = mock(FilterChain.class);
         var response = new MockHttpServletResponse();
 
@@ -324,7 +401,12 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 defaults.hostCodeEntry(),
                 defaults.hostSession(),
                 defaults.hostSubmission(),
-                defaults.hostReviewRead());
+                defaults.hostReviewRead(),
+                defaults.openRequest(),
+                defaults.providerCall(),
+                defaults.modelCheck(),
+                defaults.startWork(),
+                defaults.fileExport());
         var limited = filter(configured);
         limited.doFilter(
                 new MockHttpServletRequest("GET", "/api/public/workspaces/alpha/activity"),
@@ -364,6 +446,63 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         assertThat(store).containsOnlyKeys("public-activity:ip:127.0.0.1");
     }
 
+    // One address can stand for a lecture hall, and a page that anyone opens must load while the store is down
+    @Test
+    void shouldLimitAnOpenRequestByNetworkAndLetItPassWhenTheStoreFails() throws Throwable {
+        List<Integer> statuses = new ArrayList<>();
+        List<ILoggingEvent> warnings = rateLimitWarnings(() -> {
+            for (String address : List.of("2001:db8:1:2::1", "2001:db8:1:2::2", "2001:db8:1:2::3")) {
+                var request = new MockHttpServletRequest("GET", "/api/identity-providers");
+                request.setRemoteAddr(address);
+                var response = new MockHttpServletResponse();
+                filter(props()).doFilter(request, response, mock(FilterChain.class));
+                statuses.add(response.getStatus());
+            }
+        });
+        assertThat(statuses).containsExactly(200, 200, 429);
+        assertThat(store).containsOnlyKeys("open-request:ip:20010db800010002::/64");
+        assertThat(blockedCount("open-request")).isEqualTo(1);
+        assertThat(warnings).isEmpty();
+
+        BucketResolver failing = (key, config) -> {
+            throw new IllegalStateException("store down");
+        };
+        var response = new MockHttpServletResponse();
+        var chain = mock(FilterChain.class);
+        filter(props(), failing, metrics)
+                .doFilter(new MockHttpServletRequest("GET", "/api/identity-providers"), response, chain);
+        verify(chain).doFilter(any(), any());
+    }
+
+    @Test
+    void shouldNotChargeASignedInOpenRequestToTheBudgetOfTheAddress() throws Exception {
+        authenticateAs("42");
+        filter(props())
+                .doFilter(
+                        new MockHttpServletRequest("GET", "/api/identity-providers"),
+                        new MockHttpServletResponse(),
+                        mock(FilterChain.class));
+        assertThat(store).containsOnlyKeys("open-request:acct:42");
+    }
+
+    // A team review is the same act from the app and from an editor host
+    @Test
+    void shouldSpendOneReviewBudgetFromTheAppAndFromAnEditorHost() throws Exception {
+        authenticateAs("42");
+        String team = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+        for (String path : List.of(
+                "/api/workspaces/demo/team-projects/" + team + "/reviews",
+                "/api/workspaces/demo/host/teams/" + team + "/reviews")) {
+            store.clear();
+            filter(props())
+                    .doFilter(
+                            new MockHttpServletRequest("POST", path),
+                            new MockHttpServletResponse(),
+                            mock(FilterChain.class));
+            assertThat(store).as(path).containsOnlyKeys("review-request:acct:42");
+        }
+    }
+
     private double blockedCount(String bucket) {
         var counter = meterRegistry
                 .find("auth.ratelimit.blocked")
@@ -395,6 +534,11 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 new AuthRateLimitProperties.Limit(120, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
@@ -452,6 +596,11 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/refresh");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -483,12 +632,11 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         assertThat(blockedCount("browser-reports")).isEqualTo(1);
 
         MockHttpServletResponse unavailable = new MockHttpServletResponse();
-        new AuthRateLimitFilter(
+        filter(
                         props(),
                         (key, config) -> {
                             throw new IllegalStateException("store unreachable");
                         },
-                        objectMapper,
                         metrics)
                 .doFilter(new MockHttpServletRequest("POST", "/api/web-vitals"), unavailable, chain);
         assertThat(unavailable.getStatus()).isEqualTo(200);
@@ -502,9 +650,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         for (MockHttpServletResponse response : List.of(new MockHttpServletResponse(), refused)) {
             response.setHeader("X-Request-Id", "4bf92f3577b34da6a3ce929d0e0e4736");
             filter.doFilter(
-                    new MockHttpServletRequest("GET", "/api/oauth2/authorization/github"),
-                    response,
-                    mock(FilterChain.class));
+                    new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize"), response, mock(FilterChain.class));
         }
 
         assertThat(refused.getStatus()).isEqualTo(429);
@@ -566,7 +712,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         AuthRateLimitFilter f = filter(p);
 
         for (int i = 0; i < 2; i++) {
-            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
             req.setRemoteAddr("203.0.113.7");
             MockHttpServletResponse res = new MockHttpServletResponse();
             FilterChain chain = mock(FilterChain.class);
@@ -576,7 +722,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         }
 
         // third request from the same IP is rejected
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
         req.setRemoteAddr("203.0.113.7");
         MockHttpServletResponse res = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
@@ -599,13 +745,13 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         AuthRateLimitProperties p = props(new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)));
         AuthRateLimitFilter f = filter(p);
 
-        MockHttpServletRequest a = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+        MockHttpServletRequest a = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
         a.setRemoteAddr("198.51.100.1");
         MockHttpServletResponse ra = new MockHttpServletResponse();
         FilterChain ca = mock(FilterChain.class);
         f.doFilter(a, ra, ca);
 
-        MockHttpServletRequest b = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+        MockHttpServletRequest b = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
         b.setRemoteAddr("198.51.100.2");
         MockHttpServletResponse rb = new MockHttpServletResponse();
         FilterChain cb = mock(FilterChain.class);
@@ -733,12 +879,12 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         // can influence the bucket key — getRemoteAddr() is authoritative.
         AuthRateLimitFilter f = filter(props());
 
-        MockHttpServletRequest single = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+        MockHttpServletRequest single = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
         single.addHeader("X-Forwarded-For", "203.0.113.7");
         single.setRemoteAddr("10.0.0.1");
         f.doFilter(single, new MockHttpServletResponse(), mock(FilterChain.class));
 
-        MockHttpServletRequest multiHop = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+        MockHttpServletRequest multiHop = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
         multiHop.addHeader("X-Forwarded-For", "1.1.1.1, 2.2.2.2, 203.0.113.50");
         multiHop.setRemoteAddr("10.0.0.2");
         f.doFilter(multiHop, new MockHttpServletResponse(), mock(FilterChain.class));
@@ -753,7 +899,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         // SAME bucket (keyed by the unforgeable remote address) and get 429 on the second attempt.
         AuthRateLimitFilter f = filter(props(new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1))));
 
-        MockHttpServletRequest first = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+        MockHttpServletRequest first = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
         first.addHeader("X-Forwarded-For", "9.9.9.1, 203.0.113.50");
         first.setRemoteAddr("10.0.0.1");
         MockHttpServletResponse firstRes = new MockHttpServletResponse();
@@ -761,7 +907,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         f.doFilter(first, firstRes, firstChain);
         verify(firstChain, times(1)).doFilter(first, firstRes);
 
-        MockHttpServletRequest second = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+        MockHttpServletRequest second = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
         second.addHeader("X-Forwarded-For", "9.9.9.2, 203.0.113.50"); // rotated spoof, same socket peer
         second.setRemoteAddr("10.0.0.1");
         MockHttpServletResponse secondRes = new MockHttpServletResponse();
@@ -779,9 +925,9 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
             throw new RuntimeException("bucket store down");
         };
         AuthMetrics mockMetrics = mock(AuthMetrics.class);
-        AuthRateLimitFilter f = new AuthRateLimitFilter(props(), throwing, objectMapper, mockMetrics);
+        AuthRateLimitFilter f = filter(props(), throwing, mockMetrics);
 
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
         req.setRemoteAddr("203.0.113.7");
         MockHttpServletResponse res = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
@@ -799,7 +945,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         BucketResolver throwing = (key, config) -> {
             throw new RuntimeException("bucket store down");
         };
-        AuthRateLimitFilter f = new AuthRateLimitFilter(props(), throwing, objectMapper, metrics);
+        AuthRateLimitFilter f = filter(props(), throwing, metrics);
         MockHttpServletRequest request = new MockHttpServletRequest(method, path);
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
@@ -827,7 +973,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
             f.doFilter(new MockHttpServletRequest("DELETE", "/api/user"), accountBlocked, mock(FilterChain.class));
             SecurityContextHolder.clearContext();
             for (MockHttpServletResponse response : List.of(new MockHttpServletResponse(), ipBlocked)) {
-                MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+                MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
                 request.setRemoteAddr(IP_CANARY);
                 f.doFilter(request, response, mock(FilterChain.class));
             }
@@ -851,7 +997,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         BucketResolver throwing = (key, config) -> {
             throw new IllegalStateException("bucket store down");
         };
-        AuthRateLimitFilter f = new AuthRateLimitFilter(props(), throwing, objectMapper, metrics);
+        AuthRateLimitFilter f = filter(props(), throwing, metrics);
         MockHttpServletResponse refresh = new MockHttpServletResponse();
         MockHttpServletResponse authorization = new MockHttpServletResponse();
 
@@ -859,7 +1005,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
             authenticateAs(ACCOUNT_CANARY);
             f.doFilter(new MockHttpServletRequest("POST", "/api/auth/refresh"), refresh, mock(FilterChain.class));
             SecurityContextHolder.clearContext();
-            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/oauth2/authorization/github");
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/mcp/oauth/authorize");
             request.setRemoteAddr(IP_CANARY);
             f.doFilter(request, authorization, mock(FilterChain.class));
         });

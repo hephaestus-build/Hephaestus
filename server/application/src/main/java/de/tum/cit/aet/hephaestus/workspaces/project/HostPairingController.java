@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.CreateHostPairingRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostPairingDTO;
@@ -47,6 +49,7 @@ public class HostPairingController {
     private final HostPairingService pairings;
     private final HostPairingRedemption redemption;
 
+    @RateLimited(RateLimit.HOST_PAIRING)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(
@@ -70,6 +73,7 @@ public class HostPairingController {
         return pairings.create(request.clientKind(), request.deviceLabel(), request.codeChallenge());
     }
 
+    @RateLimited(RateLimit.HOST_SESSION)
     @PostMapping("/{pairingId}/session")
     @Operation(
             operationId = "redeemHostPairing",

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnDTO;
@@ -40,6 +42,7 @@ public class ConversationQuestionController {
     private final ConversationTurnService turns;
     private final ConversationRequestScope scope;
 
+    @RateLimited(RateLimit.CONVERSATION_TURNS)
     @PostMapping("/turns")
     @Operation(
             summary = "Ask Hephaestus",

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
@@ -26,6 +28,7 @@ public class WorkspaceRegistryController {
 
     private final WorkspaceQueryService workspaceQueryService;
 
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping("/providers")
     @Operation(
             summary = "List available workspace creation providers",

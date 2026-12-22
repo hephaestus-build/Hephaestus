@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.contributors;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -31,6 +33,7 @@ public class ContributorController {
      *
      * @return list of contributors sorted by contribution count
      */
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping
     @Operation(
             summary = "List global contributors",

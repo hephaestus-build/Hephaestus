@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandRequest;
 import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.CardCommandDTO;
@@ -51,6 +53,7 @@ public class FeedbackCardController {
         return ResponseEntity.ok(cards.card(workspace.id(), feedbackId));
     }
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping("/{feedbackId}/card/commands")
     @Operation(
             operationId = "sendCardCommand",

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -128,6 +130,7 @@ public class FeedbackReviewController {
     }
 
     @AuditExempt(reason = "Retry retains the physical write fences and send attempt history")
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping("/feedback/{feedbackId}/retry")
     @Operation(operationId = "retryFeedback")
     @ApiResponse(responseCode = "202", description = "Feedback retry accepted")
@@ -139,6 +142,7 @@ public class FeedbackReviewController {
     }
 
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "FEEDBACK_DELIVERY_RECHECK")
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping("/feedback/{feedbackId}/recheck")
     @Operation(operationId = "recheckFeedbackDelivery")
     @ApiResponse(responseCode = "202", description = "Feedback delivery recheck accepted")

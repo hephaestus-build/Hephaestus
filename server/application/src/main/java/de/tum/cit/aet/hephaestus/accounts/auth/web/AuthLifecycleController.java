@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -48,6 +50,7 @@ public class AuthLifecycleController {
         return ResponseEntity.noContent().build();
     }
 
+    @RateLimited(RateLimit.REFRESH)
     @PostMapping("/refresh")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Renew the browser session", operationId = "refresh")

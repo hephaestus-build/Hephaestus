@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -56,6 +57,7 @@ public class ReviewSummaryController {
     private final ReviewResultQueryService results;
     private final ReviewFeedbackTabCount feedback;
 
+    @RateLimitExempt(reason = "stops a review and starts none")
     @PostMapping("/{reviewId}/cancel")
     @Operation(operationId = "cancelReview", summary = "Cancel a practice review")
     @AuditExempt(reason = "This operation changes execution state recorded on the review, not configuration or access")

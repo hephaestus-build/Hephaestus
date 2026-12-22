@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
@@ -80,6 +82,7 @@ public class WorkspaceLlmConnectionController {
         return ResponseEntity.created(location).body(WorkspaceLlmConnectionDTO.from(created, secrets));
     }
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PatchMapping("/{id}")
     @Operation(summary = "Update your AI provider connection", operationId = "workspaceUpdateLlmConnection")
     @ApiResponse(
@@ -122,6 +125,7 @@ public class WorkspaceLlmConnectionController {
         return ResponseEntity.noContent().build();
     }
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PostMapping("/{id}/probe")
     @Operation(summary = "Test your AI provider connection", operationId = "workspaceProbeLlmConnection")
     @RequireAtLeastWorkspaceAdmin

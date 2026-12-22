@@ -70,6 +70,7 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -411,9 +412,9 @@ public class AuthSecurityConfig {
 
         // Same header set as the resource-server chain — this chain serves /auth/error to the SPA.
         securityHeaders.apply(http);
-        // Rate-limit GET /oauth2/authorization/* (keyed by client IP). The filter no-ops on the
-        // other paths this chain matches.
-        http.addFilterBefore(authRateLimitFilter, AuthorizationFilter.class);
+        // Two filters of oauth2Login answer the sign-in start and the return from the provider, so the limit comes
+        // first.
+        http.addFilterBefore(authRateLimitFilter, OAuth2AuthorizationRequestRedirectFilter.class);
         return http.build();
     }
 

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
@@ -37,6 +39,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class PracticeTrialController {
     private final PracticeTrialService trials;
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping
     @AuditExempt(reason = "A trial records its requester on its review row and changes no configuration")
     @Operation(

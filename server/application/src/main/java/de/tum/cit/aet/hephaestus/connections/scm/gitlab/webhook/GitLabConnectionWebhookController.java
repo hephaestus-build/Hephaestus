@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -45,6 +46,9 @@ public class GitLabConnectionWebhookController {
         this.deriver = deriver;
     }
 
+    @RateLimitExempt(
+            reason = "a signature or route credential is checked before any work, and a refused provider event can be"
+                    + " lost")
     @PostMapping(PATH_PREFIX + "{connectionId}/{keyId}/{routeId}")
     @PreAuthorize("permitAll()")
     public ResponseEntity<?> ingest(

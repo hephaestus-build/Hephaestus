@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection.api;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
@@ -109,6 +111,7 @@ public class ConnectionController {
         return ResponseEntity.ok(ConnectionDetailDTO.from(connection, objectMapper));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
     @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
     public ResponseEntity<InitiateConnectionResponseDTO> initiate(

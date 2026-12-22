@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
@@ -70,6 +72,7 @@ public class EmailAdminController {
         return new EmailStatusDTO(emails.configured());
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/test")
     @Operation(
             operationId = "adminSendTestEmail",

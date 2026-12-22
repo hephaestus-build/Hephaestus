@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
@@ -40,6 +42,7 @@ public class SlackScopesController {
         this.slack = slack;
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping
     @Operation(
             operationId = "getSlackScopes",

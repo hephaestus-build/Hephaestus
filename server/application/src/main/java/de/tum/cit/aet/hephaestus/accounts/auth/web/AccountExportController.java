@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.dto.ExportCreatedDTO;
@@ -49,6 +52,7 @@ public class AccountExportController {
         this.publicApiUrls = publicApiUrls;
     }
 
+    @RateLimited(RateLimit.EXPORT)
     @PostMapping
     @Operation(summary = "Request a data export (async)", operationId = "requestDataExport")
     @ApiResponse(responseCode = "202", description = "Export requested; status URL in the Location header")
@@ -71,6 +75,7 @@ public class AccountExportController {
         return ResponseEntity.ok(status);
     }
 
+    @RateLimitExempt(reason = "reads one stored file of the account, and the export that built it has a budget")
     @GetMapping("/{id}/download")
     @Operation(summary = "Download the data-export bundle", operationId = "downloadDataExport")
     public ResponseEntity<byte[]> download(@PathVariable Long id) {

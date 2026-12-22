@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
@@ -74,6 +76,7 @@ public class LlmConnectionAdminController {
         return ResponseEntity.created(location).body(LlmConnectionDTO.from(created, secrets));
     }
 
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PatchMapping("/{id}")
     @Operation(summary = "Update an LLM connection", operationId = "adminUpdateLlmConnection")
     @ApiResponse(
@@ -111,6 +114,7 @@ public class LlmConnectionAdminController {
     }
 
     @RecentSignInExempt(reason = "tests a stored credential; stores no configuration")
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PostMapping("/{id}/probe")
     @Operation(summary = "Test a stored connection and fetch its models", operationId = "adminProbeLlmConnection")
     @AuditExempt(
@@ -120,6 +124,7 @@ public class LlmConnectionAdminController {
     }
 
     @RecentSignInExempt(reason = "tests a draft credential the caller already holds; stores no configuration")
+    @RateLimited(RateLimit.MODEL_CHECK)
     @PostMapping("/probe")
     @Operation(summary = "Test a draft connection and fetch its models", operationId = "adminProbeLlmConnectionDraft")
     @AuditExempt(reason = "tests a draft connection before it is saved; stores no configuration")

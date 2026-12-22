@@ -4,6 +4,8 @@ import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.MAX_DOCUMENT_BYTES;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostSubmissionDraftDTO;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostSubmissionPreviewDTO;
@@ -82,6 +84,7 @@ public class HostSubmissionController {
      */
     record Capture(CaptureRoute route, Set<ItemKind> kinds, Set<String> linkHosts) {}
 
+    @RateLimited(RateLimit.HOST_SUBMISSION)
     @PostMapping("/previews")
     @Operation(
             operationId = "previewHostSubmission",
@@ -117,6 +120,7 @@ public class HostSubmissionController {
                 submissions.preview(sender(workspaceContext, session), draft(capture(session.clientKind()), request)));
     }
 
+    @RateLimited(RateLimit.HOST_SUBMISSION)
     @PostMapping("/submissions")
     @Operation(
             operationId = "submitHostVersion",

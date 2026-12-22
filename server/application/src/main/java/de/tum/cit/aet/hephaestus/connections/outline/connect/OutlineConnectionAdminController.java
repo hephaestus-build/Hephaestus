@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.outline.connect;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -45,6 +47,7 @@ public class OutlineConnectionAdminController {
         this.adminService = adminService;
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/token")
     @Operation(
             operationId = "getOutlineTokenStatus",
@@ -61,6 +64,7 @@ public class OutlineConnectionAdminController {
         return ResponseEntity.ok(adminService.tokenStatus(workspace.id()));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PutMapping("/token")
     @Operation(
             operationId = "replaceOutlineToken",

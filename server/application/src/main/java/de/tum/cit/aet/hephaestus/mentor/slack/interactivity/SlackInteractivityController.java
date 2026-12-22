@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.interactivity;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -53,6 +54,9 @@ public class SlackInteractivityController {
         this.objectMapper = objectMapper;
     }
 
+    @RateLimitExempt(
+            reason = "a signature or route credential is checked before any work, and a refused provider event can be"
+                    + " lost")
     @PostMapping(value = "/webhooks/slack/interactivity")
     @PreAuthorize("permitAll()")
     public ResponseEntity<String> interactivity(

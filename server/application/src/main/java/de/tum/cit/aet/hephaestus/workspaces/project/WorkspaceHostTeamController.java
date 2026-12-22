@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -36,6 +38,7 @@ public class WorkspaceHostTeamController {
 
     private final HostTeamQuery query;
 
+    @RateLimited(RateLimit.HOST_REVIEW_READ)
     @GetMapping("/{teamId}")
     @Operation(
             operationId = "getHostTeam",
@@ -65,6 +68,7 @@ public class WorkspaceHostTeamController {
         return query.read(workspace, scope.teamId(), session.accountId());
     }
 
+    @RateLimited(RateLimit.HOST_REVIEW_READ)
     @GetMapping("/{teamId}/latest-review")
     @Operation(
             operationId = "getHostSourceReview",

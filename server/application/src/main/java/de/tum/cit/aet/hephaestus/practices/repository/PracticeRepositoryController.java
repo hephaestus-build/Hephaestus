@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.repository;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -99,6 +101,7 @@ public class PracticeRepositoryController {
         return ResponseEntity.noContent().build();
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/sync")
     @RecentSignInExempt(
             reason = "applies only the default branch of the repository that an admin chose with a recent sign-in")
@@ -123,6 +126,7 @@ public class PracticeRepositoryController {
         return repositories.sync(ctx);
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PutMapping("/practices/{practiceSlug}/edited-in")
     @RequiresRecentSignIn(refusal = "PRACTICE_REPOSITORY_CHANGE")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")

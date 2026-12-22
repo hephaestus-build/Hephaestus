@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import io.swagger.v3.oas.annotations.Operation;
@@ -36,6 +37,7 @@ public class McpMetadataController {
         this.resources = resources;
     }
 
+    @RateLimitExempt(reason = "answers a document from memory")
     @GetMapping(value = "/.well-known/oauth-authorization-server", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("permitAll()")
     @Operation(summary = "Authorization server metadata (RFC 8414)", operationId = "getMcpAuthorizationServerMetadata")
@@ -54,6 +56,7 @@ public class McpMetadataController {
         return metadata;
     }
 
+    @RateLimitExempt(reason = "answers a document from memory")
     @GetMapping(
             value = "/.well-known/oauth-protected-resource/{*resourcePath}",
             produces = MediaType.APPLICATION_JSON_VALUE)

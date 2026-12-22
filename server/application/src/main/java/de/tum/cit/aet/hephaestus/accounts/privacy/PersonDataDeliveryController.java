@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
@@ -52,6 +54,7 @@ public class PersonDataDeliveryController {
                         .toList());
     }
 
+    @RateLimited(RateLimit.EXPORT)
     @GetMapping("/{id}/download")
     @Operation(operationId = "downloadPersonDataDelivery", summary = "Download the delivered records as they are now")
     public ResponseEntity<byte[]> download(@PathVariable UUID id) {

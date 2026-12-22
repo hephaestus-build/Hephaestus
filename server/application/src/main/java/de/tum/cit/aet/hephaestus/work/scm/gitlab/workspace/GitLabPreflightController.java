@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
@@ -52,6 +54,7 @@ public class GitLabPreflightController {
         }
     }
 
+    @RateLimited(RateLimit.GITLAB_PREFLIGHT)
     @PostMapping("/preflight")
     @Operation(summary = "Validate a GitLab PAT before workspace creation")
     @ApiResponse(
@@ -66,6 +69,7 @@ public class GitLabPreflightController {
         return ResponseEntity.ok(result);
     }
 
+    @RateLimited(RateLimit.GITLAB_PREFLIGHT)
     @PostMapping("/groups")
     @Operation(summary = "List GitLab groups accessible to a PAT")
     @ApiResponse(
@@ -80,6 +84,7 @@ public class GitLabPreflightController {
         return ResponseEntity.ok(groups);
     }
 
+    @RateLimited(RateLimit.GITLAB_PREFLIGHT)
     @PostMapping("/projects")
     @Operation(summary = "List one page of the projects in a GitLab group and its subgroups that a PAT can read")
     @ApiResponse(
