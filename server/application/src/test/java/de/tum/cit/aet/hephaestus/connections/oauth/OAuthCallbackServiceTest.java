@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -24,10 +25,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.sql.SQLException;
 import java.util.List;
@@ -59,6 +62,9 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     private WorkspaceSummaryQuery workspaces;
 
     @Mock
+    private WorkspaceRoots workspaceRoots;
+
+    @Mock
     private CredentialBundleConverter credentialBundleConverter;
 
     @Mock
@@ -73,6 +79,9 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     @Mock
     private SourceProviderNamespaces namespaces;
 
+    @Mock
+    private ConnectionStrategy slack;
+
     private OAuthCallbackService service;
 
     @BeforeEach
@@ -82,16 +91,19 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .when(registrations.prepareCredentialCompletion(any(), any(), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
+        when(slack.kind()).thenReturn(IntegrationKind.SLACK);
         service = new OAuthCallbackService(
                 connectionRepository,
                 connectionService,
                 workspaces,
+                workspaceRoots,
                 credentialBundleConverter,
                 membershipQuery,
                 transactionManager,
                 registrations,
                 mock(OAuthExchangeRepair.class),
-                namespaces);
+                namespaces,
+                List.of(slack));
     }
 
     @Test
@@ -119,10 +131,13 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
         ArgumentCaptor<TransitionRequest> req = ArgumentCaptor.forClass(TransitionRequest.class);
         // The copy fence comes before the connection row that the completion locks (ProviderSyncLocks).
-        var order = inOrder(namespaces, registrations, connectionService);
+        var order = inOrder(namespaces, slack, registrations, connectionService);
         order.verify(namespaces).holdBeforeConnection();
+        var target = new IntegrationRef(IntegrationKind.SLACK, 42L, "T123");
+        order.verify(slack).holdForCompletion(target);
         order.verify(registrations).prepareCredentialCompletion(any(), any(), any(), any());
         order.verify(connectionService).transition(any(Connection.class), req.capture());
+        order.verify(slack).afterCompletion(target);
         assertThat(req.getValue().next()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(req.getValue().eventType()).isEqualTo("OAUTH_COMPLETE");
         assertThat(req.getValue().actorKind()).isEqualTo("USER");
@@ -287,7 +302,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         Connection pending = newConnection(7L, 42L, IntegrationKind.GITHUB, null, IntegrationState.PENDING);
         when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
                         IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
-                .thenReturn(List.of(heldBy(43L, IntegrationState.SUSPENDED)));
+                .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
 
         assertThatThrownBy(() -> service.completeConnection(pending, verifiedInstallation(4242L), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
@@ -341,7 +356,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     }
 
     private static final Set<IntegrationState> HOLDING_AN_INSTALLATION =
-            Set.of(IntegrationState.PENDING, IntegrationState.ACTIVE, IntegrationState.SUSPENDED);
+            Set.of(IntegrationState.PENDING, IntegrationState.ACTIVE);
 
     private static ConnectFinalization.Completed verifiedInstallation(long installationId) {
         return new ConnectFinalization.Completed(

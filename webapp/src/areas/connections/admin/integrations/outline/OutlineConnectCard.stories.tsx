@@ -313,28 +313,9 @@ export const DisconnectByKeyboard = meta.story({
 });
 
 /**
- * The provider suspended the connection. The identity line lowercases nothing — it reads the wire enum
- * through `CONNECTION_STATE_LABEL` and drops the green check (spent only on ACTIVE). The consequence
- * ("Syncing is paused…") is explained by the shared `WorkspaceConnectionStateNotice` above this card on the page.
+ * Setup hasn't finished — the identity line states PENDING plainly, since it resolves on its own. It
+ * reads the wire enum through `CONNECTION_STATE_LABEL` and drops the green check (spent only on ACTIVE).
  */
-export const ConnectedButSuspended = meta.story({
-	args: {
-		connected: true,
-		connectionState: "SUSPENDED",
-		connectionLabel: "Acme Wiki",
-		tokenStatus: healthyToken,
-	},
-	play: async ({ canvas }) => {
-		canvas.getByText(/outline suspended · acme wiki/iu);
-		// The token panel still reports the stored key even while syncing is paused.
-		canvas.getByText(/outline accepts this key/iu);
-		// The server stores a key only on an active connection, so the card says what comes first.
-		canvas.getByText("To replace the API key, resume the Outline connection first.");
-		await expect(canvas.queryByLabelText("Replace API key")).toBeNull();
-	},
-});
-
-/** Setup hasn't finished — the identity line states PENDING plainly, since it resolves on its own. */
 export const ConnectedButPending = meta.story({
 	args: {
 		connected: true,
@@ -344,6 +325,11 @@ export const ConnectedButPending = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline finishing setup · acme wiki/iu);
+		// The token panel still reports the stored key.
+		canvas.getByText(/outline accepts this key/iu);
+		// The server stores a key only on an active connection, so the card says what comes first.
+		canvas.getByText("You can replace the API key when the Outline connection is active.");
+		await expect(canvas.queryByLabelText("Replace API key")).toBeNull();
 	},
 });
 

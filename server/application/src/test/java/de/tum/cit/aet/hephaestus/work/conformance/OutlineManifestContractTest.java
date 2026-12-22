@@ -106,7 +106,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                             when(connections.findInWorkspace(anyLong(), eq(connection.getId())))
                                     .thenReturn(Optional.of(activeConnection(connection.getId(), config)));
                         }
-                        case SUSPENDED, OTHER_WORKSPACE -> {
+                        case DISCONNECTED, OTHER_WORKSPACE -> {
                             /* The same stored row must now fail permission. */
                         }
                     }

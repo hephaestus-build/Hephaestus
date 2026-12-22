@@ -157,10 +157,10 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    @DisplayName("a SUSPENDED connection still answers 200 with a state-aware DTO, never 404")
-    void status_suspendedConnection_returns200NotSuspendedHealth() {
+    @DisplayName("a disconnected connection still answers 200 with a state-aware DTO, never 404")
+    void status_disconnectedConnection_returns200WithItsHealth() {
         ensureAdminMembership(workspace);
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connectionRepository.save(connection);
 
         ConnectionSyncStatusDTO status = statusRequest()
@@ -171,7 +171,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getResponseBody();
 
         assertThat(status).isNotNull();
-        assertThat(status.health()).isEqualTo(ConnectionHealth.SUSPENDED);
+        assertThat(status.health()).isEqualTo(ConnectionHealth.DISCONNECTED);
     }
 
     @Test
@@ -319,7 +319,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void trigger_notActiveConnection_returns409() {
         ensureAdminMembership(workspace);
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connectionRepository.save(connection);
 
         triggerRequest(TestAuthUtils.getCurrentUserToken())

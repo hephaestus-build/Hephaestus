@@ -139,7 +139,7 @@ public class ProviderTeardown {
 
     private void captureIfNeeded(Connection connection) {
         if (!connection.providerRepairWasCaptured()) {
-            registrations.requestRemoval(connection, false);
+            registrations.requestRemoval(connection);
             connection.markProviderRepairCaptured();
         }
     }

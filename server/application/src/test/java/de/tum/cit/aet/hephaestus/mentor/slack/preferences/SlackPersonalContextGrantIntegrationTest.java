@@ -47,7 +47,6 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.spi.PersonalContextGrants;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -398,12 +397,11 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithMentorUser
-    void shouldDeleteTheGrantWhenSlackIsUninstalledWhileTheConnectionIsSuspended() {
+    void shouldDeleteTheGrantWhenTheAppIsRemovedFromSlack() {
         put(1).expectStatus().isOk().expectBody(Void.class);
-        var suspended = connections.findById(connection).orElseThrow();
-        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
-        suspended.setCredentials(new BearerToken("xoxb-suspended", null), credentialConverter);
-        connections.saveAndFlush(suspended);
+        var connected = connections.findById(connection).orElseThrow();
+        connected.setCredentials(new BearerToken("xoxb-stored", null), credentialConverter);
+        connections.saveAndFlush(connected);
         when(slackOAuthClient.isRevoked(any(), any())).thenReturn(true);
 
         new IntegrationDispatchScope(workspace.getId()).call(() -> {
@@ -509,37 +507,11 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 .isZero();
     }
 
+    /** The turn-off of a person without a grant is a no-op, also when another member of the workspace holds one. */
     @Test
     @WithMentorUser
-    void shouldListAPausedWorkspaceOnlyWhileThePersonHoldsAGrantThere() {
-        put(1).expectStatus().isOk().expectBody(Void.class);
-        assertThat(preferencesOfTeam())
-                .singleElement()
-                .satisfies(entry -> assertThat(entry.paused()).isFalse());
-
-        var suspended = connections.findById(connection).orElseThrow();
-        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
-        connections.saveAndFlush(suspended);
-
-        assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
-            assertThat(entry.paused()).isTrue();
-            assertThat(entry.personalContext().granted()).isTrue();
-            assertThat(entry.personalContext().grantedAt()).isNotNull();
-        });
-
-        delete().expectStatus().isNoContent().expectBody(Void.class);
-
-        assertThat(preferencesOfTeam()).isEmpty();
-    }
-
-    /**
-     * Another member holds a grant in a workspace whose Slack is paused. The caller, linked to Slack there with no grant,
-     * neither sees that workspace nor reaches the other grant: their turn-off is the no-op of a person without a grant.
-     */
-    @Test
-    @WithMentorUser
-    void shouldNeitherListNorChangeAnotherMembersGrantWhenSlackIsPausedAndTheCallerHoldsNone() {
-        User other = persistUser("grant-paused-other-" + System.nanoTime());
+    void shouldNotChangeAnotherMembersGrantWhenTheCallerHoldsNone() {
+        User other = persistUser("grant-other-" + System.nanoTime());
         TestUserFactory.ensureAccountForUser(accountRepository, identities, other);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long otherAccount = accountId(other);
@@ -550,11 +522,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                         + " WHERE account_id = ? AND workspace_id = ?",
                 otherAccount,
                 workspace.getId());
-        var suspended = connections.findById(connection).orElseThrow();
-        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
-        connections.saveAndFlush(suspended);
 
-        assertThat(preferencesOfTeam()).isEmpty();
         delete().expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(rows()).isZero();
@@ -582,30 +550,20 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 .stream()
                 .filter(entry -> entry.slackTeamId().equals(team))
                 .toList();
-        assertThat(listed).singleElement().satisfies(entry -> {
-            assertThat(entry.paused()).isTrue();
-            assertThat(entry.personalContext().granted()).isTrue();
-        });
+        assertThat(listed)
+                .singleElement()
+                .satisfies(
+                        entry -> assertThat(entry.personalContext().granted()).isTrue());
     }
 
     @Test
     @WithMentorUser
-    void shouldNotListAPausedWorkspaceWhereThePersonNeverGranted() {
-        var suspended = connections.findById(connection).orElseThrow();
-        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
-        connections.saveAndFlush(suspended);
-
-        assertThat(preferencesOfTeam()).isEmpty();
-    }
-
-    @Test
-    @WithMentorUser
-    void shouldRevokeWhileTheConnectionIsSuspended() {
+    void shouldRevokeWhileSlackIsNotActiveForTheWorkspace() {
         put(1).expectStatus().isOk().expectBody(Void.class);
         long granted = held();
-        var suspended = connections.findById(connection).orElseThrow();
-        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
-        connections.saveAndFlush(suspended);
+        var ended = connections.findById(connection).orElseThrow();
+        ConnectionFixtures.reachState(ended, IntegrationState.UNINSTALLED);
+        connections.saveAndFlush(ended);
 
         delete().expectStatus().isNoContent().expectBody(Void.class);
 
@@ -617,9 +575,9 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     @Test
     @WithMentorUser
     void shouldAnswerNotFoundAndWriteNothingWhileSlackIsNotActiveForTheWorkspace() {
-        var suspended = connections.findById(connection).orElseThrow();
-        ConnectionFixtures.reachState(suspended, IntegrationState.SUSPENDED);
-        connections.saveAndFlush(suspended);
+        var ended = connections.findById(connection).orElseThrow();
+        ConnectionFixtures.reachState(ended, IntegrationState.UNINSTALLED);
+        connections.saveAndFlush(ended);
 
         put(1).expectStatus().isNotFound().expectBody(Void.class);
 
@@ -662,21 +620,6 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 .headers(TestAuthUtils.withCurrentUser())
                 .bodyValue(Map.of("termsVersion", terms))
                 .exchange();
-    }
-
-    private List<SlackUserWorkspacePreferencesDTO> preferencesOfTeam() {
-        var all = Objects.requireNonNull(http.get()
-                .uri("/user/slack/preferences")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(SlackUserPreferencesDTO.class)
-                .returnResult()
-                .getResponseBody());
-        return all.workspaces().stream()
-                .filter(entry -> entry.slackTeamId().equals(team))
-                .toList();
     }
 
     /** The 404 problem body, without the reference that names the one request. */

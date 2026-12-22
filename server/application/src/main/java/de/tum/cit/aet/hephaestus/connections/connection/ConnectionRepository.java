@@ -123,7 +123,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             long workspaceId, IntegrationKind kind, @Nullable String instanceKey);
 
     @WorkspaceAgnostic("Identity ownership is coordinated across workspaces before provider removal")
-    List<Connection> findAllByKindAndStateIn(IntegrationKind kind, Collection<IntegrationState> states);
+    List<Connection> findAllByKindAndState(IntegrationKind kind, IntegrationState state);
 
     @WorkspaceAgnostic(
             "Connect checks shared ownership; webhook admission locks the source GitHub App installation before fan-out")
@@ -140,6 +140,29 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         """)
     Optional<Long> tryHoldGrant(long workspaceId, long connectionId, long lifecycle, long credentials);
 
+    /**
+     * The version of the connection if it is active in these generations. PostgreSQL compares the row again after a wait,
+     * so the answer never comes from an entity that was loaded before.
+     */
+    @NativeQuery("""
+        SELECT version FROM connection
+        WHERE workspace_id = :workspaceId AND id = :connectionId AND kind = :kind AND state = 'ACTIVE'
+          AND lifecycle_generation = :lifecycle AND credentials_generation = :credentials
+        FOR UPDATE
+        """)
+    Optional<Long> lockGrant(long workspaceId, long connectionId, String kind, long lifecycle, long credentials);
+
+    @NativeQuery("""
+        SELECT id, lifecycle_generation AS "lifecycleGeneration",
+               credentials_generation AS "credentialsGeneration", version
+        FROM connection
+        WHERE workspace_id = :workspaceId AND kind = :kind AND state = 'ACTIVE'
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+        FOR UPDATE
+        """)
+    Optional<ActiveGrantRow> lockActiveGrant(long workspaceId, String kind);
+
     /** The kind's connections that are not disconnected, in an active workspace. A disconnect erased the others' data. */
     @Query("""
         SELECT c FROM Connection c JOIN FETCH c.workspace
@@ -151,8 +174,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<Connection> findConnected(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
     /** Unlike {@link #findConnected}, this also answers for a suspended workspace. */
-    boolean existsByWorkspaceIdAndKindAndStateIn(
-            long workspaceId, IntegrationKind kind, Collection<IntegrationState> states);
+    boolean existsByWorkspaceIdAndKindAndState(long workspaceId, IntegrationKind kind, IntegrationState state);
 
     /** Lookup for kinds where there is at most one row per (workspace, kind). */
     Optional<Connection> findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
@@ -234,17 +256,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @WorkspaceAgnostic("The expiry of retained credentials runs across workspaces")
     List<Connection> findByStateAndProviderTeardownRequestedAtBeforeOrderByProviderTeardownRequestedAtAsc(
             IntegrationState state, Instant cutoff);
-
-    /** The suspended connections of one kind, whose provider webhooks a cleanup removes. */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries$WebhookCleanupCandidate(
-            c.id, c.workspace.id)
-        FROM Connection c
-        WHERE c.kind = :kind
-          AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.SUSPENDED
-        """)
-    List<ConnectionMaintenanceQueries.WebhookCleanupCandidate> findSuspendedWebhookCandidates(
-            @Param("kind") IntegrationKind kind);
 
     /**
      * The Connection by primary key, scoped to its workspace (the predicate the tenancy inspector
@@ -358,6 +369,16 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
           AND c.state = 'ACTIVE'
         """, nativeQuery = true)
     List<OutlineRouteRow> findActiveOutlineRoutes();
+
+    interface ActiveGrantRow {
+        long getId();
+
+        long getLifecycleGeneration();
+
+        long getCredentialsGeneration();
+
+        long getVersion();
+    }
 
     /** One ACTIVE Outline connection's workspace and webhook route. */
     interface OutlineRouteRow {

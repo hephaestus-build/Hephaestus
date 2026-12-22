@@ -634,7 +634,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @EnumSource(
             value = SyncType.class,
             names = {"LABELS", "MILESTONES"})
-    void shouldRetainProviderPresentInventoryWhenTheConnectionResumesAfterARefusedWrite(SyncType phase) {
+    void shouldRetainProviderPresentInventoryWhenTheConnectionReturnsAfterARefusedWrite(SyncType phase) {
         Workspace own = workspace("inventory-" + phase.name().toLowerCase(Locale.ROOT), persistUser("inventory-owner"));
         IdentityProvider source = provider("https://inventory.example.test");
         Connection connection = connect(own, source);
@@ -670,8 +670,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                     connectionService.transition(
                             connection,
                             new ConnectionService.TransitionRequest(
-                                    first ? IntegrationState.SUSPENDED : IntegrationState.ACTIVE,
-                                    first ? "TEST_PAUSED" : "TEST_RESUMED",
+                                    first ? IntegrationState.UNINSTALLED : IntegrationState.ACTIVE,
+                                    first ? "DISCONNECT" : "INITIATE",
                                     "SYSTEM",
                                     "inventory-test",
                                     UUID.randomUUID().toString(),
@@ -1005,7 +1005,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     @WithMentorUser
-    void shouldRetainMonitoredWorkAndRefuseDeliveryWhilePausedThenRestoreAccessOnResume() {
+    void shouldHideMonitoredWorkWhileDisconnectedAndShowItAgainAfterAReconnect() {
         Workspace workspace = workspace("default-source", persistUser("mentor"));
         Repository mine = repository(ensureGitHubProvider(), NATIVE_ID, NAME);
         IdentityProvider enterprise = gitProviderRepository.saveAndFlush(
@@ -1029,28 +1029,26 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Issue work = issue(mine);
         assertWorkFacts(workspace, work);
 
-        Connection suspended = connectionService.transition(
+        Connection disconnected = connectionService.transition(
                 active,
                 new ConnectionService.TransitionRequest(
-                        IntegrationState.SUSPENDED,
-                        "TEST_PAUSED",
+                        IntegrationState.UNINSTALLED,
+                        "DISCONNECT",
                         "SYSTEM",
                         "provider-scope-test",
                         UUID.randomUUID().toString(),
-                        "Source paused"));
-        assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId()))
-                .extracting(Repository::getId)
-                .containsExactly(mine.getId());
+                        "Source disconnected"));
+        assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
         assertNoWorkFacts(workspace, work);
         connectionService.transition(
-                suspended,
+                disconnected,
                 new ConnectionService.TransitionRequest(
                         IntegrationState.ACTIVE,
-                        "TEST_RESUMED",
+                        "INITIATE",
                         "SYSTEM",
                         "provider-scope-test",
                         UUID.randomUUID().toString(),
-                        "Source resumed"));
+                        "Source connected again"));
         assertWorkFacts(workspace, work);
     }
 

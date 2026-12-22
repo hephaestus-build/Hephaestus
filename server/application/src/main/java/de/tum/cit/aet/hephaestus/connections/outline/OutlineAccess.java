@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -30,9 +30,12 @@ public interface OutlineAccess {
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
     }
 
-    /** A queued operation carries the binding, never the credential or a supplier that can decrypt it. */
+    /**
+     * A queued operation carries the binding, never the credential or a supplier that can decrypt it. The server URL is
+     * part of it, because a configuration change can move the URL and keep the connection's generations.
+     */
     @NamedInterface(name = "api", propagate = false)
-    record Grant(IntegrationRef ref, String serverUrl, long lifecycleGeneration, long credentialsGeneration) {
+    record Grant(long workspaceId, String teamId, String serverUrl, ConnectionGrant connection) {
         // Paging and resilience retries are synchronous. Bind only the check for this call,
         // never the credential or a transaction spanning the network.
         private static final ScopedValue<Runnable> ATTEMPT_CHECK = ScopedValue.newInstance();
@@ -60,12 +63,12 @@ public interface OutlineAccess {
                     "The Outline connection changed. Reload the page and try again.");
         }
 
-        public long workspaceId() {
-            return ref.workspaceId();
+        public IntegrationRef ref() {
+            return new IntegrationRef(connection.kind(), workspaceId, teamId, connection.connectionId());
         }
 
         public long connectionId() {
-            return Objects.requireNonNull(ref.connectionId());
+            return connection.connectionId();
         }
     }
 

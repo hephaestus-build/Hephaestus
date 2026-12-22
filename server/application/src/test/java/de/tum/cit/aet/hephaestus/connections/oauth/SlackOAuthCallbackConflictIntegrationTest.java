@@ -38,8 +38,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -199,14 +197,11 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
                 .isPresent();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationState.class,
-            names = {"ACTIVE", "SUSPENDED"})
-    void shouldKeepTheWorkspaceSlackSettingsWhenItsTeamIsReauthorized(IntegrationState state) {
+    @Test
+    void shouldKeepTheWorkspaceSlackSettingsWhenItsTeamIsReauthorized() {
         User admin = accountHolder("admin");
         Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
-        Connection existing = connectSlack(workspace, state, 90, Set.of("messages"));
+        Connection existing = connectSlack(workspace, IntegrationState.ACTIVE, 90, Set.of("messages"));
 
         Connection refreshed = reauthorize(workspace, admin, existing);
 
@@ -218,6 +213,35 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
                         "Intro Course",
                         90,
                         Set.of("messages")));
+    }
+
+    @Test
+    void shouldCreateTheConnectionOnlyWhenSlackConfirmsTheFirstTeam() {
+        User admin = accountHolder("first");
+        Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
+        String issued = state(workspace, admin);
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId())).isEmpty();
+
+        webTestClient
+                .get()
+                .uri(uri -> uri.path("/oauth/callback/slack")
+                        .queryParam("state", issued)
+                        .queryParam("code", "code")
+                        .build())
+                .cookie(OAuthBrowserBinding.cookieName(issued), OAuthBrowserBinding.cookieValue(issued))
+                .accept(MediaType.TEXT_HTML)
+                .exchange()
+                .expectStatus()
+                .isFound()
+                .expectBody(Void.class);
+
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
+                .singleElement()
+                .satisfies(connection -> {
+                    assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
+                    assertThat(connection.getInstanceKey()).isEqualTo(team);
+                    assertThat(connection.hasCredentials()).isTrue();
+                });
     }
 
     @Test

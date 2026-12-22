@@ -512,7 +512,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLetAnotherReplicaPauseAndResumeDuringEnumerationAndDiscardTheOldGeneration() throws Exception {
+    void shouldLetAnotherReplicaDisconnectAndReconnectDuringEnumerationAndDiscardTheOldGeneration() throws Exception {
         Workspace workspace = persistWorkspace(RepositorySelection.ALL);
         Repository retained = persistGitHubRepository(93L, "HephaestusTest/retained");
         RepositoryToMonitor monitor = monitorWithScope(workspace, retained.getNameWithOwner(), retained.getNativeId());
@@ -551,28 +551,28 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 connectionService.transition(
                         connection,
                         new ConnectionService.TransitionRequest(
-                                IntegrationState.SUSPENDED,
-                                "SUSPEND",
+                                IntegrationState.UNINSTALLED,
+                                "DISCONNECT",
                                 "SYSTEM",
                                 "test",
                                 UUID.randomUUID().toString(),
-                                "Paused"));
-                Connection suspended =
+                                "Disconnected"));
+                Connection disconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
                 connectionService.transition(
-                        suspended,
+                        disconnected,
                         new ConnectionService.TransitionRequest(
                                 IntegrationState.ACTIVE,
-                                "RESUME",
+                                "INITIATE",
                                 "SYSTEM",
                                 "test",
                                 UUID.randomUUID().toString(),
-                                "Resumed"));
+                                "Connected again"));
                 gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
-                Connection resumed =
+                Connection reconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
-                assertThat(resumed.getState()).isEqualTo(IntegrationState.ACTIVE);
-                assertThat(resumed.getLifecycleGeneration()).isGreaterThan(generation);
+                assertThat(reconnected.getState()).isEqualTo(IntegrationState.ACTIVE);
+                assertThat(reconnected.getLifecycleGeneration()).isGreaterThan(generation);
             } finally {
                 release.countDown();
             }

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -99,7 +98,6 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @Test
     void purge_recordsRemovalBeforeScrubbingCredentialsWithoutConsultingTheSyncFence() throws Exception {
         Connection connection = activeConnectionWithCredentials();
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
         when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
         AtomicBoolean tornDownWithCredentials = new AtomicBoolean();
         doAnswer(invocation -> {
@@ -107,7 +105,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                     return null;
                 })
                 .when(resourceRegistrations)
-                .requestRemoval(eq(connection), eq(false));
+                .requestRemoval(connection);
 
         contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
 
@@ -128,7 +126,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
         doThrow(new IllegalStateException("cannot record removal intent"))
                 .when(resourceRegistrations)
-                .requestRemoval(eq(connection), eq(false));
+                .requestRemoval(connection);
         assertThatThrownBy(() -> contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("cannot record removal intent");

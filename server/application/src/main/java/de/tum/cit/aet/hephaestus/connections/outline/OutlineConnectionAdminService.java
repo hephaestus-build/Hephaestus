@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.CredentialFence;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -83,15 +82,12 @@ public class OutlineConnectionAdminService {
             throw new InvalidInputException(
                     "This key belongs to another Outline team. Use a key of the connected team.");
         }
-        // The key was checked against the connection read before the call to Outline. The fence stores it only on that
+        // The key was checked against the connection read before the call to Outline, so it is stored only on that
         // connection and credential: another admin's reconnect or replacement in between stores nothing.
-        var fence = new CredentialFence(
-                Objects.requireNonNull(connection.getId()),
-                connection.getCredentialsGeneration(),
-                connection.getLifecycleGeneration());
+        var checked = connection.grant();
         transactionTemplate.executeWithoutResult(status -> {
             Connection replaced = connectionService
-                    .rotateBearerToken(workspaceId, IntegrationKind.OUTLINE, new BearerToken(token, null), fence)
+                    .rotateBearerToken(workspaceId, IntegrationKind.OUTLINE, new BearerToken(token, null), checked)
                     .orElseThrow(
                             () -> new InvalidInputException(
                                     "The Outline connection changed while Hephaestus checked the key. Reload the page and try again."))

@@ -96,7 +96,7 @@ public class GitHubInstallationProvisioning {
      * @param avatarUrl           the account's avatar URL
      * @param repositorySelection the repository selection mode (ALL or SELECTED)
      * @return the created or updated workspace, or null for an installation that starts no synchronization, such as one
-     *     that an admin disconnected or suspended. A workspace that runs on a stored token is returned unchanged
+     *     that an admin disconnected. A workspace that runs on a stored token is returned unchanged
      */
     @Transactional
     public @Nullable Workspace createOrUpdateFromInstallation(
@@ -158,14 +158,16 @@ public class GitHubInstallationProvisioning {
         // An erasure takes the copy fence and then the person's identity. The connection below takes the copy fence,
         // and a personal account's owner takes their identity, so take the copy fence before either (#6190).
         copies.holdForCapture();
+        boolean recordable = installationRequests.hold(installationId, accountId, accountKind);
         Workspace workspace = workspaceLocks.lockByInstallation(installationId).orElse(null);
         if (workspace != null && workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
             log.info("Skipped installation event for purged workspace: installationId={}", installationId);
             return null;
         }
-        // An installation that an admin suspended stays with its workspace: only the activation below is left out.
-        if (workspace != null && installationRequests.isOutOfUse(workspace.getId(), installationId)) {
-            log.info("Skipped installation event: reason=outOfUse, installationId={}", installationId);
+        if (workspace != null && installationRequests.awaitsPerson(workspace.getId(), installationId)) {
+            // A connection that ended before Hephaestus recorded bound installations gets its record here.
+            if (recordable) installationRequests.recordBound(installationId, accountId, accountKind, workspace.getId());
+            log.info("Skipped installation event: reason=awaitsPerson, installationId={}", installationId);
             return null;
         }
 
@@ -220,16 +222,16 @@ public class GitHubInstallationProvisioning {
             }
             String login = Objects.requireNonNull(accountLogin);
 
-            if (adminAccountId == null && installationRequests.isAdopted(installationId)) {
-                // The admin's adoption created this installation's one workspace, which is gone now.
-                log.info(
-                        "Skipped workspace creation: reason=adoptedWorkspaceRemoved, installationId={}",
-                        installationId);
+            if (adminAccountId == null && installationRequests.isDecided(installationId)) {
+                // The installation had its one workspace, which is gone now, or an instance admin declined it.
+                log.info("Skipped workspace creation: reason=alreadyDecided, installationId={}", installationId);
                 return null;
             }
-            if (adminAccountId == null && installationRequests.requiresApproval()) {
+            if (adminAccountId == null
+                    && (installationRequests.requiresApproval()
+                            || installationRequests.belongsToDisconnectedWorkspace(accountId, accountKind))) {
                 installationRequests.recordPending(installationId, accountId, login, accountKind);
-                log.info("Installation awaits an instance admin: installationId={}", installationId);
+                log.info("Installation awaits a person: installationId={}", installationId);
                 return null;
             }
 
@@ -268,33 +270,34 @@ public class GitHubInstallationProvisioning {
                     ownerAccountId);
         }
 
+        long workspaceId = workspace.getId();
         if (!isBlank(accountLogin)) {
-            workspaces.renameAccount(workspace.getId(), Objects.requireNonNull(accountLogin));
+            workspaces.renameAccount(workspaceId, Objects.requireNonNull(accountLogin));
         }
 
         if (repositorySelection != null) {
-            workspaces.selectRepositories(workspace.getId(), repositorySelection);
+            workspaces.selectRepositories(workspaceId, repositorySelection);
         }
 
         // Organization must exist before repositories are created so they get organization_id set.
         if (accountKind == GitHubInstallationAccountKind.ORGANIZATION && accountId != null) {
             Organization org = organizationService.upsertIdentity(
                     accountId, Objects.requireNonNull(accountLogin), githubProviderId());
-            long workspaceId = workspace.getId();
             workspaces.linkOrganization(workspaceId, org.getId());
             log.debug("Linked organization to workspace: orgId={}, workspaceId={}", org.getId(), workspaceId);
         }
 
         // upsertGitHubAppConnection retires any non-matching GITHUB connection on this workspace
         // (PAT or stale App) and reuses or creates the App row.
-        boolean active = connectionService.upsertGitHubAppConnection(
+        connectionService.upsertGitHubAppConnection(
                 workspace,
                 gitHubAppTokenService.getConfiguredAppId(),
                 installationId,
                 accountLogin,
                 "install-bind-" + installationId);
+        if (recordable) installationRequests.recordBound(installationId, accountId, accountKind, workspaceId);
 
-        return active ? workspace : null;
+        return workspace;
     }
 
     private Workspace createWorkspace(

@@ -1091,11 +1091,11 @@ export type ConnectionDetail = {
 	webhookFailure?: ConnectionConfigWebhookFailure;
 };
 
-export type ConnectionHealth = "PENDING" | "HEALTHY" | "DEGRADED" | "FAILED" | "SUSPENDED";
+export type ConnectionHealth = "PENDING" | "HEALTHY" | "DEGRADED" | "FAILED" | "DISCONNECTED";
 
 /**
  * Wire shape returned by the <code>GET /workspaces/{workspaceSlug</code>/connections}
- * list + by lifecycle endpoints (suspend, reactivate). Lightweight — no config, no
+ * list + by the lifecycle endpoint. Lightweight — no config, no
  * credentials, no audit.
  */
 export type ConnectionSummary = {
@@ -3761,7 +3761,7 @@ export type IntegrationFamily = string;
  */
 export type IntegrationKind = string;
 
-export type IntegrationState = "PENDING" | "ACTIVE" | "SUSPENDED" | "UNINSTALLED";
+export type IntegrationState = "PENDING" | "ACTIVE" | "UNINSTALLED";
 
 export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
@@ -9030,11 +9030,6 @@ export type SlackUserPreferences = {
 export type SlackUserWorkspacePreferences = {
 	activeMonitoredChannelCount?: number;
 	channelMessagesAllowed?: boolean;
-	/**
-	 * whether an admin paused the workspace's Slack connection; a paused workspace is listed only while the
-	 * person holds a personal context grant there, so the screen can turn it off
-	 */
-	paused: boolean;
 	personalContext: SlackPersonalContext;
 	/**
 	 * whether the person's Slack account is connected to their account now; after a
@@ -10241,7 +10236,7 @@ export type UpdateConnectionStatusRequest = {
 	 */
 	reason?: string;
 	/**
-	 * Target lifecycle state. Admin-settable: ACTIVE, SUSPENDED, UNINSTALLED.
+	 * Target lifecycle state. Admin-settable: ACTIVE, UNINSTALLED.
 	 */
 	state: IntegrationState;
 };

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -51,8 +50,8 @@ public class GitLabStoppedProjectService {
     @Transactional(readOnly = true)
     public List<GitLabStoppedProjectDTO> getStoppedProjects(long workspaceId) {
         return connectionQueries
-                .findActiveOrSuspendedConfig(workspaceId, IntegrationKind.GITLAB)
-                .map(connection -> stoppedProjects(workspaceId, connection).stream()
+                .findActive(workspaceId, IntegrationKind.GITLAB)
+                .map(connection -> stoppedProjects(workspaceId, connection.config()).stream()
                         .map(project -> new GitLabStoppedProjectDTO(
                                 String.valueOf(project.itemId()), project.nameWithOwner(), project.receipt()))
                         .toList())
@@ -71,11 +70,6 @@ public class GitLabStoppedProjectService {
         }
         Connection connection = current.orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.CONFLICT, "This workspace has no GitLab connection to remove project work from."));
-        // The lock refreshed the connection. A paused one keeps its stops, but nothing is removed until it resumes.
-        if (connection.getState() != IntegrationState.ACTIVE) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Resume the GitLab connection before you remove project work.");
-        }
         StoppedProject project = stoppedProjects(workspaceId, connection.getConfig()).stream()
                 .filter(candidate -> candidate.itemId() == repositoryItemId)
                 .findFirst()

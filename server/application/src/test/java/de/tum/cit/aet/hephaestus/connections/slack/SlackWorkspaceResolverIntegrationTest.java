@@ -84,16 +84,9 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldNameNoWorkspaceForASuspendedConnection() {
-        connect(workspace(), "T-PAUSED", IntegrationState.SUSPENDED);
-
-        assertThat(resolver.resolveWorkspaceId("T-PAUSED")).isEmpty();
-    }
-
-    @Test
-    void shouldNameTheActiveWorkspaceBesideSeveralSuspendedOnes() {
-        connect(workspace(), "T-MANY", IntegrationState.SUSPENDED);
-        connect(workspace(), "T-MANY", IntegrationState.SUSPENDED);
+    void shouldNameTheActiveWorkspaceBesideSeveralDisconnectedOnes() {
+        connect(workspace(), "T-MANY", IntegrationState.UNINSTALLED);
+        connect(workspace(), "T-MANY", IntegrationState.UNINSTALLED);
         Workspace active = workspace();
         connect(active, "T-MANY", IntegrationState.ACTIVE);
 

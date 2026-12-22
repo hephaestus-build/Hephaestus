@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * Append-only audit row for Connection lifecycle events.
  *
  * <p>{@code correlation_id} unique within (connection, event_type) gives webhook
- * idempotency: a redelivered SUSPEND with the same {@code X-GitHub-Delivery} does
+ * idempotency: a redelivered uninstall with the same {@code X-GitHub-Delivery} does
  * NOT cause a state flap. The caller checks this identity under the connection lifecycle lock
  * before it erases data or changes state. The unique index is the last database fence.
  *

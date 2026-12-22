@@ -43,7 +43,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Administrative REST surface for managing per-workspace
  * {@link de.tum.cit.aet.hephaestus.connections.connection.Connection} rows — list, read,
- * initiate, status transitions (suspend / reactivate / disconnect via {@code PATCH /status}), audit.
+ * initiate, status transitions (reactivate / disconnect via {@code PATCH /status}), audit.
  *
  * <p>Thin HTTP adapter: all repository access lives in {@link ConnectionAdminService};
  * the state machine + audit invariants live in {@link ConnectionService}; per-kind
@@ -143,8 +143,8 @@ public class ConnectionController {
     }
 
     /**
-     * Resource-oriented lifecycle transition: {@code ACTIVE} (reactivate), {@code SUSPENDED}
-     * (suspend), or {@code UNINSTALLED} (disconnect). Disconnecting erases the integration's mirrored
+     * Resource-oriented lifecycle transition: {@code ACTIVE} (reactivate)
+     * or {@code UNINSTALLED} (disconnect). Disconnecting erases the integration's mirrored
      * data and then, best effort, removes what it installed at the provider; if the erase fails, the
      * connection is left unchanged. {@code PENDING} is internal to the OAuth handshake and rejected as
      * a bad request; illegal transitions surface as 409 via the state machine.
@@ -161,7 +161,6 @@ public class ConnectionController {
         IntegrationState target = body.state();
         String eventType = switch (target) {
             case ACTIVE -> "REACTIVATE";
-            case SUSPENDED -> "SUSPEND";
             case UNINSTALLED -> "DISCONNECT";
             case PENDING -> throw new InvalidInputException("An admin cannot set a connection to the state PENDING.");
         };

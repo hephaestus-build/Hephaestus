@@ -210,18 +210,18 @@ class ConnectionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void transition_illegalSuspendedToPending_throwsAndWritesNoAuditRow() {
-        Connection connection = connectionInState(IntegrationState.SUSPENDED);
+    void transition_illegalActiveToPending_throwsAndWritesNoAuditRow() {
+        Connection connection = connectionInState(IntegrationState.ACTIVE);
 
         assertThatThrownBy(() -> service.transition(
                         connection,
                         TransitionRequest.byAccount(
                                 IntegrationState.PENDING, "REWIND", "ADMIN", 42L, "corr-y", "nope")))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SUSPENDED")
+                .hasMessageContaining("ACTIVE")
                 .hasMessageContaining("PENDING");
 
-        assertThat(connection.getState()).isEqualTo(IntegrationState.SUSPENDED);
+        assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
         verify(auditRepository, never()).save(any());
         verify(connectionRepository, never()).save(any());
     }
@@ -245,7 +245,7 @@ class ConnectionServiceTest extends BaseUnitTest {
 
     @Test
     void transition_staleSnapshotCannotOverwriteStateReadUnderLifecycleLock() {
-        Connection stale = connectionInState(IntegrationState.ACTIVE);
+        Connection stale = pendingConnection();
         Connection authoritative = connectionInState(IntegrationState.UNINSTALLED);
         when(connectionRepository.findByIdAndWorkspaceId(stale.getId(), workspace.getId()))
                 .thenReturn(Optional.of(authoritative));
@@ -253,12 +253,12 @@ class ConnectionServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.transition(
                         stale,
                         TransitionRequest.byAccount(
-                                IntegrationState.SUSPENDED, "SUSPEND", "ADMIN", 42L, "corr-stale", "stale request")))
+                                IntegrationState.ACTIVE, "REACTIVATE", "ADMIN", 42L, "corr-stale", "stale request")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("UNINSTALLED")
-                .hasMessageContaining("SUSPENDED");
+                .hasMessageContaining("ACTIVE");
 
-        assertThat(stale.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(stale.getState()).isEqualTo(IntegrationState.PENDING);
         assertThat(authoritative.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         verify(auditRepository, never()).save(any());
         verify(connectionRepository, never()).save(any());
@@ -314,10 +314,10 @@ class ConnectionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void findReferenced_resolvesAnExplicitSuspendedConnection() {
+    void findReferenced_resolvesAnExplicitDisconnectedConnection() {
         Connection connection = connection(
                 58L, IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("team-1", "Acme", null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         IntegrationRef ref = new IntegrationRef(
                 IntegrationKind.SLACK, workspace.getId(), connection.getInstanceKey(), connection.getId());
 
@@ -413,18 +413,6 @@ class ConnectionServiceTest extends BaseUnitTest {
         assertThat(journal.facts()).isEmpty();
     }
 
-    /** A suspended connection keeps its stored content, so a turn that started after the suspension can hold it. */
-    @Test
-    void disconnect_ofASuspendedConnection_tellsRunningTurnsTheContextChanged() {
-        Connection connection = connectionInState(IntegrationState.SUSPENDED);
-        connection.setCredentials(new BearerToken("xoxb-secret", null), credentialConverter);
-
-        service.disconnect(connection, disconnectRequest(), mock(ConnectionStrategy.class));
-
-        assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        verify(eventPublisher).publishEvent(new AgentContextChangedEvent(7L));
-    }
-
     @Test
     void disconnect_eraseFails_propagatesBeforeTouchingTheProviderOrTheConnection() {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
@@ -494,7 +482,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     @Test
     void shouldAskForANewCheckWhenTheCredentialChangedAfterTheProviderRefusedIt() {
         var connection = connectionInState(IntegrationState.ACTIVE);
-        var refused = fence(connection);
+        var refused = connection.grant();
         connection.setCredentials(null, credentialConverter);
 
         assertThatThrownBy(() -> service.uninstallFromProvider(connection, uninstallRequest("queued"), refused))
@@ -510,7 +498,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         var connection = connectionInState(IntegrationState.ACTIVE);
         when(auditRepository.containsEvent(55L, 7L, "UNINSTALL", "again")).thenReturn(true);
 
-        assertThat(service.uninstallFromProvider(connection, uninstallRequest("again"), fence(connection)))
+        assertThat(service.uninstallFromProvider(connection, uninstallRequest("again"), connection.grant()))
                 .isEmpty();
 
         assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -520,7 +508,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     @Test
     void authorizesLocalCleanupOnlyOnceForTheCurrentInstallation() {
         var connection = connectionInState(IntegrationState.ACTIVE);
-        var refused = fence(connection);
+        var refused = connection.grant();
         var request = uninstallRequest("current");
 
         assertThat(service.uninstallFromProvider(connection, request, refused)).contains(connection);
@@ -529,9 +517,31 @@ class ConnectionServiceTest extends BaseUnitTest {
         verify(connectionRepository).save(any(Connection.class));
     }
 
-    private static ConnectionService.CredentialFence fence(Connection connection) {
-        return new ConnectionService.CredentialFence(
-                connection.getId(), connection.getCredentialsGeneration(), connection.getLifecycleGeneration());
+    private enum Ending {
+        TRANSITION,
+        PROVIDER_REMOVAL,
+        DISCONNECT,
+        ERASURE
+    }
+
+    /** So a check of the credential generation alone also refuses a connection that ended and came back. */
+    @ParameterizedTest
+    @EnumSource(Ending.class)
+    void shouldRaiseTheCredentialGenerationWhenAnActiveConnectionEnds(Ending ending) {
+        var connection = connectionInState(IntegrationState.ACTIVE);
+        var before = connection.grant();
+        var request = uninstallRequest("ended");
+
+        var ended = switch (ending) {
+            case TRANSITION -> service.transition(connection, request);
+            case PROVIDER_REMOVAL ->
+                service.uninstallFromProvider(connection, request, before).orElseThrow();
+            case DISCONNECT -> service.disconnect(connection, request, mock(ConnectionStrategy.class));
+            case ERASURE -> service.disconnectForErasure(connection, request, null);
+        };
+
+        assertThat(ended.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(ended.grant().credentialGeneration()).isGreaterThan(before.credentialGeneration());
     }
 
     @Test
@@ -701,13 +711,13 @@ class ConnectionServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void transitionActiveToSuspended_publishesDeactivated() {
+        void transitionActiveToUninstalled_publishesDeactivated() {
             Connection connection = connectionInState(IntegrationState.ACTIVE);
 
             service.transition(
                     connection,
                     TransitionRequest.byAccount(
-                            IntegrationState.SUSPENDED, "SUSPEND", "ADMIN", 42L, "corr-2", "paused"));
+                            IntegrationState.UNINSTALLED, "UNINSTALL", "ADMIN", 42L, "corr-2", "gone"));
 
             verify(eventPublisher)
                     .publishEvent(new ConnectionLifecycleEvent.Deactivated(55L, 7L, IntegrationKind.GITHUB));

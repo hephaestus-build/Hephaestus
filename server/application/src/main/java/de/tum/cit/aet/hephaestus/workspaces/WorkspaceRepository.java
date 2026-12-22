@@ -52,7 +52,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(value = """
             SELECT w.members_synced_at IS NULL OR EXISTS (
                 SELECT 1 FROM connection c WHERE c.workspace_id = w.id
-                  AND c.kind IN ('GITHUB', 'GITLAB') AND c.state IN ('ACTIVE', 'SUSPENDED')
+                  AND c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE'
                   AND c.created_at > w.members_synced_at)
             FROM workspace w WHERE w.id = :workspaceId
             """, nativeQuery = true)

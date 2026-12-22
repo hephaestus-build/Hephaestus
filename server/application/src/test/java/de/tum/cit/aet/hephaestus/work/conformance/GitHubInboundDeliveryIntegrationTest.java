@@ -87,7 +87,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @ParameterizedTest
-    @CsvSource({"ACTIVE,SUSPENDED", "SUSPENDED,ACTIVE"})
+    @CsvSource({"ACTIVE,UNINSTALLED", "UNINSTALLED,ACTIVE"})
     void shouldFollowTheInstallationInTheSignedBodyWhenAHeaderNamesAnother(
             IntegrationState signedState, IntegrationState headerState) {
         var connection = connect(signedState);

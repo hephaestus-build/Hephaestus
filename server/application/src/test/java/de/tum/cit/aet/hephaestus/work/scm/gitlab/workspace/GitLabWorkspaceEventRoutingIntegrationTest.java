@@ -30,8 +30,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -284,9 +283,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connectionRepository;
-
-    @Autowired
-    private ConnectionAuditRepository connectionAuditRepository;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -1031,7 +1027,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(workspaceRepository.findById(holder.getId()).orElseThrow().getRepositorySelection())
                 .isEqualTo(holder.getRepositorySelection());
         assertThat(selectionChanges(connected))
-                .extracting(ConnectionAudit::getDetail, ConnectionAudit::getActorAccountId)
+                .extracting(ConnectionAuditRows.Row::detail, ConnectionAuditRows.Row::actorAccountId)
                 .containsExactlyInAnyOrder(tuple("ALL → SELECTED", actor), tuple("SELECTED → ALL", actor));
     }
 
@@ -1127,12 +1123,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 accountRepository.save(new Account(displayName)).getId());
     }
 
-    private List<ConnectionAudit> selectionChanges(Workspace target) {
-        return connectionAuditRepository
-                .findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(target.getId(), connectionId(target))
-                .stream()
-                .filter(audit -> audit.getEventType().equals("PROJECT_SELECTION_CHANGED"))
-                .toList();
+    private List<ConnectionAuditRows.Row> selectionChanges(Workspace target) {
+        return ConnectionAuditRows.of(jdbc, target.getId(), connectionId(target), "PROJECT_SELECTION_CHANGED");
     }
 
     @Test
@@ -1467,7 +1459,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 connectionRepository.acquireLifecycleLock(connectionId, workspaceId);
                 Connection connection =
                         connectionRepository.findById(connectionId).orElseThrow();
-                ReflectionTestUtils.setField(connection, "state", IntegrationState.SUSPENDED);
+                ReflectionTestUtils.setField(connection, "state", IntegrationState.UNINSTALLED);
                 connectionRepository.save(connection);
                 locked.countDown();
                 awaitUninterruptibly(release);
@@ -1662,7 +1654,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         GitLabWebhookClient.WebhookConfig hook = registeredHooks.getLast();
         Connection connection =
                 connectionRepository.findById(connectionId(connected)).orElseThrow();
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.SUSPENDED);
+        ReflectionTestUtils.setField(connection, "state", IntegrationState.UNINSTALLED);
         connectionRepository.save(connection);
 
         assertThat(ingest(

@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
@@ -60,13 +60,10 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
 
     /** The generations of the stored row when Slack judged its token. */
-    private static final ConnectionService.CredentialFence CHECKED = new ConnectionService.CredentialFence(7L, 3L, 2L);
+    private static final ConnectionGrant CHECKED = new ConnectionGrant(7L, IntegrationKind.SLACK, 2L, 3L);
 
     @Mock
     private ConnectionService connectionService;
-
-    @Mock
-    private ConnectionQueries queries;
 
     @Mock
     private ConnectionCommands connectionCommands;
@@ -92,8 +89,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     void setUp() {
         lenient().when(connectionStrategy.kind()).thenReturn(IntegrationKind.SLACK);
         lenient().when(connection.getId()).thenReturn(7L);
-        lenient().when(connection.getCredentialsGeneration()).thenReturn(3L);
-        lenient().when(connection.getLifecycleGeneration()).thenReturn(2L);
+        lenient().when(connection.grant()).thenReturn(CHECKED);
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connectionService.findReferenced(REF)).thenReturn(Optional.of(connection));
         lenient().when(credentials.credentialsOf(connection)).thenReturn(Optional.of(TOKEN));
@@ -106,7 +102,6 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     private SlackUninstallService service(List<ConnectionStrategy> strategies) {
         return new SlackUninstallService(
                 connectionService,
-                queries,
                 connectionCommands,
                 credentials,
                 tokens,

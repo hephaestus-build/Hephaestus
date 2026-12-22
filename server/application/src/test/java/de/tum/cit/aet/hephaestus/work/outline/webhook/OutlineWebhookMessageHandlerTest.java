@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
@@ -49,8 +50,6 @@ import tools.jackson.databind.json.JsonMapper;
 class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     private static final String ROUTE = "key/route";
-
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 42L, "team-1", 71L);
 
     @Mock
     private OutlineAccess access;
@@ -105,7 +104,8 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
         return msg;
     }
 
-    private static final Grant GRANT = new Grant(REF, "https://wiki.example.com", 2L, 4L);
+    private static final Grant GRANT = new Grant(
+            42L, "team-1", "https://wiki.example.com", new ConnectionGrant(71L, IntegrationKind.OUTLINE, 2L, 4L));
 
     private void resolves(String subscriptionId, long workspaceId) {
         var install = Optional.of(new OutlineAccess.Install(GRANT, Optional::empty));
@@ -146,7 +146,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new OutlineSubscription(42L, "https://wiki.example.com", ROUTE)));
         when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, 42L, null)))
                 .thenReturn(Optional.of(new OutlineAccess.Install(
-                        new Grant(REF, "https://other.example.com", 2L, 4L), Optional::empty)));
+                        new Grant(42L, "team-1", "https://other.example.com", GRANT.connection()), Optional::empty)));
 
         handler().onMessage(message("sub-1", "documents.delete", "doc-9"));
 

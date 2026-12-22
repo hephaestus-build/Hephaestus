@@ -305,7 +305,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 assertThat(asked.await(20, SECONDS))
                         .as("the Add's lookup reached the provider transport")
                         .isTrue();
-                if (change.equals("RECONNECT")) reconnect(connectionId);
+                if (change.equals("RECONNECT")) reconnect(connectionId, own, kind);
                 if (change.equals("MOVE_SERVER")) moveGitHubServer(own.getId());
                 if (change.equals("REPLACE_TOKEN")) {
                     var replacement = new BearerToken(tokenOf(own) + "-replaced", null);
@@ -378,19 +378,20 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         return "synthetic-token-" + workspace.getWorkspaceSlug();
     }
 
-    /** Suspends and resumes the connection on its own row, as a reconnect does. */
-    private void reconnect(long connectionId) {
-        for (IntegrationState state : List.of(IntegrationState.SUSPENDED, IntegrationState.ACTIVE)) {
+    /** Disconnects the connection and connects it again on its own row, with the same token. */
+    private void reconnect(long connectionId, Workspace workspace, IntegrationKind kind) {
+        for (IntegrationState state : List.of(IntegrationState.UNINSTALLED, IntegrationState.ACTIVE)) {
             connectionService.transition(
                     connections.findById(connectionId).orElseThrow(),
                     new ConnectionService.TransitionRequest(
                             state,
-                            "TEST_RECONNECTED",
+                            "INITIATE",
                             "SYSTEM",
                             "manual-authority-test",
                             UUID.randomUUID().toString(),
                             "Reconnected while a lookup was answered"));
         }
+        connectionService.rotateBearerToken(workspace.getId(), kind, new BearerToken(tokenOf(workspace), null), null);
     }
 
     private static String gitHubRepository(long nativeId, String path) {

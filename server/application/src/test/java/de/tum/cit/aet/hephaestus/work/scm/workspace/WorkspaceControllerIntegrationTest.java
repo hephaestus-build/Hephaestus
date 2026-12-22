@@ -10,8 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -94,9 +93,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private ConnectionService connectionService;
-
-    @Autowired
-    private ConnectionAuditRepository connectionAuditRepository;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -731,7 +727,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         // The repeated narrowing changed nothing, so it recorded nothing.
         AuditedRequestCheck.acceptUnchanged(ScmWorkspaceController.class, "updateGitLabRepositorySelection");
         assertThat(selectionChanges(workspace))
-                .extracting(ConnectionAudit::getDetail, ConnectionAudit::getActorAccountId)
+                .extracting(ConnectionAuditRows.Row::detail, ConnectionAuditRows.Row::actorAccountId)
                 .containsExactlyInAnyOrder(tuple("ALL → SELECTED", actor), tuple("SELECTED → ALL", actor));
     }
 
@@ -845,7 +841,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .getRepositorySelection())
                 .isEqualTo(RepositorySelection.SELECTED);
         assertThat(selectionChanges(administered))
-                .extracting(ConnectionAudit::getActorAccountId)
+                .extracting(ConnectionAuditRows.Row::actorAccountId)
                 .containsExactly(accountId(mentor));
     }
 
@@ -857,20 +853,20 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 "selection-github", "Selection GitHub", "selection-github", AccountType.ORG, gitHubOwner);
         ensureOwnerMembership(gitHub);
         seedGitHubAppConnection(gitHub);
-        Workspace paused = seedActiveGitLabWorkspace("selection-paused", 7601L);
+        Workspace disconnected = seedActiveGitLabWorkspace("selection-disconnected", 7601L);
         connectionService.transition(
                 connectionRepository
-                        .findActive(paused.getId(), IntegrationKind.GITLAB)
+                        .findActive(disconnected.getId(), IntegrationKind.GITLAB)
                         .orElseThrow(),
                 new ConnectionService.TransitionRequest(
-                        IntegrationState.SUSPENDED,
-                        "TEST_SUSPENDED",
+                        IntegrationState.UNINSTALLED,
+                        "TEST_DISCONNECTED",
                         "SYSTEM",
                         "selection-test",
                         UUID.randomUUID().toString(),
-                        "Paused"));
+                        "Disconnected"));
 
-        for (Workspace refused : List.of(gitHub, paused)) {
+        for (Workspace refused : List.of(gitHub, disconnected)) {
             webTestClient
                     .get()
                     .uri("/workspaces/{workspaceSlug}/repositories/selection", refused.getWorkspaceSlug())
@@ -1022,80 +1018,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .containsExactly(Objects.requireNonNull(repositoryId).toString());
         assertThat(kept(joined, joinedRoot)).isTrue();
         assertThat(stoppedProjectRemovals(administered))
-                .extracting(ConnectionAudit::getDetail, ConnectionAudit::getActorAccountId)
+                .extracting(ConnectionAuditRows.Row::detail, ConnectionAuditRows.Row::actorAccountId)
                 .containsExactly(tuple("stopped-administered/kept-project", accountId(mentor)));
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldRefuseToRemoveKeptProjectWorkWhenTheGitLabConnectionIsPaused() {
-        Workspace workspace = seedActiveGitLabWorkspace("stopped-paused", 7801L);
-        long root = stopKeptProject(workspace, 7801L);
-        long repositoryId = Objects.requireNonNull(itemRepository
-                .findByIdAndWorkspaceId(root, workspace.getId())
-                .orElseThrow()
-                .getSourceId());
-        Connection active = connectionRepository
-                .findActive(workspace.getId(), IntegrationKind.GITLAB)
-                .orElseThrow();
-        Connection paused = connectionService.transition(
-                active,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.SUSPENDED,
-                        "TEST_SUSPENDED",
-                        "SYSTEM",
-                        "stopped-project-test",
-                        UUID.randomUUID().toString(),
-                        "Paused"));
-        UUID receipt = listedReceipt(workspace, root);
-
-        ProblemDetail problem = webTestClient
-                .delete()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}",
-                        workspace.getWorkspaceSlug(),
-                        root,
-                        receipt)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody(ProblemDetail.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(problem).isNotNull();
-        assertThat(problem.getDetail()).contains("Resume the GitLab connection");
-        assertThat(kept(workspace, root)).isTrue();
-        assertThat(repositoryRepository.findById(repositoryId)).isPresent();
-        assertThat(listedReceipt(workspace, root)).isEqualTo(receipt);
-        assertThat(stoppedProjectRemovals(workspace)).isEmpty();
-
-        connectionService.transition(
-                paused,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.ACTIVE,
-                        "TEST_RESUMED",
-                        "SYSTEM",
-                        "stopped-project-test",
-                        UUID.randomUUID().toString(),
-                        "Resumed"));
-        webTestClient
-                .delete()
-                .uri(
-                        "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}?stopReceipt={stopReceipt}",
-                        workspace.getWorkspaceSlug(),
-                        root,
-                        receipt)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
-
-        assertThat(kept(workspace, root)).isFalse();
-        assertThat(repositoryRepository.findById(repositoryId)).isEmpty();
-        assertThat(stoppedProjectRemovals(workspace)).hasSize(1);
     }
 
     @Test
@@ -1212,33 +1136,20 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .stopReceipt();
     }
 
-    private List<ConnectionAudit> stoppedProjectRemovals(Workspace workspace) {
-        return connectionRepository
-                .findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        workspace.getId(), IntegrationKind.GITLAB, IntegrationState.ACTIVE)
-                .or(() -> connectionRepository.findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        workspace.getId(), IntegrationKind.GITLAB, IntegrationState.SUSPENDED))
-                .map(
-                        connection -> connectionAuditRepository
-                                .findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(
-                                        workspace.getId(), connection.getId())
-                                .stream()
-                                .filter(audit -> audit.getEventType().equals("STOPPED_PROJECT_WORK_REMOVED"))
-                                .toList())
-                .orElseThrow();
+    private List<ConnectionAuditRows.Row> stoppedProjectRemovals(Workspace workspace) {
+        return gitLabAudit(workspace, "STOPPED_PROJECT_WORK_REMOVED");
     }
 
-    private List<ConnectionAudit> selectionChanges(Workspace workspace) {
-        Long connectionId = connectionRepository
-                .findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-                        workspace.getId(), IntegrationKind.GITLAB, IntegrationState.ACTIVE)
+    private List<ConnectionAuditRows.Row> selectionChanges(Workspace workspace) {
+        return gitLabAudit(workspace, "PROJECT_SELECTION_CHANGED");
+    }
+
+    private List<ConnectionAuditRows.Row> gitLabAudit(Workspace workspace, String eventType) {
+        long connectionId = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getId();
-        return connectionAuditRepository
-                .findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(workspace.getId(), connectionId)
-                .stream()
-                .filter(audit -> audit.getEventType().equals("PROJECT_SELECTION_CHANGED"))
-                .toList();
+        return ConnectionAuditRows.of(jdbc, workspace.getId(), connectionId, eventType);
     }
 
     // GitLab creation follows every project of the group unless the creator selects projects.

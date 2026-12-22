@@ -190,7 +190,7 @@ class GitLabRouteAdmissionTest {
             assertNotAdmitted(4L, h -> {});
             assertNotAdmitted(WORKSPACE_ID, h -> h.remove(ProviderEvent.ROUTE_ORIGIN));
 
-            when(connection.getState()).thenReturn(IntegrationState.SUSPENDED);
+            when(connection.getState()).thenReturn(IntegrationState.UNINSTALLED);
             assertNotAdmitted(WORKSPACE_ID, h -> {});
             when(connectionCommands.findHeldConnection(WORKSPACE_ID, CONNECTION_ID))
                     .thenReturn(Optional.empty());
@@ -424,7 +424,7 @@ class GitLabRouteAdmissionTest {
             GitLabProjectResponse current = reported(PROJECT_A, GROUP + "/a");
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A)).thenReturn(Optional.of(current));
             // Active when the route is resolved, disconnected by the time the reported project would be stored.
-            when(connection.getState()).thenReturn(IntegrationState.ACTIVE, IntegrationState.SUSPENDED);
+            when(connection.getState()).thenReturn(IntegrationState.ACTIVE, IntegrationState.UNINSTALLED);
 
             assertProjectNotAdmitted(projectEvent("project_create", PROJECT_A, GROUP + "/a"));
             verify(projectSync, never()).persistProject(any(), any());
@@ -574,7 +574,7 @@ class GitLabRouteAdmissionTest {
 
         @Test
         void shouldWriteNothingOnceTheConnectionLeftActive() {
-            when(connection.getState()).thenReturn(IntegrationState.SUSPENDED);
+            when(connection.getState()).thenReturn(IntegrationState.UNINSTALLED);
 
             assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, GROUP + "/a")))
                     .isFalse();

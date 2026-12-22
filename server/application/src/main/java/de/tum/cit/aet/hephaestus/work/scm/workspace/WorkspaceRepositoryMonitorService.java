@@ -40,7 +40,6 @@ import io.micrometer.common.util.StringUtils;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -215,8 +214,7 @@ public class WorkspaceRepositoryMonitorService {
             boolean gitLab = connectionService
                     .findActiveProviderKind(workspace.getId())
                     .map(kind -> kind == IntegrationKind.GITLAB)
-                    .orElseGet(() -> connectionQueries.hasConnectionInState(
-                            workspace.getId(), IntegrationKind.GITLAB, IntegrationState.SUSPENDED));
+                    .orElse(false);
             if (gitLab) {
                 // Takes the GitLab lock, so a discovery that runs at the same time finishes first.
                 if (connectionService
@@ -315,11 +313,10 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     void withdrawExcludedRepository(Long workspaceId, Long monitorId) {
-        // A live GitLab connection, suspended too: its project on the same path is another repository, and is kept.
+        // The project of an active GitLab connection on the same path is another repository, and is kept.
         // An uninstalled one is history, and its workspace may monitor GitHub now.
-        boolean gitLab = EnumSet.of(IntegrationState.ACTIVE, IntegrationState.SUSPENDED).stream()
-                .anyMatch(state -> connectionQueries.hasConnectionInState(workspaceId, IntegrationKind.GITLAB, state));
-        if (gitLab) return;
+        if (connectionQueries.hasConnectionInState(workspaceId, IntegrationKind.GITLAB, IntegrationState.ACTIVE))
+            return;
         Workspace workspace = workspaceLocks
                 .lock(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));

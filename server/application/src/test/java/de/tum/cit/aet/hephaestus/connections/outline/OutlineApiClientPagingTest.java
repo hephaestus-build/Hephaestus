@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Install;
@@ -98,7 +98,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
 
     private static void assertStopsAfterFirstAttempt(OutlineApiClient client, AtomicInteger calls) {
         var access = mock(OutlineAccess.class);
-        var grant = new Grant(new IntegrationRef(IntegrationKind.OUTLINE, 42L, "team", 71L), SERVER_URL, 2L, 3L);
+        var grant = new Grant(42L, "team", SERVER_URL, new ConnectionGrant(71L, IntegrationKind.OUTLINE, 2L, 3L));
         var install = new Install(grant, Optional::empty);
         when(access.current(grant))
                 .thenAnswer(invocation -> calls.get() == 0 ? Optional.of(install) : Optional.empty());

@@ -62,7 +62,7 @@ export const HEALTH_LABEL: Record<ConnectionHealth, string> = {
 	HEALTHY: "Healthy",
 	DEGRADED: "Degraded",
 	FAILED: "Failed",
-	SUSPENDED: "Suspended",
+	DISCONNECTED: "Disconnected",
 };
 
 /**
@@ -91,7 +91,6 @@ export type ConnectionState = NonNullable<IntegrationCatalogEntry["connectionSta
 export const CONNECTION_STATE_LABEL: Record<ConnectionState, string> = {
 	PENDING: "finishing setup",
 	ACTIVE: "connected",
-	SUSPENDED: "suspended",
 	UNINSTALLED: "removed",
 };
 

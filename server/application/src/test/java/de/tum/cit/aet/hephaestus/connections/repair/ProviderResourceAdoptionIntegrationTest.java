@@ -22,8 +22,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
@@ -50,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.Webh
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabConnectionStrategy;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -106,9 +105,6 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
-
-    @Autowired
-    private ConnectionService connectionService;
 
     @Autowired
     private IntegrationAttentionService attention;
@@ -199,45 +195,6 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .getState())
                 .isEqualTo(IntegrationState.ACTIVE);
-    }
-
-    @Test
-    void shouldRepairALostOutlineSuspendWakeAndRetryItsLostFirstDelete() {
-        Wire provider = new Wire(IntegrationKind.OUTLINE);
-        Context context = context(provider.adapter);
-        Connection owner = owner(provider, false, false, IntegrationState.SUSPENDED);
-        // The state committed without a wake or an existing fence. The durable sweep discovers it.
-        assertThat(context.registrations().suspendedOutlineHooks())
-                .anyMatch(candidate -> candidate.connectionId() == owner.getId());
-        provider.deleteUnavailable = true;
-        context.dispatcher().reconcile();
-        List<UUID> pending =
-                references
-                        .findByWorkspaceIdAndConnection_Id(owner.getWorkspace().getId(), owner.getId())
-                        .stream()
-                        .map(ref -> ref.getRepair().getId())
-                        .toList();
-        created.addAll(pending);
-        assertThat(provider.accepted).isEmpty();
-        assertThat(provider.live).contains(provider.oldRemoteKey());
-        Connection fresh = adopt(context, provider, true, false);
-        provider.live.add(provider.freshRemoteKey());
-        provider.deleteUnavailable = false;
-        provider.terminal = true;
-        context.clock().now = context.clock().now.plusSeconds(61);
-        context.dispatcher().reconcile();
-        assertThat(provider.live).doesNotContain(provider.oldRemoteKey()).contains(provider.freshRemoteKey());
-        assertThat(connections.findById(fresh.getId()).orElseThrow().getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(pending)
-                .allSatisfy(id -> assertThat(rows.findById(id).orElseThrow().getState())
-                        .isEqualTo(ProviderResourceRepair.State.CONFIRMATION_REQUIRED));
-        assertThat(((ConnectionConfig.OutlineConfig) connections
-                                .findByIdAndWorkspaceId(
-                                        owner.getId(), owner.getWorkspace().getId())
-                                .orElseThrow()
-                                .getConfig())
-                        .webhookSubscriptionId())
-                .isNull();
     }
 
     @ParameterizedTest
@@ -381,13 +338,15 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IntegrationKind.class,
             names = {"GITLAB", "OUTLINE"})
-    void shouldRefuseALegacySuspendedIdentityBeforeTheFirstRepairSweep(IntegrationKind kind) {
+    void shouldRefuseTheIdentityOfARemovalThatNoRepairCapturedYet(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider.adapter);
-        owner(provider, false, false, IntegrationState.SUSPENDED);
+        Connection old = owner(provider, false, false, IntegrationState.UNINSTALLED);
+        requestTeardown(old, true);
         assertThatThrownBy(() -> adopt(context, provider, false, false)).isInstanceOf(ResponseStatusException.class);
         assertThat(provider.accepted).isEmpty();
         assertThat(adopt(context, provider, true, false).getState()).isEqualTo(IntegrationState.ACTIVE);
+        requestTeardown(old, false);
     }
 
     @ParameterizedTest
@@ -562,37 +521,6 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCaptureNoUntrackedRemovalWhenASuspendedOutlineConnectionReconnects() {
-        Wire provider = new Wire(IntegrationKind.OUTLINE);
-        Connection owner = owner(provider, false, false, IntegrationState.ACTIVE);
-        long workspace = owner.getWorkspace().getId();
-        connectionService.transition(
-                current(owner),
-                TransitionRequest.byAccount(
-                        IntegrationState.SUSPENDED,
-                        "SUSPEND",
-                        "ADMIN",
-                        null,
-                        "suspend-" + UUID.randomUUID(),
-                        "suspended before the credential was refused"));
-        List<UUID> captured = references.findByWorkspaceIdAndConnection_Id(workspace, owner.getId()).stream()
-                .map(reference -> reference.getRepair().getId())
-                .toList();
-        created.addAll(captured);
-        assertThat(current(owner).providerRepairWasCaptured()).isTrue();
-
-        Connection reconnected = connectionAdmin.createInlineConnection(
-                workspace, IntegrationKind.OUTLINE, provider.inline(owner, "restored-" + UUID.randomUUID()), null);
-
-        List<UUID> after = references.findByWorkspaceIdAndConnection_Id(workspace, owner.getId()).stream()
-                .map(reference -> reference.getRepair().getId())
-                .toList();
-        created.addAll(after);
-        assertThat(reconnected.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(captured).containsAll(after);
-    }
-
-    @Test
     void shouldWakeRemovalEvenWhileRegistrationDiscoveryKeepsFailing() {
         Wire provider = new Wire(IntegrationKind.OUTLINE);
         provider.terminal = true;
@@ -636,6 +564,16 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ProviderResourceRepair.State.CHECKING);
     }
 
+    /** Stores the request that a disconnect of an earlier release left without a repair row. */
+    private void requestTeardown(Connection connection, boolean requested) {
+        jdbc.update(
+                "UPDATE connection SET provider_teardown_requested_at = CASE WHEN ? THEN now() END"
+                        + " WHERE workspace_id = ? AND id = ?",
+                requested,
+                connection.getWorkspace().getId(),
+                connection.getId());
+    }
+
     private Connection current(Connection connection) {
         return connections
                 .findByIdAndWorkspaceId(
@@ -648,7 +586,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             Connection current = connections
                     .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
                     .orElseThrow();
-            context.registrations().requestRemoval(current, false);
+            context.registrations().requestRemoval(current);
             return references
                     .findByWorkspaceIdAndConnection_Id(owner.getWorkspace().getId(), owner.getId())
                     .stream()
@@ -699,6 +637,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 connections,
                 credentials,
                 factory.getBeanProvider(ProviderResourceAdapter.class),
+                mock(WorkspaceSummaryQuery.class),
                 clock);
         ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
         var transactionsAdvice = new TransactionInterceptor();

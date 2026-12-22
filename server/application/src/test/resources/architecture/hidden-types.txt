@@ -39,13 +39,12 @@ de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialProvider -
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubScmTokenSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
 de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealth -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
-de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x17
+de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x16
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectionSnapshots -> de.tum.cit.aet.hephaestus.connections.connection.Connection x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status.GitLabConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.connections.connection.Connection x6
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.connection.Connection x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x9
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
@@ -54,7 +53,7 @@ de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -
 de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabManualRepositoryMonitor -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
 de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelectionService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
-de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
+de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 
 # Connections has no interface with connections.connection.ConnectionCommands yet.
 de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands x5
@@ -64,7 +63,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission -> de
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands x4
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands x6
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands x5
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands x3
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands x5
 de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands x3
@@ -100,7 +98,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status.GitLabConnectionSyncStateP
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x10
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x4
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x6
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x1
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x60
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService$Registration -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig$GitLabConfig x5
@@ -151,14 +148,12 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.t
 de.tum.cit.aet.hephaestus.work.scm.privacy.ErasedNamespaces -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionLoginErasure x8
 
 # Connections has no interface with connections.connection.ConnectionMaintenanceQueries yet.
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries x3
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries x3
 
 # Connections has no interface with connections.connection.ConnectionMaintenanceQueries$InstallationSnapshot yet.
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries$InstallationSnapshot x10
 
 # Connections has no interface with connections.connection.ConnectionMaintenanceQueries$WebhookCleanupCandidate yet.
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries$WebhookCleanupCandidate x2
 
 # Connections has no interface with connections.connection.ConnectionMetadataQuery yet.
 de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorHandoff -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery x3
@@ -198,8 +193,6 @@ de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryIdentityLoo
 de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabRepositoryIdentityLookup -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService$BearerConnection x3
 
 # Connections has no interface with connections.connection.ConnectionService$CredentialFence yet.
-de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleService -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService$CredentialFence x6
-de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleService$Check -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService$CredentialFence x3
 
 # Connections has no interface with connections.connection.ConnectionService$OutlineSubscription yet.
 de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookMessageHandler -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionService$OutlineSubscription x3
@@ -224,11 +217,9 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService -> de
 
 # Connections has no interface with connections.repair.ProviderResourceRegistrations yet.
 de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations x5
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations x10
 
 # Connections has no interface with connections.repair.ProviderResourceRepairs yet.
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs x3
 
 # Connections has no interface with connections.oauth.OAuthStateService yet.
 de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService x3

@@ -292,7 +292,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         connectionRepository.saveAndFlush(replacement);
         saveBody(connectionId, COLLECTION_ID, "new body");
         assertThat(grant().ref()).isEqualTo(queued.ref());
-        assertThat(grant().lifecycleGeneration()).isGreaterThan(queued.lifecycleGeneration());
+        assertThat(grant().connection().lifecycleGeneration())
+                .isGreaterThan(queued.connection().lifecycleGeneration());
 
         scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE, docOneUpdate());
         scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE);
@@ -323,8 +324,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         verify(outlineApiClient).getDocumentInfo(SERVER_URL, "outline-token", DOC_ONE);
         verify(outlineApiClient, never()).getDocumentInfo(SERVER_URL, "replacement", DOC_ONE);
-        assertThat(grant().lifecycleGeneration()).isEqualTo(queued.lifecycleGeneration());
-        assertThat(grant().credentialsGeneration()).isGreaterThan(queued.credentialsGeneration());
+        assertThat(grant().connection().lifecycleGeneration())
+                .isEqualTo(queued.connection().lifecycleGeneration());
+        assertThat(grant().connection().credentialGeneration())
+                .isGreaterThan(queued.connection().credentialGeneration());
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("keep this body");
         assertThat(events.of(OutlineDocumentsErasedEvent.class, OutlineDocumentsErasedEvent::workspaceId, workspaceId))
                 .isEmpty();
@@ -545,7 +548,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         verify(outlineApiClient).exportDocument(SERVER_URL, "outline-token", DOC_ONE);
         verify(outlineApiClient, never()).exportDocument(SERVER_URL, "replacement", DOC_ONE);
-        assertThat(grant().credentialsGeneration()).isGreaterThan(queued.credentialsGeneration());
+        assertThat(grant().connection().credentialGeneration())
+                .isGreaterThan(queued.connection().credentialGeneration());
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("keep this body");
     }
 

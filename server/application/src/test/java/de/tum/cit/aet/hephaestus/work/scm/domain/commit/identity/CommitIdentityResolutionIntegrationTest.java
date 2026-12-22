@@ -707,7 +707,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             connections.transition(
                     previous,
                     new ConnectionService.TransitionRequest(
-                            IntegrationState.SUSPENDED, "SUSPEND", "SYSTEM", null, null, null));
+                            IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, null, null));
             provisionPat(workspaces.findById(scope).orElseThrow(), "other-connection", "new-test-token");
         }
         var replacement = activeScm.withToken(scope).orElseThrow();
@@ -1397,7 +1397,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         connections.transition(
                 original,
                 new ConnectionService.TransitionRequest(
-                        IntegrationState.SUSPENDED, "SUSPEND", "SYSTEM", null, null, null));
+                        IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, null, null));
         connections.provisionPatConnection(
                 workspace,
                 IntegrationKind.GITLAB,

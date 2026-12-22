@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Wire shape returned by the {@code GET /workspaces/{workspaceSlug}/connections}
- * list + by lifecycle endpoints (suspend, reactivate). Lightweight — no config, no
+ * list + by the lifecycle endpoint. Lightweight — no config, no
  * credentials, no audit.
  */
 public record ConnectionSummaryDTO(

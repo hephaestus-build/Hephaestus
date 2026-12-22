@@ -34,8 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       suspended that workspace first, so a writer that shares it then finds it inactive and locks no account row
  *       after it.
  *   <li>Connections and the rows below them come after, as {@code docs/contributor/transactions.mdx} lists them. A
- *       connection activation registers a namespace, which waits for the copy fence. So an admin connect, reconnect or
- *       resume, an OAuth completion and a GitHub installation wait for that fence before their first row
+ *       connection activation registers a namespace, which waits for the copy fence. So an admin connect or
+ *       reconnect, an OAuth completion and a GitHub installation wait for that fence before their first row
  *       ({@code SourceProviderNamespaces.holdBeforeConnection}). The bootstrap of a default workspace also does.
  * </ol>
  *

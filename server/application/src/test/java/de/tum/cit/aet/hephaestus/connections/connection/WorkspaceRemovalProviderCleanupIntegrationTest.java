@@ -164,8 +164,8 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         long firstProject = projectId();
         long secondProject = projectId();
         Connection first = gitLabConnection(workspace, Map.of(firstProject, 41L));
-        // A workspace has one active source connection; a suspended one is removed all the same.
-        Connection second = gitLabConnection(workspace, Map.of(secondProject, 42L), IntegrationState.SUSPENDED);
+        // A workspace has one active source connection; a pending one is removed all the same.
+        Connection second = gitLabConnection(workspace, Map.of(secondProject, 42L), IntegrationState.PENDING);
         var asked = new AtomicInteger();
 
         // The reason holds for the first connection the removal reaches, and then ends, as a reopening ends it.
@@ -174,7 +174,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         assertThat(asked).hasValue(2);
         boolean firstKept = !"UNINSTALLED".equals(stateOf(first));
         assertThat(stateOf(firstKept ? second : first)).isEqualTo("UNINSTALLED");
-        assertThat(stateOf(firstKept ? first : second)).isEqualTo(firstKept ? "ACTIVE" : "SUSPENDED");
+        assertThat(stateOf(firstKept ? first : second)).isEqualTo(firstKept ? "ACTIVE" : "PENDING");
         Connection kept = firstKept ? first : second;
         long keptProject = firstKept ? firstProject : secondProject;
         assertThat(credentialKept(kept)).isTrue();

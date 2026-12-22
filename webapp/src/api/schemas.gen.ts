@@ -2295,13 +2295,13 @@ export const ConnectionDetailSchema = {
 
 export const ConnectionHealthSchema = {
 	type: "string",
-	enum: ["PENDING", "HEALTHY", "DEGRADED", "FAILED", "SUSPENDED"],
+	enum: ["PENDING", "HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
 } as const;
 
 export const ConnectionSummarySchema = {
 	type: "object",
 	description:
-		"Wire shape returned by the <code>GET /workspaces/{workspaceSlug</code>/connections}\n list + by lifecycle endpoints (suspend, reactivate). Lightweight — no config, no\n credentials, no audit.",
+		"Wire shape returned by the <code>GET /workspaces/{workspaceSlug</code>/connections}\n list + by the lifecycle endpoint. Lightweight — no config, no\n credentials, no audit.",
 	properties: {
 		attentionProblem: {
 			$ref: "#/components/schemas/IntegrationAttentionChangedEventProblem",
@@ -7176,7 +7176,7 @@ export const IntegrationKindSchema = {
 
 export const IntegrationStateSchema = {
 	type: "string",
-	enum: ["PENDING", "ACTIVE", "SUSPENDED", "UNINSTALLED"],
+	enum: ["PENDING", "ACTIVE", "UNINSTALLED"],
 } as const;
 
 export const IntroducedBasisSchema = {
@@ -20022,11 +20022,6 @@ export const SlackUserWorkspacePreferencesSchema = {
 		channelMessagesAllowed: {
 			type: "boolean",
 		},
-		paused: {
-			type: "boolean",
-			description:
-				"whether an admin paused the workspace's Slack connection; a paused workspace is listed only while the\n     person holds a personal context grant there, so the screen can turn it off",
-		},
 		personalContext: {
 			$ref: "#/components/schemas/SlackPersonalContext",
 		},
@@ -20049,7 +20044,6 @@ export const SlackUserWorkspacePreferencesSchema = {
 		},
 	},
 	required: [
-		"paused",
 		"personalContext",
 		"slackAccountConnected",
 		"slackTeamId",
@@ -22178,7 +22172,7 @@ export const UpdateConnectionStatusRequestSchema = {
 		},
 		state: {
 			$ref: "#/components/schemas/IntegrationState",
-			description: "Target lifecycle state. Admin-settable: ACTIVE, SUSPENDED, UNINSTALLED.",
+			description: "Target lifecycle state. Admin-settable: ACTIVE, UNINSTALLED.",
 		},
 	},
 	required: ["state"],

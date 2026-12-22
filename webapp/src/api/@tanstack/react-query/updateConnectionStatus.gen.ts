@@ -11,11 +11,11 @@ import type {
 } from "../../types.gen.js";
 
 /**
- * Resource-oriented lifecycle transition: <code>ACTIVE</code> (reactivate), <code>SUSPENDED</code>
- * (suspend), or <code>UNINSTALLED</code> (disconnect).
+ * Resource-oriented lifecycle transition: <code>ACTIVE</code> (reactivate)
+ * or <code>UNINSTALLED</code> (disconnect).
  *
- * Resource-oriented lifecycle transition: <code>ACTIVE</code> (reactivate), <code>SUSPENDED</code>
- * (suspend), or <code>UNINSTALLED</code> (disconnect). Disconnecting erases the integration's mirrored
+ * Resource-oriented lifecycle transition: <code>ACTIVE</code> (reactivate)
+ * or <code>UNINSTALLED</code> (disconnect). Disconnecting erases the integration's mirrored
  * data and then, best effort, removes what it installed at the provider; if the erase fails, the
  * connection is left unchanged. <code>PENDING</code> is internal to the OAuth handshake and rejected as
  * a bad request; illegal transitions surface as 409 via the state machine.

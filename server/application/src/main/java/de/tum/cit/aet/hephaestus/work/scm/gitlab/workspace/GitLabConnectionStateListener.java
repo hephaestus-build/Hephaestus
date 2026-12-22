@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,8 +13,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Reacts to a GitLab {@link de.tum.cit.aet.hephaestus.connections.connection.Connection} crossing
- * the ACTIVE boundary (published by {@code ConnectionService.transition}) — the direct SCM analogue of
+ * Reacts to a GitLab {@link de.tum.cit.aet.hephaestus.connections.connection.Connection} becoming
+ * ACTIVE (published by {@code ConnectionService.transition}) — the direct SCM analogue of
  * {@code OutlineConnectionStateListener}.
  *
  * <p><b>Activation</b> drives the connect-time initial sync off the {@code Activated} AFTER_COMMIT event
@@ -26,11 +25,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * falling to an unrecorded body. {@code initializeAsync} confirms the provider inbox scope consumer for the discovered
  * repositories before it registers the webhook, and runs the full sync after both.
  *
- * <p>Deactivation is durable. Suspended connections lose their upstream group hook under the lifecycle lock;
- * disconnected connections use {@code ProviderTeardown}. A periodic reconcile repairs missing deactivation events.
- *
- * <p>Activation dispatches initialization to the monitoring executor. Deactivation runs through the event
- * publication registry, so a failed removal remains pending and is retried.
+ * <p>A disconnect needs no listener: {@code ConnectionService#disconnect} captures the hooks, and
+ * {@code ProviderTeardown} removes them.
  */
 @Component
 @ConditionalOnServerRole
@@ -40,12 +36,9 @@ public class GitLabConnectionStateListener {
     private static final Logger log = LoggerFactory.getLogger(GitLabConnectionStateListener.class);
 
     private final GitLabWorkspaceInitializationService initService;
-    private final GitLabSuspendedWebhookCleanup cleanup;
 
-    public GitLabConnectionStateListener(
-            GitLabWorkspaceInitializationService initService, GitLabSuspendedWebhookCleanup cleanup) {
+    public GitLabConnectionStateListener(GitLabWorkspaceInitializationService initService) {
         this.initService = initService;
-        this.cleanup = cleanup;
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -65,13 +58,5 @@ public class GitLabConnectionStateListener {
                     event.workspaceId(),
                     e.toString());
         }
-    }
-
-    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void onDeactivated(ConnectionLifecycleEvent.Deactivated event) {
-        if (event.kind() != IntegrationKind.GITLAB) {
-            return;
-        }
-        cleanup.remove(event.workspaceId(), event.connectionId());
     }
 }

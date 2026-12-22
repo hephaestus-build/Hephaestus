@@ -35,16 +35,20 @@ public interface OAuthStateService {
      *
      * <p>{@code actorAccountId} is the authenticated account id of the user that initiated the OAuth
      * flow; {@code null} for tokens issued via the no-actor overload.
+     *
+     * <p>{@code connectionId} is the connection that the person reconnects, {@code null} for a first connection.
+     * {@code lifecycleGeneration} belongs to it, or without one it is the sum over the workspace's connections of the
+     * kind. Each state change raises it, so a changed value means that the workspace moved on after the person started.
      */
     record StateBinding(
             long workspaceId,
             IntegrationKind kind,
             Instant issuedAt,
             @Nullable Long actorAccountId,
-            long connectionId,
+            @Nullable Long connectionId,
             long lifecycleGeneration) {
         public StateBinding(long workspaceId, IntegrationKind kind, Instant issuedAt, @Nullable Long actorAccountId) {
-            this(workspaceId, kind, issuedAt, actorAccountId, 0, 0);
+            this(workspaceId, kind, issuedAt, actorAccountId, null, 0);
         }
         /** Convenience constructor that defaults actorAccountId to null. */
         public StateBinding(long workspaceId, IntegrationKind kind, Instant issuedAt) {

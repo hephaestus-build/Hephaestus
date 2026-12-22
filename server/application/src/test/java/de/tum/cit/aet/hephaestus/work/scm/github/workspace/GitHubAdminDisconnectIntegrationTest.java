@@ -141,32 +141,10 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepAnAdminsSuspensionWhenTheServerRestarts() {
+    void shouldBindNoWorkspaceWhileAnAdminsDisconnectHolds() {
         var installation = installation();
         var connection = connectedByAPerson(installation);
-        service.transition(connection, byAdmin(IntegrationState.SUSPENDED, "SUSPEND"));
-        String renamed = "renamed-" + installation.accountId();
-
-        restart(new Installation(installation.id(), installation.accountId(), renamed));
-
-        assertThat(state(connection)).isEqualTo(IntegrationState.SUSPENDED);
-        assertThat(workspace(connection))
-                .as("the workspace still follows the account")
-                .extracting(Workspace::getRepositorySelection, Workspace::getAccountLogin)
-                .containsExactly(RepositorySelection.SELECTED, renamed);
-        assertThat(jdbc.queryForObject(
-                        "SELECT o.login FROM workspace w JOIN organization o ON o.id = w.organization_id WHERE w.id = ?",
-                        String.class,
-                        connection.getWorkspace().getId()))
-                .isEqualTo(renamed);
-        assertThat(reload(connection).getDisplayName()).isEqualTo(renamed);
-    }
-
-    @Test
-    void shouldBindNoWorkspaceWhileAnAdminsSuspensionHolds() {
-        var installation = installation();
-        var connection = connectedByAPerson(installation);
-        end(connection, IntegrationState.SUSPENDED);
+        disconnect(connection);
 
         assertThat(provisioning.createOrUpdateFromInstallation(
                         installation.id(),
@@ -177,35 +155,38 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                         RepositorySelection.SELECTED))
                 .as("a returned workspace starts a synchronization")
                 .isNull();
+        // A pending removal refuses the bind first. Without it, the state of the connection has to refuse it.
+        releaseRemoval(connection);
         assertThatThrownBy(
                         () -> service.transition(reload(connection), byAdmin(IntegrationState.ACTIVE, "INSTALL_BIND")))
-                .as("an admin's suspension that commits after the check of the row")
+                .as("an admin's disconnect that commits after the check of the row")
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(state(connection)).isEqualTo(IntegrationState.SUSPENDED);
+        assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
     }
 
     @ParameterizedTest
     @EnumSource(
             value = IntegrationKind.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldLeaveTheWorkspaceToItsActiveConnectionWhenTheServerRestartsWithASuspendedInstallation(
+    void shouldLeaveTheWorkspaceToItsActiveConnectionWhenTheServerRestartsWithADisconnectedInstallation(
             IntegrationKind current) {
         var earlier = installation();
-        var suspended = connectedByAPerson(earlier);
-        end(suspended, IntegrationState.SUSPENDED);
+        var ended = connectedByAPerson(earlier);
+        disconnect(ended);
+        releaseRemoval(ended);
         var connected = current == IntegrationKind.GITHUB
-                ? connect(suspended.getWorkspace(), installation())
-                : connectGitLab(suspended.getWorkspace());
-        var before = workspace(suspended);
+                ? connect(ended.getWorkspace(), installation())
+                : connectGitLab(ended.getWorkspace());
+        var before = workspace(ended);
 
         restart(new Installation(earlier.id(), earlier.accountId(), "renamed-" + earlier.accountId()));
 
         assertThat(state(connected)).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(state(suspended)).isEqualTo(IntegrationState.SUSPENDED);
-        assertThat(workspace(suspended))
+        assertThat(state(ended)).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(workspace(ended))
                 .extracting(Workspace::getAccountLogin, Workspace::getRepositorySelection)
                 .containsExactly(before.getAccountLogin(), before.getRepositorySelection());
-        assertThat(workspace(suspended).getOrganizationId()).isNull();
+        assertThat(workspace(ended).getOrganizationId()).isNull();
     }
 
     @Test
@@ -243,36 +224,6 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFollowTheAccountButStaySuspendedWhenGitHubRenamesItDuringAnAdminsSuspension() {
-        var installation = installation();
-        var connection = connectedByAPerson(installation);
-        end(connection, IntegrationState.SUSPENDED);
-        String renamed = "renamed-" + installation.accountId();
-
-        lifecycle.updateRepositorySelection(installation.id(), RepositorySelection.SELECTED);
-        lifecycle.handleAccountRename(installation.id(), installation.login(), renamed, Instant.now());
-
-        assertThat(workspace(connection))
-                .extracting(Workspace::getRepositorySelection, Workspace::getAccountLogin)
-                .containsExactly(RepositorySelection.SELECTED, renamed);
-        assertThat(state(connection)).isEqualTo(IntegrationState.SUSPENDED);
-    }
-
-    @Test
-    void shouldStayPausedAfterTheAdminResumesWhenGitHubSuspendedTheInstallationMeanwhile() {
-        var installation = installation();
-        var connection = connectedByAPerson(installation);
-        end(connection, IntegrationState.SUSPENDED);
-
-        lifecycle.suspendForInstallation(installation.id());
-        service.transition(reload(connection), byAdmin(IntegrationState.ACTIVE, "REACTIVATE"));
-        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-
-        lifecycle.resumeForInstallation(installation.id());
-        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-    }
-
-    @Test
     void shouldKeepThePauseWhenGitHubSuspendsTheInstallationDuringTheServerStart() {
         var installation = installation();
         var connection = connectedByAPerson(installation);
@@ -285,23 +236,19 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationState.class,
-            names = {"UNINSTALLED", "SUSPENDED"})
-    void shouldReleaseGitHubsPauseButStayEndedWhenGitHubUnsuspendsAnInstallationThatAnAdminEnded(
-            IntegrationState ended) {
+    @Test
+    void shouldReleaseGitHubsPauseButStayEndedWhenGitHubUnsuspendsAnInstallationThatAnAdminEnded() {
         var installation = installation();
         var connection = connectedByAPerson(installation);
         lifecycle.suspendForInstallation(installation.id());
-        end(connection, ended);
+        disconnect(connection);
 
         assertThat(lifecycle.resumeForInstallation(installation.id()))
                 .as("nothing to synchronize")
                 .isEmpty();
 
         assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(state(connection)).isEqualTo(ended);
+        assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
     }
 
     @Test
@@ -318,17 +265,13 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationState.class,
-            names = {"ACTIVE", "SUSPENDED"})
-    void shouldKeepThePauseOfTheCurrentInstallationWhenGitHubReportsTheDisconnectedOneAsActive(IntegrationState state) {
+    @Test
+    void shouldKeepThePauseOfTheCurrentInstallationWhenGitHubReportsTheDisconnectedOneAsActive() {
         var earlier = installation();
         var disconnected = connectedByAPerson(earlier);
         disconnect(disconnected);
         var current = installation();
-        var connected = connect(disconnected.getWorkspace(), current);
-        if (state == IntegrationState.SUSPENDED) end(connected, state);
+        connect(disconnected.getWorkspace(), current);
         lifecycle.suspendForInstallation(current.id());
 
         lifecycle.resumeForInstallation(earlier.id());
@@ -341,16 +284,16 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReleaseButNotRepeatGitHubsPauseWhileGitLabIsActive() {
         var installation = installation();
-        var suspended = connectedByAPerson(installation);
-        end(suspended, IntegrationState.SUSPENDED);
+        var ended = connectedByAPerson(installation);
         lifecycle.suspendForInstallation(installation.id());
-        connectGitLab(suspended.getWorkspace());
+        disconnect(ended);
+        connectGitLab(ended.getWorkspace());
 
         lifecycle.resumeForInstallation(installation.id());
-        assertThat(workspace(suspended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(workspace(ended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
 
         lifecycle.suspendForInstallation(installation.id());
-        assertThat(workspace(suspended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(workspace(ended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
     /** {@code boundBefore}: the history then already holds the bind, so the transition alone would report success. */
@@ -516,12 +459,6 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     private void disconnect(Connection connection) {
         service.disconnect(reload(connection), byAdmin(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy);
-    }
-
-    /** An admin disconnects or suspends the connection. */
-    private void end(Connection connection, IntegrationState ended) {
-        if (ended == IntegrationState.UNINSTALLED) disconnect(connection);
-        else service.transition(reload(connection), byAdmin(ended, "SUSPEND"));
     }
 
     private Workspace workspace(Connection connection) {
