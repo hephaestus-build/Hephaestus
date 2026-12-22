@@ -42,18 +42,18 @@ class ConnectionPendingRemovalMigrationTest {
                   (978901,'pending-a','A','pending-a','ORG','ACTIVE'),
                   (978902,'pending-b','B','pending-b','ORG','ACTIVE');
                 INSERT INTO connection(id,workspace_id,kind,instance_key,state,config) VALUES
-                  (978911,978901,'GITHUB','a','ACTIVE','{}'),
-                  (978912,978901,'SLACK',NULL,'PENDING','{}'),
-                  (978914,978902,'GITHUB',NULL,'PENDING','{}'),
-                  (978915,978902,'SLACK','e','UNINSTALLED','{}'),
-                  (978916,978902,'OUTLINE',NULL,'PENDING','{}');
+                  (978911,978901,'GITHUB','a','ACTIVE','{"type":"GITHUB_PAT"}'),
+                  (978912,978901,'SLACK',NULL,'PENDING','{"type":"SLACK"}'),
+                  (978914,978902,'GITHUB',NULL,'PENDING','{"type":"GITHUB_PAT"}'),
+                  (978915,978902,'SLACK','e','UNINSTALLED','{"type":"SLACK","teamId":"e"}'),
+                  (978916,978902,'OUTLINE',NULL,'PENDING','{"type":"OUTLINE"}');
                 INSERT INTO connection(id,workspace_id,kind,state,config,credentials_encrypted,credentials_alg,
                                        credentials_key_version)
-                  VALUES (978913,978902,'SLACK','PENDING','{}','x','AES-GCM',1);
+                  VALUES (978913,978902,'SLACK','PENDING','{"type":"SLACK"}','x','AES-GCM',1);
                 INSERT INTO connection(id,workspace_id,kind,instance_key,state,config,provider_teardown_requested_at,
                                        lifecycle_generation,credentials_generation,provider_repair_capture_generation)
-                  VALUES (978918,978901,'OUTLINE','captured','UNINSTALLED','{}',now(),2,5,5),
-                         (978919,978901,'OUTLINE','not-captured','UNINSTALLED','{}',now(),2,5,NULL);
+                  VALUES (978918,978901,'OUTLINE','captured','UNINSTALLED','{"type":"OUTLINE"}',now(),2,5,5),
+                         (978919,978901,'OUTLINE','not-captured','UNINSTALLED','{"type":"OUTLINE"}',now(),2,5,NULL);
                 INSERT INTO connection_audit(connection_id,workspace_id,event_type,from_state,to_state,actor_kind)
                   VALUES (978911,978901,'INSTALL_BIND','PENDING','ACTIVE','SYSTEM'),
                          (978914,978902,'NOTE','PENDING','PENDING','ADMIN');
@@ -117,7 +117,7 @@ class ConnectionPendingRemovalMigrationTest {
         PracticeMigrationFixture.execute(
                 owner,
                 "INSERT INTO connection(id,workspace_id,kind,state,config)"
-                        + " VALUES (978917,978901,'OUTLINE','PENDING','{}')");
+                        + " VALUES (978917,978901,'OUTLINE','PENDING','{\"type\":\"OUTLINE\"}')");
     }
 
     private static Liquibase liquibase(TestDatabase owner) throws Exception {

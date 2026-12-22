@@ -50,19 +50,19 @@ class SourceControlConnectionUniquenessDatabaseTest {
     }
 
     private static String gitHub(String state) {
-        return connection("GITHUB", "500", state, "{\"type\":\"GITHUB_APP\",\"installationId\":500}");
+        return connection("GITHUB", "500", state, "https://github.com", "github_installation_id", 500, "GITHUB_APP");
     }
 
     private static String gitLab(String state) {
-        return connection(
-                "GITLAB",
-                "https://gitlab.example.test",
-                state,
-                "{\"type\":\"GITLAB\",\"serverUrl\":\"https://gitlab.example.test\",\"gitlabGroupId\":7}");
+        String server = "https://gitlab.example.test";
+        return connection("GITLAB", server, state, server, "gitlab_group_id", 7, "GITLAB");
     }
 
-    private static String connection(String kind, String instanceKey, String state, String config) {
-        return "INSERT INTO connection (workspace_id, kind, instance_key, state, config) VALUES (995001, '" + kind
-                + "', '" + instanceKey + "', '" + state + "', '" + config + "');";
+    private static String connection(
+            String kind, String instanceKey, String state, String server, String idColumn, long id, String mode) {
+        return "INSERT INTO connection (workspace_id, kind, instance_key, state, server_url, origin, " + idColumn
+                + ", config) VALUES (995001, '" + kind + "', '" + instanceKey + "', '" + state + "', '" + server
+                + "', '"
+                + server + "', " + id + ", '{\"mode\":\"" + mode + "\"}');";
     }
 }

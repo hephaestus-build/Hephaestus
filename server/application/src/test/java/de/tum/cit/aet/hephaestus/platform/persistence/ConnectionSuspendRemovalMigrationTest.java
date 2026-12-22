@@ -57,11 +57,11 @@ class ConnectionSuspendRemovalMigrationTest {
                   (979901,'suspend-a','A','suspend-a','ORG','ACTIVE'),
                   (979902,'suspend-b','B','suspend-b','ORG','ACTIVE');
                 INSERT INTO connection(id,workspace_id,kind,instance_key,state,config) VALUES
-                  (979911,979901,'GITHUB','a','ACTIVE','{}'),
-                  (979912,979901,'SLACK','b','SUSPENDED','{}'),
-                  (979913,979902,'OUTLINE','c','SUSPENDED','{}'),
-                  (979914,979902,'GITHUB','d','PENDING','{}'),
-                  (979915,979902,'SLACK','e','UNINSTALLED','{}');
+                  (979911,979901,'GITHUB','a','ACTIVE','{"type":"GITHUB_PAT"}'),
+                  (979912,979901,'SLACK','b','SUSPENDED','{"type":"SLACK","teamId":"b"}'),
+                  (979913,979902,'OUTLINE','c','SUSPENDED','{"type":"OUTLINE"}'),
+                  (979914,979902,'GITHUB','d','PENDING','{"type":"GITHUB_PAT"}'),
+                  (979915,979902,'SLACK','e','UNINSTALLED','{"type":"SLACK","teamId":"e"}');
                 INSERT INTO connection_audit(connection_id,workspace_id,event_type,from_state,to_state,actor_kind)
                   VALUES (979912,979901,'SUSPEND','ACTIVE','SUSPENDED','ADMIN');
                 INSERT INTO event_publication(id,listener_id,event_type,serialized_event,publication_date) VALUES

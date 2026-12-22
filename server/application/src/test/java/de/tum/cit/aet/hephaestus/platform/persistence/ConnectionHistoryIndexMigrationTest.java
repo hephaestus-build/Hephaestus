@@ -30,7 +30,7 @@ class ConnectionHistoryIndexMigrationTest {
                 INSERT INTO workspace(id,slug,display_name,account_login,account_type,status) VALUES
                   (977901,'history-a','A','history-a','ORG','ACTIVE');
                 INSERT INTO connection(id,workspace_id,kind,instance_key,state,config) VALUES
-                  (977911,977901,'GITHUB','a','ACTIVE','{}');
+                  (977911,977901,'GITHUB','a','ACTIVE','{"type":"GITHUB_PAT"}');
                 """);
         event(owner, "'delivery'");
         event(owner, "NULL");
