@@ -1073,7 +1073,8 @@ action does not persist configuration-cache entries across jobs.
 A pull request outside the [light tier](#light-tier-for-stacked-layers) and the [draft tier](#draft-tier) uses the **fast tier**.
 A merge group, a push and a dispatch also enable the **queue tier**.
 `detect-changes` publishes the decision once as `queue-tier`, and each queue-tier job adds it to its path condition.
-A same-repository pull request leaves the numbered integration shards and the database tests to the merge group ([Server suites on pull requests](#server-suites-on-pull-requests)).
+A same-repository pull request leaves the numbered integration shards to the merge group.
+It also leaves the database tests there, unless it changes a repository or a migration ([Server suites on pull requests](#server-suites-on-pull-requests)).
 
 The table lists eligible jobs. Path filters and event guards still select which jobs run.
 
@@ -1196,7 +1197,8 @@ A fork server pull request runs the numbered shards on each push. The merge grou
 ### Server suites on pull requests
 
 A same-repository server pull request runs Unit, Architecture and `review`.
-It leaves the numbered integration shards and the database tests to its merge group, which runs them on the merged result.
+It leaves the numbered integration shards to its merge group, which runs them on the merged result.
+It also leaves the database tests there, unless it changes a repository or a migration.
 A failing class removes the entry from the queue, and the failure comment links the run.
 Fix the failure and queue the pull request again.
 
@@ -1212,7 +1214,8 @@ The job does not run when these classes take more than 15 minutes of recorded ti
 Such a wide change is usually a move, and its merge group runs every class.
 
 **Database migrations** runs when the pull request changes a Spring Data repository.
-This includes query interfaces that use Spring Data's `Repository` type under a different name.
+The Spring Data type in the source decides, not the file name.
+Thus, a query interface with another name counts, and an entity named `Repository` does not.
 It also runs for a changed fragment implementation (`*Impl`) whose interface a repository extends.
 A database test slice builds every repository with its fragments.
 A fragment that needs a bean outside the slice stops the slice from starting.

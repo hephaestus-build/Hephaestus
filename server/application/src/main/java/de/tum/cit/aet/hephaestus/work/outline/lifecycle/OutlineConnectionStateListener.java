@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
@@ -82,7 +83,10 @@ public class OutlineConnectionStateListener {
                     handle -> {
                         // INITIAL, threaded through: a mirror being populated for the first time must not infer
                         // upstream deletions from its own half-filled state (parity with the SCM initial syncs).
-                        syncScheduler.syncWorkspaceNow(event.workspaceId(), handle, SyncJobType.INITIAL);
+                        syncScheduler.syncWorkspaceNow(
+                                new IntegrationRef(event.kind(), event.workspaceId(), null, event.connectionId()),
+                                handle,
+                                SyncJobType.INITIAL);
                         // Cancelling the initial connect-time sync must record CANCELLED, not SUCCEEDED — mirror the
                         // reportCancelled tail every other Outline entry point (catchUp/syncAllNow/runner) already has.
                         if (handle.isCancellationRequested()) {

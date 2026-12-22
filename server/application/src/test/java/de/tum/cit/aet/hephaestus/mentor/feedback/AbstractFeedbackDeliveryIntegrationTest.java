@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -499,6 +500,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
         final Map<UUID, String> physical = new HashMap<>();
         final Map<UUID, String> markers = new HashMap<>();
+
+        /** One class stands in for both writers here, so it names one of their two actions. */
+        @Override
+        public Capability capability() {
+            return Capability.FEEDBACK_DELIVERY;
+        }
 
         @Override
         public IntegrationKind kind() {

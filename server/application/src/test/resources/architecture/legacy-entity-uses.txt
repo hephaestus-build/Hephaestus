@@ -18,7 +18,6 @@ de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs 
 de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x9
 de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
-de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAdminService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
 de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission -> de.tum.cit.aet.hephaestus.connections.connection.Connection x6
 de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission$Context -> de.tum.cit.aet.hephaestus.connections.connection.Connection x3
 de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProjector -> de.tum.cit.aet.hephaestus.connections.connection.Connection x6
@@ -26,8 +25,6 @@ de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver ->
 de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x3
 de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
 de.tum.cit.aet.hephaestus.work.outline.status.OutlineConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
-de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler -> de.tum.cit.aet.hephaestus.connections.connection.Connection x2
-de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
 de.tum.cit.aet.hephaestus.work.scm.context.MergeReadinessContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
 de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1

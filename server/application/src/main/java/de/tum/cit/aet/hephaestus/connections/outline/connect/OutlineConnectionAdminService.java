@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient.Out
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineTokenClient;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
@@ -36,16 +35,19 @@ public class OutlineConnectionAdminService {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionAdminService.class);
 
+    private final OutlineConnectionResolver resolver;
     private final ConnectionService connectionService;
     private final ConnectionCommands connectionCommands;
     private final OutlineTokenClient apiClient;
     private final TransactionTemplate transactionTemplate;
 
     public OutlineConnectionAdminService(
+            OutlineConnectionResolver resolver,
             ConnectionService connectionService,
             ConnectionCommands connectionCommands,
             OutlineTokenClient apiClient,
             TransactionTemplate transactionTemplate) {
+        this.resolver = resolver;
         this.connectionService = connectionService;
         this.connectionCommands = connectionCommands;
         this.apiClient = apiClient;
@@ -59,7 +61,7 @@ public class OutlineConnectionAdminService {
      * write, outside its transaction, because the check calls Outline.
      */
     public OutlineTokenStatusDTO replaceToken(long workspaceId, String token, long actorAccountId) {
-        Connection connection = requireActiveConnection(workspaceId);
+        Connection connection = resolver.requireActiveConnection(workspaceId);
         String serverUrl =
                 Objects.requireNonNull(((ConnectionConfig.OutlineConfig) connection.getConfig()).serverUrl());
         OutlineIdentity identity;
@@ -118,16 +120,12 @@ public class OutlineConnectionAdminService {
      * An outage or a rate limit says nothing about the token, so it stays an error.
      */
     public OutlineTokenStatusDTO tokenStatus(long workspaceId) {
-        Connection connection = requireActiveConnection(workspaceId);
-        ConnectionConfig.OutlineConfig config = (ConnectionConfig.OutlineConfig) connection.getConfig();
-        String serverUrl = Objects.requireNonNull(config.serverUrl(), "Outline connection must have a server URL");
-        String token = connectionService
-                .findActiveBearerToken(workspaceId, IntegrationKind.OUTLINE)
-                .map(BearerToken::token)
-                // A disconnect after the read above removes the key. Outline refused nothing.
-                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
+        var install = resolver.require(workspaceId);
+        String serverUrl = install.serverUrl();
+        // A disconnect after the read above removes the key. That is not a refusal by Outline.
+        String token = install.requireToken();
         try {
-            apiClient.validateToken(serverUrl, token);
+            install.grant().call(resolver, () -> apiClient.validateToken(serverUrl, token));
         } catch (OutlineApiException e) {
             if (!refusesToken(e)) {
                 throw e;
@@ -135,7 +133,7 @@ public class OutlineConnectionAdminService {
             log.debug("outline.admin: token probe rejected for workspaceId={}: {}", workspaceId, e.toString());
             return new OutlineTokenStatusDTO(false, null, null, null, null);
         }
-        return acceptedTokenStatus(workspaceId, serverUrl, token);
+        return install.grant().call(resolver, () -> acceptedTokenStatus(workspaceId, serverUrl, token));
     }
 
     private static boolean refusesToken(OutlineApiException e) {
@@ -160,10 +158,5 @@ public class OutlineConnectionAdminService {
                     e.toString());
             return new OutlineTokenStatusDTO(true, null, null, null, null);
         }
-    }
-
-    /** The workspace's ACTIVE Outline connection, or a 404 when not connected — see {@link OutlineConnectionResolver}. */
-    private Connection requireActiveConnection(long workspaceId) {
-        return OutlineConnectionResolver.requireActiveConnection(connectionService, workspaceId);
     }
 }

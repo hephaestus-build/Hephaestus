@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
@@ -12,21 +15,27 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 public class OutlineDocumentEventRecorder {
     private final ItemIndexService items;
 
-    public OutlineDocumentEventRecorder(ItemIndexService items) {
+    private final OutlineAccess access;
+
+    public OutlineDocumentEventRecorder(ItemIndexService items, OutlineAccess access) {
+        this.access = access;
         this.items = items;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<UUID> record(
-            long workspaceId,
+            Grant grant,
             @Nullable OutlineDocumentSnapshot document,
             @Nullable String outlineEventName,
             Instant occurredAt,
@@ -42,7 +51,8 @@ public class OutlineDocumentEventRecorder {
             case "documents.archive" -> DocumentEvents.ARCHIVED;
             default -> null;
         };
-        if (event == null) return Optional.empty();
+        if (event == null || !access.hold(grant)) return Optional.empty();
+        long workspaceId = grant.workspaceId();
         if (!DeliveryInbox.claim("outline.document.event." + document.id())) return Optional.empty();
         var item = items.upsert(new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null, null));
         var version = DocumentEvents.version(
