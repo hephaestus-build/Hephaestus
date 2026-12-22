@@ -172,7 +172,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         assertThat(receipt.externalRef()).isNull();
 
         // Same workspace, provider, instance key and origin. Only the connection row changed.
-        when(deliveryConnections.findActive(WORKSPACE, manifest().kind())).thenReturn(Optional.of(activeConnection(12L)));
+        when(deliveryConnections.findActive(WORKSPACE, manifest().kind()))
+                .thenReturn(Optional.of(activeConnection(12L)));
         assertThatThrownBy(() -> summary.writer().updateSummary(target, summary.handle(), content))
                 .isInstanceOf(FeedbackNotSentException.class)
                 .hasMessageContaining("connection changed");

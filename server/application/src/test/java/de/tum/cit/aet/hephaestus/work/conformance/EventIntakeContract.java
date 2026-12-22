@@ -67,7 +67,8 @@ interface EventIntakeContract {
         var manifest = manifest();
         var connections = mock(ConnectionQueries.class);
         var coverage = new DeclaredItemEventCoverage(new IntegrationManifestRegistry(List.of(manifest)), connections);
-        when(connections.hasConnectionInState(WORKSPACE, manifest.kind(), IntegrationState.ACTIVE)).thenReturn(true, false);
+        when(connections.hasConnectionInState(WORKSPACE, manifest.kind(), IntegrationState.ACTIVE))
+                .thenReturn(true, false);
 
         var event = webhook().reviewEvent();
         if (event == null) {

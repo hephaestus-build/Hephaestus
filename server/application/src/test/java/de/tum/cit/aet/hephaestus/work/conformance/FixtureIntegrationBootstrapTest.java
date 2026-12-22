@@ -139,7 +139,8 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
         // Lenient: half these tests only ask the compiled question, which never consults a
         // connection.
         lenient()
-                .when(connections.hasConnectionInState(anyLong(), eq(FixtureIntegration.KIND), eq(IntegrationState.ACTIVE)))
+                .when(connections.hasConnectionInState(
+                        anyLong(), eq(FixtureIntegration.KIND), eq(IntegrationState.ACTIVE)))
                 .thenReturn(connected);
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())), connections);

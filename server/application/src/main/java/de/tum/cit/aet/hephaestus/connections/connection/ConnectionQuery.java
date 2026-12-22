@@ -158,6 +158,7 @@ public class ConnectionQuery
     @Override
     public Optional<ActiveSource> findActiveSource(long workspaceId, IntegrationKind kind) {
         return referenced(new IntegrationRef(kind, workspaceId, null))
-                .map(row -> new ActiveSource(row.id(), row.instanceKey(), row.config().sourceOrigin(kind)));
+                .map(row -> new ActiveSource(
+                        row.id(), row.instanceKey(), row.config().sourceOrigin(kind)));
     }
 }
