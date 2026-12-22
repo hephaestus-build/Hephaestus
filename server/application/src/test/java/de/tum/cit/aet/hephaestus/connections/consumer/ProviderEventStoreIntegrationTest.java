@@ -377,26 +377,27 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 claimed.id()));
 
         // A new sampler has no memory of the dead letter, as after a restart or on a second server.
-        assertThat(newestDead("github")).isEqualTo(endedAt);
-        assertThat(newestDead("gitlab")).isZero();
-
-        store.replay(null, claimed.id(), 42L);
-        assertThat(newestDead("github")).isZero();
-    }
-
-    private long newestDead(String provider) {
         var meters = new SimpleMeterRegistry();
         var sampler = new ProviderEventBacklogSampler(events, meters);
         try {
             sampler.sample();
-            return (long) meters.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_NEWEST_DEAD_TIMESTAMP_SECONDS)
-                    .tag("provider", provider)
-                    .gauge()
-                    .value();
+            assertThat(newestDead(meters, "github")).isEqualTo(endedAt);
+            assertThat(newestDead(meters, "gitlab")).isZero();
+
+            store.replay(null, claimed.id(), 42L);
+            sampler.sample();
+            assertThat(newestDead(meters, "github")).isZero();
         } finally {
             // Micrometer holds the gauge's state by weak reference; the sampler owns that state.
             Reference.reachabilityFence(sampler);
         }
+    }
+
+    private static long newestDead(SimpleMeterRegistry meters, String provider) {
+        return (long) meters.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_NEWEST_DEAD_TIMESTAMP_SECONDS)
+                .tag("provider", provider)
+                .gauge()
+                .value();
     }
 
     @Test
@@ -407,7 +408,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         poison.handleFailure(first, badGateway());
         jdbc.update("""
                 UPDATE provider_event
-                   SET transient_since = clock_timestamp() - interval '6 hours',
+                   SET transient_since = clock_timestamp() - interval '6 hours 1 minute',
                        available_at = clock_timestamp() + interval '1 hour'
                  WHERE id = ?
                 """, first.id());

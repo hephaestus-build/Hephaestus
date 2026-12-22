@@ -127,11 +127,12 @@ groups:
           summary: A closed workspace has waited more than two days past its erasure date
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
-      # range covers a new process, whose gauge is 0 until its first pass.
+      # range covers a new process, whose gauge is 0 until its first pass. The 6 hours keep a dead letter from just before
+      # an outage visible after it.
       - alert: HephaestusConsumerPoison
         expr: >-
           (max by (provider) (max_over_time(integration_consumer_newest_dead_timestamp_seconds{job="hephaestus"}[5m])) > 0)
-          > time() - 1800
+          > time() - 21600
         labels:
           severity: warning
         annotations:
