@@ -217,6 +217,24 @@ These chart values hold deployment facts:
 | `config.llmPrivateHosts` | Empty | Model endpoints on your own network, as [Rules for the private host lists](./private-network#rules-for-the-private-host-lists) describes. |
 | `config.llmPrivateHostsAllowHttp` | `false` | Accepts `http://` base URLs for the hosts in `config.llmPrivateHosts`. Every other host still needs HTTPS. |
 
+### Installation budget
+
+The installation budget covers tests of instance models and [product feedback drafts](./product-feedback).
+It excludes workspace calls and personal conversations.
+The AI usage API returns installation spending separately for each UTC calendar month.
+It separates confirmed spend from the upper bounds of calls without a measurement.
+A later update will show the total and the budget editor on the AI usage page.
+
+An upgrade sets no monthly limit if the installation already has accounts, models or usage.
+The API identifies this setting as `UPGRADE`.
+A new installation starts with `NOT_CHOSEN`.
+Both settings allow paid model tests and report drafts without a monthly limit.
+
+When a monthly amount is set, each paid call must fit within it, including the upper bounds of calls in progress.
+An unknown cost or a missing upper bound blocks paid calls under a finite budget.
+Models with **No metered API cost** can still run.
+A blocked test keeps the previous result. A blocked draft leaves the report to follow its usual route without a draft.
+
 ### Workspace budgets and alerting
 
 Each workspace has two monthly budgets for each UTC calendar month. They are never added together:

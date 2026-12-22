@@ -6,7 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectKeyDeriver;
@@ -58,15 +61,71 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseADeclaredCapabilityThatNoBeanImplements() {
+        var registry =
+                new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.MESSAGING))));
+
+        assertThatThrownBy(bootstrap(registry, List.of(credentialProvider(IntegrationKind.SLACK)))::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("SLACK declares MESSAGING, but 0 beans implement it, not one");
+    }
+
+    @Test
+    void shouldRefuseTwoBeansForOneDeclaredCapability() {
+        var registry = new IntegrationManifestRegistry(
+                List.of(manifest(IntegrationKind.GITLAB, Set.of(Capability.TOKEN_REFRESH))));
+        var bootstrap = bootstrap(
+                registry,
+                List.of(renewsTokens(IntegrationKind.GITLAB), renewsTokens(IntegrationKind.GITLAB)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(credentialProvider(IntegrationKind.GITLAB)));
+
+        assertThatThrownBy(bootstrap::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("GITLAB declares TOKEN_REFRESH, but 2 beans implement it, not one");
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITLAB", "OUTLINE"})
+    void shouldRefuseIncomingEventsThatNoParserReads(IntegrationKind kind) {
+        var registry = new IntegrationManifestRegistry(List.of(manifest(kind, Set.of(Capability.WEBHOOK_INGEST))));
+
+        assertThatThrownBy(bootstrap(registry, List.of(credentialProvider(kind)))::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(kind + " receives deliveries, but has no SubjectParser bean");
+    }
+
+    @Test
+    void shouldRefuseAnImplementationThatItsAdapterDoesNotDeclare() {
+        var registry = new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.GITLAB, Set.of())));
+        var bootstrap = bootstrap(
+                registry,
+                List.of(renewsTokens(IntegrationKind.GITLAB)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(credentialProvider(IntegrationKind.GITLAB)));
+
+        assertThatThrownBy(bootstrap::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("GITLAB does not declare TOKEN_REFRESH");
+    }
+
+    @Test
     void webhookIngestDoesNotRequireASeparateSecretSourceBean() {
         IntegrationManifestRegistry registry = new IntegrationManifestRegistry(
                 List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.WEBHOOK_INGEST))));
         IntegrationFrameworkBootstrap bootstrap = bootstrap(
                 registry,
-                List.of(credentialProvider(IntegrationKind.SLACK)),
+                List.of(),
+                List.of(subjectParser(IntegrationKind.SLACK)),
                 List.of(webhookSignatureVerifier(IntegrationKind.SLACK)),
                 List.of(subjectKeyDeriver(IntegrationKind.SLACK)),
-                List.of(subjectParser(IntegrationKind.SLACK)));
+                List.of(credentialProvider(IntegrationKind.SLACK)));
 
         assertThatCode(bootstrap::validate).doesNotThrowAnyException();
     }
@@ -80,31 +139,35 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         IntegrationManifestRegistry registry =
                 new IntegrationManifestRegistry(List.of(manifest(kind, Set.of(Capability.WEBHOOK_INGEST))));
         IntegrationFrameworkBootstrap bootstrap = bootstrap(
-                registry, List.of(credentialProvider(kind)), List.of(), List.of(), List.of(subjectParser(kind)));
+                registry,
+                List.of(),
+                List.of(subjectParser(kind)),
+                List.of(),
+                List.of(),
+                List.of(credentialProvider(kind)));
 
         assertThatCode(bootstrap::validate).doesNotThrowAnyException();
     }
 
     private static IntegrationFrameworkBootstrap bootstrap(
             IntegrationManifestRegistry registry, List<ApiCredentialProvider> credentialProviders) {
-        return bootstrap(registry, credentialProviders, List.of(), List.of(), List.of());
+        return bootstrap(registry, List.of(), List.of(), List.of(), List.of(), credentialProviders);
     }
 
     private static IntegrationFrameworkBootstrap bootstrap(
             IntegrationManifestRegistry registry,
-            List<ApiCredentialProvider> credentialProviders,
+            List<CapabilityImplementation> implementations,
+            List<SubjectParser> subjectParsers,
             List<WebhookSignatureVerifier> signatureVerifiers,
             List<SubjectKeyDeriver> subjectKeyDerivers,
-            List<SubjectParser> subjectParsers) {
+            List<ApiCredentialProvider> credentialProviders) {
         return new IntegrationFrameworkBootstrap(
                 registry,
+                implementations,
+                subjectParsers,
                 signatureVerifiers,
                 subjectKeyDerivers,
-                subjectParsers,
                 credentialProviders,
-                List.of(), // tokenRefreshers
-                List.of(), // feedbackChannels
-                List.of(), // inlineFeedbackChannels
                 // A validator over an empty world: these tests are about capability wiring, and
                 // every manifest
                 // below contributes nothing to review, so the review contract has nothing to say
@@ -127,8 +190,8 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
             }
 
             @Override
-            public Set<Capability> declaredCapabilities() {
-                return capabilities;
+            public Capabilities capabilities() {
+                return CapabilitiesFixture.declaring(capabilities);
             }
 
             @Override
@@ -181,6 +244,20 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
             @Override
             public String deriveDedupKey(byte[] body, Map<String, String> headers) {
                 return "test";
+            }
+        };
+    }
+
+    private static CapabilityImplementation renewsTokens(IntegrationKind kind) {
+        return new CapabilityImplementation() {
+            @Override
+            public IntegrationKind kind() {
+                return kind;
+            }
+
+            @Override
+            public Capability capability() {
+                return Capability.TOKEN_REFRESH;
             }
         };
     }

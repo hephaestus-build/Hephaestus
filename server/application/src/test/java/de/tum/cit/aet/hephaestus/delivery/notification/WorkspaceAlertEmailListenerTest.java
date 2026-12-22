@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice.Prepared;
@@ -32,7 +32,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-09-13T12:00:00Z");
-    private final IntegrationAttentionService attention = mock(IntegrationAttentionService.class);
+    private final IntegrationAttention attention = mock(IntegrationAttention.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final AccountContactQuery contacts = mock(AccountContactQuery.class);
     private final NotificationSubscriptionService subscriptions = mock(NotificationSubscriptionService.class);
@@ -94,7 +94,10 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         assertThat(message.to()).isEqualTo("admin@example.org");
         assertThat(message.unsubscribeUrl()).isEqualTo("https://example.org/unsubscribe/token");
         assertThat(message.text())
-                .contains("Slack in workspace Owned", "https://hephaestus.example/w/owned/admin/settings");
+                .contains(
+                        "Slack in workspace Owned",
+                        "Hephaestus deleted the messages",
+                        "https://hephaestus.example/w/owned/admin/settings");
         assertThat(message.html())
                 .contains("Slack", ">Owned</span>", "href=\"https://hephaestus.example/w/owned/admin/settings\"");
     }

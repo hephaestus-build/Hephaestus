@@ -3,27 +3,38 @@ package de.tum.cit.aet.hephaestus.connections.scm.github.webhook;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSecretSource;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
-import java.nio.charset.StandardCharsets;
-import java.util.Optional;
+import de.tum.cit.aet.hephaestus.platform.security.SigningSecrets;
+import java.time.Clock;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
  * GitHub adapter for {@link WebhookSecretSource}. GitHub Apps share a single
  * app-wide signing secret across all installations, so the scope is
  * {@link Scope#APP_GLOBAL} and the secret is read from
- * {@code hephaestus.webhook.secret}.
+ * {@code hephaestus.webhook.secret}. GitHub signs with one secret at a time, so
+ * {@code hephaestus.webhook.previous-secret} is accepted beside it until the end time of a rotation.
  *
- * <p>Returns {@link Optional#empty()} when the secret is unconfigured; the verifier
+ * <p>Returns an empty list when the secret is unconfigured; the verifier
  * upstream surfaces this as an "invalid: missing-secret" reject rather than crashing,
  * so dev environments without a configured secret degrade gracefully.
  */
 @Component
 public class GitHubWebhookSecretSource implements WebhookSecretSource {
 
-    private final WebhookProperties webhookProperties;
+    private final @Nullable SigningSecrets secrets;
 
-    public GitHubWebhookSecretSource(WebhookProperties webhookProperties) {
-        this.webhookProperties = webhookProperties;
+    public GitHubWebhookSecretSource(WebhookProperties properties, Clock clock) {
+        String current = properties.secret();
+        this.secrets = current == null || current.isBlank()
+                ? null
+                : new SigningSecrets(
+                        "WEBHOOK_PREVIOUS_SECRET",
+                        current,
+                        properties.previousSecret(),
+                        properties.previousSecretUntil(),
+                        clock);
     }
 
     @Override
@@ -37,11 +48,7 @@ public class GitHubWebhookSecretSource implements WebhookSecretSource {
     }
 
     @Override
-    public Optional<byte[]> getSecret(SecretLookup lookup) {
-        String secret = webhookProperties.secret();
-        if (secret == null || secret.isBlank()) {
-            return Optional.empty();
-        }
-        return Optional.of(secret.getBytes(StandardCharsets.UTF_8));
+    public List<byte[]> getSecrets(SecretLookup lookup) {
+        return secrets == null ? List.of() : secrets.accepted();
     }
 }

@@ -37,9 +37,6 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
         assertThat(manifest.displayName())
                 .as("display name is shown to operators")
                 .isNotBlank();
-        assertThat(manifest.declaredCapabilities())
-                .as("capabilities may be empty but never null")
-                .isNotNull();
         assertThat(manifest.reviewContribution())
                 .as("a contribution of none() is a declaration; null is an omission")
                 .isNotNull();
@@ -70,12 +67,12 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
                 .flatMap(Set::stream)
                 .collect(Collectors.toUnmodifiableSet());
 
-        if (manifest.declaredCapabilities().contains(Capability.FEEDBACK_DELIVERY)) {
+        if (manifest.capabilities().declared().contains(Capability.FEEDBACK_DELIVERY)) {
             assertThat(lanes)
                     .as("%s declares FEEDBACK_DELIVERY but names no item it would deliver" + " to", manifest.kind())
                     .containsAnyOf(CopyCapability.SUMMARY, CopyCapability.CONVERSATION);
         }
-        if (manifest.declaredCapabilities().contains(Capability.INLINE_FEEDBACK)) {
+        if (manifest.capabilities().declared().contains(Capability.INLINE_FEEDBACK)) {
             assertThat(lanes)
                     .as("%s declares INLINE_FEEDBACK but names no item it would anchor them" + " to", manifest.kind())
                     .contains(CopyCapability.LINE_NOTE);

@@ -5,13 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
-import de.tum.cit.aet.hephaestus.connections.spi.SubjectParser;
-import de.tum.cit.aet.hephaestus.connections.spi.TokenRefresher;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -26,20 +21,8 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IntegrationManifestRegistry registry;
 
-    @Autowired
-    private List<SummaryWriter> summaries;
-
-    @Autowired
-    private List<LineNoteWriter> lines;
-
-    @Autowired
-    private List<SubjectParser> parsers;
-
-    @Autowired
-    private List<TokenRefresher> refreshers;
-
     @Test
-    void shouldCoverEachRegisteredRoleAndRejectUndeclaredWriters() throws ReflectiveOperationException {
+    void shouldCoverEachRegisteredRole() throws ReflectiveOperationException {
         var suites =
                 discoverSuites(IntegrationManifestContractTest.class, getClass().getPackageName());
         var inline = discoverSuites(InlineFeedbackContract.class, "de.tum.cit.aet.hephaestus");
@@ -55,18 +38,16 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
             // The test fixture enables optional roles even when the running profile does not install their beans.
             var enabled = suite.manifest();
             if (kind.family() != IntegrationFamily.SUBMISSION
-                    || !enabled.declaredCapabilities().isEmpty()) {
+                    || !enabled.capabilities().declared().isEmpty()) {
                 assertThat(enabled.enabled())
                         .as("enabled contract fixture for %s", kind)
                         .isTrue();
             }
-            assertThat(enabled.declaredCapabilities()).containsAll(registered.declaredCapabilities());
-            for (var role : enabled.declaredCapabilities()) {
+            assertThat(enabled.capabilities()).isEqualTo(registered.capabilities());
+            for (var role : enabled.capabilities().declared()) {
                 switch (role) {
                     case WEBHOOK_INGEST ->
                         assertThat(suite).as("events for %s", kind).isInstanceOf(EventIntakeContract.class);
-                    case TOKEN_REFRESH ->
-                        assertThat(suite).as("tokens for %s", kind).isInstanceOf(TokenRefreshContract.class);
                     case FEEDBACK_DELIVERY ->
                         assertThat(suite).as("delivery for %s", kind).isInstanceOf(ScmManifestContractTest.class);
                     case INLINE_FEEDBACK ->
@@ -74,39 +55,17 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                                 .filteredOn(test -> test.kind() == kind)
                                 .as("inline publication contract for %s", kind)
                                 .hasSize(1);
-                    default -> throw new AssertionError("Missing contract for " + role);
+                    // The adapter's own tests prove these. DeclaredCapabilitiesTest matches them to their
+                    // implementation.
+                    case CONNECT, TOKEN_REFRESH, MESSAGING -> {}
                 }
             }
             if (!enabled.reviewContribution().observes().isEmpty()) {
                 assertThat(suite).as("item reads for %s", kind).isInstanceOf(ItemReadContractTest.class);
-                if (!enabled.declaredCapabilities().contains(Capability.FEEDBACK_DELIVERY)) {
+                if (!enabled.capabilities().declared().contains(Capability.FEEDBACK_DELIVERY)) {
                     assertThat(suite).as("read-only source %s", kind).isInstanceOf(ReadOnlyManifestContractTest.class);
                 }
             }
-            for (var role : Capability.values()) {
-                checkBinding(registered, role);
-            }
-        }
-    }
-
-    private void checkBinding(IntegrationManifest manifest, Capability role) {
-        var kind = manifest.kind();
-        long count = switch (role) {
-            case WEBHOOK_INGEST ->
-                parsers.stream().filter(parser -> parser.kind() == kind).count();
-            case TOKEN_REFRESH ->
-                refreshers.stream()
-                        .filter(refresher -> refresher.kind() == kind)
-                        .count();
-            case FEEDBACK_DELIVERY ->
-                summaries.stream().filter(writer -> writer.kind() == kind).count();
-            case INLINE_FEEDBACK ->
-                lines.stream().filter(writer -> writer.kind() == kind).count();
-        };
-        if (!manifest.declaredCapabilities().contains(role)) {
-            assertThat(count).as("undeclared %s for %s", role, kind).isZero();
-        } else if (manifest.enabled()) {
-            assertThat(count).as("implementation of %s for %s", role, kind).isOne();
         }
     }
 

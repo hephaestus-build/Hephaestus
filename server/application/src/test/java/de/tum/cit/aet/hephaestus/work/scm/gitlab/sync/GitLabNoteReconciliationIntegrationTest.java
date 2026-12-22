@@ -21,7 +21,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullReq
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -29,16 +32,31 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import mockwebserver3.Dispatcher;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -54,6 +72,11 @@ import reactor.core.publisher.Mono;
 class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private GitLabProjectAdmission projectAdmission;
+
+    @Autowired
+    private ObjectProvider<WebClient.Builder> webClients;
+
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     @Autowired
     private ApplicationEventPublisher events;
@@ -153,7 +176,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         thread.setRootComment(root);
         threads.save(thread);
         var service = service(request -> Mono.just(page(
-                "[{\"id\":5103,\"body\":\"Still here\",\"type\":\"DiffNote\",\"system\":false,\"author\":{\"id\":42}}]",
+                "[{\"id\":5103,\"noteable_id\":4003,\"body\":\"Still here\",\"type\":\"DiffNote\",\"system\":false,\"author\":{\"id\":42}}]",
                 1,
                 1,
                 "")));
@@ -183,7 +206,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         var service = service(request -> {
             if (request.url().getPath().contains("merge_requests")) return Mono.just(page("[]", 0, 1, ""));
             return calls.incrementAndGet() == 1
-                    ? Mono.just(page("[{\"id\":5202}]", 2, 1, "2"))
+                    ? Mono.just(page("[{\"id\":5202,\"noteable_id\":4002}]", 2, 1, "2"))
                     : Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
                             .build());
         });
@@ -233,7 +256,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(result.unverified()).isEqualTo(2);
         assertThat(comments.findById(issueNote.getId())).isPresent();
         assertThat(comments.findById(mrNote.getId())).isPresent();
-        String summary = "GitLab note reconciliation incomplete, deleted notes stay until the next reconciliation:"
+        String summary = "GitLab note reconciliation incomplete, notes that could not be verified stay:"
                 + " workspaceId=" + workspaceId + ", repositoryId=" + repository.getId() + ", parentsUnverified=2";
         assertThat(output.getOut()).contains(summary);
         assertThat(output.getOut().split(Pattern.quote("GitLab note reconciliation incomplete"), -1))
@@ -247,9 +270,9 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         var service = service(request -> {
             if (calls.incrementAndGet() == 1) {
                 comment(issue, 5301);
-                return Mono.just(page("[{\"id\":5302}]", 2, 1, "2"));
+                return Mono.just(page("[{\"id\":5302,\"noteable_id\":4002}]", 2, 1, "2"));
             }
-            return Mono.just(page("[{\"id\":5303}]", 3, 2, ""));
+            return Mono.just(page("[{\"id\":5303,\"noteable_id\":4002}]", 3, 2, ""));
         });
         assertThat(service.reconcileParent(workspaceId, repository, issue, null).skipped())
                 .isTrue();
@@ -300,16 +323,277 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(comments.findById(stillPresent.getId())).isPresent();
     }
 
+    /** GitLab replicas can lag: the list names the new item while the parent reads still return the original. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepEveryNoteAndThreadWhenTheListingNamesAnotherParent(boolean mergeRequest) {
+        var stored = storedNotes(mergeRequest);
+        var service = service(request -> Mono.just(page("[{\"id\":9101,\"noteable_id\":9100}]", 1, 1, "")));
+
+        var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
+
+        assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
+        assertUntouched(stored);
+        assertRefusedOnceAt(mergeRequest ? "merge_request_note_sweep" : "issue_note_sweep");
+    }
+
+    /** GitLab gave the number to another item without notes: the empty list and each 404 are not about the original. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepEveryNoteAndThreadWhenAnotherItemHoldsTheNumber(boolean mergeRequest) {
+        var stored = storedNotes(mergeRequest);
+        var noteReads = new AtomicInteger();
+        var service = service(
+                request -> Mono.just(page("[]", 0, 1, "")),
+                request -> {
+                    noteReads.incrementAndGet();
+                    return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+                },
+                request -> Mono.just(parent("{\"id\":9100}")));
+
+        var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
+
+        assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
+        assertUntouched(stored);
+        assertThat(noteReads)
+                .as("no request for each note of a replaced parent")
+                .hasValue(0);
+        assertRefusedOnceAt(mergeRequest ? "merge_request_note_sweep" : "issue_note_sweep");
+    }
+
+    /** The number changes hands before the last direct note read, so only that 404 is about the new item. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepEveryNoteAndThreadWhenTheNumberChangesHandsDuringConfirmation(boolean mergeRequest) {
+        var stored = storedNotes(mergeRequest);
+        List<String> missing = mergeRequest ? List.of("5500", "5501", "5503", "5504") : List.of("5500", "5501");
+        var read = new ArrayList<String>();
+        var service = service(
+                request -> Mono.just(page("[]", 0, 1, "")),
+                request -> {
+                    String path = request.url().getPath();
+                    read.add(path.substring(path.lastIndexOf('/') + 1));
+                    return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+                },
+                request -> Mono.just(parent("{\"id\":"
+                        + (read.size() == missing.size()
+                                ? 9100
+                                : stored.parent().getNativeId())
+                        + "}")));
+
+        var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
+
+        assertThat(read).containsExactlyInAnyOrderElementsOf(missing);
+        assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
+        assertUntouched(stored);
+        assertRefusedOnceAt(mergeRequest ? "merge_request_note_sweep" : "issue_note_sweep");
+    }
+
+    @ParameterizedTest
+    @MethodSource("unverifiableParents")
+    void shouldKeepEveryNoteAndThreadWhenTheParentCannotBeVerified(
+            boolean mergeRequest, HttpStatus status, String body) {
+        var stored = storedNotes(mergeRequest);
+        var service = service(
+                request -> Mono.just(page("[]", 0, 1, "")),
+                request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build()),
+                request -> Mono.just(ClientResponse.create(status)
+                        .header("Content-Type", "application/json")
+                        .body(body)
+                        .build()));
+
+        var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
+
+        assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
+        assertUntouched(stored);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepEveryNoteAndThreadWhenOnlyTheLastParentReadFails(boolean mergeRequest) {
+        var stored = storedNotes(mergeRequest);
+        var parentReads = new AtomicInteger();
+        var service = service(
+                request -> Mono.just(page("[]", 0, 1, "")),
+                request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build()),
+                request -> Mono.just(
+                        parentReads.incrementAndGet() == 1
+                                ? parent("{\"id\":" + stored.parent().getNativeId() + "}")
+                                : ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
+                                        .build()));
+
+        var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
+
+        assertThat(parentReads).hasValue(2);
+        assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
+        assertUntouched(stored);
+    }
+
+    static Stream<Arguments> unverifiableParents() {
+        return Stream.of(false, true)
+                .flatMap(mergeRequest -> Stream.of(
+                        Arguments.of(mergeRequest, HttpStatus.NOT_FOUND, "{\"message\":\"404 Not found\"}"),
+                        Arguments.of(mergeRequest, HttpStatus.SERVICE_UNAVAILABLE, "{}"),
+                        Arguments.of(mergeRequest, HttpStatus.OK, "{}"),
+                        Arguments.of(mergeRequest, HttpStatus.OK, "")));
+    }
+
+    @Test
+    void shouldRemoveAnEmptyThreadOnlyWhileTheStoredMergeRequestHoldsTheNumber() {
+        var empty = thread(5601);
+        var listing = (ExchangeFunction) request -> Mono.just(page("[]", 0, 1, ""));
+        var confirmation = (ExchangeFunction)
+                request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+
+        var replaced = service(listing, confirmation, request -> Mono.just(parent("{\"id\":9100}")))
+                .reconcileParent(workspaceId, repository, mr, null);
+
+        assertThat(replaced.skipped()).isTrue();
+        assertThat(threads.findById(empty.getId())).isPresent();
+
+        var unchanged = service(listing).reconcileParent(workspaceId, repository, mr, null);
+
+        assertThat(unchanged.skipped()).isFalse();
+        assertThat(threads.findById(empty.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldNotReadTheParentWhenGitLabStillListsEveryStoredNote() {
+        diffNote(thread(5701), 5702);
+        var parentReads = new AtomicInteger();
+        var service = service(
+                request -> Mono.just(page("[{\"id\":5702,\"noteable_id\":4003}]", 1, 1, "")),
+                request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build()),
+                request -> {
+                    parentReads.incrementAndGet();
+                    return Mono.just(parent("{\"id\":4003}"));
+                });
+
+        var result = service.reconcileParent(workspaceId, repository, mr, null);
+
+        assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, false, 0));
+        assertThat(parentReads).hasValue(0);
+    }
+
+    /**
+     * GitLab accepts a description of a million characters, above the default response limit of the client. It runs
+     * over HTTP, because a stubbed response decodes with its own limit and not with the client's.
+     */
+    @Test
+    void shouldRemoveADeletedNoteOfAnIssueWithALongDescription() throws IOException {
+        var deleted = comment(issue, 5801);
+        try (var gitLab = new MockWebServer()) {
+            gitLab.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) {
+                    var response = new MockResponse.Builder().addHeader("Content-Type", "application/json");
+                    return switch (request.getUrl().encodedPath()) {
+                        case "/api/v4/projects/4001/issues/1/notes" ->
+                            response.addHeader("X-Total", "0")
+                                    .addHeader("X-Page", "1")
+                                    .addHeader("X-Next-Page", "")
+                                    .body("[]")
+                                    .build();
+                        case "/api/v4/projects/4001/issues/1" ->
+                            response.body("{\"id\":4002,\"description\":\"" + "a".repeat(1_000_000) + "\"}")
+                                    .build();
+                        case "/api/v4/projects/4001/issues/1/notes/5801" ->
+                            response.code(404).build();
+                        default -> response.code(500).build();
+                    };
+                }
+            });
+            gitLab.start();
+            var service = service(gitLab.url("/").toString().replaceAll("/$", ""), () -> webClients.getObject());
+
+            assertThat(service.reconcileParent(workspaceId, repository, issue, null)
+                            .removed())
+                    .isEqualTo(1);
+        }
+        assertThat(comments.findById(deleted.getId())).isEmpty();
+    }
+
+    /** Two comments and, on a merge request, a thread with a root and its reply. */
+    private record StoredNotes(
+            Issue parent,
+            List<IssueComment> comments,
+            @Nullable PullRequestReviewThread thread,
+            @Nullable PullRequestReviewComment root,
+            @Nullable PullRequestReviewComment reply) {}
+
+    private StoredNotes storedNotes(boolean mergeRequest) {
+        Issue parent = mergeRequest ? mr : issue;
+        var general = List.of(comment(parent, 5500), comment(parent, 5501));
+        if (!mergeRequest) return new StoredNotes(parent, general, null, null, null);
+        var thread = thread(5502);
+        var root = diffNote(thread, 5503);
+        var reply = diffNote(thread, 5504);
+        reply.setInReplyTo(root);
+        diffComments.save(reply);
+        thread.setRootComment(root);
+        threads.save(thread);
+        return new StoredNotes(parent, general, thread, root, reply);
+    }
+
+    private void assertRefusedOnceAt(String path) {
+        assertThat(meters.find(GitLabMetrics.SCM_ITEM_IDENTITY_REFUSALS).counters())
+                .filteredOn(counter -> counter.count() > 0)
+                .singleElement()
+                .satisfies(counter -> {
+                    assertThat(counter.getId().getTag("path")).isEqualTo(path);
+                    assertThat(counter.count()).isOne();
+                });
+    }
+
+    private void assertUntouched(StoredNotes stored) {
+        for (var comment : stored.comments())
+            assertThat(comments.findById(comment.getId())).isPresent();
+        var thread = stored.thread();
+        var root = stored.root();
+        var reply = stored.reply();
+        if (thread == null || root == null || reply == null) return;
+        // The links are lazy, so they are read in a transaction.
+        transactions.executeWithoutResult(status -> {
+            assertThat(diffComments.findById(reply.getId()).orElseThrow().getInReplyTo())
+                    .isEqualTo(diffComments.findById(root.getId()).orElseThrow());
+            assertThat(threads.findById(thread.getId()).orElseThrow().getRootComment())
+                    .isEqualTo(diffComments.findById(root.getId()).orElseThrow());
+        });
+    }
+
     private GitLabNoteReconciliationService service(ExchangeFunction exchange) {
         return service(
                 exchange,
                 request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build()));
     }
 
+    /** The number still holds the stored parent. */
     private GitLabNoteReconciliationService service(ExchangeFunction exchange, ExchangeFunction confirmation) {
+        return service(
+                exchange,
+                confirmation,
+                request -> Mono.just(parent(
+                        request.url().getPath().contains("/merge_requests/") ? "{\"id\":4003}" : "{\"id\":4002}")));
+    }
+
+    private GitLabNoteReconciliationService service(
+            ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
+        return service(
+                "https://gitlab.com",
+                () -> WebClient.builder().exchangeFunction(request -> {
+                    assertThat(request.url().getRawPath()).startsWith("/api/v4/projects/4001/");
+                    if (request.url().getPath().matches(".*/(issues|merge_requests)/1"))
+                        return parent.exchange(request);
+                    return request.url().getPath().matches(".*/notes/[0-9]+")
+                            ? confirmation.exchange(request)
+                            : exchange.exchange(request);
+                }));
+    }
+
+    private GitLabNoteReconciliationService service(String serverUrl, GitLabWebClients clients) {
         var tokens = mock(GitLabTokenService.class);
         when(tokens.getAccessToken(workspaceId)).thenReturn("stored-token");
-        when(tokens.resolveServerUrl(workspaceId)).thenReturn("https://gitlab.com");
+        when(tokens.resolveServerUrl(workspaceId)).thenReturn(serverUrl);
         var links = mock(GitLabWorkspaceLinkService.class);
         when(links.mayWriteRepository(workspaceId, repository)).thenReturn(true);
         var properties = new GitLabProperties(
@@ -323,19 +607,19 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                 comments,
                 diffComments,
                 threads,
-                tokens,
-                properties,
+                new GitLabNoteClient(tokens, properties, clients, new GitLabItemIdentity(meters)),
                 transactions,
-                () -> WebClient.builder().exchangeFunction(request -> {
-                    assertThat(request.url().getRawPath()).startsWith("/api/v4/projects/4001/");
-                    return request.url().getPath().matches(".*/notes/[0-9]+")
-                            ? confirmation.exchange(request)
-                            : exchange.exchange(request);
-                }),
                 links,
                 events,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
                 projectAdmission);
+    }
+
+    private static ClientResponse parent(String body) {
+        return ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", "application/json")
+                .body(body)
+                .build();
     }
 
     private static ClientResponse page(String body, int total, int page, String next) {

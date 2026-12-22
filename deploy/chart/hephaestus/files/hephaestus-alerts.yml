@@ -126,8 +126,13 @@ groups:
         annotations:
           summary: A closed workspace has waited more than two days past its erasure date
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
+      # range covers a new process, whose gauge is 0 until its first pass. The 6 hours keep a dead letter from just before
+      # an outage visible after it.
       - alert: HephaestusConsumerPoison
-        expr: sum by (kind) (increase(integration_consumer_poison_total{job="hephaestus"}[10m])) > 0
+        expr: >-
+          (max by (provider) (max_over_time(integration_consumer_newest_dead_timestamp_seconds{job="hephaestus"}[5m])) > 0)
+          > time() - 21600
         labels:
           severity: warning
         annotations:
@@ -267,6 +272,14 @@ groups:
         annotations:
           summary: The webhook receiver refuses deliveries because large ones fill its memory
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusWebhookSignatureRefused
+        expr: >-
+          sum by (namespace, provider) (increase(webhook_rejected_total{job="hephaestus",reason="unverified"}[1h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: The webhook receiver refused at least three deliveries of {{ $labels.provider }} in one hour because of their signature
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusGitLabWebhookDeliveryFailed
         expr: sum(increase(gitlab_webhook_delivery_failures_total{job="hephaestus"}[30m])) > 0
         labels:
@@ -347,7 +360,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: LLM budget admission kept refusing work for 15 minutes
+          summary: '{{ if eq $labels.cap "installation" }}The installation budget blocked model tests or report drafts for 15 minutes{{ else }}LLM budget admission kept refusing work for 15 minutes{{ end }}'
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonalGrantsUnbounded
         expr: sum(increase(llm_personal_grants_total{job="hephaestus",result="unbounded"}[10m])) > 0

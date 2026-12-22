@@ -132,7 +132,7 @@ public class PracticeReviewOutputController {
     @ApiResponse(responseCode = "201", description = "Created")
     public ResponseEntity<ResultMarkDTO> createMark(
             WorkspaceContext ws, @PathVariable UUID resultId, @Valid @RequestBody CreateResultMarkRequestDTO request) {
-        var m = marks.create(
+        var m = marks.createAsStaff(
                 ws.id(),
                 resultId,
                 request.kind(),
@@ -141,7 +141,7 @@ public class PracticeReviewOutputController {
         return ResponseEntity.status(201).body(presentation.mark(ws.id(), m));
     }
 
-    @RecentSignInExempt(reason = "removes a mark that a workspace admin can set again")
+    @RecentSignInExempt(reason = "removes a mark and keeps its record; withdrawing the feedback reverses the effect")
     @DeleteMapping("/results/{resultId}/marks/{markId}")
     @AuditExempt(reason = "The result mark records removal, actor and reason")
     @Operation(operationId = "removeResultMark", summary = "Remove a result mark")

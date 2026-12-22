@@ -53,6 +53,10 @@ jobs:
       # Whether the diff changes the server suites' inputs, whatever the tier runs.
       server-changed: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' }}
       migrations-changed: ${{ steps.filter.outputs.migrations }}
+      # A ready pull request's integration classes beside its changed Java files, and whether it changed
+      # a repository (scripts/affected-integration-tests.ts). Empty and false for every other run.
+      affected-integration: ${{ steps.affected.outputs.classes }}
+      repository-changed: ${{ steps.affected.outputs.repository == 'true' }}
       # Only migrations and their release/schema notes changed. The queue and explicit full runs still
       # execute Unit and Architecture; generated-artifact drift stays on every selected server PR.
       migration-only: ${{ github.event_name == 'pull_request' && steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.full == 'false' && steps.release_candidate.outputs.release-candidate != 'true' && steps.filter.outputs.migrations == 'true' && steps.filter.outputs.non-migration != 'true' }}
@@ -312,6 +316,16 @@ jobs:
           if [ -n "$QUEUE_PARENT" ] && [ "$QUEUE_PARENT" != "$EVENT_BASE" ]; then
             node scripts/reorder-migrations.ts --check --from "$QUEUE_PARENT"
           fi
+
+      # The numbered shards leave a pull request's own defects to the merge group. A ready pull request
+      # without them runs the integration classes beside its changed Java files, and the database tests
+      # when it changes a repository (docs/contributor/ci-cd.mdx § Server suites on pull requests).
+      - name: Select the affected integration classes
+        id: affected
+        if: github.event_name == 'pull_request' && steps.opt_in.outputs.light != 'true' && steps.opt_in.outputs.draft != 'true' && steps.opt_in.outputs.full == 'false'
+        env:
+          EVENT_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/affected-integration-tests.ts --from "$EVENT_BASE"
 
       # Changesets that merged ahead of the Version PR in the queue stay unconsumed at its commit, and a
       # release there would ship changes without their notes. The group fails and names them, so the
@@ -1518,9 +1532,10 @@ jobs:
       migrations_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.migrations-changed == 'true' && 'true' || 'false' }}
       # A pull request that changes what the drills read runs them, so their failure shows before the merge group.
       drill_inputs_changed: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && needs.detect-changes.outputs.postgres-drill == 'true' && 'true' || 'false' }}
-      # A run that selects the shards (`full-integration`) also runs the database tests. A rename-only head
-      # has `full-integration` false already; its own clause keeps that guard if the shard rule changes.
-      database_tier: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.server-tests == 'true' && needs.detect-changes.outputs.full-integration == 'true' && 'true' || 'false' }}
+      # A run that selects the shards (`full-integration`) also runs the database tests, and so does a ready
+      # pull request that changes a repository. A rename-only head has `full-integration` false already;
+      # its own clause keeps that guard if the shard rule changes.
+      database_tier: ${{ needs.detect-changes.outputs.rename-only != 'true' && needs.detect-changes.outputs.server-tests == 'true' && (needs.detect-changes.outputs.full-integration == 'true' || needs.detect-changes.outputs.repository-changed == 'true') && 'true' || 'false' }}
       verified_legs: ${{ needs.detect-changes.outputs.verified-legs }}
 
   Test:
@@ -1548,6 +1563,7 @@ jobs:
       light_tier: ${{ needs.detect-changes.outputs.light-tier }}
       draft_tier: ${{ needs.detect-changes.outputs.draft-tier }}
       verified_legs: ${{ needs.detect-changes.outputs.verified-legs }}
+      affected_integration: ${{ needs.detect-changes.outputs.affected-integration }}
 
   Browser-tests:
     name: Browser tests

@@ -23,7 +23,7 @@ public record ResultQueryFilter(
         @Nullable Boolean accepted,
         @Nullable Instant from,
         @Nullable Instant to,
-        TeamContent teamContent) {
+        @Nullable TeamContent staffReader) {
     public static final ResultQueryFilter ALL =
             new ResultQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
@@ -56,14 +56,11 @@ public record ResultQueryFilter(
                 accepted,
                 from,
                 to,
-                TeamContent.NONE);
+                null);
     }
 
-    /**
-     * This filter, also reading the results of the team reviews of the teams in {@code content} (ADR 0167 decision 3).
-     * It excludes reviews whose submitted version ended.
-     */
-    public ResultQueryFilter readableBy(TeamContent content) {
+    /** Scope this filter to ordinary staff reads. A reader with no teams still has an operational view. */
+    public ResultQueryFilter forStaff(TeamContent content) {
         return new ResultQueryFilter(
                 reviewId,
                 itemId,

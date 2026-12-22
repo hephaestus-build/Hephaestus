@@ -1,0 +1,214 @@
+/**
+ * Selects what a ready pull request runs beyond the `review` integration shard, so that a defect in
+ * the code it changes fails on the pull request and not in the merge group:
+ *
+ *   node scripts/affected-integration-tests.ts --from <base sha>
+ *
+ * It writes two step outputs, or prints them outside GitHub Actions:
+ *
+ * - `classes`: the integration classes in the package of each changed Java file of the server
+ *   application, main or test, comma-separated. The `Integration (affected)` job runs them
+ *   (`HEPHAESTUS_INTEGRATION_AFFECTED`). It is empty when their recorded time is above
+ *   `BUDGET_SECONDS`: a change that wide is usually a move, and the merge group runs every shard on it.
+ * - `repository`: whether a Spring Data repository or a fragment that one extends changed. The
+ *   database tests then run on the pull request, as they do for a migration.
+ *
+ * docs/contributor/ci-cd.mdx § Server suites on pull requests.
+ */
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, readFileSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+import { COMMITTED, type Durations, parseDurations } from "./lib/integration-durations.ts";
+import { parseJson } from "./lib/json.ts";
+
+const MAIN = "server/application/src/main/java/";
+const TEST = "server/application/src/test/java/";
+/** Below the 20-minute limit of one integration test task, with room for a slower runner. */
+export const BUDGET_SECONDS = 15 * 60;
+/** A class that the durations file does not hold yet, such as a new one, with a boot of its own. */
+const UNRECORDED_SECONDS = 30;
+
+export interface Affected {
+	readonly classes: readonly string[];
+	readonly repository: boolean;
+	/** The recorded seconds of the classes, with one boot of each test context they share. */
+	readonly seconds: number;
+}
+
+/** The seconds that the classes take in one JVM, from the committed durations. */
+export function estimate(classes: readonly string[], durations: Durations): number {
+	const contexts = new Set<string>();
+	let seconds = 0;
+	for (const name of classes) {
+		seconds += durations.seconds[name] ?? UNRECORDED_SECONDS;
+		const context = durations.contexts[name];
+		if (context !== undefined) {
+			contexts.add(context);
+		}
+	}
+	for (const context of contexts) {
+		seconds += durations.boots[context] ?? 0;
+	}
+	return seconds;
+}
+
+/**
+ * @param changed the paths that the pull request adds, changes or deletes
+ * @param testFiles every path under the test source root at the head
+ * @param repositorySources the Spring Data repositories, including those removed by the change
+ * @param excludedTests the files that the integration task does not run
+ * @param integrationTests files with an explicit or inherited integration tag
+ */
+export function affected(
+	changed: readonly string[],
+	testFiles: readonly string[],
+	repositorySources: ReadonlyMap<string, string>,
+	durations: Durations,
+	excludedTests: ReadonlySet<string> = new Set(),
+	integrationTests: ReadonlySet<string> = new Set(),
+): Affected {
+	const packages = new Set(
+		changed
+			.filter((file) => file.endsWith(".java") && (file.startsWith(MAIN) || file.startsWith(TEST)))
+			.map((file) =>
+				path.posix.dirname(file.slice(file.startsWith(MAIN) ? MAIN.length : TEST.length)),
+			),
+	);
+	const classes = testFiles
+		.filter((file) => file.startsWith(TEST) && file.endsWith(".java"))
+		.filter((file) => file.endsWith("IntegrationTest.java") || integrationTests.has(file))
+		.filter((file) => !excludedTests.has(file))
+		.filter((file) => packages.has(path.posix.dirname(file.slice(TEST.length))))
+		.map((file) => file.slice(TEST.length, -".java".length).replaceAll("/", "."))
+		.toSorted();
+	const repository = changed.some((file) => {
+		if (!file.startsWith(MAIN)) {
+			return false;
+		}
+		if (repositorySources.has(file)) {
+			return true;
+		}
+		// Spring Data finds a fragment's implementation by the `Impl` suffix on its interface's name,
+		// and the repository that extends the interface builds it. A database test slice then needs
+		// every bean that the implementation needs.
+		const fragment = /(?<name>\w+)Impl\.java$/u.exec(file)?.groups?.name;
+		if (fragment === undefined) {
+			return false;
+		}
+		const extendsFragment = new RegExp(
+			String.raw`interface\s+\w+\s+extends\s[^{]*\b${fragment}\b`,
+			"u",
+		);
+		return [...repositorySources.values()].some((source) => extendsFragment.test(source));
+	});
+	const seconds = estimate(classes, durations);
+	return { classes: seconds > BUDGET_SECONDS ? [] : classes, repository, seconds };
+}
+
+function git(...args: string[]): string[] {
+	return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+		.split("\n")
+		.filter((line) => line !== "");
+}
+
+/** Git grep exits 1 when no file matches. */
+function gitGrep(directory: string, patterns: string[], revisions: string[] = []): string[] {
+	const found = spawnSync(
+		"git",
+		[
+			"grep",
+			"-lE",
+			...patterns.flatMap((pattern) => ["-e", pattern]),
+			...revisions,
+			"--",
+			directory,
+		],
+		{
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024,
+		},
+	);
+	if (found.status !== 0 && found.status !== 1) {
+		throw new Error(`git grep failed: ${found.stderr}`);
+	}
+	return found.stdout.split("\n").filter((line) => line !== "");
+}
+
+function repositories(base: string): Map<string, string> {
+	const sources = new Map<string, string>();
+	// The Spring Data type decides, not the file name: a query interface has another name, and an
+	// entity or a Spring Security store can end in `Repository`. A source imports the type or names it
+	// in full. Both trees, so that deleting a repository selects the database tests too.
+	for (const match of gitGrep(
+		MAIN,
+		["org[.]springframework[.]data[.].*Repository[;<]"],
+		["HEAD", base],
+	)) {
+		const file = match.slice(match.indexOf(":") + 1);
+		if (!sources.has(file)) {
+			sources.set(file, git("show", match).join("\n"));
+		}
+	}
+	return sources;
+}
+
+function main(): void {
+	const { values } = parseArgs({ options: { from: { type: "string" } } });
+	if (values.from === undefined || values.from === "") {
+		throw new Error("Usage: affected-integration-tests.ts --from <base sha>");
+	}
+	// A pull request's checkout is its merge with the base, so the two-dot diff is its own change.
+	const changed = git(
+		"diff",
+		"--name-only",
+		"--no-renames",
+		values.from,
+		"HEAD",
+		"--",
+		"server/application/src",
+	);
+	const excluded = gitGrep(TEST, [
+		'@Tag[(]"(database|live)"[)]',
+		"^@Live.*Test",
+		"extends [[:alnum:]_]*Live[[:alnum:]_]*IntegrationTest",
+		"abstract class [[:alnum:]_]*IntegrationTest",
+	]);
+	const integration = gitGrep(TEST, [
+		'@Tag[(]"integration"[)]',
+		"extends [[:alnum:]_]*IntegrationTest",
+	]);
+	const result = affected(
+		changed,
+		git("ls-files", "--", TEST),
+		repositories(values.from),
+		parseDurations(parseJson(readFileSync(COMMITTED, "utf8")), COMMITTED),
+		new Set(excluded),
+		new Set(integration),
+	);
+	const minutes = (result.seconds / 60).toFixed(1);
+	if (result.classes.length === 0 && result.seconds > 0) {
+		console.log(
+			`The integration classes of the changed packages take about ${minutes} min, more than ${BUDGET_SECONDS / 60}. The merge group runs them.`,
+		);
+	} else {
+		console.log(`Affected integration classes: ${result.classes.length}, about ${minutes} min`);
+		for (const name of result.classes) {
+			console.log(`  ${name}`);
+		}
+	}
+	console.log(`A repository changed: ${result.repository}`);
+	const lines = `classes=${result.classes.join(",")}\nrepository=${result.repository}\n`;
+	if (process.env.GITHUB_OUTPUT === undefined) {
+		process.stdout.write(lines);
+	} else {
+		appendFileSync(process.env.GITHUB_OUTPUT, lines);
+	}
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+	main();
+}

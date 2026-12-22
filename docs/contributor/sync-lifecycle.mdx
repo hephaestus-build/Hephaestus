@@ -118,6 +118,19 @@ The reconciler captures candidates before listing, so notes inserted during the 
 Every missing candidate must also return 404 on a direct note read: offset pages can shift without changing their
 total. A successful read or any failed confirmation keeps that parent unchanged.
 
+The listing and the direct reads select the parent by its number, and GitLab can give that number to another item.
+Each listed note must name the native ID of the stored parent in `noteable_id`.
+An empty listing names no parent.
+
+Thus, before it deletes a note or an empty thread, the reconciler also reads the issue or merge request itself.
+It reads the item before the first direct note read and again after the last one.
+Both times, GitLab must return the native ID of the stored parent.
+If the ID differs or the read fails, the reconciler deletes nothing for that parent and counts it as unverified.
+A different ID is also a refusal by `GitLabItemIdentity`.
+
+One gap remains: a GitLab replica that is behind can still return the original item on the last read.
+The number can then change hands without a sign, except when a listed note names the new item.
+
 The reconciler removes deleted review notes with their reply references. It also removes empty mirrored threads.
 Future evidence capture and Hephaestus reads no longer include them. Previously captured review snapshots
 remain immutable under their existing retention policy.
@@ -571,6 +584,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   Thus it never stores a paused gap or an opted-out author again.
   That pass keeps a cursor for each channel and compares only the last 89 days.
   Outline infers deletion from absence too, inline after the clean enumeration of each collection.
+  It keeps a document that another collection already listed in the same pass: that document moved.
   It follows the same reconciliation-only rule as SCM sweeps.
 - **Cross-owner GitHub transfer heals only on reconcile.** The event derives the *new* owner's
   subject and so reaches no filter of the old workspace. The next reconcile resolves the monitor by
@@ -626,6 +640,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   GitHub does not reuse a number, and it moves an issue row to a pull request under another native ID.
   These limits remain:
   - The deletion sweep compares numbers. If it never sees the number absent, the old row stays live.
+    Its notes stay too, and the reconciliation counts the row as unverified.
   - A delayed note for the original item still matches if the sweep missed its deletion.
     A refusal does not record that GitLab gave the number to another item.
     After a purge, a delayed note can create a stub for the original item.

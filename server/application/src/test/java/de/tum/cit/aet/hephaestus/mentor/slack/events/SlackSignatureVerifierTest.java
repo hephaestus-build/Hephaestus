@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.stream.Stream;
 import javax.crypto.Mac;
@@ -15,12 +19,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class SlackSignatureVerifierTest extends BaseUnitTest {
 
     private static final String SECRET = "8f742231b10e4f81b3e2c9a7d6541abc";
+    private static final String PREVIOUS = "1c9e02d4a7b85f36e0d1c2b3a4958677";
     private static final long NOW = 1_700_000_000L;
+    private static final Clock CLOCK = Clock.fixed(Instant.ofEpochSecond(NOW), ZoneOffset.UTC);
+    private static final Instant UNTIL = Instant.ofEpochSecond(NOW + 100);
 
     @Test
     void validSignatureWithinWindowVerifies() {
@@ -41,6 +49,105 @@ class SlackSignatureVerifierTest extends BaseUnitTest {
     }
 
     @Test
+    @DisplayName("during a rotation, requests signed with the current and with the previous secret verify")
+    void bothSecretsVerifyDuringARotation() {
+        byte[] body = body("{}");
+        String ts = Long.toString(NOW);
+        SlackSignatureVerifier verifier = rotating(PREVIOUS);
+
+        assertThat(verifier.verify(ts, sign(SECRET, ts, body), body, NOW)).isTrue();
+        assertThat(verifier.verify(ts, sign(PREVIOUS, ts, body), body, NOW)).isTrue();
+        assertThat(verifier.verify(ts, sign("another-secret", ts, body), body, NOW))
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("the previous secret fails at its end time without a restart")
+    void thePreviousSecretFailsAtItsEndTime() {
+        byte[] body = body("{}");
+        ControlledClock clock = new ControlledClock(UNTIL.minusSeconds(1));
+        SlackSignatureVerifier verifier = new SlackSignatureVerifier(SECRET, PREVIOUS, UNTIL.toString(), clock);
+        String before = Long.toString(clock.instant().getEpochSecond());
+        assertThat(verifier.verify(
+                        before,
+                        sign(PREVIOUS, before, body),
+                        body,
+                        clock.instant().getEpochSecond()))
+                .isTrue();
+
+        clock.set(UNTIL);
+        long end = UNTIL.getEpochSecond();
+        String after = Long.toString(end);
+
+        assertThat(verifier.verify(after, sign(PREVIOUS, after, body), body, end))
+                .isFalse();
+        assertThat(verifier.verify(after, sign(SECRET, after, body), body, end)).isTrue();
+    }
+
+    @Test
+    @DisplayName("after the rotation, only the current secret verifies")
+    void thePreviousSecretFailsOnceItIsRemoved() {
+        byte[] body = body("{}");
+        String ts = Long.toString(NOW);
+
+        assertThat(newVerifier(SECRET).verify(ts, sign(PREVIOUS, ts, body), body, NOW))
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("the previous secret keeps the five-minute timestamp window")
+    void thePreviousSecretKeepsTheTimestampWindow() {
+        byte[] body = body("{}");
+        String expired = Long.toString(NOW - 301);
+        SlackSignatureVerifier verifier = rotating(PREVIOUS);
+
+        assertThat(verifier.check(expired, sign(PREVIOUS, expired, body), body, NOW)
+                        .status())
+                .isEqualTo(SlackSignatureVerifier.Verification.Status.STALE_TIMESTAMP);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" ", "\t"})
+    @DisplayName("a blank previous secret verifies nothing")
+    void aBlankPreviousSecretVerifiesNothing(String blank) {
+        byte[] body = body("{}");
+        String ts = Long.toString(NOW);
+
+        assertThat(rotating(blank).verify(ts, sign(blank, ts, body), body, NOW)).isFalse();
+    }
+
+    @Test
+    @DisplayName("the server reads an unset previous secret as none")
+    void anUnsetPreviousSecretIsNone() {
+        byte[] body = body("{}");
+        String ts = Long.toString(NOW);
+        slackEnabled()
+                .withPropertyValues(
+                        "hephaestus.integration.slack.signing-secret=" + SECRET,
+                        "hephaestus.integration.slack.previous-signing-secret=")
+                .run(context -> assertThat(context.getBean(SlackSignatureVerifier.class)
+                                .verify(ts, sign(SECRET, ts, body), body, NOW))
+                        .isTrue());
+        slackEnabled()
+                .withPropertyValues(
+                        "hephaestus.integration.slack.signing-secret=" + SECRET,
+                        "hephaestus.integration.slack.previous-signing-secret=" + PREVIOUS,
+                        "hephaestus.integration.slack.previous-signing-secret-until=" + UNTIL)
+                .run(context -> assertThat(context.getBean(SlackSignatureVerifier.class)
+                                .verify(ts, sign(PREVIOUS, ts, body), body, NOW))
+                        .isTrue());
+    }
+
+    @Test
+    @DisplayName("a previous secret equal to the current one stops the start and names no value")
+    void anUnchangedSecretFailsFast() {
+        assertThatThrownBy(() -> rotating(SECRET))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PREVIOUS_SIGNING_SECRET must differ")
+                .hasMessageNotContaining(SECRET);
+    }
+
+    @Test
     void unconfiguredSecretFailsFast() {
         assertThatThrownBy(() -> newVerifier("   "))
                 .isInstanceOf(IllegalStateException.class)
@@ -50,6 +157,7 @@ class SlackSignatureVerifierTest extends BaseUnitTest {
     private static ApplicationContextRunner slackEnabled() {
         return new ApplicationContextRunner()
                 .withUserConfiguration(SlackSignatureVerifier.class)
+                .withBean(Clock.class, () -> CLOCK)
                 .withPropertyValues("hephaestus.integration.slack.enabled=true", RuntimeRole.SERVER_PROPERTY + "=true");
     }
 
@@ -112,7 +220,11 @@ class SlackSignatureVerifierTest extends BaseUnitTest {
     }
 
     private static SlackSignatureVerifier newVerifier(String secret) {
-        return new SlackSignatureVerifier(secret);
+        return new SlackSignatureVerifier(secret, "", "", CLOCK);
+    }
+
+    private static SlackSignatureVerifier rotating(String previous) {
+        return new SlackSignatureVerifier(SECRET, previous, UNTIL.toString(), CLOCK);
     }
 
     private static String sign(String secret, String timestamp, byte[] rawBody) {
