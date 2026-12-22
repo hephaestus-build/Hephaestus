@@ -112,6 +112,7 @@ de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.retireI
 de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxRepository.takeBackFinished(java.util.Collection, int)
 de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver.tick()
 de.tum.cit.aet.hephaestus.aimodels.usage.InstanceCallRecovery
+de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetRepository
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageAdminService.getReport(java.time.YearMonth)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.applyResolvedPrice(java.util.UUID, java.math.BigDecimal, de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot, de.tum.cit.aet.hephaestus.aimodels.usage.UnpricedLedgerRow)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.databaseClock()
@@ -120,6 +121,7 @@ de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findAppliedInst
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findUnpriced(org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findUnpricedAfter(java.time.Instant, java.util.UUID, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.insertPersonalOpen(de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder$PersonalOpenCall, java.math.BigDecimal)
+de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.installationSpend(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.personalSpend(long, java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.raisePersonalBound(java.util.UUID, java.math.BigDecimal)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.settleAbandonedInstanceCalls()
