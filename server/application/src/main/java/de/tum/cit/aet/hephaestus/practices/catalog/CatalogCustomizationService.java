@@ -81,8 +81,7 @@ public class CatalogCustomizationService {
         ItemKind kind = requested.kind();
         if (current.isPresent() && !current.get().effective().kind().equals(kind))
             throw new InvalidInputException("A catalog practice keeps its item kind.");
-        var definition = current.map(
-                        entry -> pins.forEdit(entry.effective().definition(), requested.definition()))
+        var definition = current.map(entry -> pins.forEdit(entry.effective().definition(), requested.definition()))
                 .orElseGet(() -> pins.forNew(requested.definition()));
         var document = new CatalogPracticeDocument(kind, requested.groupSlug(), definition);
         pins.validateKeepingPin(kind, definition);

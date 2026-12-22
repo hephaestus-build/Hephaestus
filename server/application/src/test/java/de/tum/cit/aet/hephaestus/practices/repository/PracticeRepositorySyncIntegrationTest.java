@@ -204,8 +204,7 @@ class PracticeRepositorySyncIntegrationTest extends BaseIntegrationTest {
         var merged = document("Say what the change does.").definition();
         var tried = version(2, merged, true);
         practice.setCurrentVersion(tried);
-        admissions.pending(
-                scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        admissions.pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         jdbc.update(
                 "UPDATE review_practice SET status = 'DONE' WHERE workspace_id = ? AND practice_id = ?",
                 workspaceId(),

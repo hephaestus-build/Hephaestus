@@ -162,9 +162,9 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<Proposal> proposals(long workspaceId, long accountId);
 
     /**
-     * Whether a trial of the practice ran a version with one of these review digests to the end (ADR 0118 decision 5). A trial
-     * whose run produced a candidate is done and counts, also when admission refused that candidate. A trial that is
-     * still running, failed, or was withheld before it produced a candidate tried nothing.
+     * Whether a trial of the practice ran a version with one of these review digests to the end (ADR 0118 decision 5).
+     * A trial whose run produced a candidate is done and counts, also when admission refused that candidate. A trial
+     * that is still running, failed, or was withheld before it produced a candidate tried nothing.
      */
     @Query(value = """
                     SELECT EXISTS (

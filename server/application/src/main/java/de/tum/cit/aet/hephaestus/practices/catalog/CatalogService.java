@@ -236,7 +236,8 @@ public class CatalogService {
                 shipped.definition(),
                 reviewDigest.of(shipped.definition()),
                 entry.etag(),
-                pins.changes(
+                pins
+                        .changes(
                                 entry.base() == null ? null : entry.base().definition(),
                                 entry.effective().definition(),
                                 shipped.definition())

@@ -110,7 +110,9 @@ class SourceContractPinsTest extends BaseUnitTest {
         assertThat(pins.acceptedForms(mixed)).contains(mixed);
 
         var changed = pins(SourceCatalogTestRegistries.withChangedSource("scm.pull-request.core"));
-        assertThat(changed.acceptedForms(NEW)).hasSize(2).allMatch(form -> form.reads().equals(NEW.reads()));
+        assertThat(changed.acceptedForms(NEW))
+                .hasSize(2)
+                .allMatch(form -> form.reads().equals(NEW.reads()));
         assertThat(changed.acceptedForms(OLD)).allMatch(form -> form.reads().equals(OLD.reads()));
     }
 
@@ -137,16 +139,14 @@ class SourceContractPinsTest extends BaseUnitTest {
                         Stream.of(bundledDefinitions)
                                 .map(definition -> new BundledPracticeCatalog.BundledEntry<>(
                                         "bundled",
-                                        new CatalogPracticeDocument(
-                                                new ItemKind("scm.pull_request"), null, definition),
+                                        new CatalogPracticeDocument(new ItemKind("scm.pull_request"), null, definition),
                                         0))
                                 .toList()));
         return new SourceContractPins(bundled, mock(PracticeDefinitionValidator.class), sources);
     }
 
     private static PracticeReads reads(String source) {
-        return new PracticeReads(
-                "3.1.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED)));
+        return new PracticeReads("3.1.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED)));
     }
 
     private static PracticeDefinition practice(PracticeReads reads, PracticeReads scanReads) {

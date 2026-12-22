@@ -302,9 +302,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         var row = new CatalogEntry(CatalogEntryType.PRACTICE, original.slug());
         row.setKind(shipped.kind());
         row.setDefinition(mapper.valueToTree(new CatalogPracticeDocument(
-                        shipped.kind(),
-                        shipped.groupSlug(),
-                        DefinitionTestFixtures.onCurrentContract(otherLineNotes))
+                        shipped.kind(), shipped.groupSlug(), DefinitionTestFixtures.onCurrentContract(otherLineNotes))
                 .content()));
         row.setBase(
                 mapper.valueToTree(new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), otherLineNotes)));

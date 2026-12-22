@@ -81,8 +81,7 @@ public class PracticeReleaseService {
                 offered,
                 digest.of(offered),
                 tag,
-                pins.changes(base == null ? null : base.definition(), current, offered)
-                        .stream()
+                pins.changes(base == null ? null : base.definition(), current, offered).stream()
                         .map(change -> new PracticeReleaseFieldDTO(
                                 change.field(), change.changedLocally(), change.offeredChanged(), change.conflict()))
                         .toList());

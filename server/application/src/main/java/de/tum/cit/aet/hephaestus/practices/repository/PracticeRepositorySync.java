@@ -174,19 +174,24 @@ class PracticeRepositorySync {
         var current = versions.definitionOf(practice.getCurrentVersion());
         if (current.reviewedBy().by() == ReviewedByKind.NOBODY) return result(slug, PracticeSyncStatus.RETIRED);
         // Retiring is an edit of the current version, so it keeps an accepted contract pin.
-        var retired = versions.asEdit(practice, new PracticeDefinition(
-                current.name(),
-                current.reviewOn(),
-                current.appliesWhen(),
-                current.about(),
-                current.reads(),
-                new ReviewedBy(ReviewedByKind.NOBODY, null, current.reviewedBy().limits()),
-                current.criteria(),
-                current.script(),
-                current.scan(),
-                current.lineNotes(),
-                current.guidance(),
-                current.questions()));
+        var retired = versions.asEdit(
+                practice,
+                new PracticeDefinition(
+                        current.name(),
+                        current.reviewOn(),
+                        current.appliesWhen(),
+                        current.about(),
+                        current.reads(),
+                        new ReviewedBy(
+                                ReviewedByKind.NOBODY,
+                                null,
+                                current.reviewedBy().limits()),
+                        current.criteria(),
+                        current.script(),
+                        current.scan(),
+                        current.lineNotes(),
+                        current.guidance(),
+                        current.questions()));
         // Checked here, outside the transactional write: a refusal inside it would roll back the whole sync.
         try {
             pins.validateKeepingPin(practice.getKind(), retired);
