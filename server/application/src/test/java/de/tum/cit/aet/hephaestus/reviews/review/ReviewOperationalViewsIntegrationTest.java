@@ -76,7 +76,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
         data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, FROM.minusSeconds(1));
         for (int i = 0; i < 5; i++) {
             data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, FROM.plusSeconds(i));
-            var marked = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
+            var marked = data.operationalResult(
+                    data.onOtherWork(scenario), ResultOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
             data.mark(marked, ResultMarkKind.INCORRECT, scenarioAccountId);
         }
         data.operationalResult(data.onOtherWork(scenario), ResultOutcome.COULD_NOT_DETERMINE, TO);
@@ -106,7 +107,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountReportedFeedbackStatesOnceAndBindPracticeCounts() {
         for (int i = 0; i < 5; i++) {
-            var result = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
+            var result = data.operationalResult(
+                    data.onOtherWork(scenario), ResultOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
             for (var state : FeedbackState.values()) feedback(result, state);
         }
         get("/overview" + RANGE)

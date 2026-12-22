@@ -44,7 +44,8 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                 FROM pieces GROUP BY practice_id,state
                 UNION ALL
                 SELECT NULL AS practiceId,f.state,count(*) AS count,count(DISTINCT f.review_id) AS reviews FROM feedback f
-                WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + """
+                WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s"""
+                    + TeamAudience.FEEDBACK_READABLE + """
                 GROUP BY f.state
                 """,
             nativeQuery = true)

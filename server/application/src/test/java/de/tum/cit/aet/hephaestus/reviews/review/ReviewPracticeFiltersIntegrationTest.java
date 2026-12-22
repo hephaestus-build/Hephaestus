@@ -134,7 +134,9 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                 .satisfies(problem ->
                         assertThat(problem.getId()).isEqualTo(second.cursor().problemId()));
         reviews.mark(file, ResultMarkKind.INCORRECT, account);
-        assertThat(scans.countMatching(ws, filter, account, TeamContent.NONE)).isZero();
+        // The mark does not change which reviews a practice finds, as it would show staff a personal observation's
+        // mark.
+        assertThat(scans.countMatching(ws, filter, account, TeamContent.NONE)).isOne();
         assertThat(results.countProblems(ws, current(slug), OPEN)).isZero();
         assertThat(scans.problems(scan, null, 20, open(slug))).isEmpty();
         assertThat(scans.proofIds(ws, ids, null, 20, file.getPracticeId(), true))
