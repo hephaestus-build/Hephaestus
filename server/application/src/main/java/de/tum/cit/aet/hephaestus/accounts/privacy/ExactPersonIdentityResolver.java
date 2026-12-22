@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContri
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -163,21 +162,20 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
 
     /** Provider rows may retain different spellings of the same exact network origin. */
     private void includeEquivalentProviders(Set<PersonIdentity> identities, List<Provider> instances) {
-        // An account link can reach a bare login origin through a path. Check that origin too,
-        // before an erasure can copy its restriction to a different path.
-        var pending = new ArrayDeque<>(identities);
-        while (!pending.isEmpty()) {
-            var identity = pending.removeFirst();
+        for (var identity : List.copyOf(identities)) {
             validateProvider(identity, instances);
             var selected = instances.stream()
                     .filter(provider -> provider.id() == identity.providerId())
                     .findFirst()
                     .orElseThrow(() -> invalid("The provider instance id does not exist"));
-            if (ProviderNamespace.of(selected.type(), selected.serverUrl()).isEmpty())
+            var origin = ProviderNamespace.of(selected.type(), selected.serverUrl());
+            if (origin.isEmpty())
                 throw conflict("The provider instance has no valid origin. Repair its exact instance key.");
+            // Copies of a person's words are keyed by origin. Two paths can address the same copies
+            // even if no login ever registered the bare origin.
             var aliases = instances.stream()
                     .filter(candidate -> candidate.type().equals(selected.type())
-                            && ProviderNamespace.same(selected.type(), selected.serverUrl(), candidate.serverUrl()))
+                            && origin.equals(ProviderNamespace.of(candidate.type(), candidate.serverUrl())))
                     .toList();
             if (aliases.stream()
                     .anyMatch(alias -> aliases.stream()
@@ -186,8 +184,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 throw conflict("The login origin matches multiple paths. Check the stored provider URLs.");
             }
             for (var alias : aliases) {
-                var match = new PersonIdentity(alias.id(), identity.subject(), identity.teamId());
-                if (identities.add(match)) pending.addLast(match);
+                identities.add(new PersonIdentity(alias.id(), identity.subject(), identity.teamId()));
             }
         }
     }

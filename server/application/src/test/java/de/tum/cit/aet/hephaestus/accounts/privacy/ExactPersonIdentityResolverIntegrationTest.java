@@ -41,6 +41,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -504,12 +506,13 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining("multiple paths");
     }
 
-    @Test
-    void shouldStopAccountErasureWhenALinkedPathWouldReachAnotherAccountThroughTheOrigin() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopAccountErasureWhenTwoPeopleShareACopyKeyAcrossGitLabPaths(boolean hasRootLogin) {
         String origin = "https://" + UUID.randomUUID() + ".example.test";
         var first = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/a"));
         var second = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/b"));
-        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + ":443/"));
+        if (hasRootLogin) providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + ":443/"));
         var account = accounts.saveAndFlush(new Account("First group"));
         link(account, first, "42", null);
         link(accounts.saveAndFlush(new Account("Second group")), second, "42", null);
