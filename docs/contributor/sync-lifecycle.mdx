@@ -197,6 +197,7 @@ A connection that ended authorizes none.
 Without an eligible SCM connection, the monitor covers no repository.
 So an erasure does not use this scope.
 `WorkspaceMirrorSources` finds the repositories by the provider of the connection and the native IDs of the monitors.
+
 Repository removal captures the repository IDs before it removes the monitor.
 It then checks whether another workspace still monitors each repository.
 Both steps compare the provider's repository ID and the provider, not the path.

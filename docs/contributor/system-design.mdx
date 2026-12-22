@@ -456,6 +456,7 @@ The service locks the workspace, so two connects of one workspace wait for each 
 For a source reconnect, it checks that no other source remains connected.
 It checks resource ownership before it locks the connection.
 It then reads the connection again and rejects a change to its version or state.
+
 For GitLab, the service keeps the current configuration without the old token metadata and group hook ID.
 The stopped projects are not part of the configuration. The module Workspaces stores them for each server.
 

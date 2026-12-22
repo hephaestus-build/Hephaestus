@@ -763,7 +763,8 @@ Use this keep-until in step 3 of [Replay the default project end changes](#repla
    No available version ends after the smallest `keepUntilDay` of its workspace's facts and its team project's facts.
 6. Read `person_data.recovery.repository_stops.skipped` in the `person_data.recovery.completed` record.
    A value above `0` counts the stopped GitLab projects that recovery could not stop again.
-   Each is a fact from an earlier release for a project that the backup lacks, or a project of a GitLab connection that the restore does not hold or that ended.
+   Some are facts from an earlier release for a project that the backup lacks.
+   The others are projects of a GitLab connection that ended or that the restore does not hold.
    A group sync can add such a project again. Find it in the incident record.
    If a sync added it, select **Stop monitoring** on it again under **Manage repositories**.
    Then select **Remove synced work** under **Stopped projects**.
