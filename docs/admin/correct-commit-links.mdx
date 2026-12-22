@@ -28,7 +28,8 @@ The correction job runs by default.
    - `erased`: the provider named an erased account, so the links are cleared.
    - `skipped`: another attempt already finished the email. No link changed.
    - `retry` and `unanswered`: no answer came. No link changed. After 5 attempts, the email leaves the queue.
-   - `deferred`: the provider limited its rate, so the email waits until the provider's reset and spends no attempt.
+   - `deferred`: the provider limited its rate or could not be reached, so the email waits and spends no attempt.
+     After a rate limit, the email waits until the provider's reset. After a 5xx reply, a timeout, or a failed connection, it waits five minutes.
      The wait is at least five minutes and at most 24 hours. The upper limit keeps a bad provider clock from parking the queue indefinitely.
      Every server keeps the credential's wait, even when the provider answered every email in a batch.
      The job can read a shared repository through another active connection with no pause.
@@ -65,16 +66,17 @@ To resume it, set the value to `true` again.
 
 ## Troubleshooting
 
-### Ask again after a provider outage
+### Ask again for emails that ended unanswered
 
-**Cause:** The provider did not answer 5 attempts, so the emails left the queue as `UNANSWERED`.
+**Cause:** The provider replied to 5 attempts without an answer, or no connection could read the repository. So the emails left the queue as `UNANSWERED`.
 `HephaestusCommitIdentityResolutionUnanswered` fires.
+A 5xx reply, a timeout, or a failed connection does not end an email: the email stays in the queue as `deferred`.
 
 **Fix:**
 
 1. Read the `Commit identity correction failed` log record for the queue ID and the cause.
 2. Fix the cause, for example the connection that monitors the repository.
-3. On the `UNANSWERED` rows of the repositories that the outage affected, set `state` to `PENDING`, `attempts` to 0 and `finished_at` to NULL. Preview the rows first, and update in a transaction, as in [Ask again after an upgrade](#ask-again-after-an-upgrade-from-100-rc16-or-earlier).
+3. On the `UNANSWERED` rows of the repositories that the cause affected, set `state` to `PENDING`, `attempts` to 0 and `finished_at` to NULL. Preview the rows first, and update in a transaction, as in [Ask again after an upgrade](#ask-again-after-an-upgrade-from-100-rc16-or-earlier).
 
 **Check:** `commit_identity_pending` rises, then falls as the provider answers.
 

@@ -285,6 +285,16 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         throttled.until(),
                         tableTime,
                         before);
+            } else if (reply.signal().status() >= 500) {
+                // An outage says nothing about the email, so it cannot use up the last attempt.
+                assertThat(row).containsEntry("state", "PENDING").containsEntry("attempts", 4);
+                assertThat(row.get("deferred_until")).isInstanceOf(Timestamp.class);
+                assertDeadline(
+                        (Timestamp) Objects.requireNonNull(row.get("deferred_until")),
+                        reply.signal(),
+                        tableTime.plus(ProviderReply.UNNAMED_WAIT),
+                        tableTime,
+                        before);
             } else {
                 String state = reply.expected() instanceof ProviderReply.Ok ? "NO_ACCOUNT" : "UNANSWERED";
                 assertThat(row)
