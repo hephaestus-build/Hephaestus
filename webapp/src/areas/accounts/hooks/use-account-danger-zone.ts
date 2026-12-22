@@ -5,6 +5,7 @@ import { toast } from "@/lib/toast";
 import {
 	getDataExportStatusOptions,
 	listPersonDataDeliveriesOptions,
+	listWorkspacesOptions,
 	requestDataExportMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { deleteCurrentUser, downloadDataExport, downloadPersonDataDelivery } from "@/api/sdk.gen";
@@ -13,6 +14,7 @@ import type {
 	DataExportState,
 	DeliveredRecordsState,
 } from "@/areas/accounts/settings/DangerZoneSection";
+import { panelState } from "@/components/common/panel-state";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { attachmentFilename, saveBlobFile } from "@/lib/download";
 import {
@@ -216,6 +218,7 @@ function useAccountDeletion(
 	// Deleting an account cannot be undone, so the server asks for a recent sign-in instead of deleting.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
+	const workspaces = useQuery(listWorkspacesOptions());
 	const deleteAccount = useMutation({
 		mutationFn: deleteOwnAccount,
 		onSuccess: async () => {
@@ -233,6 +236,16 @@ function useAccountDeletion(
 	return {
 		available: hasText(accountId),
 		deleting: deleteAccount.isPending,
+		solelyOwned: panelState(workspaces, (listed) => ({
+			status: "ready" as const,
+			items: listed
+				.filter((workspace) => workspace.onlyOwner)
+				.map((workspace) => ({
+					slug: workspace.workspaceSlug,
+					name: workspace.displayName,
+					membersOpen: workspace.status === "ACTIVE",
+				})),
+		})),
 		onDelete: () => {
 			if (hasText(accountId)) {
 				deleteAccount.mutate(accountId);
