@@ -248,6 +248,19 @@ CompletableFuture.runAsync(
 );
 ```
 
+## Open streams
+
+The workspace filter checks access when a stream opens.
+A stream that stays open must check the access again before it sends each event and each heartbeat.
+When the access is gone, end the stream and do not send the event.
+When the check fails, do the same: the client opens a new stream, and the filter decides.
+
+- For an admin stream, use `StandingWorkspaceAccess`. It applies the rules of `WorkspaceAdmission` that the filter applies.
+  It reads the account, the workspace and the membership, not the session token.
+  It asks for no passkey and writes no elevation audit row.
+  `SyncEventHub` makes one check for all streams of an account that an event reaches.
+- For a stream of a person's own conversation, use the authority stamp, as `ConversationLiveHub` does.
+
 ## Global Routes
 
 Routes that do not belong to a specific workspace stay in a plain `@RestController`.

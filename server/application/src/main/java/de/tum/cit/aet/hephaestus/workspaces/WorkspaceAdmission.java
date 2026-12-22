@@ -3,12 +3,13 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * How an account's own membership row admits it to a workspace. The workspace filter and the reads that cross the
- * caller's workspaces both ask {@link #serves} and {@link #roleOf} here, so they agree on which workspaces serve and
- * which memberships still hold a role. What else each of them admits is its own. Instance-admin elevation is never
- * granted here.
+ * How an account is admitted to a workspace. The workspace filter, the reads that cross the caller's workspaces and the
+ * recheck of an open stream all ask {@link #serves} and {@link #roleOf} here, so they agree on which workspaces serve
+ * and which memberships still hold a role. What else each of them admits is its own. The filter and the recheck also
+ * share the rules for an instance admin. The filter alone asks for the passkey and records the elevation.
  */
 public final class WorkspaceAdmission {
 
@@ -22,6 +23,20 @@ public final class WorkspaceAdmission {
     /** Whether the workspace serves its ordinary routes: a suspended or purged one does not. */
     public static boolean serves(Workspace workspace) {
         return workspace.getStatus() == WorkspaceStatus.ACTIVE;
+    }
+
+    /**
+     * The roles that elevation lends an account with no role of its own: ADMIN to an instance admin in a team workspace,
+     * never OWNER, and nothing in a personal space.
+     */
+    public static Set<WorkspaceRole> elevatedRoles(Workspace workspace, boolean instanceAdmin) {
+        return instanceAdmin && !workspace.isPersonal() ? Set.of(WorkspaceRole.ADMIN) : Set.of();
+    }
+
+    /** Whether the roles reach the required one. An instance admin who holds any role here reaches ADMIN, never OWNER. */
+    public static boolean grants(Set<WorkspaceRole> roles, boolean instanceAdmin, WorkspaceRole required) {
+        return roles.stream().anyMatch(role -> role.isAtLeast(required))
+                || (!roles.isEmpty() && instanceAdmin && required != WorkspaceRole.OWNER);
     }
 
     /**

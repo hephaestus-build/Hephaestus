@@ -59,6 +59,12 @@ public class AccountDirectoryService
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Account.AppRole> activeInstanceRole(long accountId) {
+        return accounts.findActiveInstanceRole(accountId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Consent> committedConsent(long accountId) {
         return accounts.findCommittedConsent(accountId)
                 .map(row -> new Consent(row.getStatus(), row.getAiChoice(), row.getAiPersonalScopeAt()));

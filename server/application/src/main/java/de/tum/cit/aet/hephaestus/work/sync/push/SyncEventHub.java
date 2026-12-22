@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.sync.push;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -11,6 +12,7 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -34,7 +36,14 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.ObjectMapper;
 
-/** Manages workspace-scoped SSE subscribers and coalesced sync notifications. */
+/**
+ * Manages workspace-scoped SSE subscribers and coalesced sync notifications.
+ *
+ * <p>The workspace filter admits a stream once, and the stream outlives that check. So each hint and each heartbeat asks
+ * {@link StandingWorkspaceAccess} again before it is sent, once for all streams of one account in the workspace. A
+ * stream whose account lost the access ends without the event, and so does one whose access could not be read: the
+ * browser reconnects through the filter, which decides.
+ */
 @Component
 @ConditionalOnServerRole
 public class SyncEventHub implements SmartLifecycle {
@@ -52,6 +61,7 @@ public class SyncEventHub implements SmartLifecycle {
     private static final Duration DEFAULT_COALESCE_WINDOW = Duration.ofSeconds(1);
 
     private final ObjectMapper objectMapper;
+    private final StandingWorkspaceAccess standingAccess;
     private final Duration coalesceWindow;
     private final Supplier<SseEmitter> emitterFactory;
     private final Counter subscriptionsAccepted;
@@ -77,16 +87,24 @@ public class SyncEventHub implements SmartLifecycle {
 
     /** Selects the production constructor when the package-private test constructor is also present. */
     @Autowired
-    public SyncEventHub(ObjectMapper objectMapper, MeterRegistry meterRegistry) {
-        this(objectMapper, meterRegistry, DEFAULT_COALESCE_WINDOW, () -> new SseEmitter(EMITTER_TIMEOUT_MS));
+    public SyncEventHub(
+            ObjectMapper objectMapper, MeterRegistry meterRegistry, StandingWorkspaceAccess standingAccess) {
+        this(
+                objectMapper,
+                meterRegistry,
+                standingAccess,
+                DEFAULT_COALESCE_WINDOW,
+                () -> new SseEmitter(EMITTER_TIMEOUT_MS));
     }
 
     SyncEventHub(
             ObjectMapper objectMapper,
             MeterRegistry meterRegistry,
+            StandingWorkspaceAccess standingAccess,
             Duration coalesceWindow,
             Supplier<SseEmitter> emitterFactory) {
         this.objectMapper = objectMapper;
+        this.standingAccess = standingAccess;
         this.coalesceWindow = coalesceWindow;
         this.emitterFactory = emitterFactory;
         this.subscriptionsAccepted =
@@ -108,9 +126,10 @@ public class SyncEventHub implements SmartLifecycle {
                 .register(meterRegistry);
     }
 
-    public SseEmitter subscribe(long workspaceId) {
+    /** @param accountId the account that the request was admitted for, whose access every later event checks again */
+    public SseEmitter subscribe(long workspaceId, long accountId) {
         SseEmitter emitter = emitterFactory.get();
-        Subscriber subscriber = new Subscriber(workspaceId, emitter);
+        Subscriber subscriber = new Subscriber(workspaceId, accountId, emitter);
 
         emitter.onCompletion(() -> deregister(subscriber));
         emitter.onTimeout(() -> {
@@ -187,12 +206,18 @@ public class SyncEventHub implements SmartLifecycle {
         if (subscribers == null || subscribers.isEmpty()) {
             return;
         }
+        Map<Long, AccessRead> reads = new HashMap<>();
         for (Subscriber subscriber : subscribers) {
-            enqueueHint(subscriber, hint);
+            enqueueHint(subscriber, new PendingHint(hint, readFor(subscriber, reads)));
         }
     }
 
-    private void enqueueHint(Subscriber subscriber, SyncEventHint hint) {
+    private AccessRead readFor(Subscriber subscriber, Map<Long, AccessRead> reads) {
+        return reads.computeIfAbsent(
+                subscriber.accountId, accountId -> new AccessRead(subscriber.workspaceId, accountId));
+    }
+
+    private void enqueueHint(Subscriber subscriber, PendingHint hint) {
         if (subscriber.closed.get()) {
             return;
         }
@@ -220,15 +245,15 @@ public class SyncEventHub implements SmartLifecycle {
         subscriber.writeLock.lock();
         try {
             while (true) {
-                SyncEventHint hint;
+                PendingHint pending;
                 synchronized (subscriber.queue) {
-                    hint = subscriber.queue.pollFirst();
+                    pending = subscriber.queue.pollFirst();
                 }
-                if (hint == null) {
+                if (pending == null) {
                     break;
                 }
-                if (!sendHint(subscriber, hint)) {
-                    return; // failure already deregistered the subscriber
+                if (!mayReceive(subscriber, pending.access()) || !sendHint(subscriber, pending.hint())) {
+                    return; // the subscriber is deregistered
                 }
             }
         } finally {
@@ -242,6 +267,19 @@ public class SyncEventHub implements SmartLifecycle {
                 scheduleDrain(subscriber);
             }
         }
+    }
+
+    /** Whether the next event may go to the subscriber. If not, its stream has ended. */
+    private boolean mayReceive(Subscriber subscriber, AccessRead access) {
+        if (subscriber.closed.get()) {
+            return false;
+        }
+        if (access.stands()) {
+            return true;
+        }
+        deregister(subscriber);
+        safeComplete(subscriber.emitter);
+        return false;
     }
 
     private boolean sendHint(Subscriber subscriber, SyncEventHint hint) {
@@ -264,6 +302,7 @@ public class SyncEventHub implements SmartLifecycle {
     @WorkspaceAgnostic("Writes transport heartbeats to already-authorized in-memory subscribers")
     void sendHeartbeats() {
         for (Set<Subscriber> subscribers : subscribersByWorkspace.values()) {
+            Map<Long, AccessRead> reads = new HashMap<>();
             for (Subscriber subscriber : subscribers) {
                 if (subscriber.closed.get()) {
                     continue;
@@ -271,8 +310,9 @@ public class SyncEventHub implements SmartLifecycle {
                 if (!subscriber.heartbeatPending.compareAndSet(false, true)) {
                     continue;
                 }
+                AccessRead access = readFor(subscriber, reads);
                 try {
-                    writerExecutor.execute(() -> sendPing(subscriber));
+                    writerExecutor.execute(() -> sendPing(subscriber, access));
                 } catch (RejectedExecutionException ignored) {
                     subscriber.heartbeatPending.set(false);
                 }
@@ -280,13 +320,10 @@ public class SyncEventHub implements SmartLifecycle {
         }
     }
 
-    private void sendPing(Subscriber subscriber) {
-        if (subscriber.closed.get()) {
-            return;
-        }
+    private void sendPing(Subscriber subscriber, AccessRead access) {
         subscriber.writeLock.lock();
         try {
-            if (subscriber.closed.get()) {
+            if (!mayReceive(subscriber, access)) {
                 return;
             }
             subscriber.emitter.send(SseEmitter.event().comment("ping"));
@@ -393,18 +430,68 @@ public class SyncEventHub implements SmartLifecycle {
 
     private record CoalesceKey(long workspaceId, Long connectionId, String scope) {}
 
+    private record PendingHint(SyncEventHint hint, AccessRead access) {}
+
+    /**
+     * The access of one account in one workspace, read when the first of its streams needs it and shared by the rest for
+     * one coalescing window. An event that waited longer behind a slow stream reads again.
+     */
+    private final class AccessRead {
+
+        private final long workspaceId;
+        private final long accountId;
+        private boolean read;
+        private long readAt;
+        private boolean stands;
+
+        AccessRead(long workspaceId, long accountId) {
+            this.workspaceId = workspaceId;
+            this.accountId = accountId;
+        }
+
+        synchronized boolean stands() {
+            long now = System.nanoTime();
+            if (!read || now - readAt > coalesceWindow.toNanos()) {
+                readAt = now;
+                stands = readNow();
+                read = true;
+            }
+            return stands;
+        }
+
+        /** A failed read answers no: an event is never sent on an access that nobody confirmed. */
+        private boolean readNow() {
+            try {
+                boolean current = standingAccess.mayAdminister(workspaceId, accountId);
+                if (!current) {
+                    log.debug("Ending sync streams: reason=accessLost, workspaceId={}", workspaceId);
+                }
+                return current;
+            } catch (RuntimeException e) {
+                log.warn(
+                        "Ending sync streams: reason=accessUnreadable, workspaceId={}, error={}",
+                        workspaceId,
+                        e.getClass().getSimpleName());
+                eventsFailed.increment();
+                return false;
+            }
+        }
+    }
+
     private static final class Subscriber {
 
         final long workspaceId;
+        final long accountId;
         final SseEmitter emitter;
-        final Deque<SyncEventHint> queue = new ArrayDeque<>();
+        final Deque<PendingHint> queue = new ArrayDeque<>();
         final ReentrantLock writeLock = new ReentrantLock();
         final AtomicBoolean draining = new AtomicBoolean(false);
         final AtomicBoolean heartbeatPending = new AtomicBoolean(false);
         final AtomicBoolean closed = new AtomicBoolean(false);
 
-        Subscriber(long workspaceId, SseEmitter emitter) {
+        Subscriber(long workspaceId, long accountId, SseEmitter emitter) {
             this.workspaceId = workspaceId;
+            this.accountId = accountId;
             this.emitter = emitter;
         }
     }
