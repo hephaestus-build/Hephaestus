@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
@@ -501,7 +502,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                         workspace,
                         IntegrationKind.GITLAB,
                         new BearerToken("fresh-" + UUID.randomUUID(), null),
-                        refused.grant()))
+                        refused.grant(),
+                        Cause.credentialReplaced(owner.getId(), null)))
                 .isPresent();
 
         Connection replaced = current(owner);

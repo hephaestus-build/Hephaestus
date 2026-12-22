@@ -16,6 +16,14 @@ public interface AccountMembershipQuery {
 
     boolean isAdministrator(long workspaceId, long accountId);
 
+    /**
+     * Whether the active account passes the role check of an admin request to the workspace: as its admin or owner, or
+     * as an instance admin in a team workspace. For an effect that comes after the request, when no sign-in tells the
+     * role. Holds the account row until the caller's transaction ends. The caller holds the workspace row, which each
+     * role change locks first. MANDATORY.
+     */
+    boolean holdWorkspaceAdmin(long workspaceId, long accountId);
+
     /** Whether the account is active and has a membership of the workspace that it has not left. */
     boolean isActiveMember(long workspaceId, long accountId);
 

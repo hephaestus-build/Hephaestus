@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,7 +34,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -83,10 +81,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 connectionLifecycle,
                 workspaces,
                 providerNames,
-                credentialConverter,
+                ConnectionFixtures.storeCredential(connectionRepository, credentialConverter),
                 repairs,
                 registrations,
-                mock(ApplicationEventPublisher.class),
                 namespaces);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
     }
@@ -340,6 +337,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
             setId(saved, 99L);
             return saved;
         });
+        when(connectionRepository.saveAndFlush(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         when(connectionLifecycle.connect(any(Connection.class), any(ConnectInitiation.Inline.class), any()))
                 .thenAnswer(inv -> {
                     Connection conn = inv.getArgument(0);

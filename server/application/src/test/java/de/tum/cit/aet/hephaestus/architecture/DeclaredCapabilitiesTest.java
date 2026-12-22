@@ -8,6 +8,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -93,6 +94,20 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                     .as(type.getName())
                     .isEqualTo(Capability.TOKEN_REFRESH);
         });
+    }
+
+    /** The history, the warning and the open removals of a connection follow from a new credential only there. */
+    @Test
+    void shouldStoreACredentialInOnePlace() {
+        var callers = classes.stream()
+                .filter(type -> Stream.concat(
+                                type.getMethodCallsFromSelf().stream(), type.getMethodReferencesFromSelf().stream())
+                        .anyMatch(access -> access.getTargetOwner().isEquivalentTo(Connection.class)
+                                && access.getName().equals("setCredentials")))
+                .map(JavaClass::getSimpleName);
+
+        // A connection that ends clears its own credential.
+        assertThat(callers).containsExactlyInAnyOrder("StoreCredential", "Connection");
     }
 
     @Test

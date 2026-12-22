@@ -81,7 +81,7 @@ public interface ConnectionStrategy extends CapabilityImplementation {
             IntegrationKind kind,
             @Nullable String serverUrl, // present for a kind whose request names a server
             @Nullable String token, // present for a kind that connects with a pasted token
-            @Nullable Long actorAccountId // initiating admin, woven into the OAuth state so the audit row attributes it
+            long actorAccountId // initiating admin, whom the callback checks again and the history names
             ) {}
 
     sealed interface ConnectInitiation {

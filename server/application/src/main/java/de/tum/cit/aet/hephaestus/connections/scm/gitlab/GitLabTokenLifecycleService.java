@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabTokenMetadata;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
@@ -27,6 +28,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -199,7 +201,13 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
                             new BearerToken(
                                     rotated.token(),
                                     rotated.expiresAt().atStartOfDay().toInstant(ZoneOffset.UTC)),
-                            check.fence())
+                            check.fence(),
+                            new Cause(
+                                    "PAT_ROTATED",
+                                    "SYSTEM",
+                                    null,
+                                    UUID.randomUUID().toString(),
+                                    "Rotated the token. The new token expires on " + rotated.expiresAt() + "."))
                     .map(replacement -> replacement.connection());
         } else admitted = current(check, true);
         if (admitted.isEmpty()) {
@@ -213,14 +221,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         var config = (GitLabConfig) connection.getConfig();
         connection.setConfig(config.withTokenMetadata(
                 new GitLabTokenMetadata(rotated == null ? info.expiresAt() : rotated.expiresAt(), clock.instant())));
-        if (rotated == null) {
-            health.observe(workspaceId, check.credentials().token(), false);
-        } else {
-            commands.recordSystemEvent(
-                    connection,
-                    "PAT_ROTATED",
-                    "Rotated the token. The new token expires on " + rotated.expiresAt() + ".");
-        }
+        if (rotated == null) health.observe(workspaceId, check.credentials().token(), false);
         health.expiring(workspaceId, rotated == null && expiring);
     }
 

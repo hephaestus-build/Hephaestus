@@ -206,7 +206,11 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A connection activation waits for it first, because it registers a namespace.
   An admin connect or reconnect, an OAuth completion, a GitHub installation and the bootstrap of a default workspace take it before their first row.
   A GitHub installation and its OAuth completion then lock the installation ID, before any workspace or connection row.
-  The OAuth completion of a first connection then locks the workspace row, so two first connections take turns.
+  Each OAuth completion then locks the workspace row, so two first connections take turns.
+  Next it share-locks the account row of the person who connects, and reads that person's role again.
+  A role change locks the workspace row first, and a block or an erasure changes the account row, so each waits.
+  It locks only an active account, because the steps of an erasure hold the account row while they wait for others.
+  The connection row comes after both.
   Each way to end a connection locks the workspace row first, then the connection row.
   The sync admits only the people whose keys it holds.
   A departure writes without a key, but a member-removed event still holds its person's key first.

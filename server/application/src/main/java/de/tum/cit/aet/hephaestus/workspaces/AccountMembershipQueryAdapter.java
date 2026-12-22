@@ -73,6 +73,12 @@ public class AccountMembershipQueryAdapter implements AccountMembershipQuery, Ac
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdWorkspaceAdmin(long workspaceId, long accountId) {
+        return memberships.lockWorkspaceAdminAccount(workspaceId, accountId).isPresent();
+    }
+
+    @Override
     public boolean isActiveMember(long workspaceId, long accountId) {
         return memberships.isActiveMember(workspaceId, accountId);
     }

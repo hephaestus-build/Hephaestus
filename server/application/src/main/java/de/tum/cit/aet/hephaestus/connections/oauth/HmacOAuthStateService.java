@@ -128,20 +128,14 @@ public class HmacOAuthStateService implements OAuthStateService {
         this.clock = clock;
     }
 
-    @Override
-    public SignedState issue(long workspaceId, IntegrationKind kind) {
-        return issue(workspaceId, kind, null);
-    }
-
     /**
      * {@inheritDoc}
      *
      * <p>The actorAccountId is encoded as a base64url segment so it survives the {@code |}
-     * tokeniser intact. It contains only a decimal account id. {@code null} → empty segment, which decodes back to {@code null} in
-     * {@link #consume(String)} — preserving the binding-field nullability contract.
+     * tokeniser intact. It contains only a decimal account id.
      */
     @Override
-    public SignedState issue(long workspaceId, IntegrationKind kind, @Nullable Long actorAccountId) {
+    public SignedState issue(long workspaceId, IntegrationKind kind, long actorAccountId) {
         long issuedAt = clock.instant().getEpochSecond();
         byte[] nonceBytes = new byte[12];
         RANDOM.nextBytes(nonceBytes);
@@ -171,9 +165,7 @@ public class HmacOAuthStateService implements OAuthStateService {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("The OAuth state has an incorrect format.", e);
         }
-        // -1 limit preserves the trailing empty actorSegment that {@link #issue} writes
-        // when actorAccountId is null. Without -1 a trailing empty string is dropped and the
-        // arity check below misfires.
+        // -1 keeps empty segments, so a value with more separators fails the arity check.
         String[] parts = decoded.split("\\|", -1);
         if (parts.length != 7 || !"v2".equals(parts[0])) {
             throw new IllegalArgumentException("The OAuth state has an incorrect format.");
@@ -212,7 +204,7 @@ public class HmacOAuthStateService implements OAuthStateService {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("The workspaceId value of the OAuth state has an incorrect format.", e);
         }
-        Long actorAccountId = decodeActor(actorSegment);
+        long actorAccountId = decodeActor(actorSegment);
         StateBinding binding = new StateBinding(workspaceId, kind, issued, actorAccountId);
         // Single-use enforcement via atomic UPDATE inside tryConsume. The HMAC + TTL are
         // already verified — any forged or stale token has been rejected.
@@ -222,18 +214,15 @@ public class HmacOAuthStateService implements OAuthStateService {
         return nonceStore == null ? binding : nonceStore.boundAttempt(nonce, binding);
     }
 
-    private static String encodeActor(@Nullable Long actorAccountId) {
-        if (actorAccountId == null) return "";
+    private static String encodeActor(long actorAccountId) {
         if (actorAccountId <= 0)
             throw new IllegalArgumentException("The actor value of the OAuth state has an incorrect format.");
         return Base64.getUrlEncoder()
                 .withoutPadding()
-                .encodeToString(actorAccountId.toString().getBytes(StandardCharsets.UTF_8));
+                .encodeToString(Long.toString(actorAccountId).getBytes(StandardCharsets.UTF_8));
     }
 
-    @Nullable
-    private static Long decodeActor(String actorSegment) {
-        if (actorSegment.isEmpty()) return null;
+    private static long decodeActor(String actorSegment) {
         try {
             String value = new String(Base64.getUrlDecoder().decode(actorSegment), StandardCharsets.UTF_8);
             long accountId = Long.parseLong(value);

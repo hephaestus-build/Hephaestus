@@ -277,6 +277,7 @@ public class OAuthCallbackController {
         @Nullable Connection connection;
         try {
             connection = callbackService.findAttemptConnection(binding);
+            callbackService.requireAdmin(binding);
         } catch (EntityNotFoundException e) {
             return failure(
                     kind.name(),
@@ -284,6 +285,8 @@ public class OAuthCallbackController {
                     "The workspace no longer exists.",
                     HttpStatus.NOT_FOUND,
                     wantsJson);
+        } catch (OAuthCallbackService.NotAllowedException e) {
+            return notAllowed(binding, wantsJson);
         } catch (IllegalStateException superseded) {
             return failure(
                     kind.name(),
@@ -346,12 +349,17 @@ public class OAuthCallbackController {
                     binding);
         }
 
-        return workspaceRedirect(
-                switch (result) {
-                    case ConnectFinalization.Completed c -> handleCompleted(connection, c, binding, kind, wantsJson);
-                    case ConnectFinalization.Failed f -> handleFailed(kind, binding, f, wantsJson);
-                },
-                binding);
+        try {
+            return workspaceRedirect(
+                    switch (result) {
+                        case ConnectFinalization.Completed c ->
+                            handleCompleted(connection, c, binding, kind, wantsJson);
+                        case ConnectFinalization.Failed f -> handleFailed(kind, binding, f, wantsJson);
+                    },
+                    binding);
+        } catch (OAuthCallbackService.NotAllowedException e) {
+            return notAllowed(binding, wantsJson);
+        }
     }
 
     private ResponseEntity<?> handleCompleted(
@@ -382,6 +390,21 @@ public class OAuthCallbackController {
             return failure(kind.name(), "transition_conflict", TRANSITION_CONFLICT, HttpStatus.CONFLICT, wantsJson);
         }
         return redirect(properties.successRedirect());
+    }
+
+    /** Names no workspace to return to: its integration page no longer opens for this person. */
+    private ResponseEntity<?> notAllowed(StateBinding binding, boolean wantsJson) {
+        log.warn(
+                "OAuth callback rejected: reason=notAdmin, workspace={}, kind={}, account={}",
+                binding.workspaceId(),
+                binding.kind(),
+                binding.actorAccountId());
+        return failure(
+                binding.kind().name(),
+                "not_allowed",
+                "You can no longer connect integrations in this workspace. Ask a workspace admin to connect it.",
+                HttpStatus.FORBIDDEN,
+                wantsJson);
     }
 
     private ResponseEntity<?> handleFailed(

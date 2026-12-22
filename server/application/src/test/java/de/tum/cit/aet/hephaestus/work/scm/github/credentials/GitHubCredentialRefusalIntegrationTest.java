@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.credentials;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -69,7 +68,8 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
                 .isEmpty();
         assertThat(syncTargets.isScopeActiveForSync(workspace)).isFalse();
 
-        tokenReplacement.replace(workspace, IntegrationKind.GITHUB, new BearerToken("ghp-replacement", null), null);
+        ConnectionFixtures.storeToken(
+                tokenReplacement, repository, workspace, IntegrationKind.GITHUB, "ghp-replacement");
 
         assertThat(attention(workspace)).isNull();
         assertThat(syncTargets.getSyncSession(workspace, IntegrationKind.GITHUB))
@@ -80,7 +80,7 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldKeepAReplacementTokenWhenGitHubRefusesTheTokenItReplaced() {
         long workspace = workspaceWithToken("ghp-old");
         HttpGraphQlClient inFlight = clients.forScope(workspace);
-        tokenReplacement.replace(workspace, IntegrationKind.GITHUB, new BearerToken("ghp-new", null), null);
+        ConnectionFixtures.storeToken(tokenReplacement, repository, workspace, IntegrationKind.GITHUB, "ghp-new");
 
         call(inFlight, HttpStatus.UNAUTHORIZED);
 
@@ -97,7 +97,7 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
                 new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         repository.save(connection);
-        tokenReplacement.replace(workspace.getId(), IntegrationKind.GITHUB, new BearerToken(token, null), null);
+        ConnectionFixtures.storeToken(tokenReplacement, repository, workspace.getId(), IntegrationKind.GITHUB, token);
         // An observed rate limit keeps the client from probing the real GitHub REST API.
         rateLimits.updateFromRestRateLimit(workspace.getId(), 5000, 5000, null, Instant.now());
         return workspace.getId();

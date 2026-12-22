@@ -369,7 +369,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                         null,
                         new ConnectionConfig.SlackConfig(null, null, null, Set.of())))
                 .getId());
-        install(connection, team, account, "first-token-" + suffix);
+        install(connection, team, "first-token-" + suffix);
         var binding = new Binding(workspaceId, connection, team);
         // The first question in the direct message opens the person's notice, which stands for its receipt.
         ask(binding, asker, account, dm, "100.000001");
@@ -381,7 +381,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         long generation = guardGeneration(connection);
 
         switch (change) {
-            case "reinstalled" -> install(connection, team, account, "second-token-" + suffix);
+            case "reinstalled" -> install(connection, team, "second-token-" + suffix);
             case "disconnected" -> {
                 connectionLifecycle.disconnect(
                         connections.findById(connection).orElseThrow(),
@@ -508,7 +508,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The product's OAuth completion, which installs the connection or reinstalls it on the same team. */
-    private void install(long connection, String team, long account, String token) {
+    private void install(long connection, String team, String token) {
         when(oauth.exchangeCode(anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
@@ -518,7 +518,14 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.SLACK, current.getWorkspaceId(), current.getInstanceKey(), connection);
         var completed = strategy.finalizeConnect(ref, Map.of("code", "code-" + token));
         assertThat(completed).isInstanceOf(ConnectFinalization.Completed.class);
-        callbacks.completeConnection(current, (ConnectFinalization.Completed) completed, account);
+        callbacks.completeConnection(current, (ConnectFinalization.Completed) completed, installer());
+    }
+
+    /** The member who asks administers nothing, so someone else connects Slack for the workspace. */
+    private long installer() {
+        var installer = new Account("Slack installer");
+        installer.setAppRole(Account.AppRole.APP_ADMIN);
+        return Objects.requireNonNull(accounts.saveAndFlush(installer).getId());
     }
 
     private void link(long account, String slackUser, String team) {

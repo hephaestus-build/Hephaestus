@@ -45,7 +45,7 @@ class OAuthStateNonceStoreTest extends BaseUnitTest {
         when(workspaces.beginConnection(7L)).thenReturn(new Workspace());
         when(connections.findByWorkspaceId(7L)).thenReturn(List.of());
 
-        store.issue("abc", 7L, IntegrationKind.GITHUB, Instant.parse("2025-01-01T00:00:00Z"));
+        store.issue("abc", 7L, IntegrationKind.GITHUB, Instant.parse("2025-01-01T00:00:00Z"), 5L);
 
         verify(repository).save(any(OAuthStateNonce.class));
     }
@@ -54,7 +54,8 @@ class OAuthStateNonceStoreTest extends BaseUnitTest {
     void issueRejectsCollision() {
         when(repository.existsById("abc")).thenReturn(true);
 
-        assertThatThrownBy(() -> store.issue("abc", 7L, IntegrationKind.GITHUB, Instant.parse("2025-01-01T00:00:00Z")))
+        assertThatThrownBy(
+                        () -> store.issue("abc", 7L, IntegrationKind.GITHUB, Instant.parse("2025-01-01T00:00:00Z"), 5L))
                 .isInstanceOf(IllegalStateException.class);
 
         verify(repository, never()).save(any(OAuthStateNonce.class));
@@ -62,17 +63,19 @@ class OAuthStateNonceStoreTest extends BaseUnitTest {
 
     @Test
     void issueRejectsBlank() {
-        assertThatThrownBy(() -> store.issue(null, 1L, IntegrationKind.GITHUB, Instant.now()))
+        assertThatThrownBy(() -> store.issue(null, 1L, IntegrationKind.GITHUB, Instant.now(), 5L))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> store.issue("", 1L, IntegrationKind.GITHUB, Instant.now()))
+        assertThatThrownBy(() -> store.issue("", 1L, IntegrationKind.GITHUB, Instant.now(), 5L))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void tryConsumeRejectsBlank() {
-        assertThat(store.tryConsume(null, new OAuthStateService.StateBinding(1, IntegrationKind.GITHUB, Instant.now())))
+        assertThat(store.tryConsume(
+                        null, new OAuthStateService.StateBinding(1, IntegrationKind.GITHUB, Instant.now(), 5L)))
                 .isFalse();
-        assertThat(store.tryConsume("", new OAuthStateService.StateBinding(1, IntegrationKind.GITHUB, Instant.now())))
+        assertThat(store.tryConsume(
+                        "", new OAuthStateService.StateBinding(1, IntegrationKind.GITHUB, Instant.now(), 5L)))
                 .isFalse();
         verify(repository, never())
                 .markConsumedInWorkspace(any(), any(), ArgumentMatchers.anyLong(), any(), any(), any());

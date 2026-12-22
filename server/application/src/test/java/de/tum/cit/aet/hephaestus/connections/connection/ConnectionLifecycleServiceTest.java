@@ -126,6 +126,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(0L));
         // transition() returns the saved entity; echo it back so callers see the mutated row.
         lenient().when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(connectionRepository.saveAndFlush(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
     @AfterEach
@@ -631,10 +632,14 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         lenient()
                 .when(connectionRepository.findActive(7L, IntegrationKind.GITHUB))
                 .thenReturn(Optional.of(newer));
-        var replaceToken = new ReplaceToken(connectionRepository, resourceRepairs, credentialConverter, eventPublisher);
+        var replaceToken = new ReplaceToken(
+                connectionRepository,
+                resourceRepairs,
+                ConnectionFixtures.storeCredential(connectionRepository, credentialConverter));
         ReflectionTestUtils.setField(replaceToken, "entityManager", mock(EntityManager.class));
 
-        assertThat(replaceToken.replace(7L, named.getKind(), new BearerToken("new", null), named.grant()))
+        assertThat(replaceToken.replace(
+                        7L, named.getKind(), new BearerToken("new", null), named.grant(), cause("new-token")))
                 .isPresent();
 
         assertThat(named.credentials(credentialConverter)).contains(new BearerToken("new", null));
@@ -643,17 +648,18 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseToReplaceTheTokenOfAnAppInstallation() {
-        Connection app = new Connection(
-                7L, IntegrationKind.GITHUB, "acme", new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
-        when(connectionRepository.findActive(7L, IntegrationKind.GITHUB)).thenReturn(Optional.of(app));
+        Connection app = connection(
+                11L, IntegrationKind.GITHUB, new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
 
         var replaceToken = new ReplaceToken(
-                connectionRepository, mock(ProviderResourceRepairs.class), credentialConverter, eventPublisher);
+                connectionRepository,
+                mock(ProviderResourceRepairs.class),
+                ConnectionFixtures.storeCredential(connectionRepository, credentialConverter));
 
-        assertThatThrownBy(
-                        () -> replaceToken.replace(7L, IntegrationKind.GITHUB, new BearerToken("ghp-new", null), null))
+        assertThatThrownBy(() -> replaceToken.replace(
+                        7L, IntegrationKind.GITHUB, new BearerToken("ghp-new", null), app.grant(), cause("new-token")))
                 .isInstanceOf(ConnectionModeConflictException.class)
                 .hasMessageContaining("App installation");
-        verify(connectionRepository, never()).save(any());
+        verify(connectionRepository, never()).saveAndFlush(any());
     }
 }

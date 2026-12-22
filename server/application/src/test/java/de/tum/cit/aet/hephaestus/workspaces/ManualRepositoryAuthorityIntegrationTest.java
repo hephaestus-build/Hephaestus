@@ -321,8 +321,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 if (change.equals("MOVE_SERVER")) moveGitHubServer(own.getId());
                 if (change.equals("REPLACE_TOKEN")) {
                     var replacement = new BearerToken(tokenOf(own) + "-replaced", null);
-                    assertThat(tokenReplacement.replace(own.getId(), kind, replacement, null))
-                            .isPresent();
+                    ConnectionFixtures.storeToken(
+                            tokenReplacement, connections, own.getId(), kind, replacement.token());
                     assertThat(connectionService.findActiveBearerToken(own.getId(), kind))
                             .contains(replacement);
                 }
@@ -396,7 +396,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 connectionLifecycle, connections.findById(connectionId).orElseThrow());
         ConnectionFixtures.connect(
                 connectionLifecycle, connections.findById(connectionId).orElseThrow());
-        tokenReplacement.replace(workspace.getId(), kind, new BearerToken(tokenOf(workspace), null), null);
+        ConnectionFixtures.storeToken(tokenReplacement, connections, workspace.getId(), kind, tokenOf(workspace));
     }
 
     private static String gitHubRepository(long nativeId, String path) {

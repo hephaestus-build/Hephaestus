@@ -81,6 +81,13 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
                     .contains("\"rotatedAt\":");
             assertThat(row.newValue()).doesNotContain("ghp_");
         });
+        assertThat(ConnectionAuditRows.of(
+                        jdbc, workspace.getId(), scmConnection(workspace).getId(), "CREDENTIAL_REPLACED"))
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.actorAccountId()).isNotNull();
+                    assertThat(entry.detail()).isNotNull().doesNotContain("ghp_");
+                });
     }
 
     /** The stored token is lost once it is replaced, so a token that GitHub refuses must never take its place. */

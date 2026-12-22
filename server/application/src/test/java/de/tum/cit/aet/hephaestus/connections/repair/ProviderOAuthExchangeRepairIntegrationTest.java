@@ -115,7 +115,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     void ownAttempt() {
         String suffix = UUID.randomUUID().toString();
         actorAccountId = Objects.requireNonNull(
-                persistAccount("exchange-actor-" + suffix).getId());
+                persistInstanceAdmin("exchange-actor-" + suffix).getId());
         team = "T" + suffix.replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
         token = "test-bot-token-" + suffix;
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("exchange-" + suffix));

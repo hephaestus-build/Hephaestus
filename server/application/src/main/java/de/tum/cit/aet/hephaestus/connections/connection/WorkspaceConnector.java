@@ -25,7 +25,7 @@ public class WorkspaceConnector implements ConnectWorkspace {
     private final ConnectionLifecycle connectionLifecycle;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ProviderResourceRepairs resourceRepairs;
-    private final CredentialBundleConverter credentialConverter;
+    private final StoreCredential credentials;
 
     /**
      * Connects the workspace to {@code installationId} of the GitHub App and ends any other GitHub connection of it.
@@ -135,20 +135,16 @@ public class WorkspaceConnector implements ConnectWorkspace {
         Connection connection = connectionRepository
                 .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
                 .orElseGet(() -> create(workspaceId, kind, instanceKey, config, displayName));
+        var cause = new Cause(
+                "PAT_PROVISIONED",
+                "SYSTEM",
+                "scm-connection-provisioner",
+                correlationId,
+                "Provisioned PAT connection on workspace creation");
         if (connection.getState() != IntegrationState.ACTIVE) {
-            connection = connectionLifecycle.connectNew(
-                    connection,
-                    new Cause(
-                            "PAT_PROVISIONED",
-                            "SYSTEM",
-                            "scm-connection-provisioner",
-                            correlationId,
-                            "Provisioned PAT connection on workspace creation"));
+            connection = connectionLifecycle.connectNew(connection, cause);
         }
-        if (!token.isBlank()) {
-            connection.setCredentials(new BearerToken(token, null), credentialConverter);
-            connectionRepository.save(connection);
-        }
+        if (!token.isBlank()) credentials.store(connection, new BearerToken(token, null), cause);
     }
 
     private Connection create(

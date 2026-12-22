@@ -9,9 +9,10 @@ import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.connections.connection.StoreCredential;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
@@ -79,7 +80,7 @@ public class OAuthCallbackService {
     private final SourceProviderNamespaces sourceNamespaces;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceRoots workspaceRoots;
-    private final CredentialBundleConverter credentialBundleConverter;
+    private final StoreCredential storedCredentials;
     private final AccountMembershipQuery membershipQuery;
     private final TransactionTemplate transactionTemplate;
     private final List<ConnectionStrategy> strategies;
@@ -96,7 +97,7 @@ public class OAuthCallbackService {
             ConnectionLifecycle connectionLifecycle,
             WorkspaceSummaryQuery workspaces,
             WorkspaceRoots workspaceRoots,
-            CredentialBundleConverter credentialBundleConverter,
+            StoreCredential storedCredentials,
             AccountMembershipQuery membershipQuery,
             PlatformTransactionManager transactionManager,
             ProviderResourceRegistrations registrations,
@@ -111,9 +112,24 @@ public class OAuthCallbackService {
         this.connectionLifecycle = connectionLifecycle;
         this.workspaces = workspaces;
         this.workspaceRoots = workspaceRoots;
-        this.credentialBundleConverter = credentialBundleConverter;
+        this.storedCredentials = storedCredentials;
         this.membershipQuery = membershipQuery;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
+    /**
+     * Refuses an account that may no longer connect tools here, before the provider issues a token. The completion asks
+     * again under the same locks.
+     */
+    @Transactional
+    public void requireAdmin(StateBinding binding) {
+        holdAdmin(binding.workspaceId(), binding.actorAccountId());
+    }
+
+    /** Locks the workspace, then the account. A removed workspace, which may have no connection to show it, is refused. */
+    private void holdAdmin(long workspaceId, long actorAccountId) {
+        workspaceRoots.beginConnection(workspaceId);
+        if (!membershipQuery.holdWorkspaceAdmin(workspaceId, actorAccountId)) throw new NotAllowedException();
     }
 
     /** The connection that the person reconnects, or null for a first connection. Both only while the attempt counts. */
@@ -169,9 +185,6 @@ public class OAuthCallbackService {
      * and no other instance either.
      */
     private Connection firstConnection(StateBinding attempt, ConnectFinalization.Completed completed) {
-        // Held first, as an automatic bind does. It refuses a removed workspace, which may have no connection to show
-        // it.
-        workspaceRoots.beginConnection(attempt.workspaceId());
         var sameKind = connectionsOfKind(attempt);
         String instanceKey = completed.instanceKey();
         Optional<Connection> known = sameKind.stream()
@@ -195,10 +208,11 @@ public class OAuthCallbackService {
      * <p>Throws {@link InstanceConnectedElsewhereException} if another workspace holds the Slack
      * team or GitHub App installation, and {@link IllegalStateException} if the transition guard
      * rejects the move (e.g. the Connection was UNINSTALLED between create and finalize). The
-     * controller translates both into HTTP 409.
+     * controller translates both into HTTP 409. Throws {@link NotAllowedException} if the account may no longer
+     * connect tools in the workspace.
      */
     public Connection completeConnection(
-            Connection named, ConnectFinalization.Completed completed, @Nullable Long actorAccountId) {
+            Connection named, ConnectFinalization.Completed completed, long actorAccountId) {
         return complete(named.getKind(), named.getWorkspaceId(), completed, actorAccountId, () -> named);
     }
 
@@ -206,7 +220,7 @@ public class OAuthCallbackService {
             IntegrationKind kind,
             long workspaceId,
             ConnectFinalization.Completed completed,
-            @Nullable Long actorAccountId,
+            long actorAccountId,
             Supplier<Connection> chosen) {
         try {
             return Objects.requireNonNull(transactionTemplate.execute(
@@ -229,7 +243,7 @@ public class OAuthCallbackService {
             IntegrationKind kind,
             long workspaceId,
             ConnectFinalization.Completed completed,
-            @Nullable Long actorAccountId,
+            long actorAccountId,
             RuntimeException rejected) {
         ExclusiveInstance exclusive = EXCLUSIVE_INSTANCES.get(kind);
         if (rejected instanceof DataIntegrityViolationException taken
@@ -256,11 +270,11 @@ public class OAuthCallbackService {
             IntegrationKind kind,
             long workspaceId,
             ConnectFinalization.Completed completed,
-            @Nullable Long actorAccountId,
+            long actorAccountId,
             Supplier<Connection> chosen) {
         // The activation waits for the copy fence, which comes before the connection row.
         sourceNamespaces.holdBeforeConnection();
-        Supplier<Connection> store = () -> store(completed, actorAccountId, chosen);
+        Supplier<Connection> store = () -> store(workspaceId, completed, actorAccountId, chosen);
         Connection connection = strategies.stream()
                 .filter(strategy -> strategy.kind() == kind)
                 .findFirst()
@@ -277,7 +291,12 @@ public class OAuthCallbackService {
     }
 
     private Connection store(
-            ConnectFinalization.Completed completed, @Nullable Long actorAccountId, Supplier<Connection> chosen) {
+            long workspaceId,
+            ConnectFinalization.Completed completed,
+            long actorAccountId,
+            Supplier<Connection> chosen) {
+        // The role was checked when the person started, and it can have changed since.
+        holdAdmin(workspaceId, actorAccountId);
         Connection row = chosen.get();
         Connection current = registrations.prepareCredentialCompletion(
                 row,
@@ -287,8 +306,8 @@ public class OAuthCallbackService {
         Connection connection = resolveCompletionTarget(current, completed, actorAccountId);
         if (completed.exchangeAttemptId() != null) exchangeRepairs.discard(completed.exchangeAttemptId());
         applyVendorMetadata(connection, completed);
-        connection.setCredentials(completed.credentials(), credentialBundleConverter);
-        connection = connectionRepository.save(connection);
+        connection = storedCredentials.store(
+                connection, completed.credentials(), Cause.credentialReplaced(connection.getId(), actorAccountId));
 
         return connectionLifecycle.connect(connection, completed, actorAccountId);
     }
@@ -302,7 +321,7 @@ public class OAuthCallbackService {
         if (claimed != null && !claimed.isBlank()) validateLocalTarget(connection, claimed);
     }
 
-    private void validateTarget(Connection connection, String instanceKey, @Nullable Long actorAccountId) {
+    private void validateTarget(Connection connection, String instanceKey, long actorAccountId) {
         validateLocalTarget(connection, instanceKey);
         if (!EXCLUSIVE_INSTANCES.containsKey(connection.getKind()) || instanceKey.isBlank()) return;
         Optional<String> conflict =
@@ -328,7 +347,7 @@ public class OAuthCallbackService {
     }
 
     private Connection resolveCompletionTarget(
-            Connection connection, ConnectFinalization.Completed completed, @Nullable Long actorAccountId) {
+            Connection connection, ConnectFinalization.Completed completed, long actorAccountId) {
         String instanceKey = completed.instanceKey();
         validateTarget(connection, instanceKey, actorAccountId);
         if (!EXCLUSIVE_INSTANCES.containsKey(connection.getKind())
@@ -347,7 +366,7 @@ public class OAuthCallbackService {
      * named only to an administrator of it; the log names it for the operator.
      */
     private Optional<String> connectedElsewhere(
-            IntegrationKind kind, long workspaceId, String instanceKey, @Nullable Long actorAccountId) {
+            IntegrationKind kind, long workspaceId, String instanceKey, long actorAccountId) {
         ExclusiveInstance exclusive = EXCLUSIVE_INSTANCES.get(kind);
         if (exclusive == null) {
             return Optional.empty();
@@ -366,7 +385,7 @@ public class OAuthCallbackService {
                             sanitizeForLog(instanceKey),
                             owner.id(),
                             workspaceId);
-                    return administers(owner.id(), actorAccountId)
+                    return membershipQuery.isAdministrator(owner.id(), actorAccountId)
                             ? "This "
                                     + exclusive.noun()
                                     + " is already connected to the Hephaestus workspace \""
@@ -382,14 +401,6 @@ public class OAuthCallbackService {
                                     + exclusive.provider()
                                     + " first.";
                 });
-    }
-
-    /** The OAuth state's {@code actorAccountId} is the initiating account id; anything else is not an administrator. */
-    private boolean administers(long workspaceId, @Nullable Long actorAccountId) {
-        if (actorAccountId == null) {
-            return false;
-        }
-        return membershipQuery.isAdministrator(workspaceId, actorAccountId);
     }
 
     private static void applyVendorMetadata(Connection connection, ConnectFinalization.Completed completed) {
@@ -436,6 +447,15 @@ public class OAuthCallbackService {
         private TargetRefusedException(String message) {
             super(message);
         }
+    }
+
+    /**
+     * The account that started the flow may no longer connect tools in the workspace. The evidence of a token that the
+     * exchange issued stays, because no connection holds it.
+     */
+    static final class NotAllowedException extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
     }
 
     static final class InstanceConnectedElsewhereException extends RuntimeException {

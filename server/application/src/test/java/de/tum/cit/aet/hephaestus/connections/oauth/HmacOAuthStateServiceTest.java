@@ -59,7 +59,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         try (var logs = new LogCapture(HmacOAuthStateService.class)) {
             var first = new HmacOAuthStateService(properties, environment, null, CLOCK);
             var second = new HmacOAuthStateService(properties, environment, null, CLOCK);
-            String state = first.issue(42L, IntegrationKind.GITHUB).value();
+            String state = first.issue(42L, IntegrationKind.GITHUB, 7L).value();
             assertThat(first.consume(state).workspaceId()).isEqualTo(42L);
             assertThatThrownBy(() -> second.consume(state)).isInstanceOf(IllegalArgumentException.class);
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
@@ -90,7 +90,8 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         HmacOAuthStateService issuer = configuredService(SECRET, true);
         HmacOAuthStateService verifier = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
 
-        assertThat(verifier.consume(issuer.issue(42L, IntegrationKind.GITHUB).value())
+        assertThat(verifier.consume(
+                                issuer.issue(42L, IntegrationKind.GITHUB, 7L).value())
                         .workspaceId())
                 .isEqualTo(42L);
     }
@@ -106,7 +107,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
     void shouldGenerateIndependentEphemeralSecretsOutsideProduction() {
         HmacOAuthStateService first = configuredService(null, false);
         HmacOAuthStateService second = configuredService(null, false);
-        String state = first.issue(42L, IntegrationKind.GITHUB).value();
+        String state = first.issue(42L, IntegrationKind.GITHUB, 7L).value();
 
         assertThatThrownBy(() -> second.consume(state))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -115,7 +116,18 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
 
     @Test
     void rejectsCorrectlySignedLegacyNumericLogin() throws Exception {
-        String payload = "42|GITHUB|" + NOW.getEpochSecond() + "|nonce|NDI";
+        assertIncorrectFormat(
+                "42|GITHUB|" + NOW.getEpochSecond() + "|nonce|NDI", "The OAuth state has an incorrect format.");
+    }
+
+    @Test
+    void shouldRefuseASignedStateThatNamesNoAccount() throws Exception {
+        assertIncorrectFormat(
+                "v2|42|GITHUB|" + NOW.getEpochSecond() + "|nonce|",
+                "The actor value of the OAuth state has an incorrect format.");
+    }
+
+    private static void assertIncorrectFormat(String payload, String message) throws Exception {
         var mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         var encoder = Base64.getUrlEncoder().withoutPadding();
@@ -124,7 +136,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         var service = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
         assertThatThrownBy(() -> service.consume(state))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("The OAuth state has an incorrect format.");
+                .hasMessage(message);
     }
 
     @ParameterizedTest
@@ -139,7 +151,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
     @Test
     void issuedStateRoundTrips() {
         HmacOAuthStateService svc = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
-        String state = svc.issue(42L, IntegrationKind.GITHUB).value();
+        String state = svc.issue(42L, IntegrationKind.GITHUB, 7L).value();
 
         StateBinding binding = svc.consume(state);
         assertThat(binding.workspaceId()).isEqualTo(42L);
@@ -150,15 +162,15 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
     @Test
     void differentInvocationsProduceDifferentStates() {
         HmacOAuthStateService svc = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
-        String a = svc.issue(1L, IntegrationKind.SLACK).value();
-        String b = svc.issue(1L, IntegrationKind.SLACK).value();
+        String a = svc.issue(1L, IntegrationKind.SLACK, 7L).value();
+        String b = svc.issue(1L, IntegrationKind.SLACK, 7L).value();
         assertThat(a).isNotEqualTo(b);
     }
 
     @Test
     void tamperedStateRejected() {
         HmacOAuthStateService svc = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
-        String state = svc.issue(42L, IntegrationKind.GITHUB).value();
+        String state = svc.issue(42L, IntegrationKind.GITHUB, 7L).value();
         String tampered = state.substring(0, state.length() - 2) + "AA";
         assertThatThrownBy(() -> svc.consume(tampered)).isInstanceOf(IllegalArgumentException.class);
     }
@@ -168,7 +180,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         HmacOAuthStateService a = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
         HmacOAuthStateService b = HmacOAuthStateService.withoutNonceStore(
                 "another-secret-of-equivalent-length-xx", Duration.ofMinutes(10), CLOCK);
-        String state = a.issue(42L, IntegrationKind.GITHUB).value();
+        String state = a.issue(42L, IntegrationKind.GITHUB, 7L).value();
         assertThatThrownBy(() -> b.consume(state))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("signature of the OAuth state is not correct");
@@ -201,26 +213,9 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void actorAccountIdIsNullForSystemFlow() {
-        HmacOAuthStateService svc = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
-        String state = svc.issue(42L, IntegrationKind.GITHUB).value();
-
-        StateBinding binding = svc.consume(state);
-        assertThat(binding.actorAccountId()).isNull();
-    }
-
-    @Test
-    void actorAccountIdIsNullWhenExplicitNullPassedToNewOverload() {
-        HmacOAuthStateService svc = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
-        String state = svc.issue(42L, IntegrationKind.GITHUB, null).value();
-        StateBinding binding = svc.consume(state);
-        assertThat(binding.actorAccountId()).isNull();
-    }
-
-    @Test
     void shouldRoundTripLargestAccountId() {
         HmacOAuthStateService svc = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
-        Long actor = Long.MAX_VALUE;
+        long actor = Long.MAX_VALUE;
         String state = svc.issue(42L, IntegrationKind.SLACK, actor).value();
         assertThat(svc.consume(state).actorAccountId()).isEqualTo(actor);
     }
@@ -240,7 +235,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
     void singleUseEnforcedWithNonceStore() {
         InMemoryNonceStore store = new InMemoryNonceStore();
         HmacOAuthStateService svc = HmacOAuthStateService.withNonceStore(SECRET, Duration.ofMinutes(10), store, CLOCK);
-        String state = svc.issue(42L, IntegrationKind.GITHUB).value();
+        String state = svc.issue(42L, IntegrationKind.GITHUB, 7L).value();
 
         // First consume: legit.
         StateBinding binding = svc.consume(state);
@@ -258,8 +253,8 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
     void singleUseHonoursPersistence() {
         InMemoryNonceStore store = new InMemoryNonceStore();
         HmacOAuthStateService svc = HmacOAuthStateService.withNonceStore(SECRET, Duration.ofMinutes(10), store, CLOCK);
-        svc.issue(1L, IntegrationKind.GITHUB);
-        svc.issue(1L, IntegrationKind.GITHUB);
+        svc.issue(1L, IntegrationKind.GITHUB, 7L);
+        svc.issue(1L, IntegrationKind.GITHUB, 7L);
         assertThat(store.size()).isEqualTo(2);
     }
 
@@ -268,7 +263,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
     void hmacFailureNeverConsumesNonce() {
         InMemoryNonceStore store = new InMemoryNonceStore();
         HmacOAuthStateService svc = HmacOAuthStateService.withNonceStore(SECRET, Duration.ofMinutes(10), store, CLOCK);
-        String state = svc.issue(42L, IntegrationKind.GITHUB).value();
+        String state = svc.issue(42L, IntegrationKind.GITHUB, 7L).value();
         String tampered = state.substring(0, state.length() - 2) + "AA";
 
         assertThatThrownBy(() -> svc.consume(tampered)).isInstanceOf(IllegalArgumentException.class);
@@ -287,7 +282,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         var expiry = NOW.truncatedTo(ChronoUnit.SECONDS).plus(ttl);
         var clock = new MutableClock(NOW, ZoneOffset.UTC);
         var service = HmacOAuthStateService.withNonceStore(SECRET, ttl, store, clock);
-        String state = service.issue(42L, IntegrationKind.GITHUB).value();
+        String state = service.issue(42L, IntegrationKind.GITHUB, 7L).value();
         clock.advance(Duration.between(NOW, expiry).plusNanos(nanosFromExpiry));
 
         if (accepted) {
@@ -316,11 +311,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
 
         @Override
         public void issue(
-                @Nullable String nonce,
-                long workspaceId,
-                IntegrationKind kind,
-                Instant issuedAt,
-                @Nullable Long actorAccountId) {
+                @Nullable String nonce, long workspaceId, IntegrationKind kind, Instant issuedAt, long actorAccountId) {
             if (nonce == null) return;
             consumed.putIfAbsent(nonce, false);
         }

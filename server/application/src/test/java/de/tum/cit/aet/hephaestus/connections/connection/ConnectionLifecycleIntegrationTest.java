@@ -61,6 +61,9 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private ReplaceToken tokens;
 
     @Autowired
+    private StoreCredential storeCredential;
+
+    @Autowired
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
@@ -183,7 +186,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var disconnect = HeldTransaction.holdIn(
                 new TransactionTemplate(transactions), jdbc, () -> disconnect(original, "disconnect-first"));
 
-        var replacement = CompletableFuture.supplyAsync(() -> replaceToken(original, "too-late", null));
+        var replacement = CompletableFuture.supplyAsync(() -> replaceToken(original, "too-late", original.grant()));
         disconnect.commitAfter(replacement, () -> assertThat(replacement).isNotDone());
 
         assertThat(replacement.get(20, TimeUnit.SECONDS)).isEmpty();
@@ -197,7 +200,8 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var replacement = HeldTransaction.holdIn(
                 new TransactionTemplate(transactions),
                 jdbc,
-                () -> assertThat(replaceToken(original, "replacement", null)).isPresent());
+                () -> assertThat(replaceToken(original, "replacement", original.grant()))
+                        .isPresent());
 
         var disconnect = CompletableFuture.runAsync(() -> disconnect(original, "disconnect-second"));
         replacement.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
@@ -208,12 +212,30 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStoreNoCredentialOnAConnectionThatChangedAfterItWasRead() {
+        var stale = connection();
+        assertThat(replaceToken(stale, "stored-meanwhile", stale.grant())).isPresent();
+        long entries = auditCount(stale);
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactions)
+                        .executeWithoutResult(status -> storeCredential.store(
+                                stale, new BearerToken("from-a-stale-row", null), cause("TEST", null, "Stale"))))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertThat(service.findActiveBearerToken(stale.getWorkspaceId(), IntegrationKind.GITHUB)
+                        .orElseThrow()
+                        .token())
+                .isEqualTo("stored-meanwhile");
+        assertThat(auditCount(stale)).isEqualTo(entries);
+    }
+
+    @Test
     void shouldIgnoreLateAnswersWhenTheTokenIsReplacedAndTheConnectionEndsDuringASync() {
         var original = connection();
         long workspaceId = original.getWorkspaceId();
         var sync = beginSync(original);
 
-        assertThat(replaceToken(original, "replacement", null)).isPresent();
+        assertThat(replaceToken(original, "replacement", original.grant())).isPresent();
         assertThatThrownBy(() -> disconnect(original, "during-the-sync")).isInstanceOf(ConnectionBusyException.class);
 
         var replaced = current(original);
@@ -264,9 +286,13 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private Optional<BearerTokenReplacement> replaceToken(
-            Connection connection, String token, @Nullable ConnectionGrant expected) {
+            Connection connection, String token, ConnectionGrant expected) {
         return tokens.replace(
-                connection.getWorkspaceId(), IntegrationKind.GITHUB, new BearerToken(token, null), expected);
+                connection.getWorkspaceId(),
+                IntegrationKind.GITHUB,
+                new BearerToken(token, null),
+                expected,
+                cause("TOKEN_REPLACED", null, "Replaced"));
     }
 
     private boolean isHeld(Connection connection, ConnectionGrant grant) {

@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
@@ -27,7 +27,6 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.http.HttpStatus;
@@ -65,8 +64,7 @@ public class ConnectionAdminService {
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceSummaryQuery workspaces;
     private final ProviderNames.Registered providerNames;
-    private final CredentialBundleConverter credentialConverter;
-    private final ApplicationEventPublisher events;
+    private final StoreCredential storedCredentials;
     private final SourceProviderNamespaces sourceNamespaces;
 
     public ConnectionAdminService(
@@ -74,12 +72,10 @@ public class ConnectionAdminService {
             ConnectionLifecycle connectionLifecycle,
             WorkspaceSummaryQuery workspaces,
             ProviderNames.Registered providerNames,
-            CredentialBundleConverter credentialConverter,
+            StoreCredential storedCredentials,
             ProviderResourceRepairs repairs,
             ProviderResourceRegistrations registrations,
-            ApplicationEventPublisher events,
             SourceProviderNamespaces sourceNamespaces) {
-        this.events = events;
         this.sourceNamespaces = sourceNamespaces;
         this.repairs = repairs;
         this.registrations = registrations;
@@ -87,7 +83,7 @@ public class ConnectionAdminService {
         this.connectionLifecycle = connectionLifecycle;
         this.workspaces = workspaces;
         this.providerNames = providerNames;
-        this.credentialConverter = credentialConverter;
+        this.storedCredentials = storedCredentials;
     }
 
     @Transactional(readOnly = true)
@@ -220,7 +216,7 @@ public class ConnectionAdminService {
                 })
                 .orElseGet(() -> connectionRepository.save(new Connection(workspaceId, kind, instanceKey, config)));
 
-        persistCredentials(connection, credentials);
+        storedCredentials.store(connection, credentials, Cause.credentialReplaced(connection.getId(), actorAccountId));
 
         connection = connectionLifecycle.connect(connection, inline, actorAccountId);
         log.info("Initiated inline Connection id={} workspace={} kind={}", connection.getId(), workspaceId, kind);
@@ -229,17 +225,6 @@ public class ConnectionAdminService {
 
     /** An active connection, and whether this request made its row or revived an earlier one. */
     public record InlineConnection(Connection connection, boolean created) {}
-
-    private void persistCredentials(Connection connection, CredentialBundle bundle) {
-        connection.setCredentials(bundle, credentialConverter);
-        events.publishEvent(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspaceId(), connection.getKind()));
-        log.debug(
-                "Encrypted credentials for connection={} kind={} (bundle type={})",
-                connection.getId(),
-                connection.getKind(),
-                bundle.getClass().getSimpleName());
-    }
 
     private ConnectionConfig reconnectSource(
             long workspaceId, boolean active, IntegrationKind kind, ConnectInitiation.ReconnectSource reconnect) {

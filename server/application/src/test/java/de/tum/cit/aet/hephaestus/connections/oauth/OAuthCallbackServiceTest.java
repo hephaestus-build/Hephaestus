@@ -89,6 +89,10 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .when(registrations.prepareCredentialCompletion(any(), any(), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
+        lenient().when(membershipQuery.holdWorkspaceAdmin(anyLong(), anyLong())).thenReturn(true);
+
+        lenient().when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(connectionRepository.saveAndFlush(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slack.kind()).thenReturn(IntegrationKind.SLACK);
         when(slack.complete(anyLong(), any(), any())).thenCallRealMethod();
         service = new OAuthCallbackService(
@@ -96,7 +100,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 connectionLifecycle,
                 workspaces,
                 workspaceRoots,
-                credentialBundleConverter,
+                ConnectionFixtures.storeCredential(connectionRepository, credentialBundleConverter),
                 membershipQuery,
                 transactionManager,
                 registrations,
@@ -112,8 +116,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
         ConnectFinalization.Completed completed =
                 new ConnectFinalization.Completed("T123", new BearerToken("xoxb", null), "Acme");
-        when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> {
                     Connection c = inv.getArgument(0);
                     ConnectionFixtures.reachState(c, IntegrationState.ACTIVE);
@@ -129,25 +132,27 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         assertThat(result.getCredentialsAlg()).isEqualTo("aesgcm-v2");
 
         // The copy fence comes before the connection row that the completion locks (ProviderSyncLocks).
-        var order = inOrder(namespaces, slack, registrations, connectionLifecycle);
+        var order = inOrder(namespaces, slack, workspaceRoots, membershipQuery, registrations, connectionLifecycle);
         order.verify(namespaces).holdBeforeConnection();
         order.verify(slack).complete(eq(42L), eq(completed), any());
+        // The role is asked under the workspace row, which each role change locks first.
+        order.verify(workspaceRoots).beginConnection(42L);
+        order.verify(membershipQuery).holdWorkspaceAdmin(42L, 42L);
         order.verify(registrations).prepareCredentialCompletion(any(), any(), any(), any());
         order.verify(connectionLifecycle).connect(unconnected, completed, 42L);
     }
 
     @Test
-    void shouldNameNoAccountWhenOAuthStateHasNone() {
-        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
-        ConnectFinalization.Completed completed =
-                new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
-        when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
-                .thenAnswer(inv -> inv.getArgument(0));
+    void shouldChangeNoConnectionWhenTheAccountMayNoLongerConnect() {
+        Connection active = newConnection(8L, 42L, IntegrationKind.SLACK, "T1", IntegrationState.ACTIVE);
+        when(membershipQuery.holdWorkspaceAdmin(42L, 5L)).thenReturn(false);
 
-        service.completeConnection(unconnected, completed, null);
+        assertThatThrownBy(() -> service.completeConnection(active, slackCompletion(), 5L))
+                .isInstanceOf(OAuthCallbackService.NotAllowedException.class);
 
-        verify(connectionLifecycle).connect(unconnected, completed, null);
+        verify(registrations, never()).prepareCredentialCompletion(any(), any(), any(), any());
+        verify(connectionRepository, never()).saveAndFlush(any());
+        verify(connectionLifecycle, never()).connect(any(), any(ConnectFinalization.Completed.class), anyLong());
     }
 
     @Test
@@ -168,8 +173,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         givenActiveSlackTeam(active);
         when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.SLACK, "T1"))
                 .thenReturn(Optional.of(active));
-        when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> inv.getArgument(0));
         when(credentialBundleConverter.encrypt(any(), any())).thenReturn(new byte[] {0x02, 4, 5, 6});
 
@@ -178,7 +182,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         assertThat(result).isSameAs(active);
         assertThat(active.getDisplayName()).isEqualTo("Acme");
         assertThat(active.getCredentialsAlg()).isEqualTo("aesgcm-v2");
-        verify(connectionRepository).save(active);
+        verify(connectionRepository).saveAndFlush(active);
         verify(connectionRepository, never()).delete(any(Connection.class));
         verify(connectionLifecycle).connect(active, completed, 42L);
     }
@@ -186,8 +190,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     @Test
     void complete_firstSlackConnect_takesTheProviderDefaults() {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
-        when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> inv.getArgument(0));
         when(credentialBundleConverter.encrypt(any(), any())).thenReturn(new byte[] {0x02, 4, 5, 6});
 
@@ -215,9 +218,9 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("does not belong to that connection");
         assertThat(another.getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        verify(connectionRepository, never()).save(another);
+        verify(connectionRepository, never()).saveAndFlush(another);
         verify(connectionLifecycle, never())
-                .connect(any(Connection.class), any(ConnectFinalization.Completed.class), any());
+                .connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong());
     }
 
     @Test
@@ -225,8 +228,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
         ConnectFinalization.Completed completed =
                 new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
-        when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenThrow(new IllegalStateException("Connection 7 cannot change from UNINSTALLED to ACTIVE."));
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, completed, 42L))
@@ -238,8 +240,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     void complete_nullCredentials_noBlobStamped() {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
         ConnectFinalization.Completed completed = new ConnectFinalization.Completed("T1", null, null);
-        when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         Connection result = service.completeConnection(unconnected, completed, 42L);
@@ -257,8 +258,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .thenReturn(List.of());
         when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.GITHUB, "4242"))
                 .thenReturn(Optional.empty());
-        when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), any()))
+        when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         Connection result = service.completeConnection(unconnected, verifiedInstallation(4242L), 5L);
@@ -285,7 +285,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .hasMessage("This GitHub App installation is already connected to the Hephaestus"
                         + " workspace \"Acme Engineering\" (acme-eng). Disconnect GitHub there"
                         + " before you connect it here.");
-        verify(connectionRepository, never()).save(any());
+        verify(connectionRepository, never()).saveAndFlush(any());
         verifyNoInteractions(connectionLifecycle);
     }
 
@@ -315,7 +315,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 "duplicate key",
                 new ConstraintViolationException(
                         "duplicate key", new SQLException("duplicate key"), "uq_connection_one_github_installation"));
-        when(connectionRepository.save(any(Connection.class))).thenThrow(violation);
+        when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
@@ -335,7 +335,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 "duplicate key",
                 new ConstraintViolationException(
                         "duplicate key", new SQLException("duplicate key"), "uq_connection_one_active_slack_per_team"));
-        when(connectionRepository.save(any(Connection.class))).thenThrow(violation);
+        when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
                 .isSameAs(violation);

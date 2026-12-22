@@ -1,5 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
@@ -33,5 +38,28 @@ public final class ConnectionFixtures {
     /** Ends a stored connection without an erasure. The caller reads the row again to use it afterwards. */
     public static void end(ConnectionLifecycle lifecycle, Connection connection) {
         lifecycle.replace(connection, new Cause("REPLACED", "SYSTEM", null, null, null));
+    }
+
+    /** The real store over these mocks, for a service under test that stores a credential. */
+    public static StoreCredential storeCredential(
+            ConnectionRepository connections, CredentialBundleConverter converter) {
+        return new StoreCredential(connections, mock(ConnectionAuditRepository.class), converter, event -> {});
+    }
+
+    /** Stores a token on the active connection as it is now, as after a provider that accepted it. */
+    public static void storeToken(
+            ReplaceToken tokens,
+            ConnectionRepository connections,
+            long workspaceId,
+            IntegrationKind kind,
+            String token) {
+        var current = connections.findActive(workspaceId, kind).orElseThrow().grant();
+        assertThat(tokens.replace(
+                        workspaceId,
+                        kind,
+                        new BearerToken(token, null),
+                        current,
+                        Cause.credentialReplaced(current.connectionId(), null)))
+                .isPresent();
     }
 }

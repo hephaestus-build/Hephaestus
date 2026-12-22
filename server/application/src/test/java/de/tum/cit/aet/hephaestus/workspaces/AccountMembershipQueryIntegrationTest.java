@@ -327,6 +327,53 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldHoldAWorkspaceAdminByTheRuleOfTheRoleCheck() {
+        var admin = accounts.saveAndFlush(new Account("Workspace admin"));
+        var member = membership(admin, "held-administrators");
+        var workspace = member.getWorkspace();
+        long workspaceId = workspace.getId();
+        member.setRole(Membership.WorkspaceRole.ADMIN);
+        memberships.saveAndFlush(member);
+        var ordinary = accounts.saveAndFlush(new Account("Ordinary member"));
+        addMember(workspace, ordinary, Membership.WorkspaceRole.MEMBER, null);
+        var former = accounts.saveAndFlush(new Account("Former owner"));
+        addMember(workspace, former, Membership.WorkspaceRole.OWNER, Instant.now());
+        var blocked = accounts.saveAndFlush(new Account("Blocked owner"));
+        addMember(workspace, blocked, Membership.WorkspaceRole.OWNER, null);
+        blocked.block();
+        accounts.saveAndFlush(blocked);
+        var instanceAdmin = new Account("Instance admin");
+        instanceAdmin.setAppRole(Account.AppRole.APP_ADMIN);
+        accounts.saveAndFlush(instanceAdmin);
+
+        assertThat(holds(workspaceId, admin)).isTrue();
+        assertThat(holds(workspaceId, ordinary)).isFalse();
+        assertThat(holds(workspaceId, former)).isFalse();
+        assertThat(holds(workspaceId, blocked)).isFalse();
+        assertThat(holds(workspaceId, instanceAdmin)).isTrue();
+        assertThat(holds(membership(ordinary, "held-elsewhere").getWorkspace().getId(), admin))
+                .isFalse();
+
+        // An instance admin enters no personal space of someone else.
+        long space = ((Number) entityManager
+                        .createNativeQuery("INSERT INTO workspace (slug, display_name, account_login, account_type,"
+                                + " status, kind, personal_account_id) VALUES ('me--heldpersonalspac', 'Personal space',"
+                                + " 'me--heldpersonalspac', 'USER', 'ACTIVE', 'PERSONAL', :owner) RETURNING id")
+                        .setParameter("owner", ordinary.getId())
+                        .getSingleResult())
+                .longValue();
+        assertThat(holds(space, instanceAdmin)).isFalse();
+
+        instanceAdmin.block();
+        accounts.saveAndFlush(instanceAdmin);
+        assertThat(holds(workspaceId, instanceAdmin)).isFalse();
+    }
+
+    private boolean holds(long workspaceId, Account account) {
+        return query.holdWorkspaceAdmin(workspaceId, Objects.requireNonNull(account.getId()));
+    }
+
+    @Test
     void shouldSelectOnlyCurrentAccountsWithAnEnabledIdentityOnTheRequestedProvider() {
         var human = accounts.saveAndFlush(new Account("Eligible human"));
         var member = membership(human, "batch-review-eligibility");

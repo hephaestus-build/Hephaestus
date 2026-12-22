@@ -776,7 +776,14 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         var ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId(), current.getInstanceKey(), connection);
         var completed = strategy.finalizeConnect(ref, Map.of("code", "code-" + token));
         assertThat(completed).isInstanceOf(ConnectFinalization.Completed.class);
-        callbacks.completeConnection(current, (ConnectFinalization.Completed) completed, account);
+        callbacks.completeConnection(current, (ConnectFinalization.Completed) completed, installer());
+    }
+
+    /** The member who asks administers nothing, so someone else connects Slack for the workspace. */
+    private long installer() {
+        var installer = new Account("Slack installer");
+        installer.setAppRole(Account.AppRole.APP_ADMIN);
+        return Objects.requireNonNull(accounts.saveAndFlush(installer).getId());
     }
 
     /** B: a second person linked in the same team and a member of the same workspace, asking on the same binding. */

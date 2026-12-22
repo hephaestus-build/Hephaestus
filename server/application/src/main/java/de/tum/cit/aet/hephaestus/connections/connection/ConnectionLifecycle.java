@@ -402,17 +402,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
 
     private void writeHistory(
             Connection connection, @Nullable IntegrationState from, IntegrationState to, Cause cause) {
-        ConnectionAudit audit = new ConnectionAudit(
-                connection,
-                cause.eventType(),
-                from,
-                to,
-                cause.actorKind(),
-                cause.actorRef(),
-                cause.correlationId(),
-                cause.detail());
-        audit.setActorAccountId(cause.actorAccountId());
-        auditRepository.save(audit);
+        auditRepository.save(ConnectionAudit.of(connection, from, to, cause));
     }
 
     /**
@@ -439,6 +429,16 @@ public class ConnectionLifecycle implements ProviderUninstalls {
                 @Nullable String correlationId,
                 @Nullable String detail) {
             this(eventType, actorKind, actorRef, correlationId, detail, null);
+        }
+
+        /** An admin gave the connection a new credential in place of the one that it used. */
+        public static Cause credentialReplaced(long connectionId, @Nullable Long accountId) {
+            return byAccount(
+                    "CREDENTIAL_REPLACED",
+                    "ADMIN",
+                    accountId,
+                    "credential-" + connectionId + "-" + UUID.randomUUID(),
+                    "An admin replaced the credential");
         }
 
         public static Cause byAccount(

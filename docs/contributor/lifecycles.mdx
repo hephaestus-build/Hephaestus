@@ -250,6 +250,10 @@ Each way to end a connection takes the same locks in the same order, and first t
 It refuses an illegal transition before local erasure, cancellation or state writes.
 It also refuses a caller that read an earlier lifecycle generation, so a late request cannot end a later connection.
 No transition reads `connection_audit`: it is the history for people.
+`StoreCredential` is the only class that stores a credential.
+It refuses a connection that changed after it was read.
+If the new credential replaces one that an active connection used, it adds an entry to that history.
+Then it publishes `ConnectionCredentialsReplacedEvent`, which ends a warning about the old credential and starts the waiting removals again.
 [Provider resource removal and adoption](./provider-resource-repair.mdx) owns the resource, credential and generation fences.
 
 The OAuth flow of a first connection writes no connection row before the provider confirms.

@@ -95,6 +95,24 @@ public class ConnectionAudit {
         this.detail = detail;
     }
 
+    static ConnectionAudit of(
+            Connection connection,
+            @Nullable IntegrationState fromState,
+            IntegrationState toState,
+            ConnectionLifecycle.Cause cause) {
+        var entry = new ConnectionAudit(
+                connection,
+                cause.eventType(),
+                fromState,
+                toState,
+                cause.actorKind(),
+                cause.actorRef(),
+                cause.correlationId(),
+                cause.detail());
+        entry.setActorAccountId(cause.actorAccountId());
+        return entry;
+    }
+
     public void setActorAccountId(@Nullable Long accountId) {
         this.actorAccountId = accountId;
     }

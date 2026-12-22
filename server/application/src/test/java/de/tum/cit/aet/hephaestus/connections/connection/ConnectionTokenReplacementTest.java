@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ReplacementTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionTokenReplacement.TokenSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -25,6 +28,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +37,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatcher;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -67,6 +72,9 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     @Mock
     private PlatformTransactionManager transactionManager;
 
+    private static final ArgumentMatcher<Cause> ENTERED_BY_THE_ADMIN =
+            cause -> "ADMIN".equals(cause.actorKind()) && Objects.equals(cause.actorAccountId(), 42L);
+
     private ConnectionTokenReplacement tokens;
 
     @BeforeEach
@@ -99,7 +107,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     }
 
     private void verifyNothingStored() {
-        verify(replaceToken, never()).replace(anyLong(), any(), any(), any());
+        verify(replaceToken, never()).replace(anyLong(), any(), any(), any(), any());
         verifyNoInteractions(configAudit);
     }
 
@@ -109,7 +117,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         var refused = new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "refused");
         doThrow(refused).when(providerCheck).requireAccess(GITHUB, "https://github.com", null, "ghp-new");
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new")).isSameAs(refused);
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L)).isSameAs(refused);
 
         verifyNothingStored();
     }
@@ -131,7 +139,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
                         42L,
                         "glpat-new");
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "glpat-new")).isSameAs(refused);
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "glpat-new", 42L)).isSameAs(refused);
 
         verifyNothingStored();
     }
@@ -141,9 +149,11 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     void shouldRefuseTheReplacementWhenTheConnectionChangedDuringTheCheck() {
         var fence = connected().grant();
         when(workspaces.holdActive(7L)).thenReturn(true);
-        when(replaceToken.replace(7L, IntegrationKind.GITHUB, NEW_TOKEN, fence)).thenReturn(Optional.empty());
+        when(replaceToken.replace(
+                        eq(7L), eq(IntegrationKind.GITHUB), eq(NEW_TOKEN), eq(fence), argThat(ENTERED_BY_THE_ADMIN)))
+                .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new"))
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         conflict -> assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
@@ -157,7 +167,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         connected();
         when(workspaces.holdActive(7L)).thenReturn(false);
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new"))
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         conflict -> assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
@@ -173,7 +183,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
                 new ConnectionConfig.GitHubAppConfig(200L, "acme", null, Set.of()),
                 IntegrationState.ACTIVE);
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new"))
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
                 .isInstanceOf(ConnectionModeConflictException.class);
 
         verifyNoInteractions(providerCheck);
@@ -185,7 +195,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     void shouldNotSendATokenToTheProviderForAConnectionThatIsNotActive(IntegrationState state) {
         stored(IntegrationKind.GITHUB, PAT, state);
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new"))
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         conflict -> assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
@@ -203,7 +213,8 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
                 IntegrationState.ACTIVE);
         when(providerCheck.kind()).thenReturn(IntegrationKind.GITHUB);
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ol-new")).isInstanceOf(ConnectionModeConflictException.class);
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ol-new", 42L))
+                .isInstanceOf(ConnectionModeConflictException.class);
 
         verify(providerCheck, never()).requireAccess(any(), any(), any(), any());
         verifyNothingStored();
@@ -214,10 +225,11 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         var connection = connected();
         var fence = connection.grant();
         when(workspaces.holdActive(7L)).thenReturn(true);
-        when(replaceToken.replace(7L, IntegrationKind.GITHUB, NEW_TOKEN, fence))
+        when(replaceToken.replace(
+                        eq(7L), eq(IntegrationKind.GITHUB), eq(NEW_TOKEN), eq(fence), argThat(ENTERED_BY_THE_ADMIN)))
                 .thenReturn(Optional.of(new BearerTokenReplacement(connection, true)));
 
-        tokens.replace(7L, 11L, "ghp-new");
+        tokens.replace(7L, 11L, "ghp-new", 42L);
 
         // The audit says what the write reported, not what an earlier look at the row suggested.
         ArgumentCaptor<ConfigAuditEntry> audited = ArgumentCaptor.forClass(ConfigAuditEntry.class);
@@ -231,7 +243,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         order.verify(providerCheck).requireAccess(GITHUB, "https://github.com", null, "ghp-new");
         order.verify(transactionManager).getTransaction(any());
         order.verify(workspaces).holdActive(7L);
-        order.verify(replaceToken).replace(anyLong(), any(), any(), any());
+        order.verify(replaceToken).replace(anyLong(), any(), any(), any(), any());
         order.verify(configAudit).record(any());
         order.verify(transactionManager).commit(any());
     }

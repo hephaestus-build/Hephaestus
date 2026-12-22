@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -72,7 +73,7 @@ public class ConnectionTokenController {
             WorkspaceContext workspace,
             @PathVariable long connectionId,
             @Valid @RequestBody ReplaceConnectionTokenRequestDTO request) {
-        tokens.replace(workspace.id(), connectionId, request.token());
+        tokens.replace(workspace.id(), connectionId, request.token(), CurrentAccount.requireId());
         return ResponseEntity.noContent().build();
     }
 }
