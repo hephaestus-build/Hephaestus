@@ -109,12 +109,13 @@ HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET=SLACK_CLIENT_SECRET
 HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET=SLACK_SIGNING_SECRET
 HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET=SLACK_SIGNING_SECRET_PREVIOUS
 HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET_UNTIL=SLACK_SIGNING_SECRET_PREVIOUS_UNTIL'
-# Each pair whose old key is there: "same OLD NEW", "copy OLD NEW" when only the old key has a value, or
-# "differs OLD NEW". The encoded values compare exactly, so a key with line breaks compares and copies as it is.
+# Each pair whose old key is there: "same OLD NEW", "copy OLD NEW" when the new key is absent or only the old one has a
+# value, or "differs OLD NEW". An empty old key is copied too, so that no run makes a random value for its new name.
+# The encoded values compare exactly, so a key with line breaks compares and copies as it is.
 renamed=$(printf '%s' "$secret_json" | jq -r --arg pairs "$RENAMED_KEYS" '
 	(.data // {}) as $data | $pairs | split("\n")[] | split("=") as [$old, $new] | select($data | has($old)) |
 	($data[$new] // "") as $now |
-	(if $data[$old] == $now then "same" elif $now == "" then "copy" else "differs" end) + " \($old) \($new)"' | tr -d '\r')
+	(if ($data | has($new) | not) then "copy" elif $data[$old] == $now then "same" elif $now == "" then "copy" else "differs" end) + " \($old) \($new)"' | tr -d '\r')
 pairs() { printf '%s\n' "$renamed" | sed -n "s/^$1 //p"; }
 # Neither value can be called the right one here, so the operator decides. Nothing changes before that.
 refuse_differing() {
@@ -133,9 +134,13 @@ if [ -n "$REMOVE" ]; then
 	fi
 	# A server of the previous release cannot start again without the old keys.
 	server=$(kubectl -n "$NAMESPACE" get deployment -l app.kubernetes.io/component=server -o json)
-	printf '%s' "$server" | jq -e '(.items | length) == 1 and
-		([.items[0].spec.template.spec.containers[].env[]?.name] | index("GITHUB_WEBHOOK_SECRET") != null)' >/dev/null ||
+	[ "$(printf '%s' "$server" | jq '.items | length' | tr -d '\r')" = 1 ] ||
+		die "the namespace $NAMESPACE needs exactly one server Deployment for --remove-old-keys, so nothing was changed"
+	printf '%s' "$server" | jq -e '([.items[0].spec.template.spec.containers[].env[]?.name] | index("GITHUB_WEBHOOK_SECRET") != null)' >/dev/null ||
 		die "the server of the namespace $NAMESPACE does not read the new names yet, so nothing was changed: upgrade the release first"
+	# A rollout of no Pods counts as finished, and it proves nothing about the new release.
+	printf '%s' "$server" | jq -e '.items[0].spec.replicas > 0' >/dev/null ||
+		die "the server is stopped, so nothing was changed: remove the old keys when the new release runs"
 	kubectl -n "$NAMESPACE" rollout status "$(printf '%s' "$server" | jq -r '"deployment/" + .items[0].metadata.name' | tr -d '\r')" --timeout=10s >/dev/null ||
 		die "the server of the new release is not ready, so nothing was changed: remove the old keys when it runs"
 	printf '%s' "$secret_json" | jq --arg old "$(pairs same | cut -d ' ' -f 1)" \

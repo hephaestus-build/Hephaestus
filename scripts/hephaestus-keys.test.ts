@@ -64,7 +64,7 @@ if (has("deployment")) {
 	};
 	if (has("json")) {
 		const names = state.serverReads ?? ["GITHUB_WEBHOOK_SECRET"];
-		const spec = { template: { spec: { containers: [{ env: names.map((name) => ({ name })) }] } } };
+		const spec = { replicas: state.replicas ?? 1, template: { spec: { containers: [{ env: names.map((name) => ({ name })) }] } } };
 		console.log(JSON.stringify({
 			items: (deployments[role] ?? []).map((name) => ({ metadata: { name: "hephaestus-" + name }, spec })),
 		}));
@@ -136,6 +136,7 @@ interface Cluster {
 	deployments?: Record<string, string[]>;
 	/** The variables of the server Deployment; those of this release when absent. */
 	serverReads?: string[];
+	replicas?: number;
 	/** The version of the Secret that the API server holds, when another writer changed it during the run. */
 	resourceVersion?: string;
 	/** The Deployments whose rollout does not finish. */
@@ -999,11 +1000,20 @@ for (const args of [[], ["--rename-keys"]]) {
 	});
 }
 
-await test("--rename-keys adds nothing else, and an empty old key is no value", { skip }, () => {
+await test("--rename-keys adds nothing else, and an empty old key stays empty", { skip }, () => {
 	const secret = { WEBHOOK_SECRET: "the-webhook-secret", GH_AUTH_TOKEN: "" };
 	const result = run({ cluster: { secret: encoded(secret) }, args: ["--rename-keys"] });
 	assert.equal(result.status, 0, result.output);
-	assert.deepEqual(result.secret, { ...secret, GITHUB_WEBHOOK_SECRET: "the-webhook-secret" });
+	assert.deepEqual(result.secret, {
+		...secret,
+		GITHUB_WEBHOOK_SECRET: "the-webhook-secret",
+		GITHUB_CONTRIBUTORS_TOKEN: "",
+	});
+	const empty = run({
+		cluster: { secret: encoded({ ...oldSecret(), WEBHOOK_SECRET: "" }), volume: true },
+	});
+	assert.equal(empty.status, 0, empty.output);
+	assert.equal(empty.secret.GITHUB_WEBHOOK_SECRET, "", "no random value that GitHub does not have");
 	assert.equal(run({ args: ["--rename-keys"] }).status, 1, "a missing Secret is no success");
 });
 
@@ -1044,7 +1054,9 @@ await test(
 				/upgrade the release/u,
 			],
 			["a rollout that is not finished", { unready: ["server"] }, /is not ready/u],
-			["no server", { deployments: { server: [] } }, /upgrade the release/u],
+			["no server", { deployments: { server: [] } }, /exactly one server Deployment/u],
+			["two servers", { deployments: { server: ["a", "b"] } }, /exactly one server Deployment/u],
+			["a stopped server", { replicas: 0 }, /the server is stopped/u],
 			["a key without a copy", { secret: encoded(oldSecret()) }, /Run --rename-keys first/u],
 			[
 				"two different values",

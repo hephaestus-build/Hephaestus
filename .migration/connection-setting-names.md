@@ -27,8 +27,10 @@ Run the script before the first phase of a stopped upgrade.
 
 **To go back** to the previous release, roll back as usual.
 The old keys are still in the Secret, and the previous release reads only them.
-Until you remove them, do not rotate, change or remove a key from this table.
+It does not see a key that you added only under a new name.
+Until you remove the old keys, do not rotate, change or remove a key from this table.
 The new release refuses a key whose old and new names have different values.
+If a secret leaks in this time, [Rotate a value](https://docs.hephaestus.build/admin/secret-custody#rotate-a-value) gives the first step.
 
 **After the upgrade**, when the new release runs and you do not plan to go back:
 
@@ -36,6 +38,7 @@ The new release refuses a key whose old and new names have different values.
 sh hephaestus-keys.sh --remove-old-keys
 ```
 
+If another tool writes the release Secret, remove the old names there too.
 The previous release cannot start with the Secret after that.
 To go back even then, first add each old key again with the value of its new name.
 
